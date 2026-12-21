@@ -1,0 +1,22 @@
+# Runtime data and local secrets
+data/
+site.env
+deploy/site.env
+cardsight.key
+*.key
+
+# Python and local environment
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Build output and logs
+carder.zip
+*.log
+
+# System files
+.DS_Store
+Thumbs.db

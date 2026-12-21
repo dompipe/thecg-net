@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync thecg.net to thecg2 every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=10s
+Unit=thecg-sync.service
+
+[Install]
+WantedBy=timers.target

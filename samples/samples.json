@@ -1,0 +1,100 @@
+[
+  {
+    "game": "pokemon",
+    "name": "Onix",
+    "set": "Base Set",
+    "year": "1999",
+    "maker": "Wizards of the Coast",
+    "number": "56",
+    "file": "pokemon-56.png",
+    "reference_ten": true,
+    "note": "clean Pokémon card: the reference ten for Pokémon"
+  },
+  {
+    "game": "pokemon",
+    "set": "Base Set",
+    "year": "1999",
+    "maker": "Wizards of the Coast",
+    "number": "82",
+    "file": "pokemon-82.png",
+    "reference_ten": false
+  },
+  {
+    "game": "pokemon",
+    "set": "Base Set",
+    "year": "1999",
+    "maker": "Wizards of the Coast",
+    "number": "39",
+    "file": "pokemon-39.png",
+    "reference_ten": false
+  },
+  {
+    "game": "magic",
+    "name": "Phantasmal Terrain",
+    "set": "Revised Edition",
+    "year": "1994",
+    "maker": "Wizards of the Coast",
+    "number": "70",
+    "file": "magic-68.png",
+    "reference_ten": true,
+    "note": "clean Magic card: the reference ten for Magic"
+  },
+  {
+    "game": "magic",
+    "name": "Power Sink",
+    "set": "Fifth Edition",
+    "year": "1997",
+    "maker": "Wizards of the Coast",
+    "number": "111",
+    "file": "magic-72.png",
+    "reference_ten": false
+  },
+  {
+    "game": "magic",
+    "name": "Giant Spider",
+    "set": "Fourth Edition",
+    "year": "1995",
+    "maker": "Wizards of the Coast",
+    "number": "249",
+    "file": "magic-198.png",
+    "reference_ten": false
+  },
+  {
+    "game": "sports",
+    "name": "Terry Teagle",
+    "set": "1986-87 Fleer",
+    "year": "1986",
+    "maker": "Fleer",
+    "number": "107",
+    "file": "sports-107.png",
+    "reference_ten": true,
+    "note": "clean sports card: the reference ten for sports"
+  },
+  {
+    "game": "sports",
+    "set": "1986-87 Fleer",
+    "year": "1986",
+    "maker": "Fleer",
+    "number": "46",
+    "file": "sports-46.png",
+    "reference_ten": false
+  },
+  {
+    "game": "sports",
+    "set": "1986-87 Fleer",
+    "year": "1986",
+    "maker": "Fleer",
+    "number": "69",
+    "file": "sports-69.png",
+    "reference_ten": false
+  },
+  {
+    "game": "sports",
+    "set": "1986-87 Fleer",
+    "year": "1986",
+    "maker": "Fleer",
+    "number": "29",
+    "file": "sports-29.png",
+    "reference_ten": false
+  }
+]

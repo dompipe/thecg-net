@@ -1,0 +1,514 @@
+/* The full page of one card (/card).
+   The chart inside it keeps the styles it already has in style.css. */
+
+.cp-body {
+  /* style.css locks the grader body to one screen with overflow: hidden.
+     This page is longer than one screen, so it scrolls. */
+  display: block;
+  height: auto;
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--bg-void);
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.cp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+}
+
+.cp-back {
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+}
+
+.cp-back:hover {
+  background: var(--bg-control-hover);
+}
+
+.cp-mark {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-main {
+  /* style.css lays the grader out as a two-column grid on main, and /card is a
+     main too. This page is one column, so it fills the width. */
+  display: block;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+  box-sizing: border-box;
+}
+
+.cp-main *,
+.cp-main *::before,
+.cp-main *::after {
+  box-sizing: border-box;
+}
+
+.cp-photo img,
+.cp-photo {
+  max-width: 100%;
+}
+
+.cp-mark-short {
+  display: none;
+}
+
+.cp-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 440px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .cp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cp-photo {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  padding: 12px;
+}
+
+.cp-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.cp-nophoto {
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.cp-name {
+  margin: 0 0 6px;
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.cp-num {
+  margin-left: 8px;
+  font-size: 18px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-line {
+  margin: 2px 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.cp-dim {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 18px 0 8px;
+}
+
+.cp-stat {
+  min-width: 110px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.cp-mine {
+  border-color: var(--emerald-border);
+  background: var(--emerald-bg);
+}
+
+.cp-key {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-val {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.cp-val i {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--amber-bright);
+  margin-left: 3px;
+}
+
+.cp-h2 {
+  margin: 26px 0 10px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.cp-chart {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  padding: 14px;
+}
+
+.cp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.cp-table th,
+.cp-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.cp-table th {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-table tbody tr:hover {
+  background: var(--bg-control);
+}
+
+.cp-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.cp-foot {
+  margin-top: 20px;
+}
+
+.cp-empty {
+  padding: 60px 0;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cp-empty a {
+  color: var(--emerald);
+}
+
+/* A table too wide for a phone slides inside its own box, so the page itself
+   never moves sideways. */
+.cp-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.cp-table-wrap .cp-table th:first-child,
+.cp-table-wrap .cp-table td:first-child {
+  padding-left: 12px;
+}
+
+.cp-table td,
+.cp-table th {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .cp-bar {
+    padding: 10px 12px;
+  }
+
+  .cp-mark-long {
+    display: none;
+  }
+
+  .cp-mark-short {
+    display: inline;
+  }
+
+  .cp-main {
+    padding: 14px 12px 48px;
+  }
+
+  .cp-grid {
+    gap: 18px;
+  }
+
+  .cp-photo {
+    padding: 8px;
+  }
+
+  .cp-name {
+    font-size: 23px;
+    line-height: 1.2;
+  }
+
+  .cp-num {
+    font-size: 15px;
+  }
+
+  .cp-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cp-stat {
+    min-width: 0;
+    padding: 9px 11px;
+  }
+
+  .cp-val {
+    font-size: 17px;
+  }
+
+  .cp-h2 {
+    margin: 20px 0 8px;
+    font-size: 13px;
+  }
+
+  .cp-chart {
+    padding: 10px 8px;
+  }
+
+  .cp-table {
+    font-size: 12.5px;
+  }
+
+  .cp-table th,
+  .cp-table td {
+    padding: 7px 9px;
+  }
+
+  .cp-note {
+    font-size: 12px;
+  }
+}
+
+/* The card's three printed facts, typed by the person. The page reads the card
+   again with exactly these, so a wrong read is corrected, never guessed. */
+.cp-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 14px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-elevated);
+}
+
+.cp-edit-title {
+  flex: 1 0 100%;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.cp-edit-field {
+  display: flex;
+  flex: 1 1 90px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.cp-edit-field input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-control);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.cp-edit-field input:focus-visible {
+  outline: none;
+  border-color: var(--emerald);
+}
+
+.cp-edit-go {
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border: 1px solid var(--emerald);
+  border-radius: 8px;
+  background: var(--emerald-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cp-edit-go:hover {
+  background: var(--bg-control-hover);
+}
+
+@media (max-width: 640px) {
+  .cp-edit-go {
+    flex: 1 0 100%;
+  }
+}
+
+/* The card selection: a number and a year can belong to more than one card, so
+   the page asks which one it is and lists them by name and number. */
+.cp-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 8, 12, 0.74);
+}
+
+.cp-modal-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(560px, 100%);
+  max-height: min(78vh, 720px);
+  padding: 18px 18px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+}
+
+.cp-modal-title {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.cp-modal-why,
+.cp-why {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.cp-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cp-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.cp-choice:hover,
+.cp-choice:focus-visible {
+  border-color: var(--emerald);
+  background: var(--emerald-bg);
+}
+
+.cp-choice-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cp-choice-num {
+  justify-self: end;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.cp-choice-set {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.cp-modal-close {
+  align-self: flex-end;
+  padding: 6px 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.cp-modal-close:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .cp-modal {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .cp-modal-box {
+    width: 100%;
+    max-height: 100vh;
+    height: 100%;
+    padding: 16px 14px 12px;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .cp-choice-name {
+    font-size: 13.5px;
+  }
+}

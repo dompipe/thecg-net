@@ -1,0 +1,189 @@
+# TCG Card Grader
+
+A web app for trading cards. Upload or photograph a card, confirm the outline,
+place the centering frame, and get a report for centering, corners, edges and
+surface on the front and back. It supports Pokémon, Magic: The Gathering, One
+Piece and sports cards, with BGS-style or PSA-style reports.
+
+The app also includes optional CardSight card identification and market data,
+sign-in with Google or a passkey, daily free grading time and a paid month pass,
+store banners, trade listings and chat, card search, PSA slab lookup, and PayPal
+pass and card-sale payments.
+
+## Requirements
+
+- Python 3.10 or newer
+- Packages in `requirements.txt`:
+  - Flask 3
+  - numpy
+  - Pillow
+  - `cardsightai` (CardSight identification, market and photos)
+  - `webauthn` (passkeys)
+
+## Run locally
+
+```bash
+python -m venv .venv
+.venv/Scripts/activate        # Windows; use source .venv/bin/activate on Linux/macOS
+pip install -r requirements.txt
+python app.py                 # http://127.0.0.1:5000
+```
+
+Optional settings can live in `deploy/site.env` or beside `app.py` as
+`site.env` (copy `deploy/site.env.example`). On a server, `passenger_wsgi.py` is
+the WSGI entry point for cPanel/Passenger.
+
+## How grading works
+
+Every measurement runs on the rectified card: the detected corners are warped
+to a fixed 1080 x 1512 pixel frame (standard 2.5 x 3.5 in / 63.5 x 88.9 mm
+card, aspect 1.4). Results are independent of photo angle and distance.
+
+| Area | Measurement |
+| --- | --- |
+| Centering | The four inner-frame lines give left/right and top/bottom border widths, the split in percent, and deviation from 50:50. The rounded card corners are excluded. |
+| Corners | Color distance from a local border-color model, hue break, whitening, missing material, and a straight-fold search. |
+| Edges | The same wear tests along each edge band, excluding corner patches. Printed patterns, keylines and large even-color border blocks are treated as design, not wear. |
+| Surface | Scratches, creases, fish eyes, specks and wear patches on the printed area, inside the frame lines. A fish eye is a small dark round print defect inside a light halo on quiet print. Scuffs inside a guide line are counted and named as surface wear, not edge or corner wear. |
+
+### Centering standards
+
+Centering uses the published tables in `grader/standards.py`:
+
+- **PSA-style** (front limit): 10 = 55/45, 9 = 60/40, 8 = 65/35, 7 = 70/30,
+  6 = 80/20, 5 and 4 = 85/15, 3 and 2 = 90/10, 1 = no limit. Back limits: 10 =
+  75/25, all lower grades = 90/10.
+- **BGS-style** (front limit): 10 = 52/48, 9.5 and 9 = 55/45, 8 = 60/40,
+  7 = 65/35, 6 = 70/30, 5 = 75/25, 4 = 80/20, 3 = 85/15, 2 = 90/10, 1 = no
+  limit. Back limits: 10 = 55/45, 9.5 = 60/40, 9 = 70/30, 8 = 80/20,
+  7 = 90/10, 6 and 5 = 95/5, 4 and below = no limit.
+
+A ratio of 55/45 is 5 points off 50:50. The worse axis and worse side decide
+the grade. Beckett's table prints 50/50 for a Pristine front, but measured BGS
+centering 10 slabs sit at 52/48 or better, so the BGS front 10 row uses 52/48
+(2 points off centre). It is the only published ratio widened here.
+
+A BGS card with four 10 subgrades shows **Black Label**. A card with three 10
+subgrades and one 9.5 shows **Pristine** (the gold label). Both use the same 10
+centering tolerance, 52/48 front and 55/45 back. A Pristine card gets a BGS
+overall grade of 10; otherwise the BGS-style overall grade is a weighted mean
+(centering 4, corners 3, edges 2, surface 1), rounded down to the half point and
+capped at 0.5 above the worst subgrade. PSA-style follows the lowest subgrade.
+Saved cards, trade cards, the dashboard and the card page show the BGS label
+and mark grades as estimates. When CardSight reads a BGS slab, its Black Label
+or Gold (Pristine) label tier sets the same pill, even if the photo estimate is
+lower. One save keeps both graded sides, so the back side shows in My list,
+trade, search, the dashboard and card details. The detail page also shows the
+saved other side photo while that side is visible. Every overall grade says
+estimate.
+
+Wear severity (0 = pristine, 100 = severe) maps to subgrades with
+`SEVERITY_BANDS` in `grader/scales.py` (10 at 1.0, 9.5 at 2.0, 9 at 3.5, down to
+1 at 100).
+
+An optional calibration profile (`calibration.json`, or the path in
+`CARDER_CALIBRATION`) can override the wear and centering bands from graded
+sample photos.
+
+### Printed border catalog
+
+`borders.csv` (or the path in `CARDER_BORDERS`) lists printed border widths in
+percent per game/set/card number and side, with `*` wildcards for sets. The
+catalog supplies the fixed printed width; the photo supplies the cut's split.
+The two are fitted into a centering frame, and a large difference from the
+listed width is reported as a warning.
+
+## API
+
+Pages return HTML. API routes return JSON unless noted:
+
+- `GET /api/health` - build id and readiness.
+- `POST /api/analyze` - analyze a photo or data URL; returns outline, frame,
+  metrics and findings.
+- `POST /api/identify` - identify a card and read a slab label via CardSight.
+- `POST /api/market` - population and price per grade via CardSight.
+- `POST /api/grade` - grade from measured sides using a scale and profile.
+- `GET /api/quota`, `POST /api/usage/time` - daily grading time and pass status.
+- `GET /api/photos`, `GET /my-photo/<filename>`, `GET /trade/photo/...` - photos.
+- `GET/POST /api/list`, `DELETE /api/list/<id>`, `DELETE /api/card/photo/<id>`,
+  `DELETE /api/photo/<filename>`, `GET /api/slab-lookup`, `GET /api/users`, `GET /api/chat/<key>`.
+  My list has card check boxes with action buttons to put cards for sale or take them
+  off sale, plus Delete picture controls for card pictures and saved pictures not on a card.
+- `POST /api/card/details/<id>`, `POST /api/sell/<id>`, `POST /api/card/sold/<id>`,
+  `POST /api/profile/paypal`, `POST /api/profile/contact`.
+- PayPal: `GET /paypal/pass`, `GET /paypal/seller`, `GET /paypal/store/<token>`,
+  `GET /paypal/seat/<key>`, `GET /pay/<owner_key>/<id>`, `GET /paypal/return`,
+  `GET /paypal/cancel`.
+- Pages: `/`, `/card`, `/trade`, `/search`, `/slab-lookup`, `/store`,
+  `/banner/<token>`, `/join`, `/login`, `/dashboard`, `/list`, `/pay`,
+  `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
+  `/buyer-protection`, `/seller-protection`.
+- Auth: `/auth/google`, `/auth/google/callback`, `/logout`, and
+  `/api/passkey/{register,login}/{options,finish}`, `/api/passkey/remove`.
+
+## Configuration
+
+Settings are read from the environment or `site.env`. Common names:
+
+- Site: `CARDER_SITE`, `CARDER_SITE_URL`, `CARDER_CONTACT`, `CARDER_OWNER`,
+  `CARDER_LAW`, `CARDER_HTTPS`, `CARDER_SETUP`.
+- Sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
+  `CARDER_SECRET`, `PASSKEY_ORIGIN`, `PASSKEY_RP_ID`.
+- CardSight: `CARDSIGHT_API_KEY` (or file `cardsight.key`).
+- Card photos: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`,
+  `BRAVE_SEARCH_API_KEY`.
+- Payments: `CARDER_PAY_URL`, `CARDER_PAYPAL_CLIENT_ID`,
+  `CARDER_PAYPAL_CLIENT_SECRET` (or `PAYPAL_CLIENT_ID` /
+  `PAYPAL_CLIENT_SECRET`), `PAYPAL_ENV` (`sandbox` for testing), `PAYPAL_API_BASE`,
+  `PAYPAL_PARTNER_BN_CODE`, `PAYPAL_ESCROW`, `PAYPAL_BUYER_PROTECTION_URL`,
+  `PAYPAL_SELLER_PROTECTION_URL`.
+- PSA slab lookup: `PSA_API_TOKEN`, `PSA_API_BASE`.
+- eBay sheet tool: `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`.
+- Paths: `CARDER_DATA` (data root, default `data`), `CARDER_CACHE`,
+  `CARDER_BORDERS`, `CARDER_CALIBRATION`, `CARDER_MARKET_CACHE`.
+- Debug: `CARDER_BORDER_DEBUG`, `CARDER_DAMAGE_DEBUG`.
+
+Never put secrets (`site.env`, `cardsight.key`, API tokens, keys) in a public
+archive or page. Dummy values for `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`,
+`PSA_API_TOKEN` and `CARDSIGHT_API_KEY` let configuration-dependent tests run
+without real keys.
+
+## Data and accounts
+
+Data is stored as small files under `CARDER_DATA` (default `data/`):
+accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
+chat, analytics and presence. Each signed-in account gets 45 free grading
+minutes per UTC day, then a $15 pass gives 30 days of unlimited grading and
+selling (one active pass per account; buying again extends it). Accounts in
+`UNLIMITED_EMAILS` in `grader/usage.py` have no limit.
+
+## Tools
+
+- `tools/build_zip.py` - build the deployment archive `carder.zip` (code and
+  static files only).
+- `tools/calibrate.py` - fit a calibration profile from labelled slab photos.
+- `tools/daily_tens.py` - daily card discovery/calibration job.
+- `tools/border_check.py`, `border_truth.py`, `wear_probe.py` - border and wear
+  diagnostics.
+- `tools/add_pass.py`, `mark_seller_paid.py` - manual account helpers.
+- `tools/ebay_sheet.py` - build an eBay listing sheet.
+- `tools/cutout.py`, `google_link.py`, `daily_task.py` - utility scripts.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+The suite covers grading math, image measurements, API routes, accounts, trade,
+store banners, passkeys and integrations (external calls are mocked). Some tests
+expect optional settings; set placeholder values if no `site.env` is present:
+
+```bash
+PAYPAL_CLIENT_ID=test PAYPAL_CLIENT_SECRET=test \
+PSA_API_TOKEN=test CARDSIGHT_API_KEY=test \
+python -m unittest discover -s tests -t .
+```
+
+This project is an independent measurement aid and is not affiliated with PSA,
+Beckett (BGS), CGC or any grading company. Grades are estimates from photos.

@@ -1,0 +1,12 @@
+[Unit]
+Description=TheCG daily ten-card grading run
+After=thecg.service
+
+[Service]
+Type=oneshot
+User=carder
+WorkingDirectory=/var/www/thecg.net
+# Optional environment for the run, such as CARDSIGHT_API_KEY. Leave the file
+# out and the run still grades its ten cards; only the CardSight read is skipped.
+EnvironmentFile=-/var/www/thecg.net/tens.env
+ExecStart=/var/www/thecg.net/.venv/bin/python tools/daily_tens.py

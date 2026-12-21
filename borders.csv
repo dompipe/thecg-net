@@ -1,0 +1,6 @@
+game,set,number,side,border_left_pct,border_right_pct,border_top_pct,border_bottom_pct,source,note
+magic,Alpha,*,front,5.25,5.25,3.76,3.76,40 images,"3.31 mm border from 34 of 40 scans, +/-0.02 pct"
+pokemon,Base Set,*,front,3.26,3.26,2.33,2.33,39 images,"2.05 mm border from 35 of 39 scans, +/-0.03 pct"
+pokemon,Fossil,*,front,2.75,2.75,1.97,1.97,40 images,"1.74 mm border from 35 of 40 scans, +/-0.03 pct"
+pokemon,Jungle,*,front,2.84,2.84,2.03,2.03,40 images,"1.79 mm border from 39 of 40 scans, +/-0.03 pct"
+sports,1986-87 Fleer,1,front,4.9,4.9,3.51,3.51,1.png,"one photo, +/-0.33 pct"

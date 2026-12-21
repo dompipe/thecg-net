@@ -1,0 +1,6542 @@
+/* Card grader client. */
+(() => {
+  "use strict";
+
+  const API = (window.APP_BASE || "").replace(/\/$/, "");
+  // The server decodes a photo at its own resolution up to MAX_SOURCE_SIDE
+  // (6000 px in grader/imaging.py); a capture is only redrawn when it goes past
+  // that, so a phone's full-resolution JPEG is never resized or re-encoded.
+  const MAX_SEND_SIDE = 6000;
+  // Base64 adds a third to the bytes and the JSON body is capped at 48 MB in
+  // app.py, so a capture is measured against this before it is sent.
+  const MAX_SEND_CHARS = 44 * 1000 * 1000;
+  const SEND_AS_IS = /^data:image\/(?:jpeg|png|webp);base64,/;
+  // iPhone Safari caps a canvas at about 4096 x 4096 pixels (16.7 MP). A frame
+  // copied from the camera stream is kept under this area, and sent as JPEG:
+  // a PNG of a phone frame takes many seconds to make and is far too big to send.
+  const MAX_CANVAS_PIXELS = 16 * 1000 * 1000;
+  // A PNG of a big canvas is slow to make and fills the upload cap, so only a
+  // small redrawn photo starts as PNG. Larger ones start as high-quality JPEG.
+  const MAX_PNG_PIXELS = 4 * 1000 * 1000;
+  const MIN_GAP = 36;
+  // Longest an upload may wait for an answer before it is given up.
+  const POST_TIMEOUT_MS = 240000;
+  const PERIMETER_MAX = 30;
+  // Outside border (the strip from the perimeter guide to the card edge).
+  // Edge points are the weighted centre of brightness/colour change across a
+  // 3 px band; a least-squares parabola per side gives the smooth edge. A line
+  // is counted only in a run of OUTSIDE_MIN_RUN off lines, or alone when at
+  // least OUTSIDE_SINGLE_PX off. Grade drops by OUTSIDE_PX_WEIGHT per whole
+  // pixel off the curve, scaled by the guide distance. A line over
+  // OUTSIDE_JUMP_PCT from the curve turns red but keeps its weighted grade.
+  const OUTSIDE_GUIDE_PX = 10;
+  // Least depth of the painted band along the edges in the grade view (screen
+  // px), and the run-up to it before each corner so the corners stay as they
+  // are. At the fit zoom the 10 px strip is only a few screen pixels deep.
+  const OUTSIDE_BAND_PX = 12;
+  const OUTSIDE_BAND_TAPER_PX = 16;
+  const OUTSIDE_SEARCH_OUT = 30;  // photo px outside the edge line where the edge search starts
+  const OUTSIDE_SEARCH_IN = 8;    // photo px inside the edge line where it ends
+  const OUTSIDE_COLOUR_W = 2.5;   // weight of the colour-spread change beside the brightness change
+  const OUTSIDE_MIN_GRAD = 18;    // lowest edge strength that starts an edge (3-px smoothed)
+  const OUTSIDE_NOISE_K = 1.5;    // edge strength follows the photo's median change strength by this factor
+  const OUTSIDE_KEEP_PX = 3;      // a line further than this from the side's edge is read again
+  const OUTSIDE_EDGE_PX = 3;      // half-width of the edge band the edge point is the centre of
+  const OUTSIDE_MID_K = 0.5;      // a midline edge must reach this share of the side's middle change strength
+  const OUTSIDE_JUMP_PCT = 50;    // share of the guide distance that marks a counted line red
+  const OUTSIDE_PX_WEIGHT = 1;    // grade points lost per whole pixel off on the 10 px guide
+  const OUTSIDE_MIN_RUN = 3;      // off lines in a row on a side before they count
+  const OUTSIDE_SINGLE_PX = 2.5;  // one line this far off the smooth line counts alone
+  // (The border wear grader has its own run rule with a 2.5x threshold test in
+  // grader/defects.py; these two rules are separate measures.)
+  const OUTSIDE_WORK_SIDE = 2400;
+  const OUTSIDE_COLOURS = {
+    smooth: "#22c55e", // edge on the smooth line, or a skipped line: no deviation
+    near: "#38bdf8",   // too little: edge nearer the guide than the smooth line
+    far: "#f59e0b",    // too far: edge farther from the guide than the smooth line
+    over: "#ef4444",   // deviation over 50% away from the smooth line
+    none: "#a78bfa",   // no card edge found on this line
+  };
+  // How far a side's middle may be dragged off its chord, as a fraction of the
+  // card's short side. The server clamps to the same figure.
+  const BOW_MAX_FRAC = 0.2;
+  // Measured size bars on the bottom and right of the card. A card is
+  // 2.5 x 3.5 in (63.5 x 88.9 mm), height / width = 1.4. Width sets the scale
+  // because a photo has no ruler; the height is measured against it.
+  const CARD_WIDTH_IN = 2.5;
+  const CARD_HEIGHT_IN = 3.5;
+  const CARD_WIDTH_MM = 63.5;
+  const CARD_HEIGHT_MM = 88.9;
+  const CARD_ASPECT = CARD_HEIGHT_IN / CARD_WIDTH_IN;
+  const CARD_ASPECT_TOL = 0.03;
+  const METRIC_ROOM_PX = 44;
+  const METRIC_OUTLINE_ROOM_PX = 84;
+  const FILTER_ORDER = ["true", "colour", "limbo", "surface", "edges"];
+  // Colour view: the card is dimmed under the contour map, on the stage and in
+  // the loupe composite, so the band colours read clearly.
+  const COLOUR_DIM = "rgba(5, 8, 13, 0.55)";
+  const LOUPE_MAGS = [3, 5, 8, 12, 18];
+  // Deepest the stage zooms. At fit a card pixel is under one screen pixel, so
+  // this is roughly 18 screen pixels per card pixel - enough to read a single
+  // flagged pixel with the Pixels grid on.
+  const MAX_ZOOM = 40;
+  // Surface is graded at 10x, the power card graders judge surface at (CGC's
+  // top grade is flawless under 10x). Findings open at no more than that; the
+  // stage itself can still be magnified further for inspection.
+  const GRADE_ZOOM = 10;
+
+  const $ = (sel) => document.querySelector(sel);
+  const canvas = $("#stage");
+  const ctx = canvas.getContext("2d");
+  const stageWrap = $("#canvas-wrap");
+  const panel = $("#panel");
+
+  const state = {
+    side: "front",
+    photos: { front: null, back: null },
+    results: { front: null, back: null },
+    frames: { front: null, back: null },
+    frameDirty: { front: false, back: false },
+    analyzeSeq: { front: 0, back: 0 },   // the latest analysis asked for on a side
+    lastCameraHash: "",                    // bytes of the last phone camera capture
+    grades: null,
+    identify: null,
+    readFor: { front: null, back: null },  // the photo CardSight has named
+    readTries: { front: 0, back: 0 },      // automatic reads made for this photo
+    market: null,      // /api/market answer for the card in the panel
+    marketKey: "",    // the card the answer is for, so it is read once
+    game: "",          // set from the chosen set, not by hand
+    sets: [],
+    scale: "bgs",
+    cornerShape: "round",   // "square" draws no corner shape on the stage
+    outline: false,
+    outlineGrasped: false,
+    rawPeek: false,
+    splitAt: 0.5,
+    showDefects: true,
+    pixels: false,
+    excludePick: false,
+    ignored: { front: [], back: [] },
+    growth: { front: 0, back: 0 },
+    // The outline request that made the result on each side, so a saved card
+    // can ask for the same outline again and get the guide back in place.
+    guideReq: { front: null, back: null },
+    // The outline the four card edges were last detected on, and how far each
+    // side has been moved from it by hand: [lateral, longitudinal] photo px.
+    edgeBase: { front: null, back: null },
+    // Perimeter scaling: how far each side of the guide outline is pushed out,
+    // in photo pixels, on the card's width and on its length.
+    scaleShift: { front: null, back: null },
+    pixMap: null,
+    colourComp: null,  // {src, canvas}: dimmed card + colour map, for the loupe
+    filter: "true",
+    pixel: false,
+    loupe: false,
+    loupeZoom: 8,
+    view: { z: 1, x: 0.5, y: 0.5 },
+    drag: null,
+    selected: { kind: "line", id: "left" },
+    selectedOutlineCorner: 0,
+    // The card edge picked with its blue bar, so the arrow keys can move it.
+    selectedOutlineEdge: null,
+    draftQuad: null,
+    bowDraft: null,
+    focusTarget: null,
+    focusRaf: 0,
+    imgs: new Map(),
+    filterCache: new Map(),
+    lumaCache: new Map(),   // photo brightness planes for the outside-border strip
+    gradeTimer: null,
+    busy: 0,
+    saveBusy: false,
+    pointer: null,
+    hover: null,
+    drawToken: 0,
+  };
+
+  const hitList = [];
+
+  /* ------------------------------------------------------------- utilities */
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function fmtGrade(g) {
+    if (g == null || Number.isNaN(g)) return "–";
+    return Number.isInteger(g) ? String(g) : g.toFixed(1);
+  }
+
+  function gradeClass(g) {
+    if (g == null) return "";
+    if (g >= 9.5) return "grade-good";
+    if (g >= 8) return "grade-mid";
+    return "grade-low";
+  }
+
+  function slabTierClass(g) {
+    if (g == null) return "";
+    if (g >= 9.5) return "gem";
+    if (g >= 8) return "mid";
+    return "low";
+  }
+
+  function validDesignation(value) {
+    if (value === "Black Label" || value === "Pristine") return value;
+    const key = String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ");
+    if (key === "black" || key === "black label") return "Black Label";
+    if (key === "gold" || key === "gold label" || key === "pristine") return "Pristine";
+    return "";
+  }
+
+  // The label tier CardSight read on a BGS slab, when there is one.
+  function slabDesignation() {
+    const slab = state.identify && state.identify.grading;
+    return validDesignation(slab && (slab.designation || slab.label_tier));
+  }
+
+  // The pill a card shows: only BGS has these tiers. The slab label wins when
+  // CardSight read one; otherwise the app's own subgrades decide.
+  function shownDesignation(hero, grades) {
+    const scale = (grades && grades.scale) || state.scale;
+    if (scale !== "bgs") return "";
+    return slabDesignation() || validDesignation(hero && hero.designation);
+  }
+
+  function gradeBarClass(g) {
+    if (g == null) return "mid";
+    if (g >= 9.5) return "good";
+    if (g >= 8) return "mid";
+    return "low";
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }[c]));
+  }
+
+  function toast(msg, kind = "error") {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.className = "toast" + (kind === "info" ? " info" : "");
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.hidden = true; }, 6500);
+  }
+
+  const QUOTA_FLUSH_SECONDS = 5;
+  const QUOTA_TICK_MS = 200;
+  const QUOTA_TICK_CAP_SECONDS = 5;
+  const CENTERING_IDLE_MS = 5000;
+  const ALARM_RING_MS = 6000;
+  const ALARM_ICON_SVG = '<svg class="alarm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<path d="M5.1 6.4 2.8 4.1M18.9 6.4l2.3-2.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+    + '<path d="M4.3 7.6a8 8 0 0 1 3.7-3.1M19.7 7.6a8 8 0 0 0-3.7-3.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="13" r="7.3" fill="none" stroke="currentColor" stroke-width="1.8"/>'
+    + '<path d="M12 9.2v3.8l2.4 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<path d="M7.5 19.4 6.2 21.2M16.5 19.4l1.3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+    + '</svg>';
+  const alarm = { ringUntil: 0, audio: null, oscs: [], visualTimer: null };
+  const GRADING_PATHS = new Set(["/api/analyze", "/api/grade", "/api/identify"]);
+  const quotaClock = {
+    quota: null,
+    remaining: 0,
+    owed: 0,
+    source: "camera",
+    flushBusy: false,
+    retryAt: 0,
+    cameraActive: false,
+    centeringUntil: 0,
+    gradingInflight: 0,
+    loadStart: 0,
+    loadCharged: 0,
+    lastTickAt: 0,
+    renderKey: "",
+    wasPositive: false,
+    emptyAnnounced: false,
+    lastSync: 0,
+    midnightTimer: null,
+    nativeStop: null,
+  };
+
+  function quotaClockText(seconds) {
+    const total = Math.max(0, Math.ceil((Number(seconds) || 0) - 1e-6));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${mins}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function quotaRinging() {
+    return alarm.ringUntil > 0 && performance.now() < alarm.ringUntil;
+  }
+
+  function stopAlarmSound() {
+    for (const osc of alarm.oscs) {
+      try { osc.stop(); } catch (_) { /* already stopped */ }
+    }
+    alarm.oscs = [];
+  }
+
+  function silenceAlarm() {
+    clearTimeout(alarm.visualTimer);
+    alarm.ringUntil = 0;
+    stopAlarmSound();
+  }
+
+  function stopAlarmRing() {
+    if (!alarm.ringUntil) return;
+    silenceAlarm();
+    renderQuota(true);
+  }
+
+  function unlockAlarmAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!alarm.audio) alarm.audio = new Ctx();
+      if (alarm.audio.state === "suspended") {
+        const resumed = alarm.audio.resume();
+        if (resumed && resumed.catch) resumed.catch(() => {});
+      }
+    } catch (_) { /* sound is optional; the visual ring still works */ }
+  }
+
+  function ringAlarmSound() {
+    try {
+      unlockAlarmAudio();
+      const ctx = alarm.audio;
+      if (!ctx) return;
+      stopAlarmSound();
+      const t0 = ctx.currentTime + 0.04;
+      for (let i = 0; i < 8; i++) {
+        const t = t0 + i * 0.23;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(i % 2 ? 988 : 1319, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.045, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.17);
+        alarm.oscs.push(osc);
+      }
+    } catch (_) { /* the visual ring still works */ }
+  }
+
+  function startAlarmRing() {
+    alarm.ringUntil = performance.now() + ALARM_RING_MS;
+    clearTimeout(alarm.visualTimer);
+    ringAlarmSound();
+    alarm.visualTimer = setTimeout(() => {
+      alarm.ringUntil = 0;
+      stopAlarmSound();
+      renderQuota(true);
+    }, ALARM_RING_MS);
+    renderQuota(true);
+  }
+
+  function alarmFace(clockText, label, stoppable = false) {
+    const face = document.createElement("span");
+    face.className = "alarm-face";
+    if (stoppable) {
+      const stop = document.createElement("button");
+      stop.type = "button";
+      stop.className = "alarm-bell-btn";
+      stop.setAttribute("aria-label", "Stop alarm");
+      stop.title = "Stop alarm";
+      stop.innerHTML = ALARM_ICON_SVG;
+      face.appendChild(stop);
+    } else {
+      face.innerHTML = ALARM_ICON_SVG;
+    }
+    const digits = document.createElement("span");
+    digits.className = "alarm-digits";
+    const parts = String(clockText).split(":");
+    const mm = document.createElement("span");
+    mm.textContent = parts[0] || "0";
+    const colon = document.createElement("span");
+    colon.className = "alarm-colon";
+    colon.textContent = ":";
+    const ss = document.createElement("span");
+    ss.textContent = parts[1] || "00";
+    digits.append(mm, colon, ss);
+    const labelEl = document.createElement("span");
+    labelEl.className = "alarm-label";
+    labelEl.textContent = label;
+    face.append(digits, document.createTextNode(" "), labelEl);
+    return face;
+  }
+
+  function quotaTickActive() {
+    return quotaClock.cameraActive
+      || performance.now() < quotaClock.centeringUntil
+      || quotaClock.gradingInflight > 0
+      || state.busy > 0;
+  }
+
+  function quotaPassTerms(q) {
+    const price = q.pass_price != null ? q.pass_price : 15;
+    const days = Math.round(Number(q.pass_days) || 30);
+    return { price, days };
+  }
+
+  function renderSeatQuota(q, el, camEl, force) {
+    const { price, days: passDays } = quotaPassTerms(q);
+    const pay = q.seat_pay_url || "";
+    const key = `s|${pay}|${price}|${passDays}`;
+    if (!force && key === quotaClock.renderKey) return;
+    quotaClock.renderKey = key;
+    silenceAlarm();
+    el.classList.remove("quota-empty", "running", "low", "ringing");
+    el.classList.add("quota-empty");
+    const tip = `This store seat has no paid month. Pay $${price} for ${passDays} days to grade and sell again.`;
+    el.textContent = "Store seat: not paid";
+    if (pay) {
+      el.appendChild(document.createTextNode(" \u00b7 "));
+      const a = document.createElement("a");
+      a.href = pay;
+      a.textContent = `Pay $${price} for ${passDays} days`;
+      el.appendChild(a);
+    }
+    el.title = tip;
+    if (camEl) {
+      camEl.textContent = "Store seat: not paid";
+      camEl.title = tip;
+      camEl.classList.remove("quota-empty", "running", "low", "ringing");
+      camEl.classList.add("quota-empty");
+    }
+  }
+
+  function renderUnlimitedQuota(q, el, camEl, force) {
+    const { price, days: passDays } = quotaPassTerms(q);
+    const key = `u|${q.unlimited_reason || ""}|${q.pass_days_left || 0}|${price}|${passDays}`;
+    if (!force && key === quotaClock.renderKey) return;
+    quotaClock.renderKey = key;
+    silenceAlarm();
+    el.classList.remove("quota-empty", "running", "low", "ringing");
+    const reason = q.unlimited_reason;
+    if (reason === "seller") {
+      el.textContent = "Unlimited grading (month paid)";
+      el.title = "Your seller month is paid, so grading is included for the rest of the month.";
+    } else if (reason === "pass") {
+      const days = Math.max(0, Math.round(Number(q.pass_days_left) || 0));
+      el.textContent = days
+        ? `Unlimited grading (${days} day${days === 1 ? "" : "s"} left)`
+        : "Unlimited grading";
+      el.title = `Your $${price} month pass gives ${passDays} days of grading and selling. ${days ? days + " days left." : "Pass active."}`;
+    } else {
+      el.textContent = "Unlimited grading";
+      el.title = "Grading has no limit for this account.";
+    }
+    if (camEl) {
+      camEl.textContent = "Unlimited grading";
+      camEl.title = el.title;
+      camEl.classList.remove("quota-empty", "running", "low", "ringing");
+    }
+  }
+
+  function paintTimedCam(camEl, left, tip, running, low) {
+    if (!camEl) return;
+    camEl.textContent = "";
+    camEl.appendChild(alarmFace(quotaClockText(left), "left today"));
+    camEl.title = tip;
+    camEl.classList.remove("quota-empty", "running", "low", "ringing");
+    if (left <= 0) camEl.classList.add("quota-empty");
+    else {
+      if (running) camEl.classList.add("running");
+      if (low) camEl.classList.add("low");
+    }
+  }
+
+  function outOfTimeTitle(q, paypal, price, days, freeMins) {
+    return paypal
+      ? (q.guest
+          ? `Sign in and pay $${price} for ${days} days. Your cards and photos are kept for you. `
+          : `$${price} gives you ${days} days of grading and selling. `)
+        + `PayPal adds the days when the payment is complete. ${freeMins} free minutes start again tomorrow (UTC).`
+      : window.CONTACT
+        ? `$${price} gives you ${days} days of grading and selling. After you pay, send the receipt to ${window.CONTACT} to add the days to your account.`
+        : `$${price} gives you ${days} days of grading and selling.`;
+  }
+
+  function renderOutOfTime(el, q, ringing, price, days, freeMins, tip) {
+    el.classList.add("quota-empty");
+    if (ringing) el.classList.add("ringing");
+    const paypal = !!window.PAYPAL_READY;
+    const pay = paypal ? "/paypal/pass" : (q.pay_url || window.PAY_URL || "");
+    el.textContent = "";
+    el.appendChild(alarmFace("0:00", "left today", ringing));
+    const stopHint = ringing ? " Click the alarm clock to stop the ring." : "";
+    if (!pay) {
+      el.appendChild(document.createTextNode(` \u00b7 ${freeMins} free minutes start again tomorrow (UTC)`));
+      el.title = tip + stopHint;
+      return;
+    }
+    el.appendChild(document.createTextNode(" \u00b7 "));
+    const a = document.createElement("a");
+    a.href = pay;
+    if (!paypal) {
+      a.target = "_blank";
+      a.rel = "noopener";
+    }
+    a.textContent = (q.guest && paypal)
+      ? `Sign in and pay $${price} for ${days} days`
+      : `Get ${days} days for $${price}`;
+    el.appendChild(a);
+    el.title = outOfTimeTitle(q, paypal, price, days, freeMins) + stopHint;
+  }
+
+  function renderTimedQuota(q, el, camEl, force) {
+    const left = Math.max(0, quotaClock.remaining);
+    const { price, days } = quotaPassTerms(q);
+    const freeMins = Math.round((Number(q.free_seconds) || 2700) / 60);
+    const running = quotaTickActive() && left > 0;
+    const low = left > 0 && left <= 60;
+    const ringing = left <= 0 && quotaRinging();
+    const key = `l|${quotaClockText(left)}|${left <= 0 ? 1 : 0}|${running ? 1 : 0}|${low ? 1 : 0}|${ringing ? 1 : 0}|${price}|${days}|${freeMins}`;
+    if (!force && key === quotaClock.renderKey) return;
+    quotaClock.renderKey = key;
+    el.classList.remove("quota-empty", "running", "low", "ringing");
+    const tip = `${freeMins} free minutes each day (UTC). $${price} gives you ${days} days of grading and selling. `
+      + "The counter runs down while the camera is open, while you use the centering tool, and while a grade loads.";
+    paintTimedCam(camEl, left, tip, running, low);
+    if (left <= 0) {
+      renderOutOfTime(el, q, ringing, price, days, freeMins, tip);
+      return;
+    }
+    el.textContent = "";
+    el.appendChild(alarmFace(quotaClockText(left), "left today"));
+    el.title = tip;
+    if (running) el.classList.add("running");
+    if (low) el.classList.add("low");
+  }
+
+  function renderQuota(force = false) {
+    const q = window.QUOTA;
+    const el = $("#quota-chip");
+    if (!q || !el) return;
+    const camEl = $("#cam-quota");
+    if (q.seat_blocked) renderSeatQuota(q, el, camEl, force);
+    else if (q.unlimited) renderUnlimitedQuota(q, el, camEl, force);
+    else renderTimedQuota(q, el, camEl, force);
+  }
+
+  function announceQuotaOut() {
+    const q = window.QUOTA;
+    if (!q || q.unlimited) return;
+    if (q.seat_blocked) {
+      const price = q.pass_price != null ? q.pass_price : 15;
+      const days = Math.round(Number(q.pass_days) || 30);
+      toast(`Your store seat has no paid month. Pay $${price} for ${days} days to grade and sell again.`);
+      return;
+    }
+    const freeMins = Math.round((Number(q.free_seconds) || 2700) / 60);
+    const price = q.pass_price != null ? q.pass_price : 15;
+    const days = Math.round(Number(q.pass_days) || 30);
+    if (q.guest) {
+      toast(`Your ${freeMins} free minutes today are used. Sign in and pay $${price} for ${days} days of grading and selling. `
+        + "Your cards and photos are kept for you.");
+      return;
+    }
+    toast(`Your ${freeMins} free minutes today are used. $${price} gives you ${days} days of grading and selling. `
+      + "Free time starts again tomorrow (UTC).");
+  }
+
+  function handleQuotaEmpty() {
+    const q = window.QUOTA;
+    if (!q || q.unlimited || quotaClock.remaining > 0) return;
+    if (q.seat_blocked) { renderQuota(true); return; }
+    const first = !quotaClock.emptyAnnounced;
+    quotaClock.emptyAnnounced = true;
+    quotaClock.wasPositive = false;
+    if (quotaClock.nativeStop) quotaClock.nativeStop();
+    if (quotaClock.cameraActive) closeCamera();
+    quotaClock.centeringUntil = 0;
+    renderQuota(true);
+    flushUsage(true);
+    if (first) {
+      startAlarmRing();
+      announceQuotaOut();
+    }
+  }
+
+  function syncQuota(q) {
+    if (!q) return;
+    const previous = quotaClock.quota;
+    const dayChanged = !!(previous && previous.day && q.day && previous.day !== q.day);
+    quotaClock.quota = q;
+    window.QUOTA = q;
+    quotaClock.lastSync = Date.now();
+    if (dayChanged) {
+      // Yesterday's unsent seconds are not charged to the new UTC day.
+      silenceAlarm();
+      quotaClock.owed = 0;
+      quotaClock.retryAt = 0;
+      quotaClock.wasPositive = false;
+      quotaClock.emptyAnnounced = false;
+    }
+    if (q.seat_blocked) {
+      silenceAlarm();
+      if (quotaClock.cameraActive) closeCamera();
+      quotaClock.centeringUntil = 0;
+      quotaClock.remaining = 0;
+      quotaClock.owed = 0;
+      quotaClock.wasPositive = false;
+      quotaClock.emptyAnnounced = true;
+      renderQuota(true);
+      return;
+    }
+    const wasPositive = quotaClock.wasPositive;
+    if (q.unlimited) {
+      silenceAlarm();
+      quotaClock.remaining = 0;
+      quotaClock.owed = 0;
+      quotaClock.wasPositive = true;
+      quotaClock.emptyAnnounced = false;
+      renderQuota(true);
+      return;
+    }
+    const serverLeft = Math.max(0, Number(q.remaining_seconds) || 0);
+    const target = Math.max(0, serverLeft - quotaClock.owed);
+    quotaClock.remaining = (quotaClock.gradingInflight > 0 && wasPositive)
+      ? Math.min(quotaClock.remaining, target)
+      : target;
+    const positive = quotaClock.remaining > 0;
+    quotaClock.wasPositive = positive;
+    if (positive) {
+      silenceAlarm();
+      quotaClock.emptyAnnounced = false;
+    }
+    renderQuota(true);
+    if (!positive && wasPositive && !quotaClock.emptyAnnounced) {
+      handleQuotaEmpty();
+    }
+  }
+
+  async function refreshQuota() {
+    if (!window.QUOTA) return false;
+    try {
+      const res = await fetch(API + "/api/quota", { credentials: "same-origin" });
+      const data = await res.json();
+      if (res.ok && data.quota) {
+        syncQuota(data.quota);
+        return true;
+      }
+    } catch (_) { /* try again soon */ }
+    return false;
+  }
+
+  function scheduleMidnightRefresh() {
+    clearTimeout(quotaClock.midnightTimer);
+    if (!window.QUOTA) return;
+    const now = new Date();
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 2);
+    const refreshAtMidnight = () => {
+      refreshQuota().then((ok) => {
+        if (ok) scheduleMidnightRefresh();
+        else quotaClock.midnightTimer = setTimeout(refreshAtMidnight, 60000);
+      });
+    };
+    quotaClock.midnightTimer = setTimeout(refreshAtMidnight, Math.max(1000, next - Date.now()));
+  }
+
+  function beaconUsage(seconds, source) {
+    if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function"
+        || typeof Blob !== "function") return false;
+    try {
+      const blob = new Blob([JSON.stringify({
+        seconds: Math.round(seconds * 100) / 100,
+        source,
+      })], { type: "application/json" });
+      return navigator.sendBeacon(API + "/api/usage/time", blob);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function flushUsage(force = false, useBeacon = false) {
+    if (quotaClock.owed < 0.05) return;
+    if (!window.QUOTA || window.QUOTA.unlimited || window.QUOTA.seat_blocked) {
+      quotaClock.owed = 0;
+      return;
+    }
+    if (useBeacon) {
+      const sentNow = quotaClock.owed;
+      if (beaconUsage(sentNow, quotaClock.source)) {
+        quotaClock.owed = Math.max(0, quotaClock.owed - sentNow);
+        return;
+      }
+      quotaClock.retryAt = 0;
+      if (quotaClock.flushBusy) return;
+    }
+    if (quotaClock.flushBusy) {
+      if (force) {
+        const sentNow = quotaClock.owed;
+        if (beaconUsage(sentNow, quotaClock.source)) {
+          quotaClock.owed = Math.max(0, quotaClock.owed - sentNow);
+        }
+      }
+      return;
+    }
+    if (!force && performance.now() < quotaClock.retryAt) return;
+    if (force) quotaClock.retryAt = 0;
+    const sent = Math.min(30, quotaClock.owed);
+    const source = quotaClock.source;
+    quotaClock.owed = Math.max(0, quotaClock.owed - sent);
+    quotaClock.flushBusy = true;
+    fetch(API + "/api/usage/time", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      keepalive: true,
+      body: JSON.stringify({ seconds: Math.round(sent * 100) / 100, source }),
+    }).then(async (res) => {
+      let data = {};
+      try { data = await res.json(); } catch (_) { /* non-JSON answer */ }
+      quotaClock.flushBusy = false;
+      quotaClock.retryAt = 0;
+      if (res.status === 402) {
+        quotaClock.owed = 0;
+        if (data.quota) syncQuota(data.quota);
+        if (data.seat_blocked || (data.quota && data.quota.seat_blocked)) {
+          renderQuota(true);
+          return;
+        }
+        quotaClock.remaining = 0;
+        renderQuota(true);
+        handleQuotaEmpty();
+        return;
+      }
+      if (res.ok && data.quota) {
+        syncQuota(data.quota);
+      } else {
+        quotaClock.owed += sent;
+        quotaClock.retryAt = performance.now() + 5000;
+        return;
+      }
+      if (quotaClock.owed >= 0.1 && (force || quotaClock.owed >= QUOTA_FLUSH_SECONDS)) {
+        flushUsage(false);
+      }
+    }).catch(() => {
+      quotaClock.flushBusy = false;
+      quotaClock.owed += sent;
+      quotaClock.retryAt = performance.now() + 5000;
+    });
+  }
+
+  function quotaTick() {
+    const now = performance.now();
+    const last = quotaClock.lastTickAt;
+    quotaClock.lastTickAt = now;
+    const dt = last ? Math.min(QUOTA_TICK_CAP_SECONDS, Math.max(0, (now - last) / 1000)) : 0;
+    if (!window.QUOTA || window.QUOTA.unlimited || window.QUOTA.seat_blocked) return;
+    const camera = quotaClock.cameraActive;
+    const centering = now < quotaClock.centeringUntil;
+    const requestLoading = quotaClock.gradingInflight > 0;
+    const prepLoading = !requestLoading && state.busy > 0;
+    const grading = requestLoading || prepLoading;
+    const clientActive = camera || centering;
+    const active = clientActive || grading;
+    if (active && quotaClock.remaining > 0 && dt > 0) {
+      quotaClock.remaining = Math.max(0, quotaClock.remaining - dt);
+      if (requestLoading) {
+        // Wall time for the load is added once when the last request finishes.
+      } else if (clientActive) {
+        quotaClock.owed += dt;
+        quotaClock.source = camera ? "camera" : "centering";
+      } else if (prepLoading) {
+        quotaClock.owed += dt;
+        quotaClock.source = "load";
+      }
+    }
+    if (quotaClock.remaining <= 0 && quotaClock.wasPositive) {
+      if (clientActive || (!grading && !quotaClock.emptyAnnounced)) {
+        handleQuotaEmpty();
+        return;
+      }
+    }
+    renderQuota(false);
+    if (quotaClock.owed >= QUOTA_FLUSH_SECONDS) {
+      flushUsage(false);
+    } else if (!active && quotaClock.owed >= 0.1) {
+      flushUsage(false);
+    }
+  }
+
+  function quotaAllowsUse() {
+    const q = window.QUOTA;
+    if (!q || q.unlimited) return true;
+    if (q.seat_blocked) {
+      announceQuotaOut();
+      return false;
+    }
+    if (quotaClock.remaining > 0) return true;
+    announceQuotaOut();
+    return false;
+  }
+
+  function touchCentering() {
+    if (!quotaAllowsUse()) return false;
+    unlockAlarmAudio();
+    quotaClock.centeringUntil = performance.now() + CENTERING_IDLE_MS;
+    return true;
+  }
+
+  function beginCameraUse() {
+    if (!quotaAllowsUse()) return false;
+    quotaClock.cameraActive = true;
+    renderQuota(false);
+    return true;
+  }
+
+  function endCameraUse() {
+    if (!quotaClock.cameraActive) return;
+    quotaClock.cameraActive = false;
+    renderQuota(false);
+    if (quotaClock.owed >= 0.1) flushUsage(false);
+  }
+
+  function setBusy(delta, label) {
+    state.busy = Math.max(0, state.busy + delta);
+    if (label) $("#busy-text").textContent = label;
+    else if (state.busy === 0) $("#busy-text").textContent = "Analysing…";
+    $("#busy").hidden = state.busy === 0;
+  }
+
+  async function postJSON(path, body) {
+    const target = API + path;
+    const grading = GRADING_PATHS.has(path);
+    const loadStart = performance.now();
+    let loadChargedHere = 0;
+    if (grading) {
+      if (quotaClock.gradingInflight === 0) {
+        quotaClock.loadStart = loadStart;
+        quotaClock.loadCharged = 0;
+      }
+      quotaClock.gradingInflight += 1;
+    }
+    try {
+      // A phone on a slow link can stall an upload with no answer at all, which
+      // would leave the busy overlay up for good; the wait is given a limit.
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), POST_TIMEOUT_MS);
+      let res;
+      try {
+        res = await fetch(target, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: stop.signal,
+        });
+      } catch (e) {
+        clearTimeout(timer);
+        if (e && e.name === "AbortError") {
+          throw new Error(`The request took too long. Try again, or use a smaller photo.`);
+        }
+        throw new Error("Cannot reach the card grader. Check your connection and try again.");
+      }
+      clearTimeout(timer);
+      let data = {};
+      try { data = await res.json(); } catch (_) { /* non-JSON error page */ }
+      loadChargedHere = Number(data.charged_seconds) || 0;
+      if (!res.ok || data.error) {
+        const why = data.error || (res.status >= 500
+          ? "Something went wrong. Try again. (code " + res.status + ")"
+          : "Could not finish that. Try again. (code " + res.status + ")");
+        const err = new Error(why);
+        err.status = res.status;
+        err.quota = data.quota || null;
+        err.missingPhoto = !!data.missing_photo;
+        if (res.status === 401 && data.signed_in === false) {
+          window.location.assign(data.login || "/login");
+        }
+        throw err;
+      }
+      return data;
+    } finally {
+      if (grading) {
+        quotaClock.loadCharged += loadChargedHere;
+        quotaClock.gradingInflight = Math.max(0, quotaClock.gradingInflight - 1);
+        if (quotaClock.gradingInflight === 0) {
+          const wall = Math.max(0, (performance.now() - quotaClock.loadStart) / 1000);
+          const extra = Math.max(0, wall - quotaClock.loadCharged);
+          if (extra >= 0.05) {
+            quotaClock.owed += extra;
+            quotaClock.source = "load";
+          }
+          quotaClock.loadStart = 0;
+          quotaClock.loadCharged = 0;
+        }
+      }
+    }
+  }
+
+  // Send a grading request that names the kept photo when the picture has one.
+  // A kept photo can be missing from the server that answers: each of the two
+  // servers keeps its own copy, and a sync can take one away. Then the picture
+  // goes up as bytes again, and the kept name the answer gives back is used.
+  async function postPhotoJSON(path, photo, payload) {
+    if (photo.savedName) {
+      try {
+        return await postJSON(path, Object.assign({}, payload, { photo: photo.savedName }));
+      } catch (err) {
+        if (!err.missingPhoto || !photo.url) throw err;
+        photo.savedName = "";
+      }
+    }
+    return await postJSON(path, Object.assign({}, payload, { image: photo.url }));
+  }
+
+  function getImg(url) {
+    if (state.imgs.has(url)) return Promise.resolve(state.imgs.get(url));
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => { state.imgs.set(url, img); resolve(img); };
+      img.onerror = () => reject(new Error("image failed to load"));
+      img.src = url;
+    });
+  }
+
+  /* ---------------------------------------------- client-side optical views */
+
+  function lumaPlane(data, n) {
+    const lum = new Float32Array(n);
+    for (let p = 0, i = 0; p < n; p++, i += 4) {
+      lum[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
+    return lum;
+  }
+
+  function boxBlur5(plane, w, h) {
+    const tmp = new Float32Array(w * h);
+    const blur = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        let cnt = 0;
+        const x0 = Math.max(0, x - 2);
+        const x1 = Math.min(w - 1, x + 2);
+        for (let k = x0; k <= x1; k++) { sum += plane[row + k]; cnt++; }
+        tmp[row + x] = sum / cnt;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - 2);
+      const y1 = Math.min(h - 1, y + 2);
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        let cnt = 0;
+        for (let k = y0; k <= y1; k++) { sum += tmp[k * w + x]; cnt++; }
+        blur[y * w + x] = sum / cnt;
+      }
+    }
+    return blur;
+  }
+
+  function paintSurfaceRelief(data, w, h, n) {
+    // Fast separable 5x5 box-blur high-pass monochrome surface relief
+    const lum = lumaPlane(data, n);
+    const blur = boxBlur5(lum, w, h);
+    for (let p = 0, i = 0; p < n; p++, i += 4) {
+      const hp = lum[p] - blur[p];
+      const v = clamp(Math.round(128 + hp * 5.2 + (lum[p] - 128) * 0.22), 0, 255);
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = clamp(v + 4, 0, 255);
+    }
+  }
+
+  function paintEdgeOverlay(data, w, h, n) {
+    // Sobel edge-magnitude overlay for border nicks, chips & frame transitions
+    const lum = lumaPlane(data, n);
+    for (let y = 1; y < h - 1; y++) {
+      const r0 = (y - 1) * w;
+      const r1 = y * w;
+      const r2 = (y + 1) * w;
+      for (let x = 1; x < w - 1; x++) {
+        const p = r1 + x;
+        const gx =
+          -lum[r0 + x - 1] + lum[r0 + x + 1] +
+          -2 * lum[r1 + x - 1] + 2 * lum[r1 + x + 1] +
+          -lum[r2 + x - 1] + lum[r2 + x + 1];
+        const gy =
+          -lum[r0 + x - 1] - 2 * lum[r0 + x] - lum[r0 + x + 1] +
+          lum[r2 + x - 1] + 2 * lum[r2 + x] + lum[r2 + x + 1];
+        const mag = Math.min(255, Math.hypot(gx, gy) * 0.65);
+        const base = lum[p] * 0.22;
+        const i = p * 4;
+        data[i] = clamp(Math.round(base + mag * 0.95), 0, 255);
+        data[i + 1] = clamp(Math.round(base + mag * 0.85), 0, 255);
+        data[i + 2] = clamp(Math.round(base + mag * 0.55), 0, 255);
+      }
+    }
+  }
+
+  function cacheFilteredCanvas(key, canvas) {
+    if (state.filterCache.size >= 16) {
+      const oldest = state.filterCache.keys().next().value;
+      state.filterCache.delete(oldest);
+    }
+    state.filterCache.set(key, canvas);
+    return canvas;
+  }
+
+  function getFilteredSource(url, img, mode) {
+    // The edge band is drawn over the photo itself, and the colour map is its
+    // own overlay image from the server, so neither has a pixel pass here.
+    if (!mode || mode === "true" || mode === "limbo" || mode === "colour") return img;
+    const key = `${url}::${mode}`;
+    if (state.filterCache.has(key)) return state.filterCache.get(key);
+
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d", { willReadFrequently: true });
+    octx.drawImage(img, 0, 0, w, h);
+    const imgData = octx.getImageData(0, 0, w, h);
+    if (mode === "surface") paintSurfaceRelief(imgData.data, w, h, w * h);
+    else if (mode === "edges") paintEdgeOverlay(imgData.data, w, h, w * h);
+    octx.putImageData(imgData, 0, 0);
+    return cacheFilteredCanvas(key, off);
+  }
+
+  function fitDims(w, h, maxSide, maxPixels = Infinity) {
+    let k = Math.min(1, maxSide / Math.max(w, h));
+    if (Number.isFinite(maxPixels) && w * h * k * k > maxPixels) {
+      k *= Math.sqrt(maxPixels / (w * h * k * k));
+    }
+    return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+  }
+
+  function dataURLFromBlob(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("that image could not be read"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function photoFromURL(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({
+        url,
+        w: img.naturalWidth || img.width,
+        h: img.naturalHeight || img.height,
+      });
+      img.onerror = () => reject(new Error("that image could not be decoded"));
+      img.src = url;
+    });
+  }
+
+  // Only used when a photo cannot go up as-is: a small redraw starts as PNG,
+  // a larger redraw or a frame copied from a camera starts as high-quality
+  // JPEG, then the lower JPEG steps at full resolution. Every candidate is
+  // checked against the payload cap.
+  function encodeCanvas(c, pngFirst = true) {
+    const steps = [];
+    if (pngFirst && c.width * c.height <= MAX_PNG_PIXELS) {
+      steps.push(() => c.toDataURL("image/png"));
+    }
+    if (pngFirst) steps.push(() => c.toDataURL("image/jpeg", 0.98));
+    steps.push(() => c.toDataURL("image/jpeg", 0.95));
+    steps.push(() => c.toDataURL("image/jpeg", 0.9));
+    steps.push(() => c.toDataURL("image/jpeg", 0.8));
+    let smallest = "";
+    for (const step of steps) {
+      const url = step();
+      if (!SEND_AS_IS.test(url)) continue;
+      if (url.length <= MAX_SEND_CHARS) return url;
+      smallest = url;
+    }
+    if (smallest) return smallest;
+    throw new Error("this photo could not be prepared for upload");
+  }
+
+  function redrawPhoto(img, srcW, srcH, maxPixels = Infinity, pngFirst = true) {
+    const d = fitDims(srcW, srcH, MAX_SEND_SIDE, maxPixels);
+    const c = document.createElement("canvas");
+    c.width = d.w;
+    c.height = d.h;
+    const g = c.getContext("2d");
+    if (!g) throw new Error("could not prepare that image");
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, d.w, d.h);
+    let url = "";
+    try {
+      url = encodeCanvas(c, pngFirst);
+    } finally {
+      // Safari keeps canvas memory until the canvas is cleared.
+      c.width = 0;
+      c.height = 0;
+    }
+    return { url, w: d.w, h: d.h };
+  }
+
+  function photoFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        URL.revokeObjectURL(url);
+        try {
+          // The file's own bytes go up untouched: a phone's camera JPEG arrives
+          // at full resolution with no second round of compression.
+          if (Math.max(srcW, srcH) <= MAX_SEND_SIDE) {
+            const raw = await dataURLFromBlob(file).catch(() => "");
+            if (SEND_AS_IS.test(raw) && raw.length <= MAX_SEND_CHARS) {
+              resolve({ url: raw, w: srcW, h: srcH });
+              return;
+            }
+          }
+          resolve(redrawPhoto(img, srcW, srcH, MAX_CANVAS_PIXELS));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("that file is not an image")); };
+      img.src = url;
+    });
+  }
+
+  // Photos already kept in the signed-in account are used first: a picture
+  // with the same SHA-256 bytes hash as a kept photo is not uploaded again.
+  // The server's kept file name ends with the first 16 hex digits of that hash.
+  function dataURLBytes(url) {
+    const text = String(url || "");
+    const comma = text.indexOf(",");
+    if (comma < 0 || !/;base64/i.test(text.slice(0, comma))) return null;
+    try {
+      const bin = atob(text.slice(comma + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function photoHash(url) {
+    try {
+      if (!window.crypto || !crypto.subtle || typeof crypto.subtle.digest !== "function") return "";
+      const bytes = dataURLBytes(url);
+      if (!bytes) return "";
+      const sum = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(sum), (b) => b.toString(16).padStart(2, "0"))
+        .join("").slice(0, 16);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  async function accountPhotoHashes() {
+    try {
+      const res = await fetch(API + "/api/photos", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!res.ok) return {};
+      const data = await res.json();
+      const map = {};
+      for (const row of (data && Array.isArray(data.photos) ? data.photos : [])) {
+        if (row && row.hash && row.name) map[String(row.hash)] = String(row.name);
+      }
+      return map;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  // Mark a local picture with the kept file name when its hash matches one
+  // already in the account; otherwise it goes up as a new picture.
+  async function useExistingPhoto(photo) {
+    if (!photo || photo.savedName) return photo;
+    const hash = await photoHash(photo.url);
+    if (!hash) return photo;
+    const known = await accountPhotoHashes();
+    if (known[hash]) photo.savedName = known[hash];
+    return photo;
+  }
+
+  /* ---------------------------------------------------------------- photos */
+
+  // A new photo of a different card means the old card's answer goes: the name,
+  // the year, the maker, the set and the number it filled in, and the prices and
+  // population read for it. Without this, a photo of another card would show the
+  // first card's information. The back of the same card keeps the front's answer,
+  // so the answer is only dropped when a side that already holds a photo is
+  // replaced.
+  function forgetCard() {
+    state.identify = null;
+    state.market = null;
+    state.marketKey = "";
+    state.marketCompany = "";
+    for (const sel of ["#card-number", "#card-year"]) {
+      const el = $(sel);
+      if (el) el.value = "";
+    }
+    for (const sel of ["#card-maker", "#card-set"]) {
+      const el = $(sel);
+      if (el) el.value = "";
+    }
+  }
+
+  // No card is kept anywhere: a photo lives only on this page, and a reload
+  // starts empty. Two places where an earlier build saved the card are cleared
+  // here, so no photo of a card is left on the computer.
+  try {
+    sessionStorage.removeItem("grader.card.v1");
+    sessionStorage.removeItem("grader.session.v1");
+  } catch (_) { /* a browser without storage has nothing stored */ }
+  try {
+    if (window.indexedDB) indexedDB.deleteDatabase("carder.grader");
+  } catch (_) { /* nothing to remove */ }
+
+  async function loadFile(file, saved = null, savedPhoto = "", fromCamera = false) {
+    if (!file) return;
+    if (window.QUOTA && window.QUOTA.seat_blocked) {
+      announceQuotaOut();
+      return;
+    }
+    if (!file.type || !file.type.startsWith("image/")) {
+      toast("That file is not an image.");
+      return;
+    }
+    try {
+      setBusy(1, "Preparing image…");
+      const photo = await photoFromFile(file);
+      if (savedPhoto) photo.savedName = savedPhoto;
+      else if (fromCamera) {
+        // The same bytes as the last camera capture means the phone handed
+        // back the photo it took before, not a new one.
+        const hash = await photoHash(photo.url);
+        if (hash && hash === state.lastCameraHash) {
+          toast("The camera gave back the same photo from before. Take the photo again.");
+          return;
+        }
+        if (hash) state.lastCameraHash = hash;
+      } else {
+        await useExistingPhoto(photo);
+      }
+      if (state.photos[state.side]) forgetCard();
+      state.photos[state.side] = photo;
+      state.results[state.side] = null;
+      state.guideReq[state.side] = null;
+      state.readTries[state.side] = 0;
+      state.frames[state.side] = saved && saved.frame ? { ...saved.frame } : null;
+      state.frameDirty[state.side] = !!(saved && saved.frame);
+      state.growth[state.side] = 0;
+      state.rawPeek = false;
+      if (saved) {
+        // A saved card asks for the outline request that placed its guide, so
+        // the outline and the centering frame come back in the same place.
+        state.edgeBase[state.side] = null;
+        state.scaleShift[state.side] = zeroScale();
+        const keepFrame = !!saved.frame;
+        if (saved.quad) {
+          const bow = Array.isArray(saved.bow) && saved.bow.length === 4 ? saved.bow : [0, 0, 0, 0];
+          await analyze(state.side, saved.quad, keepFrame, saved.detect || null,
+                        !!saved.exact, Number(saved.margin) || 0, false, false, bow);
+        } else {
+          await analyze(state.side, null, keepFrame);
+        }
+      } else {
+        await analyze(state.side);
+      }
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setBusy(-1);
+      syncEmpty();
+    }
+  }
+
+  function quadMargin(edge, boundary) {
+    if (!edge || !boundary || edge.length !== 4 || boundary.length !== 4) return 0;
+    let total = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = boundary[i];
+      const b = boundary[(i + 1) % 4];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const length = Math.hypot(dx, dy) || 1;
+      const p = edge[i];
+      total += Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / length;
+    }
+    return Math.round((total / 4) * 10) / 10;
+  }
+
+  // How far the perimeter may be scaled by hand, in photo pixels.
+  const SCALE_MAX = 60;
+
+  // The perimeter scaled by width and length, like the bow marks: the card is
+  // stretched about its own centre along its own two axes. A value of 5 pushes
+  // each side out by 5 photo pixels on that axis, so the card grows by 10.
+  function scaledQuad(quad, width, length) {
+    if (!quad || quad.length !== 4) return quad;
+    const w = Number(width) || 0;
+    const l = Number(length) || 0;
+    if (!w && !l) return quad;
+    const p = quad.map((pt) => [Number(pt[0]), Number(pt[1])]);
+    const cx = p.reduce((sum, pt) => sum + pt[0], 0) / 4;
+    const cy = p.reduce((sum, pt) => sum + pt[1], 0) / 4;
+    const across = [p[1][0] - p[0][0], p[1][1] - p[0][1]];
+    const down = [p[2][0] - p[1][0], p[2][1] - p[1][1]];
+    const spanX = Math.hypot(across[0], across[1]) || 1;
+    const spanY = Math.hypot(down[0], down[1]) || 1;
+    const ux = across[0] / spanX;
+    const uy = across[1] / spanX;
+    const vx = down[0] / spanY;
+    const vy = down[1] / spanY;
+    const growX = 1 + w / (spanX / 2);
+    const growY = 1 + l / (spanY / 2);
+    return p.map(([x, y]) => {
+      const dx = x - cx;
+      const dy = y - cy;
+      const a = dx * ux + dy * uy;
+      const b = dx * vx + dy * vy;
+      const ax = a * growX;
+      const by = b * growY;
+      return [cx + ax * ux + by * vx, cy + ax * uy + by * vy];
+    });
+  }
+
+  function zeroScale() {
+    return { width: 0, length: 0 };
+  }
+
+  // The guide outline in hand: the detected edge, scaled on width and length.
+  function guideQuad(base, side) {
+    const scale = state.scaleShift[side] || zeroScale();
+    return scaledQuad(base, scale.width, scale.length);
+  }
+
+  /* ------------------------------------------------- year, maker and set */
+
+  // A collector knows the year printed on the card, its maker and its set. The
+  // page asks for those three and looks nothing up: what is typed is what is
+  // used, for the printed border and for the CardSight read.
+
+  function fillSelect(el, rows, placeholder) {
+    const keep = el.value;
+    el.textContent = "";
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    el.appendChild(first);
+    for (const row of rows) {
+      const opt = document.createElement("option");
+      opt.value = row.value;
+      opt.textContent = row.label;
+      if (row.game) opt.dataset.game = row.game;
+      if (row.name) opt.dataset.name = row.name;
+      el.appendChild(opt);
+    }
+    el.value = rows.some((r) => r.value === keep) ? keep : "";
+  }
+
+  // Makers a collector can meet, so the maker is one pick and not a typing test.
+  const MAKERS = [
+    "Bowman", "Donruss", "Fleer", "Konami", "Leaf", "Panini", "Pokémon",
+    "Score", "Skybox", "Topps", "Upper Deck", "Wizards of the Coast",
+  ];
+
+  // Every year a card can carry, and the sports season that is printed across
+  // two years ("1986-87"). A sports set is filed by its season on CardSight, and
+  // a season starts on any year, so both spellings are offered for every year
+  // from the start of the catalog to this one, and either is accepted.
+  const FIRST_YEAR = 1900;
+
+  function fillYearOptions() {
+    const list = $("#year-list");
+    if (!list) return;
+    const now = new Date().getFullYear();
+    list.textContent = "";
+    for (let year = now; year >= FIRST_YEAR; year--) {
+      for (const value of [String(year), `${year}-${String((year + 1) % 100).padStart(2, "0")}`]) {
+        const opt = document.createElement("option");
+        opt.value = value;
+        list.appendChild(opt);
+      }
+    }
+  }
+
+  function fillMakerOptions() {
+    const makers = [...MAKERS].sort((a, b) => a.localeCompare(b));
+    fillSelect($("#card-maker"), makers.map((m) => ({ value: m, label: m })), "Any");
+  }
+
+  function syncSportField() {
+    const field = $("#sport-field");
+    if (!field) return;
+    const on = state.game === "sports";
+    field.hidden = !on;
+    if (!on) $("#card-sport").value = "";
+  }
+
+  function syncCategoryField() {
+    const field = $("#card-category");
+    if (!field) return;
+    let category = "";
+    if (state.game === "sports") category = "sports";
+    else if (["tcg", "pokemon", "magic", "onepiece"].indexOf(state.game) !== -1) category = "tcg";
+    else if (state.game === "other") category = "other";
+    field.value = category;
+  }
+
+  // The set and number name the card for the border catalog: the listed printed
+  // border then places the centering frame, and a disagreement is reported.
+  function cardRef() {
+    const set = ($("#card-set").value || "").trim();
+    const number = ($("#card-number").value || "").trim();
+    if (!set && !number) return null;
+    return { set, number };
+  }
+
+  function analyzePayload(side, quad, exactQuad, outlineMarginPx, bow, detectMode) {
+    const payload = { side, game: state.game };
+    const listed = cardRef();
+    if (listed) payload.card = listed;
+    if (quad) payload.quad = quad;
+    if (quad && exactQuad) payload.exact_quad = true;
+    if (quad && outlineMarginPx > 0) payload.outline_margin_px = outlineMarginPx;
+    if (quad) {
+      // The bow in hand while editing, else the one the outline was applied with.
+      const sentBow = bow !== undefined
+        ? bow
+        : state.outline && state.bowDraft
+          ? state.bowDraft
+          : (state.results[side] && state.results[side].outline_bow) || null;
+      if (sentBow && sentBow.some((value) => Math.abs(value) >= 0.05)) {
+        payload.bow = sentBow.map((value) => Math.round(value * 10) / 10);
+      }
+    }
+    const ign = state.ignored[side] || [];
+    if (ign.length) payload.ignore = ign.map((p) => [p.x, p.y, p.r]);
+    if (detectMode) payload.detect = detectMode;
+    return payload;
+  }
+
+  function applyEdgeBase(side, res, quad) {
+    // A fresh automatic outline starts the four sides at zero.
+    state.growth[side] = quadMargin(res.edge_quad, res.quad);
+    if (!quad) {
+      state.edgeBase[side] = (res.edge_quad || res.quad || []).map((p) => [Number(p[0]), Number(p[1])]);
+      state.scaleShift[side] = zeroScale();
+    } else if (!state.edgeBase[side]) {
+      state.edgeBase[side] = (res.edge_quad || res.quad || []).map((p) => [Number(p[0]), Number(p[1])]);
+      state.scaleShift[side] = state.scaleShift[side] || zeroScale();
+    }
+  }
+
+  function applyAnalyzeFrame(side, res, quad, prevFrame) {
+    applyEdgeBase(side, res, quad);
+    if (prevFrame) {
+      state.frames[side] = prevFrame;
+      return;
+    }
+    state.frames[side] = {
+      left: Number(res.frame.left),
+      right: Number(res.frame.right),
+      top: Number(res.frame.top),
+      bottom: Number(res.frame.bottom),
+    };
+    state.frameDirty[side] = false;
+  }
+
+  function applyOutlineMode(res, keepOutline) {
+    if (keepOutline) {
+      state.outline = true;
+      state.selectedOutlineEdge = null;
+      enterOutline(res, res.quad);
+      return;
+    }
+    state.outline = false;
+    state.outlineGrasped = false;
+    state.selectedOutlineEdge = null;
+    state.draftQuad = null;
+    state.bowDraft = null;
+  }
+
+  async function analyze(side, quad, preserveFrame = false, detectMode = null, exactQuad = false,
+                         outlineMarginPx = 0, preserveView = false, preserveOutlineMode = false,
+                         bow = undefined) {
+    const photo = state.photos[side];
+    if (!photo) return false;
+    const keepOutline = preserveOutlineMode && state.outline;
+    const prevFrame = preserveFrame && state.frameDirty[side] && state.frames[side]
+      ? { ...state.frames[side] }
+      : null;
+
+    let ok = false;
+    const seq = (state.analyzeSeq[side] = (state.analyzeSeq[side] || 0) + 1);
+    setBusy(1, "Measuring the card…");
+    try {
+      const placed = Array.isArray(quad) && quad.length === 4;
+      const payload = analyzePayload(side, quad, exactQuad, outlineMarginPx, bow, detectMode);
+      const res = await postPhotoJSON("/api/analyze", photo, payload);
+      // A newer photo or analysis on this side makes this answer old.
+      if (state.analyzeSeq[side] !== seq || state.photos[side] !== photo) return false;
+      if (res.quota) syncQuota(res.quota);
+      if (res.photo && photo) photo.savedName = res.photo;
+      state.results[side] = res;
+      state.guideReq[side] = {
+        quad: placed ? quad.map((p) => [Number(p[0]), Number(p[1])]) : null,
+        exact: placed && !!exactQuad,
+        detect: placed && detectMode === "surface" ? "surface" : null,
+        margin: placed && outlineMarginPx > 0 ? outlineMarginPx : 0,
+        bow: payload.bow ? payload.bow.slice() : null,
+      };
+      // The card and its set decide the game without a selector first.
+      if (res.game && res.game !== state.game) {
+        state.game = res.game;
+        syncSportField();
+        syncCategoryField();
+      }
+      applyAnalyzeFrame(side, res, quad, prevFrame);
+      applyOutlineMode(res, keepOutline);
+      state.focusTarget = null;
+      if (!state.selected) state.selected = { kind: "line", id: "left" };
+      if (state.side === side && !preserveView) {
+        state.view = { z: 1, x: 0.5, y: 0.5 };
+        $("#zlabel").textContent = "1×";
+      }
+      updateTabs();
+      syncEmpty();
+      syncChrome();
+      draw();
+      renderPanel();
+      scheduleGrade(0);
+      ok = true;
+      readOnBorders(side);
+    } catch (err) {
+      if (err.quota) syncQuota(err.quota);
+      if (state.analyzeSeq[side] === seq && state.photos[side] === photo) toast(err.message);
+    } finally {
+      setBusy(-1);
+      syncEmpty();
+    }
+    return ok;
+  }
+
+  /* --------------------------------------------------------------- grading */
+
+  function scheduleGrade(delay = 180) {
+    clearTimeout(state.gradeTimer);
+    state.gradeTimer = setTimeout(requestGrade, delay);
+  }
+
+  async function requestGrade() {
+    const sides = {};
+    for (const side of ["front", "back"]) {
+      const res = state.results[side];
+      if (!res || !state.frames[side]) continue;
+      sides[side] = {
+        rect: res.rect,
+        frame: state.frames[side],
+        metrics: res.metrics,
+        source_scale: res.source_scale,
+        measurable: res.measurable !== false,
+        centering_measured: res.centering_measured !== false,
+        outline_reliable: res.outline_reliable !== false,
+        provisional: res.provisional || null,
+      };
+    }
+    if (!Object.keys(sides).length) return;
+    try {
+      const g = await postJSON("/api/grade", {
+        game: state.game,
+        card: cardRef(),
+        scale: state.scale,
+        sides,
+      });
+      if (g.quota) syncQuota(g.quota);
+      state.grades = g;
+      syncMobileBar();
+      renderPanel();
+    } catch (err) {
+      if (err.quota) syncQuota(err.quota);
+      toast(err.message);
+    }
+  }
+
+  /* ------------------------------------------------------------------ view */
+
+  function currentSize() {
+    const res = state.results[state.side];
+    if (!res) return null;
+    return (state.outline || state.rawPeek || state.filter === "limbo")
+      ? { w: res.source.w, h: res.source.h }
+      : { w: res.rect.w, h: res.rect.h };
+  }
+
+  function layout() {
+    const size = currentSize();
+    if (!size) return null;
+    const cw = canvas.clientWidth || 1;
+    const ch = canvas.clientHeight || 1;
+    // The outline tool leaves room round the card for the tilt and grow
+    // handles and the edge bars, so they stay inside the stage. The bottom and
+    // right also keep room for the measured size bars.
+    const room = Math.min(state.outline ? METRIC_OUTLINE_ROOM_PX : METRIC_ROOM_PX,
+      Math.min(cw, ch) * 0.18);
+    const usableW = Math.max(1, cw - room * 2);
+    const usableH = Math.max(1, ch - room * 2);
+    const pad = state.outline ? 0.84 : (state.rawPeek || state.filter === "limbo") ? 0.96 : 0.99;
+    const fit = Math.min(usableW / size.w, usableH / size.h) * pad;
+    const s = fit * state.view.z;
+    const tx = cw / 2 - state.view.x * size.w * s;
+    const ty = ch / 2 - state.view.y * size.h * s;
+    return { w: size.w, h: size.h, cw, ch, s, tx, ty, fit };
+  }
+
+  function screenToImage(px, py, L) {
+    return { x: (px - L.tx) / L.s, y: (py - L.ty) / L.s };
+  }
+
+  // A flagged pixel is a third of a screen pixel wide at fit zoom, so an
+  // exclude click snaps to the nearest one inside the reach instead of
+  // relying on the pointer landing on it.
+  async function pixelHit(res, x, y, reach) {
+    if (!res.pixels) return null;
+    let img;
+    try { img = await getImg(res.pixels); } catch (_) { return null; }
+    if (!state.pixMap || state.pixMap.src !== res.pixels) {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      state.pixMap = {
+        src: res.pixels,
+        w: c.width,
+        h: c.height,
+        data: g.getImageData(0, 0, c.width, c.height).data,
+      };
+    }
+    const pm = state.pixMap;
+    const r = Math.max(1, Math.ceil(reach));
+    let best = null;
+    let bestD = Infinity;
+    const y0 = Math.max(0, Math.round(y) - r);
+    const y1 = Math.min(pm.h - 1, Math.round(y) + r);
+    const x0 = Math.max(0, Math.round(x) - r);
+    const x1 = Math.min(pm.w - 1, Math.round(x) + r);
+    for (let yy = y0; yy <= y1; yy++) {
+      for (let xx = x0; xx <= x1; xx++) {
+        if (pm.data[(yy * pm.w + xx) * 4 + 3] > 0) {
+          const d2 = (xx - x) * (xx - x) + (yy - y) * (yy - y);
+          if (d2 < bestD) { bestD = d2; best = { x: xx, y: yy }; }
+        }
+      }
+    }
+    return best;
+  }
+
+  function updateZLabel() {
+    $("#zlabel").textContent = (state.view.z < 10 ? state.view.z.toFixed(1) : state.view.z.toFixed(0)) + "×";
+  }
+
+  function setZoom(z) {
+    state.view.z = clamp(z, 1, MAX_ZOOM);
+    updateZLabel();
+    draw();
+  }
+
+  function zoomAt(factor, px, py) {
+    const L = layout();
+    if (!L) return;
+    const u = screenToImage(px, py, L);
+    const z = clamp(state.view.z * factor, 1, MAX_ZOOM);
+    if (z === state.view.z) return;
+    const s = (L.s / state.view.z) * z;
+    state.view.z = z;
+    state.view.x = clamp((L.cw / 2 + u.x * s - px) / (L.w * s), 0, 1);
+    state.view.y = clamp((L.ch / 2 + u.y * s - py) / (L.h * s), 0, 1);
+    updateZLabel();
+    draw();
+  }
+
+  function jumpTo(fx, fy, z) {
+    if (state.rawPeek) {
+      state.rawPeek = false;
+      syncChrome();
+    }
+    state.view = { z: z || 4, x: clamp(fx, 0, 1), y: clamp(fy, 0, 1) };
+    updateZLabel();
+    draw();
+  }
+
+  function triggerFocusTarget(box, labelText, color = "#38bdf8") {
+    if (!box || box.length < 4) return;
+    state.focusTarget = {
+      box,
+      label: labelText || "",
+      color,
+      start: performance.now(),
+      until: performance.now() + 2600,
+    };
+    cancelAnimationFrame(state.focusRaf);
+    const tick = () => {
+      if (!state.focusTarget || performance.now() >= state.focusTarget.until) {
+        state.focusTarget = null;
+        draw();
+        return;
+      }
+      draw();
+      state.focusRaf = requestAnimationFrame(tick);
+    };
+    state.focusRaf = requestAnimationFrame(tick);
+  }
+
+  function findingColor(f) {
+    if (!f) return "#38bdf8";
+    if (f.kind === "corner" || f.kind === "crease") return "#fb7185";
+    if (f.kind === "edge") return "#f59e0b";
+    if (f.kind === "fish_eye") return "#2dd4bf";
+    if (f.kind === "spot" || f.kind === "scuff") return "#a78bfa";
+    return "#38bdf8";
+  }
+
+  function focusFinding(index) {
+    const res = state.results[state.side];
+    if (!res || !Array.isArray(res.findings)) return;
+    const f = res.findings[index];
+    if (!f || !Array.isArray(f.box) || f.box.length !== 4) return;
+    if (state.outline) return;
+    state.rawPeek = false;
+    syncChrome();
+    const [bx, by, bw, bh] = f.box;
+    const W = res.rect.w;
+    const H = res.rect.h;
+    const fx = clamp((bx + bw / 2) / W, 0, 1);
+    const fy = clamp((by + bh / 2) / H, 0, 1);
+    const cw = canvas.clientWidth || 800;
+    const ch = canvas.clientHeight || 600;
+    const fit = Math.min(cw / W, ch / H) * 0.975;
+    const span = Math.max(bw, bh, 70);
+    const z = clamp(Math.min(cw, ch) / (span * 3.4 * fit), 2.2, GRADE_ZOOM);
+    jumpTo(fx, fy, z);
+    triggerFocusTarget(f.box, `${f.label}${f.detail ? " · " + f.detail : ""}`, findingColor(f));
+  }
+
+  // The stage holds the unwarped photo in the outline, raw and edge band views.
+  function photoSpace() {
+    return !!(state.outline || state.rawPeek || state.filter === "limbo");
+  }
+
+  function jumpToCorner(id) {
+    const res = state.results[state.side];
+    if (!res) return;
+    let fx = id === "tl" || id === "bl" ? 0.09 : 0.91;
+    let fy = id === "tl" || id === "tr" ? 0.07 : 0.93;
+    const photo = photoSpace();
+    if (photo && res.edge_quad && res.edge_quad.length === 4) {
+      // The corner sits where the card quad puts it, not at a fixed fraction of
+      // the photo, and the aim moves a little inside so the band shows with it.
+      const i = { tl: 0, tr: 1, br: 2, bl: 3 }[id];
+      const cx = res.edge_quad.reduce((sum, p) => sum + p[0], 0) / 4;
+      const cy = res.edge_quad.reduce((sum, p) => sum + p[1], 0) / 4;
+      const p = res.edge_quad[i];
+      fx = (p[0] + (cx - p[0]) * 0.1) / res.source.w;
+      fy = (p[1] + (cy - p[1]) * 0.1) / res.source.h;
+    }
+    jumpTo(fx, fy, 4.5);
+    const zbox = res.zones && res.zones.corners && res.zones.corners[id];
+    if (zbox && !photo) triggerFocusTarget(zbox, `${id.toUpperCase()} corner zone`, "#38bdf8");
+  }
+
+  function jumpToEdge(id) {
+    const res = state.results[state.side];
+    if (!res) return;
+    const map = { top: [0.5, 0.06], bottom: [0.5, 0.94], left: [0.07, 0.5], right: [0.93, 0.5] };
+    let [fx, fy] = map[id] || [0.5, 0.5];
+    const photo = photoSpace();
+    if (photo && res.edge_quad && res.edge_quad.length === 4) {
+      const ends = { top: [0, 1], right: [1, 2], bottom: [2, 3], left: [3, 0] }[id];
+      if (ends) {
+        const a = res.edge_quad[ends[0]];
+        const b = res.edge_quad[ends[1]];
+        const cx = res.edge_quad.reduce((sum, p) => sum + p[0], 0) / 4;
+        const cy = res.edge_quad.reduce((sum, p) => sum + p[1], 0) / 4;
+        const mx = (a[0] + b[0]) / 2;
+        const my = (a[1] + b[1]) / 2;
+        fx = (mx + (cx - mx) * 0.18) / res.source.w;
+        fy = (my + (cy - my) * 0.18) / res.source.h;
+      }
+    }
+    jumpTo(fx, fy, 4);
+    const zbox = res.zones && res.zones.edges && res.zones.edges[id];
+    if (zbox && !photo) triggerFocusTarget(zbox, `${id} edge band`, "#f59e0b");
+  }
+
+  /* ------------------------------------------------------------------ draw */
+
+  function label(text, x, y, color, align) {
+    ctx.save();
+    ctx.font = "600 10.5px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = align || "left";
+    ctx.textBaseline = "middle";
+    const w = ctx.measureText(text).width;
+    let bx = x;
+    if (align === "right") bx = x - w - 8;
+    else if (align === "center") bx = x - w / 2 - 4;
+    ctx.fillStyle = "rgba(8, 9, 12, 0.86)";
+    roundRect(bx - 5, y - 9, w + 10, 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(text, bx, y + 0.5);
+    ctx.restore();
+  }
+
+  function outlineDimensions(quad) {
+    const distance = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return {
+      width: (distance(quad[0], quad[1]) + distance(quad[3], quad[2])) / 2,
+      height: (distance(quad[1], quad[2]) + distance(quad[3], quad[0])) / 2,
+    };
+  }
+
+  // The card's own corners: the refined card edge, else the outline in hand.
+  function cardCorners(res) {
+    return (res && res.edge_quad && res.edge_quad.length === 4) ? res.edge_quad : (res && res.quad);
+  }
+
+  function quadCentre(q) {
+    return [
+      (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4,
+      (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4,
+    ];
+  }
+
+  // The measured card outline for the size bars: the guide in hand while the
+  // outline is adjusted, else the card edge found in the photo. The normal
+  // grade view shows the rectified card, so its measured ratio still comes from
+  // the photo outline, not from the fixed 1080 x 1512 rectified image.
+  function metricQuad(res) {
+    if (state.outline && state.draftQuad && state.draftQuad.length === 4) return state.draftQuad;
+    if (state.rawPeek) return res.quad || cardCorners(res);
+    return cardCorners(res) || res.quad;
+  }
+
+  function metricScreenQuad(res, L) {
+    if (state.outline || state.rawPeek || state.filter === "limbo") {
+      const q = state.outline
+        ? (state.draftQuad || res.quad)
+        : (state.rawPeek ? res.quad : (res.edge_quad || res.quad));
+      if (!q || q.length !== 4) return null;
+      return q.map(([x, y]) => ({ x: L.tx + x * L.s, y: L.ty + y * L.s }));
+    }
+    return [
+      { x: L.tx, y: L.ty },
+      { x: L.tx + L.w * L.s, y: L.ty },
+      { x: L.tx + L.w * L.s, y: L.ty + L.h * L.s },
+      { x: L.tx, y: L.ty + L.h * L.s },
+    ];
+  }
+
+  function metricNormal(a, b, cx, cy) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    let nx = dy / len;
+    let ny = -dx / len;
+    if (((a.x + b.x) / 2 - cx) * nx + ((a.y + b.y) / 2 - cy) * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { x: nx, y: ny };
+  }
+
+  function metricLabelRotated(text, x, y, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = "600 10.5px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const w = ctx.measureText(text).width;
+    const bx = -w / 2 - 4;
+    const by = -9;
+    ctx.fillStyle = "rgba(8, 9, 12, 0.86)";
+    roundRect(bx - 5, by, w + 10, 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(text, -w / 2, 0.5);
+    ctx.restore();
+  }
+
+  function paintMetricBar(a, b, n, gap, text, color, totalIn, rotated) {
+    const ax = a.x + n.x * gap;
+    const ay = a.y + n.y * gap;
+    const bx = b.x + n.x * gap;
+    const by = b.y + n.y * gap;
+    const dx = bx - ax;
+    const dy = by - ay;
+    ctx.save();
+    // Extension lines from the card corners to the measured bar.
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(a.x + n.x * 4, a.y + n.y * 4);
+    ctx.lineTo(ax + n.x * 4, ay + n.y * 4);
+    ctx.moveTo(b.x + n.x * 4, b.y + n.y * 4);
+    ctx.lineTo(bx + n.x * 4, by + n.y * 4);
+    ctx.stroke();
+    // Main measured bar with a dark backing so it reads on any photo.
+    ctx.globalAlpha = 1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.strokeStyle = "rgba(8, 9, 12, 0.82)";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Half-inch ticks, whole-inch ticks longer, and end caps.
+    const steps = Math.max(1, Math.round(totalIn * 2));
+    for (let i = 0; i <= steps; i++) {
+      const inch = i / 2;
+      const t = clamp(inch / totalIn, 0, 1);
+      const px = ax + dx * t;
+      const py = ay + dy * t;
+      const whole = Math.abs(inch - Math.round(inch)) < 1e-6;
+      const half = i === 0 || i === steps ? 7 : (whole ? 5.5 : 3.5);
+      ctx.beginPath();
+      ctx.moveTo(px - n.x * half, py - n.y * half);
+      ctx.lineTo(px + n.x * half, py + n.y * half);
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.82)";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = whole || i === 0 || i === steps ? 1.8 : 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    if (rotated) {
+      metricLabelRotated(text, mx + n.x * 12, my + n.y * 12, color);
+    } else {
+      const lx = clamp(mx, 96, Math.max(96, (canvas.clientWidth || 0) - 96));
+      label(text, lx, my + n.y * 14, color, "center");
+    }
+  }
+
+  // Two measured bars: width under the card and height on its right. The width
+  // sets the scale to 2.5 in; the height shows whether the outline is the
+  // proper 3.5 in. Green means proper, amber means check the outline.
+  function paintCardMetrics(res, L) {
+    const pts = metricScreenQuad(res, L);
+    const q = metricQuad(res);
+    if (!pts || pts.length !== 4 || !q || q.length !== 4) return;
+    const dim = outlineDimensions(q);
+    if (!(dim.width > 0 && dim.height > 0)) return;
+    const aspect = dim.height / dim.width;
+    const error = Math.abs(aspect / CARD_ASPECT - 1);
+    const proper = error <= CARD_ASPECT_TOL;
+    const heightIn = CARD_WIDTH_IN * aspect;
+    const heightMm = heightIn * (CARD_HEIGHT_MM / CARD_HEIGHT_IN);
+    const color = proper ? "#4ade80" : "#fbbf24";
+    const widthText = proper
+      ? "W 2.50 in · 63.5 mm · proper"
+      : "W 2.50 in · 63.5 mm";
+    const heightText = proper
+      ? "H 3.50 in · 88.9 mm · proper"
+      : `H ${heightIn.toFixed(2)} in · ${heightMm.toFixed(1)} mm · check`;
+    const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+    const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+    const gap = state.outline ? 56 : 18;
+    // Bottom edge: BL -> BR, with the bar outside the bottom.
+    const bottomA = pts[3];
+    const bottomB = pts[2];
+    paintMetricBar(bottomA, bottomB, metricNormal(bottomA, bottomB, cx, cy),
+      gap, widthText, color, CARD_WIDTH_IN, false);
+    // Right edge: TR -> BR, with the bar outside the right side.
+    const rightA = pts[1];
+    const rightB = pts[2];
+    paintMetricBar(rightA, rightB, metricNormal(rightA, rightB, cx, cy),
+      gap, heightText, color, CARD_HEIGHT_IN, true);
+  }
+
+  function rotateQuad(start, centre, delta) {
+    const cos = Math.cos(delta);
+    const sin = Math.sin(delta);
+    return start.map(([x, y]) => {
+      const dx = x - centre[0];
+      const dy = y - centre[1];
+      return [centre[0] + dx * cos - dy * sin, centre[1] + dx * sin + dy * cos];
+    });
+  }
+
+  // The outline is the same as the card edge when every corner sits on its
+  // card corner and no side is bowed. "The same" is the server's own rounding
+  // (0.01 photo px), so the green state always means the outline really is the
+  // outline found on the card corners, at any zoom.
+  function outlineOnCard(res) {
+    const target = cardCorners(res);
+    const q = state.draftQuad;
+    if (!target || !q || q.length !== 4) return false;
+    const straight = (state.bowDraft || [0, 0, 0, 0]).every((b) => Math.abs(b) <= 0.5);
+    return straight && q.every((p, i) => Math.hypot(p[0] - target[i][0], p[1] - target[i][1]) <= 0.05);
+  }
+
+  // The outline turns green (grasped) only when it is the same as the card
+  // edge: see outlineOnCard. Nothing snaps and nothing is pulled in when the
+  // arrows, a button or the pointer bring a corner near a card corner.
+  function updateGrasp(res) {
+    const was = state.outlineGrasped;
+    state.outlineGrasped = outlineOnCard(res);
+    if (state.outlineGrasped !== was) syncChrome();
+  }
+
+  // Start adjusting the outline from `start` (the edge line in the edge band
+  // view, else the perimeter outline) and the bow the tool found.
+  function enterOutline(res, start) {
+    state.draftQuad = start.map((p) => [p[0], p[1]]);
+    state.bowDraft = (res.outline_bow || [0, 0, 0, 0]).slice();
+    state.outlineGrasped = outlineOnCard(res);
+  }
+
+  // The four perimeter sides as they are drawn and dragged: each is the arc
+  // through its corners whose middle sits `bow` photo pixels off the chord,
+  // positive away from the card. Returned in screen space for the canvas.
+  function outlineSides(quad, L, bowOverride = null) {
+    const bow = bowOverride || state.bowDraft || [0, 0, 0, 0];
+    const cx = (quad[0][0] + quad[1][0] + quad[2][0] + quad[3][0]) / 4;
+    const cy = (quad[0][1] + quad[1][1] + quad[2][1] + quad[3][1]) / 4;
+    return quad.map((a, i) => {
+      const b = quad[(i + 1) % 4];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const length = Math.hypot(dx, dy) || 1;
+      let nx = dy / length;
+      let ny = -dx / length;
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+      const midX = L.tx + mx * L.s;
+      const midY = L.ty + my * L.s;
+      const sag = (bow[i] || 0) * L.s;
+      return {
+        mx: midX,
+        my: midY,
+        nx,
+        ny,
+        sag,
+        px: midX + nx * sag,
+        py: midY + ny * sag,
+        qx: midX + nx * sag * 2,
+        qy: midY + ny * sag * 2,
+      };
+    });
+  }
+
+  function traceSides(pts, sides) {
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 0; i < 4; i++) {
+      const side = sides[i];
+      ctx.quadraticCurveTo(side.qx, side.qy, pts[(i + 1) % 4].x, pts[(i + 1) % 4].y);
+    }
+    ctx.closePath();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  async function draw() {
+    const token = ++state.drawToken;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cw = canvas.clientWidth || 1;
+    const ch = canvas.clientHeight || 1;
+    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    hitList.length = 0;
+
+    const res = state.results[state.side];
+    const L = layout();
+    if (!res || !L) return;
+
+    const bandView = state.filter === "limbo";
+    const colourView = state.filter === "colour" && !state.outline && !state.rawPeek;
+    const useSourcePhoto = state.outline || state.rawPeek || bandView;
+    const sourcePhoto = state.photos[state.side] || {};
+    const url = useSourcePhoto ? sourcePhoto.url : res.rectified;
+    if (!url) return;
+
+    let rawImg;
+    try {
+      rawImg = await getImg(url);
+    } catch (_) { return; }
+    if (token !== state.drawToken) return;
+
+    const displayImg = getFilteredSource(url, rawImg, state.filter);
+
+    ctx.imageSmoothingEnabled = !state.pixel;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(displayImg, L.tx, L.ty, L.w * L.s, L.h * L.s);
+
+    let loupeImg = displayImg;
+    if (colourView) {
+      // Colour map: dim the card so the contour bands read like a topographic
+      // sheet, then lay the transparent map from the server over it. The same
+      // composite feeds the loupe, so it magnifies the map and not the card.
+      const cmap = res.colour_map && res.colour_map.overlay;
+      if (cmap) {
+        try {
+          const mapImg = await getImg(cmap);
+          if (token !== state.drawToken) return;
+          ctx.save();
+          ctx.fillStyle = COLOUR_DIM;
+          ctx.fillRect(L.tx, L.ty, L.w * L.s, L.h * L.s);
+          ctx.restore();
+          ctx.imageSmoothingEnabled = !state.pixel;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(mapImg, L.tx, L.ty, L.w * L.s, L.h * L.s);
+          if (!state.colourComp || state.colourComp.src !== cmap) {
+            const iw = displayImg.naturalWidth || displayImg.width;
+            const ih = displayImg.naturalHeight || displayImg.height;
+            const comp = document.createElement("canvas");
+            comp.width = iw;
+            comp.height = ih;
+            const g = comp.getContext("2d");
+            g.drawImage(displayImg, 0, 0, iw, ih);
+            g.fillStyle = COLOUR_DIM;
+            g.fillRect(0, 0, iw, ih);
+            g.drawImage(mapImg, 0, 0, iw, ih);
+            state.colourComp = { src: cmap, canvas: comp };
+          }
+          loupeImg = state.colourComp.canvas;
+        } catch (_) { /* a missing map leaves the card as it is */ }
+      }
+    }
+
+    if (bandView) {
+      // While the outline is being adjusted the band follows the guide, so its
+      // centre line is the line to line up with the card edge.
+      paintEdgeBand(res, L, state.outline ? 0.3 : 0.6,
+                    state.outline ? (state.draftQuad || res.quad) : null, url, rawImg);
+      if (state.outline) paintOutline(res, L, true);
+    } else if (state.outline) paintOutline(res, L);
+    else if (state.rawPeek) paintRawPeek(res, L);
+    else paintGrade(res, L);
+
+    paintCardMetrics(res, L);
+    if (state.loupe && state.pointer) paintLoupe(L, loupeImg, state.pointer);
+  }
+
+  // A quad with every edge pushed out by `dist` photo pixels; a negative value
+  // pulls it in. The card quad runs clockwise on screen, so the outward normal
+  // of an edge from a to b is (dy, -dx).
+  function offsetPolygon(q, dist) {
+    const n = q.length;
+    const normals = [];
+    for (let i = 0; i < n; i++) {
+      const a = q[i];
+      const b = q[(i + 1) % n];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy) || 1;
+      normals.push([dy / len, -dx / len]);
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const prev = q[(i + n - 1) % n];
+      const cur = q[i];
+      const np = normals[(i + n - 1) % n];
+      const nc = normals[i];
+      // where the offset of edge prev->cur meets the offset of edge cur->next
+      const p1 = [prev[0] + np[0] * dist, prev[1] + np[1] * dist];
+      const p2 = [cur[0] + nc[0] * dist, cur[1] + nc[1] * dist];
+      const d1 = [cur[0] - prev[0], cur[1] - prev[1]];
+      const d2 = [q[(i + 1) % n][0] - cur[0], q[(i + 1) % n][1] - cur[1]];
+      const den = d1[0] * d2[1] - d1[1] * d2[0];
+      if (Math.abs(den) < 1e-6) {
+        out.push(p2);
+        continue;
+      }
+      const t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den;
+      out.push([p1[0] + d1[0] * t, p1[1] + d1[1] * t]);
+    }
+    return out;
+  }
+
+  // Photo planes for the outside-border strip, one pair per photo: brightness
+  // and colour spread (the highest channel minus the lowest). The card edge is
+  // read from both, because a white border on a pale mat shows in colour more
+  // than in brightness. A full-size phone photo is copied down to
+  // OUTSIDE_WORK_SIDE on its long side so the scan stays light; the scale back
+  // to photo pixels is kept with it.
+  function photoLuma(url, img) {
+    if (state.lumaCache.has(url)) return state.lumaCache.get(url);
+    const w0 = img.naturalWidth || img.width;
+    const h0 = img.naturalHeight || img.height;
+    const k = Math.min(1, OUTSIDE_WORK_SIDE / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * k));
+    const h = Math.max(1, Math.round(h0 * k));
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d", { willReadFrequently: true });
+    octx.drawImage(img, 0, 0, w, h);
+    const data = octx.getImageData(0, 0, w, h).data;
+    const lum = new Float32Array(w * h);
+    const sat = new Float32Array(w * h);
+    for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      lum[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+      sat[p] = Math.max(r, g, b) - Math.min(r, g, b);
+    }
+    const entry = { w, h, kx: w / w0, ky: h / h0, lum, sat };
+    if (state.lumaCache.size >= 3) {
+      state.lumaCache.delete(state.lumaCache.keys().next().value);
+    }
+    state.lumaCache.set(url, entry);
+    return entry;
+  }
+
+  // The edge threshold follows the photo's grain (its median change strength),
+  // but never drops below OUTSIDE_MIN_GRAD.
+  function outsideMinGrad(w, h, lum, sat) {
+    const noiseVals = [];
+    const stride = Math.max(2, Math.round(Math.sqrt((w * h) / 30000)));
+    for (let y = 1; y < h - 1; y += stride) {
+      for (let x = 1; x < w - 1; x += stride) {
+        const i = y * w + x;
+        noiseVals.push(Math.hypot(lum[i + 1] - lum[i - 1], lum[i + w] - lum[i - w])
+          + OUTSIDE_COLOUR_W * Math.hypot(sat[i + 1] - sat[i - 1], sat[i + w] - sat[i - w]));
+      }
+    }
+    noiseVals.sort((a, b) => a - b);
+    const noiseLevel = noiseVals.length ? noiseVals[noiseVals.length >> 1] : 0;
+    return Math.max(OUTSIDE_MIN_GRAD, OUTSIDE_NOISE_K * noiseLevel);
+  }
+
+  // Least-squares parabola through one side's edge offsets. Returns the
+  // offset at position c along the side, or null when fewer than 12 lines
+  // were kept or the fit is singular.
+  function outsideFitParabola(kept, side) {
+    if (kept.length < 12) return null;
+    const c0 = kept[0].c;
+    const c1 = kept[kept.length - 1].c;
+    const span = Math.max(1e-9, c1 - c0);
+    const m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const v = [0, 0, 0];
+    for (const l of kept) {
+      const t = (l.c - c0) / span;
+      const y = (l.ridge - l.r) * side.out;
+      const p = [1, t, t * t];
+      for (let i = 0; i < 3; i++) {
+        v[i] += p[i] * y;
+        for (let j = 0; j < 3; j++) m[i][j] += p[i] * p[j];
+      }
+    }
+    for (let col = 0; col < 3; col++) {
+      let piv = col;
+      for (let r = col + 1; r < 3; r++) if (Math.abs(m[r][col]) > Math.abs(m[piv][col])) piv = r;
+      if (Math.abs(m[piv][col]) < 1e-12) return null;
+      if (piv !== col) {
+        const tm = m[piv]; m[piv] = m[col]; m[col] = tm;
+        const tv = v[piv]; v[piv] = v[col]; v[col] = tv;
+      }
+      for (let r = col + 1; r < 3; r++) {
+        const f = m[r][col] / m[col][col];
+        for (let k = col; k < 3; k++) m[r][k] -= f * m[col][k];
+        v[r] -= f * v[col];
+      }
+    }
+    const coef = [0, 0, 0];
+    for (let i = 2; i >= 0; i--) {
+      let s = v[i];
+      for (let j = i + 1; j < 3; j++) s -= m[i][j] * coef[j];
+      coef[i] = s / m[i][i];
+      if (!Number.isFinite(coef[i])) return null;
+    }
+    return (c) => {
+      const t = (c - c0) / span;
+      return coef[0] + coef[1] * t + coef[2] * t * t;
+    };
+  }
+
+  // Grade one side's lines against its smooth edge: whole pixels off the curve
+  // cost grade; short runs of 1-2 off lines are skipped unless one line is at
+  // least OUTSIDE_SINGLE_PX off.
+  function outsideCountSide(list) {
+    const out = { counts: { smooth: 0, near: 0, far: 0, over: 0 },
+                  over: 0, offLine: 0, worst: 10, worstLine: null };
+    const measured = list.map((s) => {
+      const diff = s.d - s.smoothD;
+      const pxs = Math.round(Math.abs(diff));
+      const span = Math.max(s.smoothD, OUTSIDE_GUIDE_PX);
+      const over = Math.abs(diff) > OUTSIDE_JUMP_PCT / 100 * span;
+      const type = over ? "over" : pxs === 0 ? "smooth" : (diff < 0 ? "near" : "far");
+      const grade = pxs === 0
+        ? 10
+        : Math.max(1, 10 - (pxs * OUTSIDE_PX_WEIGHT * OUTSIDE_GUIDE_PX) / span);
+      return { s, diff, pxs, type, grade, off: type !== "smooth" };
+    });
+    const uniformWeak = measured.length > 0
+      && measured.every((m) => m.off && Math.abs(m.diff) < OUTSIDE_SINGLE_PX);
+    for (let i = 0; i < measured.length;) {
+      if (!measured[i].off) { i++; continue; }
+      let j = i;
+      while (j < measured.length && measured[j].off) j++;
+      const longRun = j - i >= OUTSIDE_MIN_RUN;
+      for (let k = i; k < j; k++) {
+        measured[k].counted = !uniformWeak
+          && (longRun || Math.abs(measured[k].diff) >= OUTSIDE_SINGLE_PX);
+      }
+      i = j;
+    }
+    for (const m of measured) {
+      const s = m.s;
+      if (!m.counted) {
+        s.type = "smooth";
+        s.px = 0;
+        s.grade = 10;
+        out.counts.smooth++;
+        continue;
+      }
+      s.type = m.type;
+      s.px = m.pxs;
+      s.grade = m.grade;
+      out.counts[s.type]++;
+      if (m.type === "over") out.over++;
+      out.offLine++;
+      if (s.grade < out.worst) out.worst = s.grade;
+      if (!out.worstLine || s.grade < out.worstLine.grade
+          || (s.grade === out.worstLine.grade && s.px > out.worstLine.px)) {
+        out.worstLine = { px: s.px, type: s.type, far: m.diff > 0, grade: s.grade };
+      }
+    }
+    return out;
+  }
+
+  // The outside border, read from the photo: scan each side, fit its smooth
+  // edge, then grade each line against that curve.
+  function outsideBorder(q, url, img, bow) {
+    let px;
+    try { px = photoLuma(url, img); } catch (_) { return null; }
+    const { w, h, kx, ky, lum, sat } = px;
+    const guide = offsetPolygon(q, OUTSIDE_GUIDE_PX);
+    if (!guide || guide.length !== 4) return null;
+    const bowPx = (bow && bow.length === 4) ? bow.map((value) => Number(value) || 0) : [0, 0, 0, 0];
+    const minGrad = outsideMinGrad(w, h, lum, sat);
+
+    // Value on a segment at walk coordinate `c`: x at a row (axis "x"), y at a
+    // column (axis "y").
+    const at = (seg, c, axis) => {
+      if (axis === "x") {
+        const dy = seg[1][1] - seg[0][1];
+        const t = Math.abs(dy) < 1e-9 ? 0.5 : (c - seg[0][1]) / dy;
+        return seg[0][0] + t * (seg[1][0] - seg[0][0]);
+      }
+      const dx = seg[1][0] - seg[0][0];
+      const t = Math.abs(dx) < 1e-9 ? 0.5 : (c - seg[0][0]) / dx;
+      return seg[0][1] + t * (seg[1][1] - seg[0][1]);
+    };
+    const median = (list) => {
+      const s = list.slice().sort((a, b) => a - b);
+      return s[s.length >> 1];
+    };
+
+    // axis "x": rows down the left and right sides; out -1 = left, +1 = right.
+    // axis "y": columns across the top and bottom; out -1 = top, +1 = bottom.
+    // i0 is the side's bow index and the corner it starts from (top, right,
+    // bottom, left in the quad's clockwise order).
+    const normalOut = (p0, p1, cx, cy) => {
+      const dx = p1[0] - p0[0];
+      const dy = p1[1] - p0[1];
+      const len = Math.hypot(dx, dy) || 1;
+      let nx = dy / len;
+      let ny = -dx / len;
+      if (((p0[0] + p1[0]) / 2 - cx) * nx + ((p0[1] + p1[1]) / 2 - cy) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      return [nx, ny];
+    };
+    const qcx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4;
+    const qcy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+    const gcx = (guide[0][0] + guide[1][0] + guide[2][0] + guide[3][0]) / 4;
+    const gcy = (guide[0][1] + guide[1][1] + guide[2][1] + guide[3][1]) / 4;
+    const sides = [
+      { key: "left", axis: "x", out: -1, i0: 3, a: [guide[3], guide[0]], b: [q[3], q[0]] },
+      { key: "right", axis: "x", out: 1, i0: 1, a: [guide[1], guide[2]], b: [q[1], q[2]] },
+      { key: "top", axis: "y", out: -1, i0: 0, a: [guide[0], guide[1]], b: [q[0], q[1]] },
+      { key: "bottom", axis: "y", out: 1, i0: 2, a: [guide[2], guide[3]], b: [q[2], q[3]] },
+    ].map((side) => {
+      const i1 = (side.i0 + 1) % 4;
+      return {
+        ...side,
+        sag: bowPx[side.i0],
+        nq: normalOut(q[side.i0], q[i1], qcx, qcy),
+        ng: normalOut(guide[side.i0], guide[i1], gcx, gcy),
+      };
+    });
+
+    const samples = [];
+    for (const side of sides) {
+      const wi = side.axis === "x" ? 1 : 0;
+      const lo = Math.max(Math.min(side.a[0][wi], side.a[1][wi]), Math.min(side.b[0][wi], side.b[1][wi]));
+      const hi = Math.min(Math.max(side.a[0][wi], side.a[1][wi]), Math.max(side.b[0][wi], side.b[1][wi]));
+      if (hi - lo < 16) continue;
+      const step = Math.max(1, (hi - lo) / 1200);
+      const kw = side.axis === "x" ? ky : kx;
+      const ks = side.axis === "x" ? kx : ky;
+      const walkMax = (side.axis === "x" ? h : w) - 2;
+      const scanMax = (side.axis === "x" ? w : h) - 2;
+
+      // Strength along one scan line over working positions a..b, smoothed by
+      // a 3-tap average so a single noisy pixel does not start an edge.
+      const profile = (cw, a, b) => {
+        const n = b - a + 1;
+        const raw = new Float32Array(n);
+        for (let p = a; p <= b; p++) {
+          const i = side.axis === "x" ? cw * w + p : p * w + cw;
+          raw[p - a] = Math.hypot(lum[i + 1] - lum[i - 1], lum[i + w] - lum[i - w])
+            + OUTSIDE_COLOUR_W * Math.hypot(sat[i + 1] - sat[i - 1], sat[i + w] - sat[i - w]);
+        }
+        const sm = new Float32Array(n);
+        for (let k = 0; k < n; k++) {
+          sm[k] = (raw[Math.max(0, k - 1)] + 2 * raw[k] + raw[Math.min(n - 1, k + 1)]) / 4;
+        }
+        return sm;
+      };
+      const bounds = (x0, x1) => {
+        const a = Math.max(1, Math.min(scanMax, Math.round(Math.min(x0, x1) * ks)));
+        const b = Math.max(1, Math.min(scanMax, Math.round(Math.max(x0, x1) * ks)));
+        return [a, b];
+      };
+      // The card edge on one scan line is the first place met from the outside
+      // end of the window where the change reaches minGrad. The place
+      // is the start of the edge, so it does not flip between the two flanks of
+      // a thin dark edge line.
+      const firstEdge = (cw, x0, x1) => {
+        const [a, b] = bounds(x0, x1);
+        if (b - a < 1) return null;
+        const sm = profile(cw, a, b);
+        const dir = side.out < 0 ? 1 : -1;
+        for (let k = side.out < 0 ? 0 : sm.length - 1; k >= 0 && k < sm.length; k += dir) {
+          if (sm[k] >= minGrad) return (a + k) / ks;
+        }
+        return null;
+      };
+      // The first edge met from the outside end of a small window near a given
+      // position: used to read a line again on the continuous edge line of its
+      // side.
+      const nearEdge = (cw, x0, x1) => {
+        const [a, b] = bounds(x0, x1);
+        if (b - a < 1) return null;
+        const sm = profile(cw, a, b);
+        const dir = side.out < 0 ? 1 : -1;
+        for (let k = side.out < 0 ? 0 : sm.length - 1; k >= 0 && k < sm.length; k += dir) {
+          if (sm[k] >= minGrad) return (a + k) / ks;
+        }
+        return null;
+      };
+
+      const lines = [];
+      // Position across the side on the bowed arc: the chord value plus the
+      // bow sag times 4 t (1 - t), t running from 0 at the side's first corner
+      // to 1 at its next corner.
+      const bowedAt = (pts, n, sag, c) => {
+        const base = at(pts, c, side.axis);
+        if (!sag) return base;
+        const c0 = pts[0][wi];
+        const c1 = pts[1][wi];
+        const t = Math.abs(c1 - c0) < 1e-9 ? 0 : (c - c0) / (c1 - c0);
+        const d = 4 * sag * t * (1 - t);
+        return base + (side.axis === "x" ? n[0] : n[1]) * d;
+      };
+      for (let c = lo + 3; c <= hi - 3; c += step) {
+        const cw = Math.round(c * kw);
+        if (cw < 1 || cw >= walkMax) continue;
+        lines.push({
+          c,
+          cw,
+          g: bowedAt(side.a, side.ng, side.sag, c),
+          r: bowedAt(side.b, side.nq, side.sag, c),
+          ridge: null,
+        });
+      }
+
+      // Edge point of one line in a band of half-width OUTSIDE_EDGE_PX round
+      // `pos`: the weighted centre (centroid) of the change in the band and the
+      // strongest change in it. The change at a soft, low-resolution card edge
+      // is a band a few pixels wide: its first crossing moves by a pixel or more
+      // from line to line and flips between the two flanks of a thin dark edge
+      // line, while its centre follows the card edge smoothly.
+      const bandEdge = (l, pos) => {
+        const a0 = Math.max(1, Math.min(scanMax, Math.round(pos - OUTSIDE_EDGE_PX)));
+        const b0 = Math.max(1, Math.min(scanMax, Math.round(pos + OUTSIDE_EDGE_PX)));
+        const [pa, pb] = bounds(a0 - 1, b0 + 1);
+        if (b0 <= a0 || pb - pa < 2) return { e: null, best: 0 };
+        const sm = profile(l.cw, pa, pb);
+        let wsum = 0;
+        let psum = 0;
+        let best = 0;
+        for (let p = a0; p <= b0; p++) {
+          const wgt = sm[p - pa];
+          if (wgt > best) best = wgt;
+          wsum += wgt;
+          psum += wgt * p;
+        }
+        return { e: wsum > 0 ? (psum / wsum) / ks : null, best };
+      };
+
+      // First read the change right under the midline on every line. Where the
+      // midline sits on the card edge, the edge point is the change under it.
+      const midEdges = lines.map((l) => bandEdge(l, l.r));
+      const midThresh = Math.max(minGrad, OUTSIDE_MID_K * median(midEdges.map((m) => m.best)));
+      const midKept = midEdges.filter((m) => m.best >= midThresh).length;
+      if (midKept >= 24 && midKept >= 0.5 * lines.length) {
+        lines.forEach((l, i) => {
+          const m = midEdges[i];
+          l.ridge = m.e == null || m.best < midThresh ? null : m.e;
+        });
+      } else {
+        // The midline is not on the card edge on this side (a misplaced
+        // outline), so walk from outside the card inwards. On each line the
+        // card's edge is the FIRST strong change, so print lines and shadows
+        // inside the card are not picked: the edge is where the card meets what
+        // it lies on.
+        for (const l of lines) {
+          l.ridge = firstEdge(l.cw, l.r + side.out * OUTSIDE_SEARCH_OUT, l.r - side.out * OUTSIDE_SEARCH_IN);
+        }
+        // Continuity: the edge of a side is one line. Take the middle offset of
+        // the side's edge from the edge line q, keep only the lines whose edge is
+        // within OUTSIDE_KEEP_PX of it, and read the rest again near that line;
+        // a line with no edge there has no edge.
+        const offsetsOf = () => lines
+          .filter((l) => l.ridge != null)
+          .map((l) => (l.ridge - l.r) * side.out);
+        let found = offsetsOf();
+        let mid = null;
+        if (found.length >= 24) {
+          mid = median(found);
+          for (let pass = 0; pass < 2; pass++) {
+            for (const l of lines) {
+              if (l.ridge != null && Math.abs((l.ridge - l.r) * side.out - mid) <= OUTSIDE_KEEP_PX) continue;
+              const pos = l.r + side.out * mid;
+              l.ridge = nearEdge(l.cw, pos - OUTSIDE_KEEP_PX, pos + OUTSIDE_KEEP_PX);
+            }
+            found = offsetsOf();
+            if (found.length < 8) break;
+            mid = median(found);
+          }
+          if (found.length < 8) {
+            for (const l of lines) l.ridge = null;
+            mid = null;
+          }
+        } else {
+          for (const l of lines) l.ridge = null;
+        }
+        // Edge point of each kept line: the centre of the change in the band
+        // round the side's edge line, which needs a real edge in that band.
+        if (mid != null) {
+          for (const l of lines) {
+            if (l.ridge == null) continue;
+            const m = bandEdge(l, l.r + side.out * mid);
+            l.ridge = m.e == null || m.best < minGrad ? null : m.e;
+          }
+        }
+      }
+
+      const kept = lines.filter((l) => l.ridge != null);
+      const fitAt = outsideFitParabola(kept, side);
+      if (!fitAt) for (const l of kept) l.ridge = null;
+
+      for (const l of lines) {
+        const e = l.ridge == null ? l.r : l.ridge;
+        const fitE = l.ridge == null ? null : l.r + side.out * fitAt(l.c);
+        samples.push({
+          side: side.key,
+          axis: side.axis,
+          c: l.c,
+          g: l.g,
+          e,
+          d: l.ridge == null ? null : Math.abs(l.ridge - l.g),
+          smoothD: fitE == null ? null : Math.abs(fitE - l.g),
+          type: "none",
+          grade: null,
+          out: side.out,
+          c0: lo + 3,
+          c1: hi - 3,
+        });
+      }
+    }
+
+    const counts = { smooth: 0, near: 0, far: 0, over: 0, none: 0 };
+    const bySide = new Map();
+    for (const s of samples) {
+      if (s.d == null) continue;
+      if (!bySide.has(s.side)) bySide.set(s.side, []);
+      bySide.get(s.side).push(s);
+    }
+    let avg = null;
+    let grade = null;
+    let over = 0;
+    let offLine = 0;
+    let worstLine = null;
+    let worst = 10;
+    let gradedN = 0;
+    let gradedSum = 0;
+    for (const list of bySide.values()) {
+      if (list.length < 12) {
+        for (const s of list) s.d = null;   // too few lines to set a smooth edge
+        continue;
+      }
+      const sideSum = list.reduce((acc, s) => acc + s.smoothD, 0);
+      gradedSum += sideSum;
+      gradedN += list.length;
+      const side = outsideCountSide(list);
+      for (const key of Object.keys(side.counts)) counts[key] += side.counts[key];
+      over += side.over;
+      offLine += side.offLine;
+      if (side.worst < worst) worst = side.worst;
+      if (side.worstLine && (!worstLine || side.worstLine.grade < worstLine.grade
+          || (side.worstLine.grade === worstLine.grade && side.worstLine.px > worstLine.px))) {
+        worstLine = side.worstLine;
+      }
+    }
+    if (gradedN && !worstLine) worstLine = { px: 0, type: "smooth", far: false, grade: 10 };
+    for (const s of samples) {
+      if (s.d == null) {
+        s.type = "none";
+        counts.none++;
+      }
+    }
+    if (gradedN) {
+      avg = gradedSum / gradedN;
+      grade = worst;
+    }
+    return { samples, avg, grade, counts, over, offLine, worstLine, total: samples.length };
+  }
+
+  // Paint the outside border from the guide to the measured ridge, one cell per
+  // line, in the colour of its kind of difference. In the grade view (minScreen
+  // > 0) a cell is at least minScreen screen pixels deep: when the strip from
+  // the guide to the ridge is thinner, the cell starts at the outer of the two
+  // and grows inward over the card edge, so the pale edge line runs inside the
+  // band. The growth fades out over OUTSIDE_BAND_TAPER_PX before each side end,
+  // so the corners stay as they are. With minScreen 0 (the outline is being
+  // adjusted) the band stays on the outside only and the card edge under the
+  // thin border stays clear.
+  function paintOutsideStrip(outside, L, minScreen) {
+    if (!outside || !outside.samples || !outside.samples.length) return;
+    const scale = Math.max(L.s, 1e-6);
+    const t = Math.max(1, 1 / scale);   // one screen px along the side
+    const minPhoto = minScreen > 0 ? minScreen / scale : 0;
+    const taperPhoto = OUTSIDE_BAND_TAPER_PX / scale;
+    ctx.save();
+    ctx.globalAlpha = 0.62;
+    for (const type of ["smooth", "near", "far", "over", "none"]) {
+      if (!outside.counts[type]) continue;
+      ctx.beginPath();
+      for (const s of outside.samples) {
+        if (s.type !== type) continue;
+        // Positions across the side, measured inward from the guide: the ridge
+        // can lie outside the guide on a misplaced outline, so the outer end is
+        // the guide or the ridge, whichever is further out.
+        const inward = -s.out;
+        const ridge = (s.e - s.g) * inward;
+        const outer = Math.min(0, ridge);
+        const ramp = minPhoto > 0
+          ? clamp(Math.min(s.c - s.c0, s.c1 - s.c), 0, taperPhoto) / taperPhoto
+          : 0;
+        const inner = Math.max(ridge, outer + minPhoto * ramp);
+        const e0 = s.g + outer * inward;
+        const e1 = s.g + inner * inward;
+        const a = s.axis === "x"
+          ? [[e0, s.c], [e1, s.c], [e1, s.c + t], [e0, s.c + t]]
+          : [[s.c, e0], [s.c, e1], [s.c + t, e1], [s.c + t, e0]];
+        ctx.moveTo(L.tx + a[0][0] * L.s, L.ty + a[0][1] * L.s);
+        for (let i = 1; i < 4; i++) ctx.lineTo(L.tx + a[i][0] * L.s, L.ty + a[i][1] * L.s);
+        ctx.closePath();
+      }
+      ctx.fillStyle = OUTSIDE_COLOURS[type];
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function edgeBandQuad(res, quad) {
+    return (quad && quad.length === 4)
+      ? quad
+      : (res.edge_quad && res.edge_quad.length === 4) ? res.edge_quad : res.quad;
+  }
+
+  function edgeBandBow(res, quad) {
+    const noBow = [0, 0, 0, 0];
+    return (quad && quad.length === 4)
+      ? (state.outline ? (state.bowDraft || res.outline_bow || noBow) : (res.outline_bow || noBow))
+      : (res.outline_bow || noBow);
+  }
+
+  function paintEdgeLines(q, guideQ, L, bow) {
+    const map = (pts) => pts.map(([x, y]) => ({ x: L.tx + x * L.s, y: L.ty + y * L.s }));
+    const midPts = map(q);
+    const guidePts = map(guideQ);
+    const midSides = outlineSides(q, L, bow);
+    const guideSides = outlineSides(guideQ, L, bow);
+    // the edge itself, a thin pale line down the middle of the band
+    ctx.beginPath();
+    traceSides(midPts, midSides);
+    ctx.strokeStyle = "#fff7ed";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // The tool's outline. While adjusting, the thin border is the line to watch,
+    // so the 10 px guide is only a faint dashed edge of the outside strip.
+    ctx.beginPath();
+    traceSides(guidePts, guideSides);
+    if (state.outline) {
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(253, 230, 138, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.strokeStyle = "#fb923c";
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+  }
+
+  function paintOutsideGrade(outside, L) {
+    const bx = clamp(L.tx + 12, 12, Math.max(12, L.cw - 380));
+    const by = clamp(L.ty + 18 + (state.outline ? 24 : 0), 18, Math.max(18, L.ch - 44));
+    const gradeText = outside.grade == null ? "–" : fmtGrade(outside.grade);
+    const avgText = outside.avg == null ? "–" : outside.avg.toFixed(1);
+    let worstText = "–";
+    if (outside.worstLine) {
+      const w = outside.worstLine;
+      if (w.px === 0) worstText = "on the smooth line";
+      else if (w.type === "over") worstText = `+${w.px} px, over 50% away`;
+      else worstText = `+${w.px} px too ${w.far ? "far" : "little"}`;
+    }
+    label(
+      `outside border grade ${gradeText} · smooth line ${avgText} px · worst line ${worstText} · ${outside.offLine}/${outside.total} lines off`,
+      bx,
+      by,
+      "#bfdbfe"
+    );
+    if (by + 22 < L.ch - 8) {
+      label(
+        "green = smooth or skipped · cyan = too little · amber = too far · red = over 50% away · violet = no edge",
+        bx,
+        by + 22,
+        "#cbd5e1"
+      );
+    }
+  }
+
+  function paintEdgeBand(res, L, dim = 0.6, quad = null, url = "", img = null) {
+    // The band follows the guide while it is adjusted, else the detected edge.
+    // A bowed side bends the centre line, guide and strip along the bow marks.
+    const q = edgeBandQuad(res, quad);
+    if (!q || q.length !== 4) return;
+    const bow = edgeBandBow(res, quad);
+    const guideQ = offsetPolygon(q, OUTSIDE_GUIDE_PX);
+    ctx.save();
+    // the whole photo is dimmed, so the band and the edge stand out
+    ctx.fillStyle = `rgba(5, 7, 11, ${dim})`;
+    ctx.fillRect(L.tx, L.ty, L.w * L.s, L.h * L.s);
+    // the outside border: the strip from the perimeter guide to the card edge
+    const outside = img ? outsideBorder(q, url, img, bow) : null;
+    if (outside) paintOutsideStrip(outside, L, state.outline ? 0 : OUTSIDE_BAND_PX);
+    paintEdgeLines(q, guideQ, L, bow);
+    ctx.restore();
+
+    // One bubble only: the instruction for this step.
+    if (state.outline && !state.outlineGrasped) {
+      const badgeX = clamp(L.tx + 12, 12, Math.max(12, L.cw - 380));
+      const badgeY = clamp(L.ty + 18, 18, Math.max(18, L.ch - 44));
+      label(
+        "drag the thin border over the card corners · tilt and grow handles fit it",
+        badgeX,
+        badgeY,
+        "#fdba74"
+      );
+    }
+    // The outside-border grade, worst line and smooth-line distance.
+    if (outside) paintOutsideGrade(outside, L);
+  }
+
+  function paintRawPeek(res, L) {
+    const q = res.quad;
+    if (!q || q.length !== 4) return;
+    const pts = q.map(([x, y]) => ({ x: L.tx + x * L.s, y: L.ty + y * L.s }));
+    ctx.save();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    const badgeX = clamp(L.tx + 12, 12, Math.max(12, L.cw - 240));
+    const badgeY = clamp(L.ty + 18, 18, Math.max(18, L.ch - 18));
+    label("original photo", badgeX, badgeY, "#38bdf8");
+  }
+
+  // Outline guide handles ("buttons"): all drawn in fixed screen pixels, so
+  // the stage zoom scales the photo only and never shrinks a button or its
+  // press area. A handle is the same size to see and to press at 1x and at 40x.
+  const OUTLINE_CORNER_ARM = 20;    // arm length of a pink corner bracket, px
+  const OUTLINE_CORNER_R = 8;       // radius of the round pink corner button, px
+  const OUTLINE_BOW_SIZE = 20;      // side of the violet bow diamond, px
+  const OUTLINE_EDGE_LONG = 34;     // length of a blue edge bar, px
+  const OUTLINE_EDGE_SHORT = 14;    // thickness of a blue edge bar, px
+  const OUTLINE_EDGE_REACH = 36;    // gap from the side to the middle of its blue edge bar, px
+  const OUTLINE_ROUND_R = 15;       // radius of the round tilt and grow buttons, px
+  const OUTLINE_ROUND_REACH = 42;   // distance of a round button from its corner, px
+  const OUTLINE_HANDLE_HIT = 22;    // press radius round every guide handle, px (44 px across)
+  const OUTLINE_KEEP_IN = 22;       // buttons stay at least this far inside the stage, px
+
+  function outlineUnit(a, b) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    return [dx / len, dy / len];
+  }
+
+  function outlineMask(L, pts, sides) {
+    // Dim everything outside the guide; the edge band view keeps its own dim.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.tx, L.ty, L.w * L.s, L.h * L.s);
+    traceSides(pts, sides);
+    ctx.fillStyle = "rgba(8, 9, 12, 0.56)";
+    ctx.fill("evenodd");
+    ctx.restore();
+  }
+
+  function outlineBorder(pts, sides, borderColor, borderGlow) {
+    // Thin guide line: soft glow, dark edge, 2 px bright line.
+    ctx.save();
+    ctx.lineJoin = "miter";
+    ctx.miterLimit = 3;
+    ctx.beginPath();
+    traceSides(pts, sides);
+    ctx.strokeStyle = borderGlow;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(8, 9, 12, 0.82)";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function outlineBrackets(L, target, grasped) {
+    const targets = target.map(([x, y]) => ({ x: L.tx + x * L.s, y: L.ty + y * L.s }));
+    ctx.save();
+    ctx.lineCap = "butt";
+    for (let i = 0; i < 4; i++) {
+      const p = targets[i];
+      const hot = (state.drag && state.drag.kind === "quad" && state.drag.index === i) || state.selectedOutlineCorner === i;
+      const a = target[i];
+      const t1 = outlineUnit(a, target[(i + 1) % 4]);
+      const t2 = outlineUnit(a, target[(i + 3) % 4]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + t1[0] * OUTLINE_CORNER_ARM, p.y + t1[1] * OUTLINE_CORNER_ARM);
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + t2[0] * OUTLINE_CORNER_ARM, p.y + t2[1] * OUTLINE_CORNER_ARM);
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.82)";
+      ctx.lineWidth = 5.6;
+      ctx.stroke();
+      ctx.strokeStyle = grasped ? "#86efac" : hot ? "#ffe4fb" : "#ff4fd8";
+      ctx.lineWidth = hot ? 3.2 : 2.6;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function outlineButtons(pts, grasped) {
+    pts.forEach((p, i) => {
+      const hot = (state.drag && state.drag.kind === "quad" && state.drag.index === i) || state.selectedOutlineCorner === i;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, OUTLINE_CORNER_R, 0, Math.PI * 2);
+      ctx.fillStyle = grasped ? "#86efac" : hot ? "#ffe4fb" : "#ff4fd8";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.92)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8, 9, 12, 0.72)";
+      ctx.fill();
+      ctx.restore();
+      hitList.push({ kind: "quad", index: i, x: p.x, y: p.y, r: OUTLINE_HANDLE_HIT, offsetX: 0, offsetY: 0 });
+    });
+  }
+
+  function outlineBowMarks(sides) {
+    sides.forEach((side, i) => {
+      const hot = (state.drag && state.drag.kind === "bow" && state.drag.index === i) ||
+        (state.hover && state.hover.kind === "bow" && state.hover.index === i);
+      const shown = Math.round(((state.bowDraft || [])[i] || 0) * 10) / 10;
+      const bowSize = OUTLINE_BOW_SIZE;
+      if (Math.abs(side.sag) > 0.5 || hot) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = hot ? "rgba(233, 213, 255, 0.95)" : "rgba(192, 132, 252, 0.7)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(side.mx, side.my);
+        ctx.lineTo(side.px, side.py);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(side.px, side.py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = hot ? "#f5f3ff" : "#c084fc";
+      ctx.strokeStyle = "#08090c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.rect(-bowSize / 2, -bowSize / 2, bowSize, bowSize);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8, 9, 12, 0.6)";
+      ctx.fill();
+      ctx.restore();
+      if (hot || Math.abs(shown) >= 0.5) {
+        label(`${shown > 0 ? "+" : ""}${shown.toFixed(1)} px`,
+          side.px + bowSize * 0.72 + 6, side.py - bowSize * 0.72 - 4, "#e9d5ff");
+      }
+      hitList.push({ kind: "bow", index: i, x: side.px, y: side.py, r: OUTLINE_HANDLE_HIT });
+    });
+  }
+
+  function outlineEdgeBars(q, sides, L) {
+    const edgeSpots = {};
+    const reach = OUTLINE_EDGE_REACH;
+    const barLong = OUTLINE_EDGE_LONG;
+    const barShort = OUTLINE_EDGE_SHORT;
+    sides.forEach((side, i) => {
+      const a = q[i];
+      const b = q[(i + 1) % 4];
+      const angle = Math.atan2((b[1] - a[1]) * L.s, (b[0] - a[0]) * L.s);
+      const co = Math.abs(Math.cos(angle));
+      const si = Math.abs(Math.sin(angle));
+      const edgeX = co * barLong / 2 + si * barShort / 2 + 3;
+      const edgeY = si * barLong / 2 + co * barShort / 2 + 3;
+      const hx = clamp(side.mx + side.nx * (side.sag + reach),
+        edgeX + 3, Math.max(edgeX + 3, L.cw - edgeX - 3));
+      const hy = clamp(side.my + side.ny * (side.sag + reach),
+        edgeY + 3, Math.max(edgeY + 3, L.ch - edgeY - 3));
+      const bx = side.px - hx;
+      const by = side.py - hy;
+      const lx = bx * Math.cos(angle) + by * Math.sin(angle);
+      const ly = -bx * Math.sin(angle) + by * Math.cos(angle);
+      const gap = Math.hypot(
+        Math.max(Math.abs(lx) - barLong / 2, 0),
+        Math.max(Math.abs(ly) - barShort / 2, 0)
+      );
+      if (gap < OUTLINE_BOW_SIZE * Math.SQRT1_2 + 5) return;
+      const hot = (state.drag && state.drag.kind === "edge" && state.drag.index === i) ||
+        (state.hover && state.hover.kind === "edge" && state.hover.index === i) ||
+        state.selectedOutlineEdge === i;
+      if (hot) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.9)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(side.mx, side.my);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(angle);
+      ctx.fillStyle = hot ? "#e0f2fe" : "#38bdf8";
+      roundRect(-barLong / 2, -barShort / 2, barLong, barShort, barShort / 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.92)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.6)";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-barLong / 7, -barShort / 4);
+      ctx.lineTo(-barLong / 7, barShort / 4);
+      ctx.moveTo(barLong / 7, -barShort / 4);
+      ctx.lineTo(barLong / 7, barShort / 4);
+      ctx.stroke();
+      ctx.restore();
+      const dragging = state.drag && state.drag.kind === "edge" && state.drag.index === i;
+      const hovering = state.hover && state.hover.kind === "edge" && state.hover.index === i;
+      if (dragging || (hovering && state.selectedOutlineEdge !== i)) {
+        label("move this edge", hx + barLong / 2 + 12, hy - 16, "#bae6fd");
+      }
+      edgeSpots[i] = { x: hx, y: hy, angle };
+      hitList.push({ kind: "edge", index: i, x: hx, y: hy, r: OUTLINE_HANDLE_HIT });
+    });
+    return edgeSpots;
+  }
+
+  function outlineTiltGrow(L, pts, cxs, cys, borderColor) {
+    const handleAt = (idx, dist) => {
+      const dx = pts[idx].x - cxs;
+      const dy = pts[idx].y - cys;
+      const len = Math.hypot(dx, dy) || 1;
+      return { x: pts[idx].x + (dx / len) * dist, y: pts[idx].y + (dy / len) * dist };
+    };
+    const keepIn = (h) => ({
+      x: clamp(h.x, OUTLINE_KEEP_IN, Math.max(OUTLINE_KEEP_IN, L.cw - OUTLINE_KEEP_IN)),
+      y: clamp(h.y, OUTLINE_KEEP_IN, Math.max(OUTLINE_KEEP_IN, L.ch - OUTLINE_KEEP_IN)),
+    });
+    const roundR = OUTLINE_ROUND_R;
+    const rot = keepIn(handleAt(1, OUTLINE_ROUND_REACH));
+    const grow = keepIn(handleAt(2, OUTLINE_ROUND_REACH));
+    const drawHandle = (h, kind, icon) => {
+      const hot = (state.drag && state.drag.kind === kind) || (state.hover && state.hover.kind === kind);
+      const corner = pts[kind === "rotate" ? 1 : 2];
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(corner.x, corner.y);
+      ctx.lineTo(h.x, h.y);
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.8)";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = hot ? "#e0f2fe" : borderColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, roundR, 0, Math.PI * 2);
+      ctx.fillStyle = hot ? "#12324a" : "#0b1220";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.9)";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = hot ? "#e0f2fe" : borderColor;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.translate(h.x, h.y);
+      ctx.strokeStyle = hot ? "#e0f2fe" : borderColor;
+      ctx.fillStyle = hot ? "#e0f2fe" : borderColor;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = "round";
+      if (icon === "rotate") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, -Math.PI * 0.7, Math.PI * 0.55);
+        ctx.stroke();
+        const a = Math.PI * 0.55;
+        const ax = Math.cos(a) * 7;
+        const ay = Math.sin(a) * 7;
+        const tx = -Math.sin(a), ty = Math.cos(a);
+        const nx = Math.cos(a), ny = Math.sin(a);
+        ctx.beginPath();
+        ctx.moveTo(ax + tx * 4.8, ay + ty * 4.8);
+        ctx.lineTo(ax + nx * 4, ay + ny * 4);
+        ctx.lineTo(ax - nx * 4, ay - ny * 4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-6, -6);
+        ctx.lineTo(6, 6);
+        ctx.moveTo(6, 6);
+        ctx.lineTo(1, 6);
+        ctx.moveTo(6, 6);
+        ctx.lineTo(6, 1);
+        ctx.moveTo(-6, -6);
+        ctx.lineTo(-1, -6);
+        ctx.moveTo(-6, -6);
+        ctx.lineTo(-6, -1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    drawHandle(rot, "rotate", "rotate");
+    drawHandle(grow, "grow", "grow");
+    const handleLabel = (text, h) => {
+      const ly = clamp(h.y - roundR - 6, 22, Math.max(22, L.ch - 14));
+      if (h.x > L.cw - 128) label(text, h.x - roundR - 10, ly, "#bae6fd", "right");
+      else label(text, h.x + roundR + 10, ly, "#bae6fd");
+    };
+    if (state.drag && state.drag.kind === "rotate" && state.drag.angle != null) {
+      const deg = state.drag.angle * 180 / Math.PI;
+      handleLabel(`tilt ${deg >= 0 ? "+" : ""}${deg.toFixed(1)}°`, rot);
+    } else if ((state.hover && state.hover.kind === "rotate") || (state.drag && state.drag.kind === "rotate")) {
+      handleLabel("tilt", rot);
+    }
+    if (state.drag && state.drag.kind === "grow" && state.drag.factor != null) {
+      handleLabel(`grow ${Math.round(state.drag.factor * 100)}%`, grow);
+    } else if ((state.hover && state.hover.kind === "grow") || (state.drag && state.drag.kind === "grow")) {
+      handleLabel("grow", grow);
+    }
+    hitList.push({ kind: "rotate", x: rot.x, y: rot.y, r: OUTLINE_HANDLE_HIT });
+    hitList.push({ kind: "grow", x: grow.x, y: grow.y, r: OUTLINE_HANDLE_HIT });
+  }
+
+  function outlineFrameHits(pts, sides) {
+    // The thin border itself is the last-picked move handle.
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % 4];
+      const s = sides[i];
+      let prev = a;
+      for (let k = 1; k <= 4; k++) {
+        const t = k / 4;
+        const mt = 1 - t;
+        const x = mt * mt * a.x + 2 * mt * t * s.qx + t * t * b.x;
+        const y = mt * mt * a.y + 2 * mt * t * s.qy + t * t * b.y;
+        hitList.push({ kind: "frame", x1: prev.x, y1: prev.y, x2: x, y2: y });
+        prev = { x, y };
+      }
+    }
+  }
+
+  function outlineTouchPointer(L, pts, cxs, cys, edgeSpots) {
+    const d = state.drag;
+    if (d && (d.kind === "quad" || d.kind === "bow" || d.kind === "edge"
+        || d.kind === "rotate" || d.kind === "grow" || d.kind === "frame")) {
+      const px = state.pointer ? state.pointer.x : cxs;
+      const py = state.pointer ? state.pointer.y : cys;
+      paintPointerBadge(L, px + 32, py - 32, cursorFor({ kind: d.kind, index: d.index }));
+    } else if (state.selectedOutlineEdge != null && edgeSpots[state.selectedOutlineEdge]) {
+      const spot = edgeSpots[state.selectedOutlineEdge];
+      const cur = state.selectedOutlineEdge === 1 || state.selectedOutlineEdge === 3 ? "ew-resize" : "ns-resize";
+      paintPointerBadge(L, spot.x + Math.cos(spot.angle) * 32, spot.y + Math.sin(spot.angle) * 32, cur);
+    } else {
+      const idx = clamp(state.selectedOutlineCorner, 0, 3);
+      const p = pts[idx];
+      const dx = cxs - p.x;
+      const dy = cys - p.y;
+      const len = Math.hypot(dx, dy) || 1;
+      paintPointerBadge(L, p.x + (dx / len) * 30, p.y + (dy / len) * 30,
+        idx === 0 || idx === 2 ? "nwse-resize" : "nesw-resize");
+    }
+  }
+
+  function paintOutline(res, L, light = false) {
+    const q = state.draftQuad || res.quad;
+    const pts = q.map(([x, y]) => ({ x: L.tx + x * L.s, y: L.ty + y * L.s }));
+    const sides = outlineSides(q, L);
+    const dragging = !!(state.drag && (state.drag.kind === "quad" || state.drag.kind === "bow"
+      || state.drag.kind === "edge" || state.drag.kind === "rotate" || state.drag.kind === "grow"
+      || state.drag.kind === "frame"));
+    const grasped = !!state.outlineGrasped;
+    const borderColor = grasped ? "#22c55e" : dragging ? "#38bdf8" : "#fbbf24";
+    const borderGlow = grasped ? "rgba(34, 197, 94, 0.30)" : dragging ? "rgba(56, 189, 248, 0.30)" : "rgba(251, 191, 36, 0.24)";
+    const target = cardCorners(res) || q;
+    if (!light) outlineMask(L, pts, sides);
+    outlineBorder(pts, sides, borderColor, borderGlow);
+    outlineBrackets(L, target, grasped);
+    outlineButtons(pts, grasped);
+    outlineBowMarks(sides);
+    const edgeSpots = outlineEdgeBars(q, sides, L);
+
+    const centre = quadCentre(q);
+    const cxs = L.tx + centre[0] * L.s;
+    const cys = L.ty + centre[1] * L.s;
+    outlineTiltGrow(L, pts, cxs, cys, borderColor);
+    outlineFrameHits(pts, sides);
+    if (touchPointer()) outlineTouchPointer(L, pts, cxs, cys, edgeSpots);
+    if (grasped) {
+      const gx = clamp(L.cw / 2, 70, Math.max(70, L.cw - 70));
+      const gy = clamp(L.ty + 18, 18, Math.max(18, L.ch - 44));
+      label("card grasped · press Done", gx, gy, "#86efac", "center");
+    }
+  }
+
+  // Damage marks: outline, number badge and label are drawn in fixed screen
+  // pixels, not in card pixels, so they stay large enough to read at any zoom.
+  const BADGE_R = 14;
+  const BADGE_FONT = "700 15px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+  const LABEL_FONT = "600 14px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+  const LABEL_H = 26;
+  const LABEL_PAD_X = 12;
+
+  function paintFocusTarget(L, sx, sy) {
+    if (!state.focusTarget || performance.now() >= state.focusTarget.until) return;
+    const ft = state.focusTarget;
+    const [bx, by, bw, bh] = ft.box;
+    const elapsed = (performance.now() - ft.start) / 1000;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 8.5);
+    const pad = 6 + pulse * 6;
+    const x = sx(bx) - pad;
+    const y = sy(by) - pad;
+    const w = Math.max(12, bw * L.s) + pad * 2;
+    const h = Math.max(12, bh * L.s) + pad * 2;
+    ctx.save();
+    ctx.strokeStyle = ft.color || "#38bdf8";
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = 0.75 + 0.25 * pulse;
+    const arm = Math.min(18, Math.max(8, Math.min(w, h) * 0.35));
+    ctx.beginPath();
+    ctx.moveTo(x, y + arm); ctx.lineTo(x, y); ctx.lineTo(x + arm, y);
+    ctx.moveTo(x + w - arm, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + arm);
+    ctx.moveTo(x, y + h - arm); ctx.lineTo(x, y + h); ctx.lineTo(x + arm, y + h);
+    ctx.moveTo(x + w - arm, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - arm);
+    ctx.stroke();
+    ctx.fillStyle = ft.color || "#38bdf8";
+    ctx.globalAlpha = 0.08 + 0.08 * pulse;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    if (ft.label) {
+      label(ft.label, clamp(x, 12, L.cw - 220), Math.max(18, y - 12), ft.color || "#38bdf8");
+    }
+  }
+
+  function paintDefectsAndZones(res, L, sx, sy) {
+    if (state.showDefects && Array.isArray(res.findings)) {
+      const cw = canvas.clientWidth || L.cw;
+      const ch = canvas.clientHeight || L.ch;
+      const items = [];
+      const placed = [];
+      res.findings.forEach((f, idx) => {
+        if (!f || !Array.isArray(f.box) || f.box.length !== 4) return;
+        const [bx, by, bw, bh] = f.box;
+        const x = sx(bx);
+        const y = sy(by);
+        const w = Math.max(8, bw * L.s);
+        const h = Math.max(8, bh * L.s);
+        const color = findingColor(f);
+        // Fixed screen pixels: the number badge must stay readable at any zoom.
+        const px = clamp(x, BADGE_R + 2, cw - BADGE_R - 2);
+        const py = clamp(y, BADGE_R + 2, ch - BADGE_R - 2);
+        items.push({ f, idx, x, y, w, h, color, px, py });
+        placed.push([px - BADGE_R - 2, py - BADGE_R - 2, 2 * BADGE_R + 4, 2 * BADGE_R + 4]);
+      });
+
+      items.forEach((it) => {
+        ctx.save();
+        ctx.fillStyle = it.color;
+        ctx.globalAlpha = 0.15;
+        ctx.fillRect(it.x, it.y, it.w, it.h);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = 2.4;
+        if (it.f.grouped) ctx.setLineDash([6, 4]);
+        ctx.strokeRect(it.x, it.y, it.w, it.h);
+        ctx.setLineDash([]);
+        // A leader ties the number to its outline when the canvas edge pushed
+        // the badge off the mark.
+        const tx = clamp(it.px, it.x, it.x + it.w);
+        const ty = clamp(it.py, it.y, it.y + it.h);
+        if (Math.hypot(tx - it.px, ty - it.py) > BADGE_R + 2) {
+          ctx.beginPath();
+          ctx.moveTo(it.px, it.py);
+          ctx.lineTo(tx, ty);
+          ctx.strokeStyle = it.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(it.px, it.py, BADGE_R, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(8, 9, 12, 0.94)";
+        ctx.fill();
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.fillStyle = it.color;
+        ctx.font = BADGE_FONT;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(it.idx + 1), it.px, it.py + 0.8);
+        ctx.restore();
+      });
+
+      const hits = (a, b) => !(a[0] + a[2] + 4 <= b[0] || b[0] + b[2] + 4 <= a[0] ||
+                               a[1] + a[3] + 4 <= b[1] || b[1] + b[3] + 4 <= a[1]);
+      items.forEach((it) => {
+        const text = it.f.label + (it.f.grouped && it.f.count > 1 ? " ×" + it.f.count : "");
+        ctx.save();
+        ctx.font = LABEL_FONT;
+        const tw = ctx.measureText(text).width;
+        const rw = tw + LABEL_PAD_X * 2;
+        const rh = LABEL_H;
+        const gap = BADGE_R + 9;
+        // Right, left, below, above and the four diagonals. A pill must stay on
+        // the canvas and clear every badge and label already placed.
+        const options = [
+          { ax: it.px + gap, ay: it.py, align: "left" },
+          { ax: it.px - gap, ay: it.py, align: "right" },
+          { ax: it.px, ay: it.py + gap + rh / 2, align: "center" },
+          { ax: it.px, ay: it.py - gap - rh / 2, align: "center" },
+          { ax: it.px + gap, ay: it.py - gap, align: "left" },
+          { ax: it.px + gap, ay: it.py + gap, align: "left" },
+          { ax: it.px - gap, ay: it.py - gap, align: "right" },
+          { ax: it.px - gap, ay: it.py + gap, align: "right" },
+        ];
+        let chosen = null;
+        for (const opt of options) {
+          const rx = opt.align === "left" ? opt.ax : opt.align === "right" ? opt.ax - rw : opt.ax - rw / 2;
+          const ry = opt.ay - rh / 2;
+          if (rx < 4 || ry < 4 || rx + rw > cw - 4 || ry + rh > ch - 4) continue;
+          const rect = [rx, ry, rw, rh];
+          if (placed.some((p) => hits(rect, p))) continue;
+          chosen = { rx, ry, rect };
+          break;
+        }
+        if (!chosen) {
+          // Crowded canvas: keep the label readable anyway, inside the canvas.
+          const rx = it.px + gap + rw <= cw - 4 ? it.px + gap : Math.max(4, cw - rw - 4);
+          const ry = clamp(it.py - rh / 2, 4, Math.max(4, ch - rh - 4));
+          chosen = { rx, ry, rect: [rx, ry, rw, rh] };
+        }
+        const { rx, ry, rect } = chosen;
+        // A line from the badge rim to the near edge of the pill shows which
+        // mark the label belongs to.
+        const lx = clamp(it.px, rx, rx + rw);
+        const ly = clamp(it.py, ry, ry + rh);
+        const dx = lx - it.px;
+        const dy = ly - it.py;
+        const len = Math.hypot(dx, dy);
+        if (len > BADGE_R + 1) {
+          ctx.beginPath();
+          ctx.moveTo(it.px + (dx / len) * BADGE_R, it.py + (dy / len) * BADGE_R);
+          ctx.lineTo(lx, ly);
+          ctx.strokeStyle = it.color;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = "rgba(8, 9, 12, 0.93)";
+        roundRect(rx, ry, rw, rh, 7);
+        ctx.fill();
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = it.color;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, rx + LABEL_PAD_X, ry + rh / 2 + 0.8);
+        ctx.restore();
+        placed.push(rect);
+      });
+    }
+
+    paintFocusTarget(L, sx, sy);
+  }
+
+  /* --------------------------------------------------- guide pointer icons */
+
+  // A touch screen has no mouse pointer to change on hover. There the stage and
+  // the report show a small picture of the pointer instead, so the same hint is
+  // there without a mouse. A touch on a hybrid screen turns the pictures on too.
+  const noHoverScreen = window.matchMedia ? window.matchMedia("(hover: none)") : { matches: false };
+  let sawTouch = false;
+  const touchPointer = () => !!(sawTouch || noHoverScreen.matches);
+
+  // The arrow picture of each pointer a guide button shows: the resize arrow
+  // across a line, a diagonal resize arrow on a corner, and the four-way move
+  // arrow on the centre button.
+  const POINTER_PATHS = {
+    "ew-resize": "M1.5 8h13M1.5 8l3-3M1.5 8l3 3M14.5 8l-3-3M14.5 8l-3 3",
+    "ns-resize": "M8 1.5v13M8 1.5l-3 3M8 1.5l3 3M8 14.5l-3-3M8 14.5l3 3",
+    "nwse-resize": "M2.5 2.5l11 11M2.5 2.5v4.2M2.5 2.5h4.2M13.5 13.5v-4.2M13.5 13.5h-4.2",
+    "nesw-resize": "M13.5 2.5l-11 11M13.5 2.5h-4.2M13.5 2.5v4.2M2.5 13.5h4.2M2.5 13.5v-4.2",
+    "move": "M8 1.5v13M1.5 8h13M8 1.5 5.7 3.8M8 1.5l2.3 2.3M8 14.5l-2.3-2.3M8 14.5l2.3-2.3M1.5 8l2.3-2.3M1.5 8l2.3 2.3M14.5 8l-2.3-2.3M14.5 8l-2.3 2.3",
+    "grab": "M4.5 8.2V3.5a0.9 0.9 0 0 1 1.8 0v3.4M6.3 6.9V2.6a0.9 0.9 0 0 1 1.8 0v4.2M8.1 6.8V3.1a0.9 0.9 0 0 1 1.8 0v3.7M9.9 6.8V4.9a0.9 0.9 0 0 1 1.8 0v3.8c0 0.3 0 0.6-0.1 0.8M11.6 9.5v2.4c0 2.2-1.4 3.7-3.6 3.7H6.7c-1.7 0-3-0.7-3.9-2L1.6 11.7a0.95 0.95 0 0 1 1.5-1.2l1.4 1.5",
+  };
+
+  // The pointer picture beside a button. CSS shows it on a touch screen only.
+  function pointerIcon(cursor) {
+    const d = POINTER_PATHS[cursor];
+    if (!d) return "";
+    return `<span class="ptr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
+  }
+
+  // The mouse pointer for a handle under the pointer: a line gets the resize
+  // arrow across it, a corner a diagonal resize arrow and the centre button
+  // the four-way move arrow. The outline buttons follow the same idea.
+  function cursorFor(hit) {
+    if (!hit) return "";
+    if (hit.kind === "line") return hit.id === "left" || hit.id === "right" ? "ew-resize" : "ns-resize";
+    if (hit.kind === "corner") return hit.id === "tl" || hit.id === "br" ? "nwse-resize" : "nesw-resize";
+    if (hit.kind === "center") return "move";
+    if (hit.kind === "edge") return hit.index === 1 || hit.index === 3 ? "ew-resize" : "ns-resize";
+    if (hit.kind === "quad") return hit.index === 0 || hit.index === 2 ? "nwse-resize" : "nesw-resize";
+    if (hit.kind === "bow") return hit.index === 1 || hit.index === 3 ? "ew-resize" : "ns-resize";
+    if (hit.kind === "grow") return "nwse-resize";
+    if (hit.kind === "frame") return "move";
+    return "grab";
+  }
+
+  // The pointer of the selected border-guide handle.
+  function selectedCursor(sel) {
+    return cursorFor(sel) || "ew-resize";
+  }
+
+  // On a touch screen, a small picture of the pointer sits beside the selected
+  // border-guide handle. It keeps one screen size, like the handle itself.
+  function paintPointerBadge(L, x, y, cursor) {
+    const d = POINTER_PATHS[cursor];
+    if (!d || typeof Path2D !== "function") return;
+    const half = 11;
+    const bx = clamp(x, half + 3, Math.max(half + 3, L.cw - half - 3));
+    const by = clamp(y, half + 3, Math.max(half + 3, L.ch - half - 3));
+    ctx.save();
+    ctx.translate(bx, by);
+    roundRect(-half, -half, half * 2, half * 2, 5);
+    ctx.fillStyle = "rgba(8, 9, 12, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.translate(-10, -10);
+    ctx.scale(1.25, 1.25);
+    ctx.strokeStyle = "#fde68a";
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(new Path2D(d));
+    ctx.restore();
+  }
+
+  function paintIgnoredSpots(sx, sy, L) {
+    const excluded = state.ignored[state.side] || [];
+    if (!excluded.length) return;
+    ctx.save();
+    ctx.strokeStyle = "#22d3ee";
+    ctx.fillStyle = "rgba(34, 211, 238, 0.22)";
+    ctx.lineWidth = 1.2;
+    for (const p of excluded) {
+      const rr = Math.max(3, p.r * L.s);
+      ctx.beginPath();
+      ctx.arc(sx(p.x), sy(p.y), rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function paintGradePointer(L, sx, sy, f, sel, cx, cy, centreR) {
+    if (!touchPointer() || !sel) return;
+    let bx = sx((f.left + f.right) / 2);
+    let by = sy((f.top + f.bottom) / 2);
+    if (sel.kind === "center") {
+      bx = cx + centreR + 20;
+      by = cy;
+    } else if (sel.kind === "corner") {
+      const atLeft = sel.id === "tl" || sel.id === "bl";
+      const atTop = sel.id === "tl" || sel.id === "tr";
+      bx = sx(atLeft ? f.left : f.right) + (atLeft ? 22 : -22);
+      by = sy(atTop ? f.top : f.bottom) + (atTop ? 22 : -22);
+    } else if (sel.id === "left") bx = sx(f.left) + 20;
+    else if (sel.id === "right") bx = sx(f.right) - 20;
+    else if (sel.id === "top") by = sy(f.top) + 20;
+    else if (sel.id === "bottom") by = sy(f.bottom) - 20;
+    paintPointerBadge(L, bx, by, selectedCursor(sel));
+  }
+
+  function paintCardCentre(sx, sy, cx, cy, W, H) {
+    const ccx = sx(W / 2);
+    const ccy = sy(H / 2);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ccx - 11, ccy); ctx.lineTo(ccx + 11, ccy);
+    ctx.moveTo(ccx, ccy - 11); ctx.lineTo(ccx, ccy + 11);
+    ctx.stroke();
+    ctx.restore();
+    if (Math.hypot(cx - ccx, cy - ccy) > 5) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ccx, ccy);
+      ctx.lineTo(cx, cy);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function paintGrade(res, L) {
+    const f = state.frames[state.side];
+    if (!f) return;
+    const W = res.rect.w;
+    const H = res.rect.h;
+    const sx = (x) => L.tx + x * L.s;
+    const sy = (y) => L.ty + y * L.s;
+
+    paintCornerShape(res, L, sx, sy, W, H);
+    paintDefectsAndZones(res, L, sx, sy);
+
+    paintIgnoredSpots(sx, sy, L);
+
+    // Outer card edge reference (coral-red)
+    ctx.save();
+    ctx.strokeStyle = "#fb7185";
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(sx(0) + 0.9, sy(0) + 0.9, Math.max(1, W * L.s - 1.8), Math.max(1, H * L.s - 1.8));
+    ctx.restore();
+
+    const sel = state.selected;
+    const lines = [
+      { id: "left", vertical: true, x: f.left },
+      { id: "right", vertical: true, x: f.right },
+      { id: "top", vertical: false, y: f.top },
+      { id: "bottom", vertical: false, y: f.bottom },
+    ];
+
+    for (const line of lines) {
+      const active = sel && sel.kind === "line" && sel.id === line.id;
+      const hover = state.hover && state.hover.kind === "line" && state.hover.id === line.id;
+      const color = active ? "#fbbf24" : "#f59e0b";
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = active || hover ? 1 : 0.88;
+      ctx.lineWidth = active ? 3.4 : 2.2;
+      ctx.beginPath();
+      if (line.vertical) {
+        ctx.moveTo(sx(line.x), sy(0));
+        ctx.lineTo(sx(line.x), sy(H));
+      } else {
+        ctx.moveTo(sx(0), sy(line.y));
+        ctx.lineTo(sx(W), sy(line.y));
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      if (line.vertical) {
+        hitList.push({ kind: "line", id: line.id, x1: sx(line.x), y1: sy(0), x2: sx(line.x), y2: sy(H) });
+      } else {
+        hitList.push({ kind: "line", id: line.id, x1: sx(0), y1: sy(line.y), x2: sx(W), y2: sy(line.y) });
+      }
+    }
+
+    // Corner buttons and the round centre button are the handles of the
+    // centering frame. Like the outline guide buttons, they are drawn in fixed
+    // screen pixels with a wide press circle, so the stage zoom never shrinks
+    // them and each one is easy to press.
+    const FRAME_CORNER_R = 7;     // radius of an amber frame corner button, px
+    const FRAME_CENTRE_R = 12;    // radius of the round amber centre button, px
+    const FRAME_HIT = 19;         // press radius round a frame handle, px
+    const corners = {
+      tl: [f.left, f.top],
+      tr: [f.right, f.top],
+      bl: [f.left, f.bottom],
+      br: [f.right, f.bottom],
+    };
+    for (const [id, [x, y]] of Object.entries(corners)) {
+      const px = sx(x);
+      const py = sy(y);
+      const hot = (state.drag && state.drag.kind === "corner" && state.drag.id === id) ||
+        (state.hover && state.hover.kind === "corner" && state.hover.id === id) ||
+        (sel && sel.kind === "corner" && sel.id === id);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, FRAME_CORNER_R, 0, Math.PI * 2);
+      ctx.fillStyle = hot ? "#fde68a" : "#f59e0b";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(8, 9, 12, 0.92)";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, 2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8, 9, 12, 0.65)";
+      ctx.fill();
+      ctx.restore();
+      hitList.push({ kind: "corner", id, x: px, y: py, r: FRAME_HIT });
+    }
+
+    const cx = sx((f.left + f.right) / 2);
+    const cy = sy((f.top + f.bottom) / 2);
+    const cActive = sel && sel.kind === "center";
+    const cHot = cActive ||
+      (state.drag && state.drag.kind === "center") ||
+      (state.hover && state.hover.kind === "center");
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, FRAME_CENTRE_R, 0, Math.PI * 2);
+    ctx.fillStyle = cHot ? "#3a2c0a" : "#0b1220";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(8, 9, 12, 0.9)";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = cHot ? "#fde68a" : "#fbbf24";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy);
+    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
+    ctx.stroke();
+    ctx.restore();
+    hitList.push({ kind: "center", x: cx, y: cy, r: FRAME_HIT });
+
+    paintGradePointer(L, sx, sy, f, sel, cx, cy, FRAME_CENTRE_R);
+    paintCardCentre(sx, sy, cx, cy, W, H);
+  }
+
+  function paintLoupe(L, img, p) {
+    const R = 92;
+    const Z = state.loupeZoom;
+    let cx = p.x + 126;
+    let cy = p.y - 126;
+    if (cx + R > L.cw - 8) cx = p.x - 126;
+    if (cy - R < 8) cy = p.y + 126;
+    cx = clamp(cx, R + 8, L.cw - R - 8);
+    cy = clamp(cy, R + 8, L.ch - R - 8);
+
+    const u = screenToImage(p.x, p.y, L);
+    const span = (2 * R) / (L.s * Z);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = "#08090c";
+    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    // Past 12x the card image has no more pixels to give, so the loupe stops
+    // interpolating and shows the real sensor pixels instead of a smooth blur.
+    ctx.imageSmoothingEnabled = !state.pixel && Z < 12;
+    ctx.drawImage(img, u.x - span / 2, u.y - span / 2, span, span, cx - R, cy - R, R * 2, R * 2);
+
+    // Open-center precision reticle so exact pixel under cursor stays clear
+    const gap = 8;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - R, cy); ctx.lineTo(cx - gap, cy);
+    ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + R, cy);
+    ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy - gap);
+    ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + R);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.7)";
+    ctx.strokeRect(cx - 2.5, cy - 2.5, 5, 5);
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = state.outline ? "#38bdf8" : "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Magnification badge on rim
+    const magText = `${Z}× · ${Math.round(u.x)},${Math.round(u.y)}`;
+    ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+    const tw = ctx.measureText(magText).width;
+    const bx = cx - tw / 2 - 6;
+    const by = cy + R - 10;
+    ctx.fillStyle = "rgba(8, 9, 12, 0.92)";
+    roundRect(bx, by - 7, tw + 12, 15, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "#f3f4f6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(magText, cx, by + 0.5);
+    ctx.restore();
+  }
+
+  function paintCornerShape(res, L, sx, sy, W, H) {
+    // A card with square corners has no rounded corner shape to show: the
+    // corner wedges stay off the stage.
+    if (state.cornerShape === "square") return;
+    const radii = res.corner_radius || {};
+    const corners = [
+      ["tl", 1, 1], ["tr", -1, 1], ["bl", 1, -1], ["br", -1, -1],
+    ];
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.lineWidth = Math.max(1.5, 2.8 * L.s);
+    for (const [name, sxDir, syDir] of corners) {
+      const radius = Number(radii[name]);
+      if (!(radius > 0)) continue;
+      const r = radius;
+      const cx = sxDir > 0 ? r : W - r;
+      const cy = syDir > 0 ? r : H - r;
+      const outer = { tl: [0, 0], tr: [W, 0], bl: [0, H], br: [W, H] }[name];
+      const edge = { tl: [r, 0], tr: [W - r, 0], bl: [0, H - r], br: [W, H - r] }[name];
+      const arc = {
+        tl: [-Math.PI / 2, -Math.PI, true],
+        tr: [-Math.PI / 2, 0, false],
+        bl: [Math.PI, Math.PI / 2, true],
+        br: [0, Math.PI / 2, false],
+      }[name];
+      ctx.beginPath();
+      ctx.moveTo(sx(outer[0]), sy(outer[1]));
+      ctx.lineTo(sx(edge[0]), sy(edge[1]));
+      ctx.arc(sx(cx), sy(cy), r * L.s, arc[0], arc[1], arc[2]);
+      ctx.lineTo(sx(outer[0]), sy(outer[1]));
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* --------------------------------------------------------------- hit test */
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = dx * dx + dy * dy;
+    let t = len ? ((px - x1) * dx + (py - y1) * dy) / len : 0;
+    t = clamp(t, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function pick(px, py) {
+    for (const h of hitList) {
+      if (h.kind === "center" && Math.hypot(px - h.x, py - h.y) <= h.r) return h;
+    }
+    // The whole-frame handles win over corner marks when both sit near the
+    // stage edge (a clamped handle can overlap its corner's hit circle).
+    for (const h of hitList) {
+      if ((h.kind === "rotate" || h.kind === "grow") && Math.hypot(px - h.x, py - h.y) <= h.r) return h;
+    }
+    // Among the point handles in reach, the nearest one is pressed. Bigger
+    // press circles can overlap (a bow diamond and its blue edge bar), and the
+    // nearest rule keeps each button answering on its own side.
+    let best = null;
+    let bestD = Infinity;
+    for (const h of hitList) {
+      if (h.kind === "center" || h.kind === "line" || h.kind === "frame" || h.r == null) continue;
+      const d = Math.hypot(px - h.x, py - h.y);
+      if (d <= h.r && d < bestD) { best = h; bestD = d; }
+    }
+    if (best) return best;
+    for (const h of hitList) {
+      if (h.kind === "line" && distToSegment(px, py, h.x1, h.y1, h.x2, h.y2) <= 10) return h;
+      if (h.kind === "frame" && distToSegment(px, py, h.x1, h.y1, h.x2, h.y2) <= 8) return h;
+    }
+    return null;
+  }
+
+  function localPoint(ev) {
+    const r = canvas.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  }
+
+  function frameLimits(res) {
+    return { W: res.rect.w, H: res.rect.h };
+  }
+
+  function moveLine(id, value) {
+    const res = state.results[state.side];
+    if (!res) return;
+    const f = state.frames[state.side];
+    const { W, H } = frameLimits(res);
+    if (id === "left") f.left = clamp(value, 1, f.right - MIN_GAP);
+    if (id === "right") f.right = clamp(value, f.left + MIN_GAP, W - 1);
+    if (id === "top") f.top = clamp(value, 1, f.bottom - MIN_GAP);
+    if (id === "bottom") f.bottom = clamp(value, f.top + MIN_GAP, H - 1);
+    state.frameDirty[state.side] = true;
+  }
+
+  function moveCenter(dx, dy) {
+    const res = state.results[state.side];
+    if (!res) return;
+    const f = state.frames[state.side];
+    const { W, H } = frameLimits(res);
+    const ddx = clamp(dx, 1 - f.left, (W - 1) - f.right);
+    const ddy = clamp(dy, 1 - f.top, (H - 1) - f.bottom);
+    f.left += ddx; f.right += ddx; f.top += ddy; f.bottom += ddy;
+    state.frameDirty[state.side] = true;
+  }
+
+  function nudgeSelected(dx, dy) {
+    const res = state.results[state.side];
+    if (!res) return false;
+    if (!state.outline && !touchCentering()) return false;
+    if (state.outline) {
+      const q = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
+      const edge = state.selectedOutlineEdge;
+      if (edge != null) {
+        // The selected edge moves across itself only, so the arrow that points
+        // across it moves it and an arrow along it does nothing. Shift still
+        // gives the ten-pixel step.
+        const i0 = clamp(edge, 0, 3);
+        const i1 = (i0 + 1) % 4;
+        const ax = q[i1][0] - q[i0][0];
+        const ay = q[i1][1] - q[i0][1];
+        const length = Math.hypot(ax, ay) || 1;
+        let nx = ay / length;
+        let ny = -ax / length;
+        const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4;
+        const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+        const mx = (q[i0][0] + q[i1][0]) / 2;
+        const my = (q[i0][1] + q[i1][1]) / 2;
+        if ((mx - cx) * nx + (my - cy) * ny < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const move = clamp(dx * nx + dy * ny, -0.45 * length, 0.45 * length);
+        for (const idx of [i0, i1]) {
+          q[idx][0] = clamp(q[idx][0] + nx * move, 0, res.source.w - 1);
+          q[idx][1] = clamp(q[idx][1] + ny * move, 0, res.source.h - 1);
+        }
+        state.draftQuad = q;
+        updateGrasp(res);
+        draw();
+        return true;
+      }
+      const idx = clamp(state.selectedOutlineCorner, 0, 3);
+      q[idx][0] = clamp(q[idx][0] + dx, 0, res.source.w - 1);
+      q[idx][1] = clamp(q[idx][1] + dy, 0, res.source.h - 1);
+      state.draftQuad = q;
+      updateGrasp(res);
+      draw();
+      return true;
+    }
+    if (!state.selected) return false;
+    const f = state.frames[state.side];
+    if (!f) return false;
+    if (state.selected.kind === "center") {
+      moveCenter(dx, dy);
+    } else if (state.selected.kind === "line") {
+      const id = state.selected.id;
+      if (id === "left" || id === "right") moveLine(id, f[id] + dx);
+      else moveLine(id, f[id] + dy);
+    } else if (state.selected.kind === "corner") {
+      const id = state.selected.id;
+      moveLine(id === "tl" || id === "bl" ? "left" : "right", f[id === "tl" || id === "bl" ? "left" : "right"] + dx);
+      moveLine(id === "tl" || id === "tr" ? "top" : "bottom", f[id === "tl" || id === "tr" ? "top" : "bottom"] + dy);
+    }
+    draw();
+    updateCenteringCard();
+    scheduleGrade(180);
+    return true;
+  }
+
+  /* --------------------------------------------------------------- pointers */
+
+  const touchPoints = new Map();
+  let pinch = null;
+
+  function beginPinch() {
+    const points = [...touchPoints.values()];
+    if (points.length < 2) return;
+    const [a, b] = points;
+    pinch = {
+      distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+    state.drag = null;
+    canvas.classList.remove("panning");
+  }
+
+  function updatePinch() {
+    if (!pinch || touchPoints.size < 2) return;
+    const [a, b] = [...touchPoints.values()];
+    const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+    const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const factor = distance / pinch.distance;
+    zoomAt(factor, pinch.midpoint.x, pinch.midpoint.y);
+    const L = layout();
+    if (L) {
+      state.view.x = clamp(state.view.x - (midpoint.x - pinch.midpoint.x) / (L.w * L.s), 0, 1);
+      state.view.y = clamp(state.view.y - (midpoint.y - pinch.midpoint.y) / (L.h * L.s), 0, 1);
+    }
+    pinch.distance = distance;
+    pinch.midpoint = midpoint;
+    draw();
+  }
+
+  canvas.addEventListener("pointerdown", async (ev) => {
+    const res = state.results[state.side];
+    if (!res) return;
+    const p = localPoint(ev);
+    if (state.excludePick) {
+      const L0 = layout();
+      if (!L0) return;
+      const ip = screenToImage(p.x, p.y, L0);
+      if (ip.x >= 0 && ip.y >= 0 && ip.x < res.rect.w && ip.y < res.rect.h) {
+        const list = state.ignored[state.side] || (state.ignored[state.side] = []);
+        // One spot for one press: stop picking before the await, so a quick
+        // second tap cannot add another spot.
+        state.excludePick = false;
+        syncChrome();
+        const snapped = await pixelHit(res, ip.x, ip.y, Math.min(60, 14 / L0.s));
+        const spot = snapped || { x: Math.round(ip.x), y: Math.round(ip.y) };
+        list.push({ x: spot.x, y: spot.y, r: 8 });
+        toast(snapped ? "Spot left out of the grade" : "No mark there · spot left out of the grade anyway");
+        analyze(state.side, res.warp_quad || res.quad, true, null, true);
+      }
+      return;
+    }
+    if (ev.pointerType === "touch") {
+      if (!sawTouch) {
+        sawTouch = true;
+        document.body.classList.add("touch-guide");
+      }
+      touchPoints.set(ev.pointerId, p);
+      canvas.setPointerCapture(ev.pointerId);
+      if (touchPoints.size === 2) beginPinch();
+      if (touchPoints.size >= 2) {
+        ev.preventDefault();
+        return;
+      }
+    }
+    const L = layout();
+    if (!L) return;
+    const hit = pick(p.x, p.y);
+
+    if (hit) {
+      if (!state.outline && !state.rawPeek && !touchCentering()) return;
+      canvas.setPointerCapture(ev.pointerId);
+      if (state.outline && hit.kind === "rotate") {
+        const start = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
+        const ip = screenToImage(p.x, p.y, L);
+        const centre = quadCentre(start);
+        state.selectedOutlineEdge = null;
+        state.drag = {
+          kind: "rotate",
+          start,
+          centre,
+          startAngle: Math.atan2(ip.y - centre[1], ip.x - centre[0]),
+        };
+      } else if (state.outline && hit.kind === "grow") {
+        const start = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
+        const ip = screenToImage(p.x, p.y, L);
+        const centre = quadCentre(start);
+        state.selectedOutlineEdge = null;
+        state.drag = {
+          kind: "grow",
+          start,
+          centre,
+          startDist: Math.max(1, Math.hypot(ip.x - centre[0], ip.y - centre[1])),
+        };
+      } else if (state.outline && hit.kind === "frame") {
+        const start = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
+        const ip = screenToImage(p.x, p.y, L);
+        state.selectedOutlineEdge = null;
+        state.drag = { kind: "frame", start, at: ip };
+      } else if (state.outline && hit.kind === "bow") {
+        state.drag = { kind: "bow", index: hit.index };
+      } else if (state.outline && hit.kind === "edge") {
+        // The whole side moves together from where it started, so the drag reads
+        // as one line sliding, not as two corners being pulled apart.
+        const start = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
+        const ip = screenToImage(p.x, p.y, L);
+        state.selectedOutlineEdge = hit.index;
+        state.drag = { kind: "edge", index: hit.index, start, at: ip };
+        draw();
+      } else if (state.outline && hit.kind === "quad") {
+        const ip = screenToImage(p.x, p.y, L);
+        const q = state.draftQuad || res.quad;
+        state.selectedOutlineCorner = hit.index;
+        state.selectedOutlineEdge = null;
+        state.drag = {
+          kind: "quad",
+          index: hit.index,
+          handleOffsetX: hit.offsetX || 0,
+          handleOffsetY: hit.offsetY || 0,
+          grabOffsetX: ip.x - (q[hit.index][0] + (hit.offsetX || 0)),
+          grabOffsetY: ip.y - (q[hit.index][1] + (hit.offsetY || 0)),
+        };
+      } else if (!state.outline && !state.rawPeek) {
+        state.selected = hit.kind === "line"
+          ? { kind: "line", id: hit.id }
+          : hit.kind === "corner"
+            ? { kind: "corner", id: hit.id }
+            : { kind: "center" };
+        const ip = screenToImage(p.x, p.y, L);
+        const f = state.frames[state.side];
+        state.drag = {
+          kind: hit.kind,
+          id: hit.id,
+          start: ip,
+          frame: { ...f },
+        };
+        updateCenteringCard();
+      }
+      draw();
+      return;
+    }
+
+    canvas.setPointerCapture(ev.pointerId);
+    state.drag = {
+      kind: "pan",
+      startClient: { x: p.x, y: p.y },
+      view: { ...state.view },
+      s: L.s,
+    };
+    canvas.classList.add("panning");
+  });
+
+  canvas.addEventListener("pointermove", (ev) => {
+    const p = localPoint(ev);
+    if (ev.pointerType === "touch" && touchPoints.has(ev.pointerId)) {
+      touchPoints.set(ev.pointerId, p);
+      if (pinch) {
+        ev.preventDefault();
+        updatePinch();
+        return;
+      }
+    }
+    state.pointer = p;
+    const L = layout();
+    const res = state.results[state.side];
+    if (!L || !res) return;
+
+    const ip = screenToImage(p.x, p.y, L);
+    const info = $("#cursorinfo");
+    const scale = res.source_scale || 1;
+    if (ip.x >= 0 && ip.y >= 0 && ip.x <= L.w && ip.y <= L.h) {
+      if (state.outline || state.rawPeek) {
+        info.textContent = `photo ${Math.round(ip.x)}, ${Math.round(ip.y)} px`;
+      } else {
+        info.textContent = `${ip.x.toFixed(1)}, ${ip.y.toFixed(1)} px · photo ${Math.round(ip.x * scale)}, ${Math.round(ip.y * scale)}`;
+      }
+    } else {
+      info.textContent = "";
+    }
+
+    if (state.drag) {
+      const d = state.drag;
+      if (d.kind === "pan") {
+        const dx = p.x - d.startClient.x;
+        const dy = p.y - d.startClient.y;
+        state.view.x = clamp(d.view.x - dx / (L.w * d.s), 0, 1);
+        state.view.y = clamp(d.view.y - dy / (L.h * d.s), 0, 1);
+        draw();
+        return;
+      }
+      if (d.kind === "rotate") {
+        const angle = Math.atan2(ip.y - d.centre[1], ip.x - d.centre[0]);
+        const delta = Math.atan2(Math.sin(angle - d.startAngle), Math.cos(angle - d.startAngle));
+        d.angle = delta;
+        state.draftQuad = rotateQuad(d.start, d.centre, delta);
+        updateGrasp(res);
+        draw();
+        return;
+      }
+      if (d.kind === "grow") {
+        const dist = Math.hypot(ip.x - d.centre[0], ip.y - d.centre[1]);
+        const factor = clamp(dist / d.startDist, 0.2, 5);
+        d.factor = factor;
+        state.draftQuad = d.start.map(([x, y]) => [
+          d.centre[0] + (x - d.centre[0]) * factor,
+          d.centre[1] + (y - d.centre[1]) * factor,
+        ]);
+        updateGrasp(res);
+        draw();
+        return;
+      }
+      if (d.kind === "frame") {
+        const dx = ip.x - d.at.x;
+        const dy = ip.y - d.at.y;
+        state.draftQuad = d.start.map(([x, y]) => [x + dx, y + dy]);
+        updateGrasp(res);
+        draw();
+        return;
+      }
+      if (d.kind === "quad") {
+        let cornerX = clamp(ip.x - d.handleOffsetX - d.grabOffsetX, 0, res.source.w - 1);
+        let cornerY = clamp(ip.y - d.handleOffsetY - d.grabOffsetY, 0, res.source.h - 1);
+        // The corner goes exactly where the pointer puts it: it never snaps.
+        const q = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
+        q[d.index] = [cornerX, cornerY];
+        state.draftQuad = q;
+        updateGrasp(res);
+        draw();
+        return;
+      }
+      if (d.kind === "edge") {
+        const start = d.start;
+        const side = outlineSides(start, L)[d.index];
+        // How far the pointer sits across the line, in screen pixels, from where
+        // it was pressed. Only that motion counts: a top or bottom edge then
+        // moves up and down, a left or right edge moves side to side, and the
+        // edge stays under the pointer while it is dragged.
+        const across = (pt) => (L.tx + pt.x * L.s - side.mx) * side.nx
+          + (L.ty + pt.y * L.s - side.my) * side.ny;
+        const shift = (across(ip) - across(d.at)) / Math.max(L.s, 1e-6);
+        const i0 = d.index;
+        const i1 = (d.index + 1) % 4;
+        const length = Math.hypot(start[i1][0] - start[i0][0], start[i1][1] - start[i0][1]) || 1;
+        const move = clamp(shift, -0.45 * length, 0.45 * length);
+        const q = start.map((pt) => [pt[0], pt[1]]);
+        for (const idx of [i0, i1]) {
+          q[idx][0] = clamp(start[idx][0] + side.nx * move, 0, res.source.w - 1);
+          q[idx][1] = clamp(start[idx][1] + side.ny * move, 0, res.source.h - 1);
+        }
+        state.draftQuad = q;
+        updateGrasp(res);
+        draw();
+        return;
+      }
+      if (d.kind === "bow") {
+        const q = state.draftQuad || res.quad;
+        const side = outlineSides(q, L)[d.index];
+        const px = L.tx + ip.x * L.s;
+        const py = L.ty + ip.y * L.s;
+        const dimensions = outlineDimensions(q);
+        const limit = Math.max(2, BOW_MAX_FRAC * Math.min(dimensions.width, dimensions.height));
+        const sag = clamp(
+          ((px - side.mx) * side.nx + (py - side.my) * side.ny) / L.s,
+          -limit,
+          limit
+        );
+        const bow = (state.bowDraft || [0, 0, 0, 0]).slice();
+        bow[d.index] = Math.round(sag * 10) / 10;
+        state.bowDraft = bow;
+        updateGrasp(res);
+        draw();
+        return;
+      }
+      if (d.kind === "line" || d.kind === "center" || d.kind === "corner") {
+        if (!touchCentering()) { state.drag = null; return; }
+      }
+      if (d.kind === "line") {
+        if (d.id === "left" || d.id === "right") moveLine(d.id, ip.x);
+        else moveLine(d.id, ip.y);
+      } else if (d.kind === "center") {
+        moveCenter(ip.x - d.start.x, ip.y - d.start.y);
+        d.start = ip;
+      } else if (d.kind === "corner") {
+        moveLine(d.id === "tl" || d.id === "bl" ? "left" : "right", ip.x);
+        moveLine(d.id === "tl" || d.id === "tr" ? "top" : "bottom", ip.y);
+      }
+      draw();
+      updateCenteringCard();
+      scheduleGrade(160);
+      return;
+    }
+
+    const hit = pick(p.x, p.y);
+    const prev = state.hover;
+    const changed = (prev ? prev.kind : "") !== (hit ? hit.kind : "")
+      || (prev && hit && (prev.id !== hit.id || prev.index !== hit.index));
+    state.hover = hit;
+    canvas.style.cursor = cursorFor(hit) || (state.view.z > 1 ? "move" : "crosshair");
+    // Repaint when the pointer enters or leaves a button, so the button lights
+    // up and its label shows before it is pressed.
+    if (state.loupe || changed) draw();
+  });
+
+  function endDrag(ev) {
+    if (ev && ev.pointerType === "touch") {
+      touchPoints.delete(ev.pointerId);
+      if (touchPoints.size < 2) pinch = null;
+    }
+    if (!state.drag) return;
+    const wasPan = state.drag.kind === "pan";
+    const wasFrame = !wasPan && state.drag.kind !== "quad" && state.drag.kind !== "bow"
+      && state.drag.kind !== "edge" && state.drag.kind !== "rotate" && state.drag.kind !== "grow"
+      && state.drag.kind !== "frame";
+    state.drag = null;
+    canvas.classList.remove("panning");
+    if (wasFrame) {
+      if (quotaClock.remaining > 0 || !window.QUOTA || window.QUOTA.unlimited) {
+        quotaClock.centeringUntil = performance.now() + CENTERING_IDLE_MS;
+      }
+      scheduleGrade(0);
+    }
+    if (ev && ev.pointerId != null && canvas.hasPointerCapture(ev.pointerId)) {
+      canvas.releasePointerCapture(ev.pointerId);
+    }
+    draw();
+  }
+
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", () => {
+    const hadHover = !!state.hover;
+    state.pointer = null;
+    state.hover = null;
+    if (state.loupe || hadHover) draw();
+  });
+
+  canvas.addEventListener("wheel", (ev) => {
+    if (!state.results[state.side]) return;
+    ev.preventDefault();
+    const p = localPoint(ev);
+    zoomAt(ev.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
+  }, { passive: false });
+
+  /* -------------------------------------------------------------- keyboard */
+
+  function toggleShortcutsModal(force) {
+    const modal = $("#shortcuts-modal");
+    const show = typeof force === "boolean" ? force : modal.hidden;
+    modal.hidden = !show;
+  }
+
+  window.addEventListener("keydown", (ev) => {
+    // Camera modal shortcuts
+    if (!$("#modal").hidden) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeCamera();
+      } else if ((ev.key === " " || ev.key === "Enter") && !["SELECT", "BUTTON"].includes(document.activeElement.tagName)) {
+        ev.preventDefault();
+        shoot();
+      } else if (ev.key === " " && document.activeElement && document.activeElement.id === "btn-shoot") {
+        ev.preventDefault();
+        shoot();
+      }
+      return;
+    }
+
+    if (!$("#shortcuts-modal").hidden) {
+      if (ev.key === "Escape" || ev.key === "?") {
+        ev.preventDefault();
+        toggleShortcutsModal(false);
+      }
+      return;
+    }
+
+    const tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    if (ev.key === "?") {
+      ev.preventDefault();
+      toggleShortcutsModal();
+      return;
+    }
+
+    if (ev.key === "f" || ev.key === "F") { ev.preventDefault(); switchSide("front"); return; }
+    if (ev.key === "b" || ev.key === "B") { ev.preventDefault(); switchSide("back"); return; }
+
+    const res = state.results[state.side];
+    if (!res) return;
+
+    if (ev.key === "o" || ev.key === "O") { ev.preventDefault(); $("#btn-outline").click(); return; }
+    if (ev.key === "l" || ev.key === "L") {
+      ev.preventDefault();
+      state.loupe = !state.loupe;
+      $("#chk-loupe").checked = state.loupe;
+      draw();
+      return;
+    }
+    if (ev.key === "p" || ev.key === "P") {
+      ev.preventDefault();
+      state.pixel = !state.pixel;
+      $("#chk-pixel").checked = state.pixel;
+      draw();
+      return;
+    }
+    if (ev.key === "d" || ev.key === "D") {
+      ev.preventDefault();
+      state.showDefects = !state.showDefects;
+      $("#chk-defects").checked = state.showDefects;
+      draw();
+      return;
+    }
+    if (ev.key === "v" || ev.key === "V") {
+      ev.preventDefault();
+      const idx = FILTER_ORDER.indexOf(state.filter);
+      setOpticalFilter(FILTER_ORDER[(idx + 1) % FILTER_ORDER.length]);
+      return;
+    }
+    if (ev.key === "0") {
+      ev.preventDefault();
+      state.view = { z: 1, x: 0.5, y: 0.5 };
+      updateZLabel();
+      draw();
+      return;
+    }
+    if (ev.key === "=" || ev.key === "+") { ev.preventDefault(); setZoom(state.view.z * 1.4); return; }
+    if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); setZoom(state.view.z / 1.4); return; }
+
+    if (["1", "2", "3", "4"].includes(ev.key)) {
+      ev.preventDefault();
+      if (state.outline) {
+        state.selectedOutlineCorner = Number(ev.key) - 1;
+        state.selectedOutlineEdge = null;
+        draw();
+      } else {
+        const ids = ["tl", "tr", "bl", "br"];
+        jumpToCorner(ids[Number(ev.key) - 1]);
+      }
+      return;
+    }
+
+    const step = ev.shiftKey ? 10 : 1;
+    let dx = 0;
+    let dy = 0;
+    if (ev.key === "ArrowLeft") dx = -step;
+    else if (ev.key === "ArrowRight") dx = step;
+    else if (ev.key === "ArrowUp") dy = -step;
+    else if (ev.key === "ArrowDown") dy = step;
+    else return;
+
+    if (nudgeSelected(dx, dy)) {
+      ev.preventDefault();
+    }
+  });
+
+  /* ------------------------------------------------------------------ chrome */
+
+  function setOpticalFilter(mode) {
+    state.filter = mode;
+    document.querySelectorAll("#filter-group .seg").forEach((b) => {
+      b.classList.toggle("active", b.dataset.filter === mode);
+    });
+    syncChrome();
+    draw();
+  }
+
+  function switchSide(side) {
+    if (state.side === side) return;
+    state.side = side;
+    state.outline = false;
+    state.outlineGrasped = false;
+    state.rawPeek = false;
+    state.draftQuad = null;
+    state.bowDraft = null;
+    state.focusTarget = null;
+    state.view = { z: 1, x: 0.5, y: 0.5 };
+    updateZLabel();
+    updateTabs();
+    syncEmpty();
+    syncChrome();
+    draw();
+    renderPanel();
+    scheduleGrade(0);
+  }
+
+  function updateTabs() {
+    document.querySelectorAll(".tab, .mtab").forEach((tab) => {
+      const side = tab.dataset.side;
+      tab.classList.toggle("active", side === state.side);
+      tab.classList.toggle("has", !!state.results[side]);
+    });
+    const res = state.results[state.side];
+    const flag = $("#sideflag");
+    if (!res) flag.textContent = "";
+    else if (res.detection.default_outline) flag.textContent = "default outline";
+    else if (res.detection.auto) {
+      const label = /surface/.test(res.detection.method || "") ? "surface edge " : "auto outline ";
+      flag.textContent = label + Math.round((res.detection.confidence || 0) * 100) + "%";
+    }
+    else flag.textContent = /surface/.test(res.detection.method || "") ? "surface edge" : "manual outline";
+    syncMobileBar();
+  }
+
+  function syncMobileBar() {
+    const anyLoaded = !!(state.results.front || state.results.back);
+    $("#mobile-bar").hidden = !anyLoaded;
+    const grades = state.grades;
+    const g = grades && (grades.combined ? grades.combined.grade : (grades.sides && grades.sides[state.side] && grades.sides[state.side].grade));
+    const el = $("#mobile-grade");
+    el.textContent = g != null ? `${(grades.scale || state.scale).toUpperCase()} ${fmtGrade(g)} (estimate)` : "–";
+    el.className = "mobile-bar-grade " + gradeClass(g);
+  }
+
+  function syncEmpty() {
+    const has = !!state.results[state.side];
+    const any = !!(state.results.front || state.results.back);
+    $("#empty").hidden = has;
+    $("#btn-outline").disabled = !has;
+    $("#btn-clear-side").disabled = !has && !state.photos[state.side];
+    $("#btn-clear").disabled = !any && !state.photos.front && !state.photos.back;
+    syncMobileBar();
+  }
+
+  function syncChrome() {
+    const has = !!state.results[state.side];
+    $("#btn-outline").textContent = state.outline ? "Done" : "Adjust outline";
+    $("#btn-outline").classList.toggle("primary", state.outline);
+    $("#btn-outline").disabled = !has;
+    $("#btn-reset-auto").hidden = !state.outline;
+    const growth = state.growth[state.side] || 0;
+    const growBtn = $("#btn-grow");
+    if (growBtn) growBtn.disabled = !has || growth >= PERIMETER_MAX;
+    const growReset = $("#btn-grow-reset");
+    if (growReset) growReset.disabled = !has || growth <= 0;
+    const perim = $("#outline-perimeter");
+    if (perim && document.activeElement !== perim) perim.value = String(Math.round(growth));
+    $("#btn-raw-peek").classList.toggle("active", state.rawPeek && !state.outline);
+    $("#btn-raw-peek").disabled = !has || state.outline;
+    const readBtn = $("#btn-identify");
+    if (readBtn) {
+      readBtn.disabled = !state.photos[state.side];
+      readBtn.title = state.photos[state.side]
+        ? "Read the card and slab label"
+        : "Add a photo of this side first";
+    }
+    $("#btn-loupe-mag").textContent = `${state.loupeZoom}×`;
+    $("#btn-surface-edge").hidden = !has;
+    $("#btn-exclude").hidden = !has;
+    $("#btn-exclude").classList.toggle("primary", state.excludePick);
+    $("#btn-exclude").textContent = state.excludePick ? "Click a spot…" : "Exclude spot";
+    const nIgn = (state.ignored[state.side] || []).length;
+    $("#btn-unexclude").hidden = !nIgn;
+    $("#btn-unexclude").textContent = nIgn ? `Undo exclusions (${nIgn})` : "Undo exclusions";
+    const cmap = has ? state.results[state.side].colour_map : null;
+    $("#stagehint").textContent = state.outline
+        ? (state.outlineGrasped
+            ? "Card grasped · press Done to keep this outline · drag the border to adjust it again."
+            : "Drag a pink corner button to its mark · green only when exactly on the card corners.")
+        : state.rawPeek
+          ? "Showing the original photo. Click Raw to return to the card view."
+          : state.filter === "colour" && state.results[state.side]
+            ? (cmap
+                ? `Colour map · flat ink contoured every ${cmap.level} levels off the ink around it · blue ${cmap.level}, green ${2 * cmap.level}, amber ${3 * cmap.level}, orange ${4 * cmap.level}, red ${5 * cmap.level}, pink ${6 * cmap.level}+ · ${cmap.pct}% of flat ink is ${cmap.level}+ levels off.`
+                : "Colour map: no map for this photo.")
+            : "Drag amber frame lines, corner buttons or the round centre button · Arrow keys nudge 1 px (Shift = 10 px) · Click any finding to zoom.";
+    syncSaveButtons();
+  }
+
+  /* ------------------------------------------------------------------ panel */
+
+  function localCentering(res, f) {
+    const W = res.rect.w;
+    const H = res.rect.h;
+    const left = f.left;
+    const right = W - f.right;
+    const top = f.top;
+    const bottom = H - f.bottom;
+    const lp = (100 * left) / Math.max(left + right, 1e-6);
+    const tp = (100 * top) / Math.max(top + bottom, 1e-6);
+    return {
+      left, right, top, bottom,
+      lp, rp: 100 - lp, tp, bp: 100 - tp,
+      dx: Math.abs(lp - 50), dy: Math.abs(tp - 50),
+    };
+  }
+
+  function bar(pct) {
+    return `<span class="bar"><span class="fill" style="width:${clamp(pct, 0, 100).toFixed(2)}%"></span><span class="mid"></span></span>`;
+  }
+
+  function describeLimitingFactor(grades, heroSource) {
+    if (!grades || !heroSource) return "Calculating subgrades…";
+    if (heroSource.grade === 1 && (heroSource.measurable === false || (grades.sides && Object.values(grades.sides).some((s) => s && s.measurable === false)))) {
+      return "Capped at 1.0 due to unmeasurable capture/outline";
+    }
+    const sub = heroSource.subgrades || {};
+    const keys = [
+      ["centering", "Centering"],
+      ["corners", "Corners"],
+      ["edges", "Edges"],
+      ["surface", "Surface"],
+    ];
+    let minVal = Infinity;
+    for (const [k] of keys) {
+      if (sub[k] != null && sub[k] < minVal) minVal = sub[k];
+    }
+    if (!Number.isFinite(minVal)) return "Awaiting subgrade measurements";
+    if (minVal >= 9.5) return "All subgrades ≥ 9.5 (gem-grade range)";
+
+    const limiting = [];
+    for (const [k, labelName] of keys) {
+      if (sub[k] === minVal) {
+        let sideTag = "";
+        if (grades.sides && grades.sides.front && grades.sides.back) {
+          const fv = grades.sides.front.subgrades && grades.sides.front.subgrades[k];
+          const bv = grades.sides.back.subgrades && grades.sides.back.subgrades[k];
+          if (fv === minVal && bv === minVal) sideTag = "Front & Back ";
+          else if (fv === minVal) sideTag = "Front ";
+          else if (bv === minVal) sideTag = "Back ";
+        }
+        limiting.push(`${sideTag}${labelName} (${fmtGrade(minVal)})`);
+      }
+    }
+    return "Limited by " + limiting.slice(0, 2).join(" & ");
+  }
+
+  function subcells(sub, measured, provisional) {
+    const keys = [
+      ["centering", "Centering"],
+      ["corners", "Corners"],
+      ["edges", "Edges"],
+      ["surface", "Surface"],
+    ];
+    const vals = {};
+    for (const [k] of keys) {
+      if (measured && measured[k] != null) vals[k] = measured[k];
+      else if (sub && sub[k] != null) vals[k] = sub[k];
+      else vals[k] = null;
+    }
+    const capped = measured && sub && keys.some(([k]) => measured[k] != null && sub[k] != null && measured[k] !== sub[k]);
+    const provisionalKeys = new Set(
+      (provisional && provisional.subgrades) || []
+    );
+    const cells = keys.map(([k, labelName]) => {
+      const v = vals[k];
+      const pct = v != null ? clamp((v / 10) * 100, 8, 100) : 0;
+      const prov = provisionalKeys.has(k);
+      return `<div class="subcell${prov ? " prov" : ""}">
+        <div class="k">${labelName}</div>
+        <div class="v ${gradeClass(v)}">${fmtGrade(v)}</div>
+        <div class="subbar"><i class="${gradeBarClass(v)}" style="width:${pct.toFixed(0)}%"></i></div>
+        ${prov ? '<div class="provtag">provisional</div>' : ""}
+      </div>`;
+    }).join("");
+    const note = capped
+      ? `<div class="hintline">The overall estimate is capped at 1 because wear could not be graded on this photo. Subgrades still show their own values.</div>`
+      : "";
+    return `<div class="subgrid">${cells}</div>${note}`;
+  }
+
+  function outlineCard(res) {
+    const growth = state.growth[state.side] || 0;
+    const det = res.detection || {};
+    const method = det.default_outline ? "default" : det.auto ? "auto" : "manual";
+    const scale = state.scaleShift[state.side] || zeroScale();
+    const showScale = (v) => `${v > 0 ? "+" : ""}${v}`;
+    const scaleButton = (axis, step, text, title) => {
+      const cursor = axis === "width" ? "ew-resize" : "ns-resize";
+      return `<button type="button" class="nbtn cur-${cursor}" data-scale-axis="${axis}" data-scale-step="${step}" title="${title}">${text}${pointerIcon(cursor)}</button>`;
+    };
+    return `<div class="card" id="outline-card">
+      <h3>Outline <span class="right">${esc(method)}</span></h3>
+      <div class="nudge-row">
+        <label class="nudge-label">Perimeter</label>
+        <span class="nudge-label">width</span>
+        ${scaleButton("width", -1, "&minus;", "Make the outline narrower")}
+        <b>${showScale(scale.width)}</b>
+        ${scaleButton("width", 1, "+", "Make the outline wider")}
+        <span class="nudge-label">length</span>
+        ${scaleButton("length", -1, "&minus;", "Make the outline shorter")}
+        <b>${showScale(scale.length)}</b>
+        ${scaleButton("length", 1, "+", "Make the outline longer")}
+        <button type="button" class="nbtn" id="btn-scale-reset" title="Reset the outline"${growth > 0 || scale.width || scale.length ? "" : " disabled"}>Reset</button>
+      </div>
+      <div class="hintline"><b class="legend-magenta">Pink corner buttons</b> sit on the outline corners: drag one onto a pink corner mark. Drag the thin border to move it, and the two round arrow buttons to tilt and grow it. The outline turns green (card grasped) only when it sits exactly on the card corners (within 0.05 photo px, with no bent side); a corner does not snap. <b class="legend-cyan">Blue bars</b> move one edge. <b class="legend-violet">Violet diamonds</b> bend a side. Every button keeps its size when the stage zooms.</div>
+    </div>`;
+  }
+
+  // Scale the perimeter on its width or its length, the way a bow mark bends a
+  // side: the card grows about its own centre and the measurement follows.
+  async function moveScale(axis, step) {
+    if (state.busy) return;
+    const side = state.side;
+    const res = state.results[side];
+    if (!res) return;
+    const base = state.edgeBase[side] || res.edge_quad || res.quad;
+    if (!base) return;
+    if (!state.scaleShift[side]) state.scaleShift[side] = zeroScale();
+    const scale = state.scaleShift[side];
+    const next = clamp(scale[axis] + step, -SCALE_MAX, SCALE_MAX);
+    if (next === scale[axis]) return;
+    const before = scale[axis];
+    scale[axis] = next;
+    renderPanel();
+    const ok = await analyze(side, guideQuad(base, side), true, null, true, 0, true, true);
+    if (!ok) {
+      scale[axis] = before;
+      renderPanel();
+    }
+  }
+
+  function resetPerimeter() {
+    if (state.busy) return;
+    const side = state.side;
+    const res = state.results[side];
+    if (!res) return;
+    const base = state.edgeBase[side];
+    state.scaleShift[side] = zeroScale();
+    renderPanel();
+    if (!base) return;
+    analyze(side, base, true, null, true, 0, true, true);
+  }
+
+  function centeringCard(res, sideGrades) {
+    const f = state.frames[state.side];
+    // Centering is always shown. When the photo gives no border to read, the
+    // frame is the listed border frame placed on the card: the split it shows
+    // is still this card's centering, so the numbers and the subgrade stay.
+    const listed = res.centering_measured === false;
+    const c = localCentering(res, f);
+    const scale = res.source_scale || 1;
+    const g = sideGrades && sideGrades.centering ? sideGrades.centering : null;
+    const tag = listed ? `<span class="pill amber">border frame</span>` : "";
+    const listedNote = listed
+      ? `<div class="hintline">No border was found on this photo. Drag the frame to the card edge if it is off.</div>`
+      : "";
+
+    const dPx = Math.abs(c.left - c.right);
+    const dSrc = dPx * scale;
+    const sel = state.selected || { kind: "line", id: "left" };
+    const isSel = (kind, id) => (kind === "center" ? sel.kind === "center" : sel.kind === "line" && sel.id === id);
+
+    const handleButtons = [
+      ["line", "left", "Left", "ew-resize", "Select the left line"],
+      ["line", "right", "Right", "ew-resize", "Select the right line"],
+      ["line", "top", "Top", "ns-resize", "Select the top line"],
+      ["line", "bottom", "Bottom", "ns-resize", "Select the bottom line"],
+      ["center", "center", "Center", "move", "Select the centre button"],
+    ].map(([kind, id, text, cursor, hint]) =>
+      `<button type="button" class="hpill cur-${cursor} ${isSel(kind, id) ? "active" : ""}" data-sel-kind="${kind}" data-sel-id="${id}" title="${hint}">${text}${pointerIcon(cursor)}</button>`
+    ).join("");
+
+    // Each button carries the pointer of the handle it moves. A line moves
+    // across itself and the centre and corners move on both axes, so the
+    // centre and every corner get the four arrow buttons.
+    const selCursor = selectedCursor(sel);
+    const selName = sel.kind === "center" ? "center" : esc(sel.id || "line");
+    const nudgeLabel = `<span class="nudge-label">Nudge ${selName}:${pointerIcon(selCursor)}</span>`;
+    const nudgeButtons = sel.kind === "line"
+      ? `${nudgeLabel}
+         <button type="button" class="nbtn cur-${selCursor}" data-nudge-delta="-1">&minus;1</button>
+         <button type="button" class="nbtn cur-${selCursor}" data-nudge-delta="-0.5">&minus;0.5</button>
+         <button type="button" class="nbtn cur-${selCursor}" data-nudge-delta="0.5">+0.5</button>
+         <button type="button" class="nbtn cur-${selCursor}" data-nudge-delta="1">+1</button>`
+      : `${nudgeLabel}
+         <button type="button" class="nbtn cur-ew-resize" data-nudge-x="-1" data-nudge-y="0" title="Move left 1 px">&larr;</button>
+         <button type="button" class="nbtn cur-ns-resize" data-nudge-x="0" data-nudge-y="-1" title="Move up 1 px">&uarr;</button>
+         <button type="button" class="nbtn cur-ns-resize" data-nudge-x="0" data-nudge-y="1" title="Move down 1 px">&darr;</button>
+         <button type="button" class="nbtn cur-ew-resize" data-nudge-x="1" data-nudge-y="0" title="Move right 1 px">&rarr;</button>`;
+
+    return `
+    <div class="card" id="centering-card">
+      <h3>Centering ${tag} <span class="right">${g && g.tolerance ? esc(g.tolerance + " rule") : ""}</span></h3>
+      ${listedNote}
+      <div class="row">
+        <span class="label">L/R</span>
+        <span class="val"><b>${c.left.toFixed(1)}</b> / ${c.right.toFixed(1)} px<span class="srcpx">${(c.left * scale).toFixed(0)} / ${(c.right * scale).toFixed(0)} photo px</span></span>
+        ${bar(c.lp)}
+        <span class="val">${c.lp.toFixed(1)} / ${c.rp.toFixed(1)}%</span>
+      </div>
+      <div class="row">
+        <span class="label">T/B</span>
+        <span class="val"><b>${c.top.toFixed(1)}</b> / ${c.bottom.toFixed(1)} px<span class="srcpx">${(c.top * scale).toFixed(0)} / ${(c.bottom * scale).toFixed(0)} photo px</span></span>
+        ${bar(c.tp)}
+        <span class="val">${c.tp.toFixed(1)} / ${c.bp.toFixed(1)}%</span>
+      </div>
+      <div class="deviation">
+        <span class="dev">${Math.max(c.dx, c.dy).toFixed(2)}</span>
+        <span class="devsub">
+          pts off 50:50 · worst axis
+          <br>${dPx.toFixed(1)} px diff (${dSrc.toFixed(0)} photo px) · ×${scale.toFixed(2)} scale
+        </span>
+        <span class="devgrade ${gradeClass(g ? g.grade : null)}">${fmtGrade(g ? g.grade : null)}</span>
+      </div>
+      <div class="handle-bar">
+        <div class="handle-pills">${handleButtons}</div>
+        <div class="nudge-row">
+          ${nudgeButtons}
+          <button type="button" class="btn ghost btn-reset-inline" id="btn-reset-frame" title="Reset frame">Reset frame</button>
+        </div>
+      </div>
+      <div class="hintline"><b class="legend-red">coral</b> = outer card edge, <b class="legend-amber">amber</b> = inner border and its drag buttons, <b class="legend-cyan">cyan</b> = card centre. Every button keeps its size when the stage zooms.</div>
+    </div>`;
+  }
+
+  function cornersCard(sideGrades, res) {
+    const items = (sideGrades && sideGrades.corners && sideGrades.corners.items) || [];
+    const rawCorners = (res.metrics && res.metrics.corners) || {};
+    const worst = sideGrades && sideGrades.corners ? sideGrades.corners.worst : null;
+    const measured = sideGrades && sideGrades.measured_subgrades ? sideGrades.measured_subgrades.corners : null;
+    const subOverall = measured != null ? measured : (sideGrades && sideGrades.corners ? sideGrades.corners.grade : null);
+
+    const cells = ["tl", "tr", "bl", "br"].map((id) => {
+      const it = items.find((i) => i.id === id) || { grade: null, damage_pct: 0, severity: 0 };
+      const raw = rawCorners[id] || {};
+      const g = it.grade;
+      const pct = it.damage_pct != null ? Number(it.damage_pct).toFixed(2) : "–";
+      const excess = raw.excess_pct != null && Number(raw.excess_pct) > 0 ? ` · +${Number(raw.excess_pct).toFixed(2)}%` : "";
+      const glare = Number(raw.glare_pct || 0);
+      const white = Number(raw.whitening_pct || 0);
+      const tags = [];
+      if (glare >= 0.5) {
+        tags.push(`<span class="qtag ${raw.blocked === "glare" ? "warn" : "glare"}" title="This corner is too bright to grade fully.">glare ${glare.toFixed(0)}%</span>`);
+      }
+      if (white >= 0.5) {
+        tags.push(`<span class="qtag white" title="Possible whitening at this corner.">whitening ${white.toFixed(1)}%</span>`);
+      }
+      if (it.bend_lowered || raw.bend_lowered) {
+        tags.push(`<span class="qtag warn" title="A fold or crease line crosses this corner.">bent</span>`);
+      }
+      if (it.warp_lowered || raw.warp_lowered) {
+        tags.push(`<span class="qtag warn" title="This corner is warped or pulled in.">warped</span>`);
+      }
+      const tagLine = tags.length ? `<span class="qtags">${tags.join("")}</span>` : "";
+      const glareNote = raw.blocked === "glare" ? "Glare limits this corner. " : "";
+      return `<button type="button" class="qcell ${id === worst ? "worst" : ""}" data-jump="${id}" title="${glareNote}Zoom to ${id.toUpperCase()} corner">
+        <span class="qk">${id.toUpperCase()}</span>
+        <span class="qmeta">
+          <span class="qv ${gradeClass(g)}">${fmtGrade(g)}</span>
+          <span class="qp">${pct}% wear · sev ${Number(it.severity || 0).toFixed(1)}${excess}</span>
+          ${tagLine}
+        </span>
+      </button>`;
+    }).join("");
+
+    return `<div class="card">
+      <h3>Corners <span class="right">subgrade <b class="${gradeClass(subOverall)}">${fmtGrade(subOverall)}</b> · worst ${worst ? worst.toUpperCase() : "–"}</span></h3>
+      <div class="quadgrid">${cells}</div>
+      <div class="hintline">Click any corner to zoom and highlight.</div>
+    </div>`;
+  }
+
+  function edgesCard(sideGrades) {
+    const items = (sideGrades && sideGrades.edges && sideGrades.edges.items) || [];
+    const worst = sideGrades && sideGrades.edges ? sideGrades.edges.worst : null;
+    const measured = sideGrades && sideGrades.measured_subgrades ? sideGrades.measured_subgrades.edges : null;
+    const subOverall = measured != null ? measured : (sideGrades && sideGrades.edges ? sideGrades.edges.grade : null);
+
+    const rows = ["top", "right", "bottom", "left"].map((id) => {
+      const it = items.find((i) => i.id === id) || { grade: null, severity: 0, damage_pct: 0 };
+      const sev = Number(it.severity || 0);
+      const dmg = Number(it.damage_pct || 0);
+      const g = it.grade;
+      return `<button type="button" class="erow" data-jump-edge="${id}" title="Zoom to ${id} edge">
+        <span class="en">${id}</span>
+        <span class="ebar"><i style="width:${clamp(sev, 0, 100).toFixed(1)}%"></i></span>
+        <span class="es">${dmg.toFixed(2)}%<i class="esv">sev ${sev.toFixed(1)}${it.warp_lowered ? " · warped" : ""}</i></span>
+        <span class="eg ${gradeClass(g)}">${fmtGrade(g)}</span>
+      </button>`;
+    }).join("");
+
+    return `<div class="card">
+      <h3>Edges <span class="right">subgrade <b class="${gradeClass(subOverall)}">${fmtGrade(subOverall)}</b>${worst ? " · worst " + worst : ""}</span></h3>
+      <div class="edgegrid">${rows}</div>
+      <div class="hintline">Click any edge row to inspect it on the stage.</div>
+    </div>`;
+  }
+
+  function wearMarksCard(res) {
+    const marks = Array.isArray(res.findings) ? res.findings : [];
+    if (!marks.length) return "";
+    const rows = marks.map((f, i) => {
+      const cls = f.kind === "corner" ? "corner" : f.kind === "edge" ? "edge" : f.kind === "fish_eye" ? "fisheye" : (f.kind === "spot" || f.kind === "scuff") ? "spot" : "scratch";
+      return `<button type="button" class="defect-row" data-finding-idx="${i}" title="Zoom to wear mark ${i + 1}">
+        <span class="defect-main">
+          <span class="defect-dot ${cls}"></span>
+          <span class="defect-info">
+            <div class="defect-kind">#${i + 1} ${esc(f.label)}${f.grouped ? " (grouped)" : ""}</div>
+            ${f.detail ? `<div class="tiny">${esc(f.detail)}</div>` : ""}
+          </span>
+        </span>
+        <span class="defect-locate">Locate</span>
+      </button>`;
+    }).join("");
+    return `<div class="card wear-card">
+      <h3>Wear on the card <span class="right">worst ${marks.length} shown</span></h3>
+      <div class="defect-list">${rows}</div>
+      <div class="hintline">Outlines sit on the wear itself. Close moderate marks share one outline. Toggle <b>Wear</b> above to hide them.</div>
+    </div>`;
+  }
+
+  function surfaceCard(sideGrades, res) {
+    const s = (res.metrics && res.metrics.surface) || {};
+    const counts = s.counts || {};
+    const measured = sideGrades && sideGrades.measured_subgrades ? sideGrades.measured_subgrades.surface : null;
+    const subOverall = measured != null ? measured : (sideGrades && sideGrades.surface ? sideGrades.surface.grade : null);
+    const sev = Number(s.severity != null ? s.severity : (sideGrades && sideGrades.surface && sideGrades.surface.severity) || 0);
+    const mag = s.graded_mag != null ? Number(s.graded_mag) : GRADE_ZOOM;
+    const chips = `
+      <div class="stat-chips">
+        <div class="stat-chip"><div class="sk">Scratches</div><div class="sv">${counts.scratch || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Spots</div><div class="sv">${counts.spot || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Creases</div><div class="sv">${counts.crease || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Surface wear</div><div class="sv">${counts.scuff || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Fish eyes</div><div class="sv">${counts.fish_eye || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Colour brk</div><div class="sv">${s.colour_break || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Area %</div><div class="sv">${(s.area_pct || 0).toFixed(3)}%</div></div>
+        <div class="stat-chip"><div class="sk">Noise &sigma;</div><div class="sv">${s.noise_sigma != null ? s.noise_sigma : "–"}</div></div>
+      </div>`;
+
+    const spotCount = Number(counts.spot || 0);
+    const scuffCount = Number(counts.scuff || 0);
+    const fishEyeCount = Number(counts.fish_eye || 0);
+    const noMarks = Number(counts.scratch || 0) === 0 && Number(counts.crease || 0) === 0
+      && scuffCount === 0 && fishEyeCount === 0;
+    const spotNote = spotCount > 0
+      ? `<div class="hintline">${Number(counts.scratch || 0) === 0 && Number(counts.crease || 0) === 0 ? "No scratches or creases found. " : ""}${spotCount} spot${spotCount === 1 ? "" : "s"} counted in the Surface grade.</div>`
+      : (noMarks ? `<div class="hintline">No scratches, creases, surface wear, fish eyes or spots found.</div>` : "");
+    const scuffNote = scuffCount > 0
+      ? `<div class="hintline">${scuffCount} surface wear mark${scuffCount === 1 ? "" : "s"} counted in the Surface grade.</div>`
+      : "";
+    const fishEyeNote = fishEyeCount > 0
+      ? `<div class="hintline">${fishEyeCount} fish eye print defect${fishEyeCount === 1 ? "" : "s"} counted in the Surface grade.</div>`
+      : "";
+
+    return `<div class="card">
+      <h3>Surface <span class="right">subgrade <b class="${gradeClass(subOverall)}">${fmtGrade(subOverall)}</b> · sev ${sev.toFixed(1)} · ${mag}× limit</span></h3>
+      ${chips}
+      ${spotNote}
+      ${scuffNote}
+      ${fishEyeNote}
+      <div class="hintline">${(res.findings || []).length
+        ? "The worst wear marks are outlined on the card and listed above."
+        : "No wear marks stand out on this side."}</div>
+    </div>`;
+  }
+
+  function comparisonCard(grades) {
+    if (!grades || !grades.sides || !grades.sides.front || !grades.sides.back) return "";
+    const f = grades.sides.front;
+    const b = grades.sides.back;
+    const c = grades.combined || {};
+    const rows = [
+      ["Centering", f.subgrades.centering, b.subgrades.centering, c.subgrades && c.subgrades.centering],
+      ["Corners", f.subgrades.corners, b.subgrades.corners, c.subgrades && c.subgrades.corners],
+      ["Edges", f.subgrades.edges, b.subgrades.edges, c.subgrades && c.subgrades.edges],
+      ["Surface", f.subgrades.surface, b.subgrades.surface, c.subgrades && c.subgrades.surface],
+    ];
+    return `<div class="card">
+      <h3>Front vs Back <span class="right">worst-side merge</span></h3>
+      <table class="cmp-table">
+                  <thead><tr><th>Category</th><th>Front (estimate)</th><th>Back (estimate)</th><th>Card (estimate)</th></tr></thead>
+        <tbody>
+          ${rows.map(([name, fv, bv, cv]) => `
+            <tr>
+              <td>${name}</td>
+              <td class="${gradeClass(fv)}">${fmtGrade(fv)}</td>
+              <td class="${gradeClass(bv)}">${fmtGrade(bv)}</td>
+              <td class="${gradeClass(cv)}">${fmtGrade(cv)}</td>
+            </tr>
+          `).join("")}
+          <tr class="cmp-total">
+            <td>Side Grade (estimate)</td>
+            <td class="${gradeClass(f.grade)}">${fmtGrade(f.grade)}</td>
+            <td class="${gradeClass(b.grade)}">${fmtGrade(b.grade)}</td>
+            <td class="${gradeClass(c.grade)}">${fmtGrade(c.grade)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  // The grade the card already has, read from its slab label by CardSight. It
+  // is shown as the label prints it, beside the app's own grade, never mixed in.
+  function slabPill() {
+    const slab = state.identify && state.identify.grading;
+    if (!slab || !slab.label) return "";
+    const sub = slab.subgrades || {};
+    const parts = ["centering", "corners", "edges", "surface"]
+      .filter((k) => sub[k])
+      .map((k) => `${k.slice(0, 4)} ${sub[k]}`);
+    const extra = [slab.qualifier, slab.auto_grade ? "auto " + slab.auto_grade : "",
+      slab.score ? `${slab.score} (${slab.score_scale})` : "", slab.cert ? "cert " + slab.cert : ""]
+      .filter(Boolean).join(" · ");
+    const title = ["Grade printed on the slab label", parts.join(" · "), extra].filter(Boolean).join(" — ");
+    return `<span class="pill blue" title="${esc(title)}">Label ${esc(slab.label)}</span>`;
+  }
+
+  // Fill the Set and No. boxes from the card CardSight read, and keep its answer
+  // for the report. The boxes are only filled when they are empty, so a value
+  // typed by hand is never replaced.
+  function applyIdentify(found) {
+    state.identify = found;
+    const card = (found && found.card) || {};
+    const year = $("#card-year");
+    const maker = $("#card-maker");
+    const number = $("#card-number");
+    // A sports set is printed "1986-87": the whole season goes in the year box,
+    // and the lookup uses the first year of it.
+    const season = String(card.year || "").match(/\d{4}(?:\s*-\s*\d{2,4})?/);
+    if (season && !year.value) year.value = season[0].replace(/\s+/g, "");
+    if (card.maker && !maker.value) {
+      const match = [...maker.options].find((o) => o.value.toLowerCase() === String(card.maker).toLowerCase());
+      if (match) maker.value = match.value;
+    }
+    if (card.number && !number.value) number.value = String(card.number);
+    // The read fills the year, the maker and the number, and nothing else. The
+    // game and the sport are not guessed from the name CardSight read: they are
+    // what the person chose on the page.
+    const slab = found && found.grading;
+    const note = slab && slab.label
+      ? `CardSight read ${card.name || "this card"}${card.number ? " #" + card.number : ""} - label grade ${slab.label}`
+      : `CardSight read ${card.name || "this card"}${card.number ? " #" + card.number : ""}`;
+    toast(note, "info");
+    renderPanel();
+  }
+
+  // A photo is read without a press as soon as it is measured, and tried at most
+  // twice: once with the outline it got, and once more if that read found no
+  // name and the person then adjusts the outline or turns the card over. Earlier
+  // the read waited for the outline to measure 2.5 x 3.5 to within two percent,
+  // and a card held at a slight angle, or one whose open edge was completed from
+  // the card's own proportion, never passed that test - so many photos were never
+  // sent at all. The read is what finds the card; the outline only decides how it
+  // is measured. None is made when the card is already named on the page.
+  const READ_TRIES = 2;
+
+  function readOnBorders(side) {
+    const photo = state.photos[side];
+    const res = state.results[side];
+    if (!photo || !res) return;
+    if (state.readFor[side] === photo) return;          // this photo was read
+    if (($("#card-number").value || "").trim()) return;  // the card is already named
+    if ((state.readTries[side] || 0) >= READ_TRIES) return;
+    state.readTries[side] = (state.readTries[side] || 0) + 1;
+    identifyPhoto(side, true);
+  }
+
+  // Read card does the whole job in one step: CardSight names the card and the
+  // year and number are filled in. The measurement the page already holds is
+  // kept as it is. A second pass over the same photo finds the edge a little
+  // differently, so the centering and the grade would change under the person
+  // after the card was read - the same photo must give the same number twice.
+  async function identifyPhoto(side, byItself = false) {
+    const photo = state.photos[side];
+    if (!photo) return;
+    state.readFor[side] = photo;  // no second read while this one is running
+    const btn = $("#btn-identify");
+    if (btn) btn.disabled = true;
+    // The answer is read again after the read to fill the market, so it lives
+    // outside the try block: a name declared inside it is out of reach there.
+    let found = null;
+    setBusy(1, "Reading the card with CardSight…");
+    try {
+      const res = state.results[side];
+      const body = { side };
+      // The card on its own, straightened, is what CardSight reads best: the name
+      // and number are small print, and a photo of a card on a table spends most
+      // of its pixels on the table. The measuring step already made that crop, so
+      // it costs nothing to send it.
+      const crop = res && res.rectified ? res.rectified : "";
+      if (crop) body.crop = crop;
+      // One upload has a size cap. When the two copies together would pass it,
+      // the crop goes alone, because it is the better one to read.
+      const cropFits = !crop || photo.url.length + crop.length <= 40 * 1000 * 1000;
+      const sendIdentify = () => {
+        if (photo.savedName) return postJSON("/api/identify", Object.assign({}, body, { photo: photo.savedName }));
+        return postJSON("/api/identify", cropFits ? Object.assign({}, body, { image: photo.url }) : body);
+      };
+      try {
+        found = await sendIdentify();
+      } catch (err) {
+        if (!err.missingPhoto || !photo.url) throw err;
+        // The kept photo is not on the server that answered: send the bytes.
+        photo.savedName = "";
+        found = await sendIdentify();
+      }
+      if (found.quota) syncQuota(found.quota);
+      applyIdentify(found);
+    } catch (err) {
+      // A read that named nothing is not final: the photo stays open for the
+      // second try, which comes when the outline is adjusted or the card is
+      // turned over. A read nobody asked for says nothing on the page - the
+      // person did not press a button, and the photo may not be a card at all.
+      if (state.readFor[side] === photo) state.readFor[side] = null;
+      if (err.quota) syncQuota(err.quota);
+      if (!byItself) toast("CardSight: " + (err.message || "the card was not identified"));
+      return;
+    } finally {
+      setBusy(-1);
+      if (btn) btn.disabled = !state.photos[side];
+    }
+    // No second measurement: the outline, the centering and the grade the page
+    // already shows stay exactly as they are. Only the market for the card that
+    // was just named is read, which changes no measurement.
+    if (state.photos[side]) renderPanel();
+    // And read the market for that card: its grades and their prices.
+    if (found && found.card) {
+      loadMarket({
+        name: found.card.name || "",
+        number: ($("#card-number").value || found.card.number || "").trim(),
+        year: ($("#card-year").value || found.card.year || "").trim(),
+        maker: ($("#card-maker").value || found.card.maker || "").trim(),
+        set: [found.card.release, found.card.set].filter(Boolean).join(" "),
+        release: found.card.release || "",
+      });
+    }
+  }
+
+  function panelCard() {
+    const identified = (state.identify && state.identify.card) || {};
+    // The set typed on the page wins: a card and a sticker of it can share a
+    // number and a year, so CardSight's own name is only a fallback.
+    return {
+      name: identified.name || "",
+      number: ($("#card-number").value || identified.number || "").trim(),
+      year: ($("#card-year").value || identified.year || "").trim(),
+      maker: ($("#card-maker").value || identified.maker || "").trim(),
+      set: ($("#card-set").value || identified.set || "").trim(),
+      release: identified.release || "",
+    };
+  }
+
+  function marketPanel() {
+    if (!window.CarderChart) return "";
+    if (state.market && state.market.error) {
+      // Say why there is no chart, in words, instead of an empty chart.
+      return `<p class="muted">${esc(state.market.error)}</p>`;
+    }
+    if (!state.market) {
+      const card = panelCard();
+      if (!card.number) return `<p class="muted">Read the card, or type its number, to see its grades and their prices.</p>`;
+      return `<p class="muted">Reading the card and its market from CardSight…</p>`;
+    }
+    if (typeof window.CarderChart.chart !== "function") {
+      return `<p class="muted">The grade chart did not load. Reload the page with Ctrl+F5.</p>`;
+    }
+    return window.CarderChart.chart(state.market, state.marketCompany, heroGrade());
+  }
+
+  // The grade the report shows, which marks its bar in the chart.
+  function heroGrade() {
+    const grades = state.grades || {};
+    const side = grades.sides ? grades.sides[state.side] : null;
+    const combined = grades.combined || null;
+    const g = combined || side;
+    return g ? g.grade : null;
+  }
+
+  // Read the card's market once for each different card: the report shows it
+  // with the grade, so a second press of Read card must not read it again.
+  async function loadMarket(card) {
+    const want = card || panelCard();
+    if (!want.number) return;
+    const key = [want.name, want.number, want.year, want.set].join("|");
+    if (state.market && state.marketKey === key) return;
+    state.market = null;
+    state.marketKey = key;
+    if (state.results[state.side]) renderPanel();
+    try {
+      const answer = await postJSON("/api/market", { card: want });
+      if (state.marketKey !== key) return;
+      state.market = answer;
+      if (!state.marketCompany) {
+        const list = window.CarderChart ? window.CarderChart.companies(answer)
+          : [...new Set((answer.grades || []).map((r) => r.company))];
+        state.marketCompany = list[0] || "";
+      }
+    } catch (err) {
+      if (state.marketKey !== key) return;
+      state.market = { error: err.message || "the market could not be read", grades: [] };
+    }
+    renderPanel();
+  }
+
+  // The card has a page of its own, /card: the picture, the card CardSight read,
+  // the graded population and the price of every grade. The button fills that
+  // address with the card in hand, so the page answers on its own when it loads.
+  function openCard() {
+    const card = panelCard();
+    if (!card.number) {
+      toast("Read the card first, or type its number, so the app knows which card to look up.");
+      return;
+    }
+    const grade = heroGrade();
+    const grades = state.grades || {};
+    const hero = grades.combined || (grades.sides ? grades.sides[state.side] : null);
+    const desig = shownDesignation(hero, grades);
+    const query = new URLSearchParams({
+      name: card.name || "",
+      number: card.number || "",
+      year: card.year || "",
+      maker: card.maker || "",
+      set: card.set || "",
+      release: card.release || "",
+      grade: grade == null ? "" : String(grade),
+      designation: desig,
+    });
+    const url = "/card?" + query.toString();
+    // The card page opens in its own tab, so the photo, both sides and the
+    // measurements stay in the grader while the card is read there. A blocked
+    // tab is not an error: the card page is opened in this tab instead.
+    const opened = window.open(url, "_blank");
+    if (opened) {
+      opened.opener = null;
+    } else {
+      window.location.assign(url);
+    }
+  }
+
+  function renderEmptyPanel() {
+    const otherSide = state.side === "front" ? "back" : "front";
+    const otherGrades = state.grades && state.grades.sides ? state.grades.sides[otherSide] : null;
+    const otherDone = !!state.results[otherSide];
+    panel.innerHTML = `<div class="panel-empty">
+      <p>Nothing graded yet for the <b>${state.side}</b>.${otherDone
+        ? ` The ${otherSide} side is graded${otherGrades ? ` at <b>${fmtGrade(otherGrades.grade)} (estimate)</b>` : ""} — add this side for a combined card grade.`
+        : " Use Camera, Upload, or Paste (Ctrl+V)."}</p>
+      <div class="add-other-btns panel-add-btns">
+        <button class="btn primary btn-sm" id="btn-add-side-cam" type="button">Camera</button>
+        <button class="btn btn-sm" id="btn-add-side-file" type="button">Upload</button>
+        ${otherDone ? `<button class="btn btn-sm" id="btn-show-other-side" type="button">Show the ${otherSide} grade${otherGrades ? ` (${fmtGrade(otherGrades.grade)} estimate)` : ""}</button>` : ""}
+      </div>
+    </div>`;
+    const cam = $("#btn-add-side-cam");
+    if (cam) cam.addEventListener("click", openCamera);
+    const file = $("#btn-add-side-file");
+    if (file) file.addEventListener("click", () => $("#file").click());
+    const showOther = $("#btn-show-other-side");
+    if (showOther) showOther.addEventListener("click", () => switchSide(otherSide));
+    syncSaveButtons();
+  }
+
+  function panelAlerts(res, heroSource) {
+    const warnings = res.warnings || [];
+    let alertsHtml = "";
+    const provMark = heroSource && heroSource.provisional;
+    if (provMark) {
+      const names = { centering: "Centering", corners: "Corners", edges: "Edges", surface: "Surface" };
+      const affected = (provMark.subgrades || []).map((k) => names[k] || k).join(", ");
+      alertsHtml += `<div class="alert-box warn prov"><b>Provisional grade.</b> ${esc(provMark.reason)} Affected subgrades: <b>${esc(affected)}</b>. Other subgrades are not affected.</div>`;
+    }
+    if (res.measurable === false) {
+      alertsHtml += `<div class="alert-box error"><b>Wear not graded.</b> ${esc(res.measure_note || "The card outline is not clear enough on this photo.")} ${res.centering_measured === false ? "Centering uses a standard border frame on this photo." : "Centering is still shown for this photo."}</div>`;
+    }
+    if (warnings.length) {
+      alertsHtml += `<div class="alert-box warn"><b>Capture &amp; Outline Advisories</b><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
+    }
+    return alertsHtml;
+  }
+
+  function addOtherPrompt(otherSide, hasOther) {
+    if (hasOther) return "";
+    return `<div class="add-other-banner">
+        <div class="add-other-copy">
+          <b>+ Add ${otherSide} side</b>
+          <span>Combine Front + Back for full card grade</span>
+        </div>
+        <div class="add-other-btns">
+          <button type="button" class="btn primary btn-sm" id="btn-add-other-cam">Camera</button>
+          <button type="button" class="btn btn-sm" id="btn-add-other-file">Upload</button>
+        </div>
+      </div>`;
+  }
+
+  function renderPanel() {
+    const res = state.results[state.side];
+    if (!res) {
+      renderEmptyPanel();
+      return;
+    }
+
+    const grades = state.grades;
+    const sideGrades = grades && grades.sides ? grades.sides[state.side] : null;
+    const combined = grades ? grades.combined : null;
+    const heroSource = combined || (sideGrades ? { ...sideGrades, scale_label: grades.scale_label, game_label: grades.game_label } : null);
+    const sub = heroSource ? heroSource.subgrades : null;
+    const measuredSub = heroSource ? heroSource.measured_subgrades : null;
+    const overallGrade = heroSource ? heroSource.grade : null;
+    const designation = shownDesignation(heroSource, grades) || null;
+    const blackLabel = designation === "Black Label";
+    const pristine = designation === "Pristine";
+
+    const otherSide = state.side === "front" ? "back" : "front";
+    const hasOther = !!state.results[otherSide];
+    const both = !!(grades && grades.sides && grades.sides.front && grades.sides.back);
+    const cal = grades && grades.calibration;
+    const calText = cal && cal.active ? `Calibrated (${cal.cards || "?"} cards)` : "Standard rubric";
+    const calClass = cal && cal.active ? "green" : "blue";
+
+    const frontPill = state.results.front
+      ? `<button type="button" class="pill green" data-switch-side="front" title="Front side grade (estimate)">Front ${grades && grades.sides && grades.sides.front ? `${fmtGrade(grades.sides.front.grade)} (estimate)` : "✓"}</button>`
+      : `<button type="button" class="pill" data-switch-side="front">Front missing</button>`;
+    const backPill = state.results.back
+      ? `<button type="button" class="pill green" data-switch-side="back" title="Back side grade (estimate)">Back ${grades && grades.sides && grades.sides.back ? `${fmtGrade(grades.sides.back.grade)} (estimate)` : "✓"}</button>`
+      : `<button type="button" class="pill amber" data-switch-side="back">Back missing</button>`;
+
+    const hero = `
+      <div class="card slab-card">
+        <div class="slab-top">
+          <div class="slab-badge ${blackLabel ? "black-label" : pristine ? "pristine" : slabTierClass(overallGrade)}">
+            <div class="slab-scale-tag">${esc((grades && grades.scale ? grades.scale : state.scale).toUpperCase())}</div>
+            <div class="slab-num ${gradeClass(overallGrade)}">${overallGrade != null ? fmtGrade(overallGrade) : "…"}</div>
+          </div>
+          <div class="slab-meta">
+            <div class="slab-title">${blackLabel ? "Black Label" : pristine ? "Pristine" : both ? "Combined Card Grade" : `${state.side.toUpperCase()} Side Grade`} <span class="slab-estimate">(estimate)</span></div>
+            <div class="slab-profile">${grades ? esc(grades.game_label + " · " + grades.scale_label + " (estimate)") : "Calculating…"}</div>
+            <div class="slab-limit">${esc(describeLimitingFactor(grades, heroSource))}</div>
+          </div>
+        </div>
+        <div class="slab-pills">
+          ${frontPill}
+          ${backPill}
+          ${designation ? `<span class="pill ${blackLabel ? "black-label" : "pristine"}">${esc(designation)}</span>` : ""}
+          ${heroSource && heroSource.provisional ? `<span class="pill amber">Provisional</span>` : ""}
+          ${slabPill()}
+          <span class="pill ${calClass}">${esc(calText)}</span>
+        </div>
+        ${subcells(sub, measuredSub, heroSource && heroSource.provisional)}
+        <div class="slab-actions">
+          ${heroSource && heroSource.grade != null ? `<button class="btn primary btn-sm" id="btn-save-list" type="button" title="Keep the graded sides in My list">Save to my list</button>` : ""}
+          <button class="btn btn-sm" id="btn-copy" type="button">Copy Report</button>
+          <button class="btn btn-sm" id="btn-export" type="button">Export JSON</button>
+        </div>
+        <div class="card-grades" id="card-grades">${marketPanel()}</div>
+      </div>`;
+
+    panel.innerHTML =
+      hero +
+      addOtherPrompt(otherSide, hasOther) +
+      panelAlerts(res, heroSource) +
+      wearMarksCard(res) +
+      outlineCard(res) +
+      centeringCard(res, sideGrades) +
+      cornersCard(sideGrades, res) +
+      edgesCard(sideGrades) +
+      surfaceCard(sideGrades, res) +
+      comparisonCard(grades);
+
+    wirePanel();
+    syncSaveButtons();
+  }
+
+  function updateCenteringCard() {
+    const res = state.results[state.side];
+    if (!res) return;
+    const target = document.getElementById("centering-card");
+    if (!target) return;
+    const sideGrades = state.grades && state.grades.sides ? state.grades.sides[state.side] : null;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = centeringCard(res, sideGrades);
+    target.replaceWith(tmp.firstElementChild);
+    wireCenteringCard();
+  }
+
+  function adjustGrowth(delta) {
+    if (state.busy) return;
+    const side = state.side;
+    const res = state.results[side];
+    if (!res) return;
+    const current = state.growth[side] || 0;
+    const next = clamp(Math.round(current + delta), 0, PERIMETER_MAX);
+    if (next === current) return;
+    // A button action ends editing: release the field so syncChrome can show
+    // the resulting perimeter instead of preserving an old typed value.
+    const perim = $("#outline-perimeter");
+    if (perim && document.activeElement === perim) perim.blur();
+    state.growth[side] = next;
+    syncChrome();
+    // One analysis at a time: a second click while this one is in flight would
+    // race its response and leave the picture and the counter out of step.
+    const grow = $("#btn-grow");
+    if (grow) grow.disabled = true;
+    const reset = $("#btn-grow-reset");
+    if (reset) reset.disabled = true;
+    // The perimeter is applied around the detected card edge itself, never
+    // around the already-expanded outline, so every value is absolute.
+    const base = (res.edge_quad || res.warp_quad || res.quad).map((p) => [p[0], p[1]]);
+    analyze(side, base, true, null, true, next, true, true).then((ok) => {
+      if (!ok) {
+        state.growth[side] = current;
+        syncChrome();
+        renderPanel();
+      }
+    });
+  }
+
+  function setGrowth(value) {
+    const next = clamp(Math.round(Number(value) || 0), 0, PERIMETER_MAX);
+    const current = state.growth[state.side] || 0;
+    if (next === current) return;
+    adjustGrowth(next - current);
+  }
+
+  function wireOutlineCard() {
+    const card = document.getElementById("outline-card");
+    if (!card) return;
+    const grow = card.querySelector("#btn-grow");
+    if (grow) grow.addEventListener("click", () => adjustGrowth(1));
+    const reset = card.querySelector("#btn-grow-reset");
+    if (reset) reset.addEventListener("click", () => adjustGrowth(-(state.growth[state.side] || 0)));
+    const perim = card.querySelector("#outline-perimeter");
+    if (perim) {
+      perim.addEventListener("change", () => setGrowth(perim.value));
+      perim.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          perim.blur();
+        }
+      });
+    }
+    card.querySelectorAll("[data-scale-axis]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        moveScale(btn.dataset.scaleAxis, Number(btn.dataset.scaleStep))
+      );
+    });
+    const scaleReset = card.querySelector("#btn-scale-reset");
+    if (scaleReset) scaleReset.addEventListener("click", resetPerimeter);
+  }
+
+  function wireCenteringCard() {
+    const card = document.getElementById("centering-card");
+    if (!card) return;
+    card.querySelectorAll("[data-sel-kind]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!touchCentering()) return;
+        const kind = btn.dataset.selKind;
+        const id = btn.dataset.selId;
+        state.selected = kind === "center" ? { kind: "center" } : { kind, id };
+        updateCenteringCard();
+        draw();
+      });
+    });
+    card.querySelectorAll("[data-nudge-delta]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!touchCentering()) return;
+        const delta = Number(btn.dataset.nudgeDelta);
+        const sel = state.selected || { kind: "line", id: "left" };
+        if (sel.kind === "line") {
+          const f = state.frames[state.side];
+          if (f) {
+            moveLine(sel.id, f[sel.id] + delta);
+            draw();
+            updateCenteringCard();
+            scheduleGrade(180);
+          }
+        }
+      });
+    });
+    card.querySelectorAll("[data-nudge-x]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        const mult = ev.shiftKey ? 0.5 : 1;
+        nudgeSelected(Number(btn.dataset.nudgeX) * mult, Number(btn.dataset.nudgeY) * mult);
+      });
+    });
+    const rf = card.querySelector("#btn-reset-frame");
+    if (rf) {
+      rf.addEventListener("click", () => {
+        if (!touchCentering()) return;
+        const res = state.results[state.side];
+        if (!res) return;
+        state.frames[state.side] = {
+          left: Number(res.frame.left),
+          right: Number(res.frame.right),
+          top: Number(res.frame.top),
+          bottom: Number(res.frame.bottom),
+        };
+        state.frameDirty[state.side] = false;
+        draw();
+        renderPanel();
+        scheduleGrade(0);
+      });
+    }
+  }
+
+  function wirePanel() {
+    wireOutlineCard();
+    wireCenteringCard();
+
+    panel.querySelectorAll("[data-jump]").forEach((el) => {
+      el.addEventListener("click", () => jumpToCorner(el.dataset.jump));
+    });
+    panel.querySelectorAll("[data-jump-edge]").forEach((el) => {
+      el.addEventListener("click", () => jumpToEdge(el.dataset.jumpEdge));
+    });
+    panel.querySelectorAll("[data-finding-idx]").forEach((el) => {
+      el.addEventListener("click", () => focusFinding(Number(el.dataset.findingIdx)));
+    });
+    panel.querySelectorAll("[data-switch-side]").forEach((el) => {
+      el.addEventListener("click", () => switchSide(el.dataset.switchSide));
+    });
+
+    const addCam = $("#btn-add-other-cam");
+    if (addCam) {
+      addCam.addEventListener("click", () => {
+        switchSide(state.side === "front" ? "back" : "front");
+        openCamera();
+      });
+    }
+    const addFile = $("#btn-add-other-file");
+    if (addFile) {
+      addFile.addEventListener("click", () => {
+        switchSide(state.side === "front" ? "back" : "front");
+        $("#file").click();
+      });
+    }
+
+    const copy = $("#btn-copy");
+    if (copy) copy.addEventListener("click", copyReport);
+    const exp = $("#btn-export");
+    if (exp) exp.addEventListener("click", exportReportJSON);
+    const save = $("#btn-save-list");
+    if (save) save.addEventListener("click", saveToList);
+  }
+
+  // Flaw boxes for the saved card: the worst wear findings. The boxes are in the
+  // rectified card frame (1080 x 1512), so saved photos and the pages that show
+  // them can draw the outlines at the same place.
+  function collectFlaws(res, sideData) {
+    if (!res || !Array.isArray(res.findings)) return [];
+    const out = [];
+    res.findings.slice(0, 12).forEach(function (f) {
+      if (!f || !Array.isArray(f.box) || f.box.length !== 4) return;
+      out.push({
+        box: f.box.slice(),
+        kind: f.kind || "flaw",
+        label: (f.label || "wear") + (f.detail ? " · " + f.detail : ""),
+      });
+    });
+    return out;
+  }
+
+  // True when the side on screen has a grade to save.
+  function saveReady() {
+    const grades = state.grades;
+    const sides = grades && grades.sides
+      ? ["front", "back"].filter((side) => state.results[side] && grades.sides[side])
+      : [];
+    const hero = grades && (grades.combined || grades.sides[state.side]);
+    return !!(sides.length && hero && hero.grade != null);
+  }
+
+  // Keep every save control in step: the top toolbar button, the phone bar
+  // button and the button under the grade. They show once a grade is ready
+  // and are disabled while a save is in flight.
+  function syncSaveButtons() {
+    const ready = saveReady();
+    ["#btn-save-top", "#btn-save-mobile", "#btn-save-list"].forEach((sel) => {
+      const btn = $(sel);
+      if (!btn) return;
+      btn.hidden = !ready;
+      btn.disabled = !ready || state.saveBusy;
+    });
+  }
+
+  // The payload for one graded side: its own photo, breakdown, flaws and guide,
+  // with the overall grade the card shows.
+  function savePayloadFor(side, grades, hero) {
+    const sideGrade = grades.sides ? grades.sides[side] : null;
+    const sideData = sideGrade || {};
+    const breakdown = {
+      centering: sideData.centering || null,
+      corners: (sideData.corners && sideData.corners.items) || [],
+      edges: (sideData.edges && sideData.edges.items) || [],
+      surface: sideData.surface || null,
+      summary: (grades && grades.summary) || [],
+    };
+    const res = state.results[side];
+    const photo = res && res.photo ? res.photo : "";
+    const flaws = collectFlaws(res, sideData);
+    const guide = collectGuide(side);
+    const designation = shownDesignation(hero, grades);
+    return {
+      card: { ...panelCard(), game: state.game, side, photo, breakdown, flaws, guide, designation },
+      side,
+      scale: state.scale,
+      grade: hero ? hero.grade : null,
+      subgrades: hero ? hero.subgrades : null,
+    };
+  }
+
+  // The signed-in person's list is kept on the server. One press saves every
+  // graded side, so the back side is in the list, trade, search and details.
+  async function saveToList() {
+    if (state.saveBusy) return;
+    const grades = state.grades;
+    const sides = grades && grades.sides
+      ? ["front", "back"].filter((side) => state.results[side] && grades.sides[side])
+      : [];
+    const hero = grades && (grades.combined || grades.sides[state.side]);
+    if (!sides.length || !hero || hero.grade == null) {
+      toast("Grade the card first, then save it.");
+      return;
+    }
+    const card = panelCard();
+    if (!card.number && !card.name) {
+      toast("Type the card's name or number first, so your list knows which card this is.");
+      return;
+    }
+    state.saveBusy = true;
+    syncSaveButtons();
+    try {
+      let last = null;
+      for (const side of sides) {
+        const res = await fetch("/api/list", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(savePayloadFor(side, grades, grades.combined || grades.sides[side])),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          window.location.assign("/login");
+          return;
+        }
+        if (res.status !== 200) {
+          toast((out && out.error) || "The card could not be saved.");
+          return;
+        }
+        last = out;
+      }
+      const both = sides.length > 1;
+      toast(window.USER ? (both ? "Saved both sides to My list." : "Saved to My list.")
+        : "Saved. Your cards and photos are kept until you join and pay.", "info");
+      const headerLink = $("#btn-my-list");
+      if (headerLink && last && Array.isArray(last.cards)) {
+        headerLink.textContent = `My list (${last.cards.length})`;
+      }
+    } catch (_) {
+      toast("The card could not be saved.");
+    } finally {
+      state.saveBusy = false;
+      syncSaveButtons();
+    }
+  }
+
+  // The guide on the card in hand, for the saved card: the outline request that
+  // placed the outline (no quad for the photo's own automatic outline) and the
+  // centering frame in the rectified card. "Put in grader" asks for the same
+  // outline again, so the guide comes back where it was.
+  function collectGuide(side) {
+    if (!state.results[side]) return null;
+    const req = state.guideReq[side];
+    const round4 = (value) => Math.round(Number(value) * 10000) / 10000;
+    const guide = {};
+    if (req && Array.isArray(req.quad)) {
+      const quad = req.quad.map((p) => [round4(p[0]), round4(p[1])]);
+      if (quad.length !== 4 || quad.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) {
+        return null;
+      }
+      guide.quad = quad;
+      if (req.exact) guide.exact = true;
+      if (req.detect === "surface") guide.detect = "surface";
+      if (Number(req.margin) > 0) guide.margin = round4(req.margin);
+      if (Array.isArray(req.bow) && req.bow.length === 4) {
+        const bow = req.bow.map(round4);
+        if (bow.every(Number.isFinite)) guide.bow = bow;
+      }
+    }
+    const f = state.frames[side];
+    if (f) {
+      const frame = {};
+      let ok = true;
+      for (const key of ["left", "right", "top", "bottom"]) {
+        const value = round4(f[key]);
+        if (!Number.isFinite(value)) { ok = false; break; }
+        frame[key] = value;
+      }
+      if (ok) guide.frame = frame;
+    }
+    return guide.quad || guide.frame ? guide : null;
+  }
+
+  // The guide kept with a saved card, made safe before it goes back in the
+  // grader. A card saved before guides were kept has none: its photo is
+  // measured on the outline the photo itself gives.
+  function savedGuide(card) {
+    const g = card && card.guide;
+    if (!g || typeof g !== "object") return null;
+    const guide = {};
+    if (g.quad != null) {
+      if (!Array.isArray(g.quad) || g.quad.length !== 4) return null;
+      const quad = g.quad.map((p) => [Number(p && p[0]), Number(p && p[1])]);
+      if (quad.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
+      guide.quad = quad;
+      guide.exact = !!g.exact;
+      guide.detect = g.detect === "surface" ? "surface" : null;
+      guide.margin = Number(g.margin) > 0 ? Number(g.margin) : 0;
+      if (Array.isArray(g.bow) && g.bow.length === 4) {
+        const bow = g.bow.map(Number);
+        if (bow.every(Number.isFinite)) guide.bow = bow;
+      }
+    }
+    const given = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+    const f = g.frame;
+    if (f && typeof f === "object"
+        && ["left", "right", "top", "bottom"].every((key) => given(f[key]))) {
+      guide.frame = {
+        left: Number(f.left), right: Number(f.right), top: Number(f.top), bottom: Number(f.bottom),
+      };
+    } else {
+      // Cards saved before guides were kept still hold the centering frame's
+      // border widths in their breakdown, in the 1080 x 1512 rectified card.
+      const c = card && card.breakdown && card.breakdown.centering;
+      if (c && typeof c === "object"
+          && ["left_px", "right_px", "top_px", "bottom_px"].every((key) => given(c[key]))) {
+        guide.frame = {
+          left: Number(c.left_px),
+          right: 1080 - Number(c.right_px),
+          top: Number(c.top_px),
+          bottom: 1512 - Number(c.bottom_px),
+        };
+      }
+    }
+    return guide.quad || guide.frame ? guide : null;
+  }
+
+  // Put a saved card back in the grader. The card fields come from the list;
+  // the saved photo, when there is one, goes through the normal photo path with
+  // the guide it was saved with.
+  async function loadSavedCard(itemId) {
+    try {
+      const res = await fetch(API + "/api/list");
+      if (res.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      const data = await res.json();
+      const rows = data.cards || [];
+      let card = rows.find((row) => row.id === itemId);
+      if (!card) {
+        // Front and back are merged in one card; find the requested side inside it.
+        for (const row of rows) {
+          const sides = row.sides || {};
+          const match = [sides.front, sides.back].find((side) => side && side.id === itemId);
+          if (match) {
+            card = match;
+            break;
+          }
+        }
+      }
+      if (!card) {
+        toast("The saved card was not found.");
+        return;
+      }
+      // Whatever the page held before goes: the card fields, the CardSight read
+      // and the market. A photo already in the grader is replaced without
+      // clearing the fields the list gives this card.
+      forgetCard();
+      // The saved name and release stay with the card, so the panel, the market
+      // chart and a later save still know which card this is.
+      state.identify = {
+        card: {
+          name: card.name || "",
+          number: card.number || "",
+          year: card.year || "",
+          maker: card.maker || "",
+          set: card.set || "",
+          release: card.release || "",
+        },
+      };
+      if (card.scale === "bgs" || card.scale === "psa") {
+        state.scale = card.scale;
+        const scaleSel = $("#scale");
+        if (scaleSel) scaleSel.value = card.scale;
+      }
+      if (card.game) state.game = card.game;
+      const setField = $("#card-set");
+      if (setField) setField.value = card.set || "";
+      const numField = $("#card-number");
+      if (numField) numField.value = card.number || "";
+      const yearField = $("#card-year");
+      if (yearField) yearField.value = card.year || "";
+      const makerField = $("#card-maker");
+      if (makerField && card.maker) makerField.value = card.maker;
+      if (card.side === "front" || card.side === "back") {
+        state.side = card.side;
+        updateTabs();
+      }
+      syncSportField();
+      syncCategoryField();
+      // The saved card replaces the photo on its own side before loadFile
+      // runs, so loadFile does not clear the fields just filled in.
+      if (state.photos[state.side]) {
+        state.photos[state.side] = null;
+        state.results[state.side] = null;
+      }
+      if (card.photo) {
+        // A saved photo is served at /my-photo/<name>: fetch it back, then load
+        // it with the guide the card was saved with.
+        const photoRes = await fetch(API + "/my-photo/" + encodeURIComponent(card.photo));
+        if (photoRes.ok) {
+          const blob = await photoRes.blob();
+          // A stored photo in an unknown format can come back as a generic
+          // download; its extension still names the image type.
+          const type = blob.type && blob.type.startsWith("image/")
+            ? blob.type
+            : /\.png$/i.test(card.photo) ? "image/png"
+              : /\.webp$/i.test(card.photo) ? "image/webp" : "image/jpeg";
+          const file = new File([blob], card.photo, { type });
+          await loadFile(file, savedGuide(card), card.photo);
+          return;
+        }
+      }
+      toast("Saved card loaded. Add its photo to grade it again.", "info");
+    } catch (_) {
+      toast("The saved card could not be loaded.");
+    }
+  }
+
+  function copyReport() {
+    const text = state.grades && state.grades.summary ? state.grades.summary.join("\n") : "";
+    if (!text) { toast("Report is not ready yet."); return; }
+    const done = () => toast("Report copied to clipboard.", "info");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function exportReportJSON() {
+    if (!state.grades) { toast("Report is not ready yet."); return; }
+    const cleanSide = (res, frame) => {
+      if (!res) return null;
+      const { rectified, overlay, colour_map, ...rest } = res;
+      return { ...rest, adjusted_frame: frame };
+    };
+    const payload = {
+      exported_at: new Date().toISOString(),
+      game: state.game,
+      scale: state.scale,
+      grades: state.grades,
+      analysis: {
+        front: cleanSide(state.results.front, state.frames.front),
+        back: cleanSide(state.results.back, state.frames.back),
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `tcg-grade-${state.game}-${state.scale}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(a.href);
+      document.body.removeChild(a);
+    }, 100);
+    toast("Exported JSON report.", "info");
+  }
+
+  function fallbackCopy(text, done) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); done(); } catch (_) { toast("Copy blocked by the browser."); }
+    document.body.removeChild(ta);
+  }
+
+  /* ------------------------------------------------------------------ camera */
+
+  let stream = null;
+  let cameraBusy = false;
+  let lastFocusEl = null;
+  // A phone's own still can be slow, and a build that never settles its promise
+  // would leave Capture looking dead: the preview frame is always there, so the
+  // still gets a few seconds and the frame is used when it does not answer.
+  const STILL_TIMEOUT_MS = 6000;
+  // The start-up resolution change, so a still waits for it to finish.
+  let constrainTask = Promise.resolve();
+
+  // The line under the camera buttons. It says what the modal is doing, because
+  // taking and sending a full-resolution photo on a phone takes a few seconds.
+  function camStatus(text, tone) {
+    const el = $("#camerr");
+    if (!el) return;
+    el.className = "cam-status" + (tone ? " " + tone : "");
+    el.textContent = text || "";
+  }
+
+  function cameraErrorMessage(error) {
+    const name = error && error.name;
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+      return "Camera permission was denied. Allow camera access for this site, then try again or use Upload.";
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      return "No camera was found. Connect a camera or use Upload.";
+    }
+    if (name === "NotReadableError" || name === "TrackStartError") {
+      return "The camera is busy in another app. Close it there, then try again.";
+    }
+    if (name === "OverconstrainedError") {
+      return "The requested camera mode is unavailable. Try again or use Upload.";
+    }
+    return "Camera unavailable" + (error && (error.message || error.name) ? " (" + (error.message || error.name) + ")" : "") + ". Use Upload instead.";
+  }
+
+  // The track can report the sensor's landscape size while the element paints a
+  // portrait frame (or the reverse), so the canvas must be sized from the
+  // picture that drawImage() really draws. One frame on a 16x16 square shows
+  // which way the paint spreads.
+  function drawnFrameSize(video) {
+    const rw = video.videoWidth || 0;
+    const rh = video.videoHeight || 0;
+    if (!rw || !rh) return { w: rw, h: rh, painted: false };
+    const big = Math.max(rw, rh);
+    const small = Math.min(rw, rh);
+    const S = 16;
+    try {
+      const c = document.createElement("canvas");
+      c.width = S;
+      c.height = S;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      if (!g) return { w: rw, h: rh, painted: false };
+      g.scale(S / big, S / big);
+      g.drawImage(video, 0, 0);
+      const px = g.getImageData(0, 0, S, S).data;
+      const painted = (x, y) => px[(y * S + x) * 4 + 3] > 0;
+      let any = false;
+      for (let i = 3; i < px.length; i += 4) if (px[i] > 0) { any = true; break; }
+      if (!any) return { w: rw, h: rh, painted: false };
+      if (painted(S - 1, 1) && !painted(1, S - 1)) return { w: big, h: small, painted: true };
+      if (painted(1, S - 1) && !painted(S - 1, 1)) return { w: small, h: big, painted: true };
+      return { w: rw, h: rh, painted: true };
+    } catch (_) {
+      return { w: rw, h: rh, painted: false };
+    }
+  }
+
+  function waitForVideo(video, timeout = 8000) {
+    const ready = () => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+      && video.videoWidth > 0 && video.videoHeight > 0 && drawnFrameSize(video).painted;
+    if (ready()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearInterval(poll);
+        for (const name of ["loadedmetadata", "loadeddata", "canplay", "playing", "resize"]) {
+          video.removeEventListener(name, onReady);
+        }
+        video.removeEventListener("error", onError);
+        error ? reject(error) : resolve();
+      };
+      const onReady = () => { if (ready()) finish(); };
+      const onError = () => finish(new Error("the camera video stream failed"));
+      const timer = setTimeout(() => finish(new Error("camera did not become ready")), timeout);
+      const poll = setInterval(onReady, 100);
+      for (const name of ["loadedmetadata", "loadeddata", "canplay", "playing", "resize"]) {
+        video.addEventListener(name, onReady);
+      }
+      video.addEventListener("error", onError);
+      onReady();
+    });
+  }
+
+  async function populateCameraDevices(activeTrack) {
+    const sel = $("#cam-device");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      sel.hidden = true;
+      return;
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === "videoinput");
+      if (cams.length <= 1) {
+        sel.hidden = true;
+        return;
+      }
+      const currentId = activeTrack && activeTrack.getSettings ? activeTrack.getSettings().deviceId : "";
+      sel.innerHTML = cams.map((d, i) =>
+        `<option value="${esc(d.deviceId)}" ${d.deviceId === currentId ? "selected" : ""}>${esc(d.label || `Camera ${i + 1}`)}</option>`
+      ).join("");
+      sel.hidden = false;
+    } catch (_) {
+      sel.hidden = true;
+    }
+  }
+
+  async function startCameraStream(deviceId) {
+    const video = $("#video");
+    camStatus("");
+    $("#cam-res").textContent = "";
+
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+    constrainTask = Promise.resolve();
+
+    const size = { width: { ideal: 4096 }, height: { ideal: 4096 } };
+    const preferred = deviceId
+      ? { deviceId: { exact: deviceId }, ...size }
+      : { facingMode: { ideal: "environment" }, ...size };
+    let opened;
+    try {
+      opened = await navigator.mediaDevices.getUserMedia({ video: preferred, audio: false });
+    } catch (e) {
+      // Some phone cameras reject the large frame size. Ask for the same camera
+      // (or the rear one) at its default size before reporting a failure.
+      if (!e || (e.name !== "OverconstrainedError" && e.name !== "NotSupportedError" && e.name !== "TypeError")) {
+        throw e;
+      }
+      const plain = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } };
+      opened = await navigator.mediaDevices.getUserMedia({ video: plain, audio: false });
+    }
+    stream = opened;
+
+    // Phone Safari starts the preview only when these are attributes on the
+    // element before the stream is attached.
+    video.setAttribute("playsinline", "");
+    video.setAttribute("autoplay", "");
+    video.setAttribute("muted", "");
+    video.muted = true;
+    video.srcObject = stream;
+    try { await video.play(); } catch (_) { /* autoplay still starts the preview */ }
+    await waitForVideo(video);
+    if (video.paused) {
+      try { await video.play(); } catch (_) { /* waitForVideo has the frames */ }
+    }
+    const track = stream.getVideoTracks()[0];
+    // The default preview is often 1080p; ask the sensor for its largest frame
+    // so a capture is the camera's real resolution, not a video crop. Some
+    // phones never settle this request, so it gets a short limit.
+    if (track && track.getCapabilities) {
+      const caps = track.getCapabilities() || {};
+      const maxW = caps.width && caps.width.max;
+      const maxH = caps.height && caps.height.max;
+      if (maxW && maxH && (maxW > video.videoWidth || maxH > video.videoHeight)) {
+        // Phone cameras have landscape sensor sizes and rotate the picture for
+        // the screen. Ask in landscape numbers so the frame stays upright.
+        const longSide = Math.max(maxW, maxH);
+        const shortSide = Math.min(maxW, maxH);
+        try {
+          constrainTask = track.applyConstraints({
+            width: { ideal: longSide },
+            height: { ideal: shortSide },
+          }).catch(() => {});
+          await Promise.race([
+            constrainTask,
+            new Promise((_, reject) => setTimeout(() => reject(new Error("constraint timeout")), 1500)),
+          ]);
+          await new Promise((r) => setTimeout(r, 300));
+          await video.play();
+          await waitForVideo(video, 3000);
+        } catch (_) { /* keep the frame the camera gave */ }
+      }
+    }
+    const frame = drawnFrameSize(video);
+    const w = frame.w || video.videoWidth || 0;
+    const h = frame.h || video.videoHeight || 0;
+    if (w && h) $("#cam-res").textContent = `${w}×${h}`;
+    await populateCameraDevices(track);
+  }
+
+  // On a phone the phone's own camera app gives the real photo, at full
+  // resolution and upright, and the file goes up as its own bytes. The webcam
+  // preview stays for a computer. A new input element is made for every shot:
+  // a reused phone camera input can hand back the photo it took before.
+  function phoneCameraInput() {
+    if (!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches) return null;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.setAttribute("capture", "environment");
+    input.className = "file-hold";
+    input.tabIndex = -1;
+    input.setAttribute("aria-hidden", "true");
+    document.body.appendChild(input);
+    return input;
+  }
+
+  async function openCamera() {
+    if (!quotaAllowsUse()) return;
+    // Use this click to unlock sound, so the alarm can beep on strict phones.
+    unlockAlarmAudio();
+    const native = phoneCameraInput();
+    if (native) {
+      if (quotaClock.nativeStop) quotaClock.nativeStop();
+      if (!beginCameraUse()) {
+        if (native.parentNode) native.parentNode.removeChild(native);
+        return;
+      }
+      const openedAt = Date.now();
+      let timer = null;
+      let cleanupTimer = null;
+      let ended = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        clearTimeout(cleanupTimer);
+        native.removeEventListener("change", onChange);
+        window.removeEventListener("focus", onFocus);
+        if (native.parentNode) native.parentNode.removeChild(native);
+      };
+      // The photo clock stops when the camera app returns, but the file can
+      // arrive a moment later, so the change listener stays a short while.
+      const stop = () => {
+        if (ended) return;
+        ended = true;
+        if (quotaClock.nativeStop === stop) quotaClock.nativeStop = null;
+        window.removeEventListener("focus", onFocus);
+        clearTimeout(timer);
+        endCameraUse();
+        cleanupTimer = setTimeout(cleanup, 60000);
+      };
+      const onChange = (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        stop();
+        cleanup();
+        if (!file) return;
+        // A photo taken now is new; a file the camera hands back from before
+        // carries an older time.
+        const made = Number(file.lastModified) || 0;
+        if (made > 0 && made < openedAt - 15000) {
+          toast("The camera gave back an old photo. Take the photo again.");
+          return;
+        }
+        loadFile(file, null, "", true);
+      };
+      const onFocus = () => { if (document.visibilityState !== "hidden") stop(); };
+      quotaClock.nativeStop = stop;
+      native.addEventListener("change", onChange);
+      window.addEventListener("focus", onFocus);
+      timer = setTimeout(stop, 10 * 60 * 1000);
+      native.value = "";
+      native.click();
+      return;
+    }
+    lastFocusEl = document.activeElement;
+    const modal = $("#modal");
+    camStatus("");
+    $("#cam-res").textContent = "";
+    $("#cam-device").hidden = true;
+    modal.hidden = false;
+    $("#btn-shoot").focus();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camStatus("Camera access is unavailable here. Open the app on HTTPS or localhost, or use Upload.", "bad");
+      return;
+    }
+    try {
+      await startCameraStream();
+      if (!beginCameraUse()) {
+        closeCamera();
+        return;
+      }
+    } catch (e) {
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      $("#video").srcObject = null;
+      modal.hidden = false;
+      camStatus(cameraErrorMessage(e), "bad");
+    }
+  }
+
+  function closeCamera() {
+    if (quotaClock.nativeStop) quotaClock.nativeStop();
+    endCameraUse();
+    const modal = $("#modal");
+    modal.hidden = true;
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+    $("#video").srcObject = null;
+    $("#cam-res").textContent = "";
+    if (lastFocusEl && typeof lastFocusEl.focus === "function") {
+      lastFocusEl.focus();
+      lastFocusEl = null;
+    }
+  }
+
+  async function captureStill(video) {
+    // The device's own still is the sensor frame, not the compressed preview
+    // stream, so take it whenever ImageCapture can deliver one and send its
+    // bytes exactly as the camera wrote them.
+    const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (track && typeof window.ImageCapture === "function") {
+      try {
+        // Let a start-up resolution change settle first, so Safari does not
+        // reconfigure the camera twice at once.
+        await Promise.race([constrainTask, new Promise((r) => setTimeout(r, 1500))]);
+        const still = await Promise.race([
+          new ImageCapture(track).takePhoto(),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("the still did not arrive")), STILL_TIMEOUT_MS)),
+        ]);
+        if (still && still.size) {
+          const url = await dataURLFromBlob(still);
+          // Same rule as Upload: only a format the server can read goes up as-is.
+          if (SEND_AS_IS.test(url) && url.length <= MAX_SEND_CHARS) return await photoFromURL(url);
+        }
+      } catch (_) { /* the preview frame is the fallback */ }
+    }
+    // No still support: copy the frame at its real drawn size as JPEG.
+    const frame = drawnFrameSize(video);
+    const w = frame.w || video.videoWidth;
+    const h = frame.h || video.videoHeight;
+    return redrawPhoto(video, w, h, MAX_CANVAS_PIXELS, false);
+  }
+
+  async function shoot() {
+    if (cameraBusy) return;
+    cameraBusy = true;
+    const button = $("#btn-shoot");
+    button.disabled = true;
+    const video = $("#video");
+    let photo = null;
+    try {
+      camStatus("Taking the photo…", "live");
+      // The Capture tap is a user gesture: use it to start a paused preview.
+      if (video.paused) {
+        try { await video.play(); } catch (_) { /* waitForVideo below reports it */ }
+      }
+      await waitForVideo(video, 2500);
+      photo = await captureStill(video);
+      if (photo) camStatus("Preparing the photo…", "live");
+    } catch (e) {
+      camStatus(cameraErrorMessage(e), "bad");
+    } finally {
+      // The camera is released before the photo goes up: a slow upload on a
+      // phone must never leave Capture disabled for the next shot.
+      cameraBusy = false;
+      button.disabled = false;
+    }
+    if (!photo) return;
+    closeCamera();
+    // A camera capture is always sent as its own bytes. The server still keeps
+    // one copy of a picture by its hash, but an earlier kept file must never
+    // replace what the camera just took.
+    if (state.photos[state.side]) forgetCard();
+    state.photos[state.side] = photo;
+    state.results[state.side] = null;
+    state.guideReq[state.side] = null;
+    state.readTries[state.side] = 0;
+    state.frames[state.side] = null;
+    state.frameDirty[state.side] = false;
+    state.growth[state.side] = 0;
+    state.rawPeek = false;
+    await analyze(state.side);
+  }
+
+  /* ------------------------------------------------------------------ wiring */
+
+  // On a wide screen the account buttons are drawn at the right of the first
+  // row, and the card ID row sits below them. Move the account group ahead of
+  // the ID group in the page when it is drawn above it, so the Tab key walks
+  // the header in the same order as the eye. The CSS grid puts each group in
+  // its named area, so this page order does not change the drawing.
+  function alignHeaderTabOrder() {
+    const bar = $(".topbar");
+    const idGroup = bar && bar.querySelector(":scope > .toolbar-id");
+    const accountGroup = bar && bar.querySelector(":scope > .toolbar-account");
+    if (!idGroup || !accountGroup) return;
+    const drawnAbove = accountGroup.getBoundingClientRect().top < idGroup.getBoundingClientRect().top - 1;
+    const isAbove = accountGroup.nextElementSibling === idGroup;
+    if (drawnAbove === isAbove) return;
+    const focused = document.activeElement;
+    if (drawnAbove) bar.insertBefore(accountGroup, idGroup);
+    else idGroup.after(accountGroup);
+    if (focused && accountGroup.contains(focused)) focused.focus({ preventScroll: true });
+  }
+
+  function onUnexclude() {
+    const side = state.side;
+    const res = state.results[side];
+    if (!res || !(state.ignored[side] || []).length) return;
+    state.ignored[side] = [];
+    toast("Spots put back in the grade");
+    analyze(side, res.warp_quad || res.quad, true, null, true);
+  }
+
+  function onOutlineButton() {
+    const res = state.results[state.side];
+    if (!res) return;
+    if (!state.outline) {
+      state.outline = true;
+      state.rawPeek = false;
+      const start = state.filter === "limbo" && res.edge_quad ? res.edge_quad : res.quad;
+      enterOutline(res, start);
+      state.view = { z: 1, x: 0.5, y: 0.5 };
+      updateZLabel();
+      syncChrome();
+      draw();
+      renderPanel();
+      return;
+    }
+    if (!state.photos[state.side]) return;
+    const q = state.draftQuad;
+    const bow = state.bowDraft || [0, 0, 0, 0];
+    const applied = res.outline_bow || [0, 0, 0, 0];
+    const same = q
+      && q.every((p, i) => Math.abs(p[0] - res.quad[i][0]) < 0.6 && Math.abs(p[1] - res.quad[i][1]) < 0.6)
+      && bow.every((value, i) => Math.abs(value - applied[i]) < 0.05);
+    if (same) {
+      state.outline = false;
+      state.outlineGrasped = false;
+      state.bowDraft = null;
+      state.view = { z: 1, x: 0.5, y: 0.5 };
+      updateZLabel();
+      syncChrome();
+      draw();
+      renderPanel();
+      return;
+    }
+    const sent = (q || res.quad).map(([x, y]) => [
+      clamp(x, 0, res.source.w - 1),
+      clamp(y, 0, res.source.h - 1),
+    ]);
+    const shortest = Math.min(
+      Math.hypot(sent[1][0] - sent[0][0], sent[1][1] - sent[0][1]),
+      Math.hypot(sent[2][0] - sent[1][0], sent[2][1] - sent[1][1]),
+      Math.hypot(sent[3][0] - sent[2][0], sent[3][1] - sent[2][1]),
+      Math.hypot(sent[0][0] - sent[3][0], sent[0][1] - sent[3][1])
+    );
+    const area = Math.abs(sent.reduce((sum, p, i) => {
+      const n = sent[(i + 1) % 4];
+      return sum + p[0] * n[1] - n[0] * p[1];
+    }, 0)) / 2;
+    if (shortest < 60 || area < 0.02 * res.source.w * res.source.h) {
+      toast("The outline is off the photo · drag it back over the card");
+      return;
+    }
+    analyze(state.side, sent, false, null, true, 0, false, false, bow);
+  }
+
+  function bindCameraAndModals() {
+    $("#btn-camera").addEventListener("click", openCamera);
+    const c2 = $("#btn-camera2");
+    if (c2) c2.addEventListener("click", openCamera);
+    $("#btn-shoot").addEventListener("click", shoot);
+    $("#btn-close").addEventListener("click", closeCamera);
+    $("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") closeCamera(); });
+    $("#cam-device").addEventListener("change", async (ev) => {
+      try {
+        await startCameraStream(ev.target.value);
+      } catch (e) {
+        camStatus(cameraErrorMessage(e), "bad");
+      }
+    });
+    $("#btn-shortcuts").addEventListener("click", () => toggleShortcutsModal());
+    $("#btn-close-shortcuts").addEventListener("click", () => toggleShortcutsModal(false));
+    $("#shortcuts-modal").addEventListener("click", (ev) => {
+      if (ev.target.id === "shortcuts-modal") toggleShortcutsModal(false);
+    });
+  }
+
+  async function pasteFromClipboard() {
+    if (!(navigator.clipboard && navigator.clipboard.read)) {
+      toast("Press Ctrl+V (or Cmd+V) to paste an image from your clipboard.", "info");
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imgType = item.types.find((t) => t.startsWith("image/"));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          await loadFile(new File([blob], "pasted.png", { type: imgType }));
+          return;
+        }
+      }
+      toast("No image found in clipboard. Copy a photo first, then press Ctrl+V.");
+    } catch (_) {
+      toast("Press Ctrl+V (or Cmd+V) to paste an image from your clipboard.", "info");
+    }
+  }
+
+  function bindPasteControls() {
+    const pasteBtn = $("#btn-paste");
+    if (pasteBtn) pasteBtn.addEventListener("click", pasteFromClipboard);
+    window.addEventListener("paste", (ev) => {
+      const items = ev.clipboardData && ev.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            ev.preventDefault();
+            loadFile(file);
+            return;
+          }
+        }
+      }
+    });
+  }
+
+  function bind() {
+    $("#file").addEventListener("change", (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = "";
+      loadFile(file);
+    });
+    document.querySelectorAll('label[for="file"]').forEach((lbl) => {
+      lbl.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          $("#file").click();
+        }
+      });
+    });
+    const saveTop = $("#btn-save-top");
+    if (saveTop) saveTop.addEventListener("click", saveToList);
+    const saveMobile = $("#btn-save-mobile");
+    if (saveMobile) saveMobile.addEventListener("click", saveToList);
+    const quotaEl = $("#quota-chip");
+    if (quotaEl) {
+      quotaEl.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("a")) {
+          setTimeout(stopAlarmRing, 0);
+          return;
+        }
+        if (alarm.ringUntil) stopAlarmRing();
+      });
+    }
+    bindCameraAndModals();
+    bindPasteControls();
+
+    $("#btn-outline").addEventListener("click", onOutlineButton);
+
+    $("#btn-reset-auto").addEventListener("click", () => {
+      if (!state.photos[state.side]) return;
+      analyze(state.side, null, false);
+    });
+
+    $("#btn-surface-edge").addEventListener("click", onSurfaceEdge);
+
+    $("#btn-exclude").addEventListener("click", () => {
+      state.excludePick = !state.excludePick;
+      syncChrome();
+    });
+
+    $("#btn-unexclude").addEventListener("click", onUnexclude);
+
+    $("#btn-clear-side").addEventListener("click", clearSide);
+    $("#btn-clear").addEventListener("click", clearAll);
+    bindViewControls();
+    bindJumpsAndDrop();
+    const ro = new ResizeObserver(() => draw());
+    ro.observe(stageWrap);
+    window.addEventListener("resize", () => draw());
+  }
+
+  async function onSurfaceEdge() {
+    const side = state.side;
+    if (!state.photos[side]) return;
+    state.outline = false;
+    state.outlineGrasped = false;
+    state.draftQuad = null;
+    setOpticalFilter("surface");
+    const current = state.results[side];
+    const quad = current ? (current.edge_quad || current.quad) : null;
+    await analyze(side, quad, true, "surface");
+    const res = state.results[side];
+    if (res && res.detection) {
+      const support = res.detection.surface_support || 0;
+      toast(
+        res.detection.default_outline
+          ? "The automatic outline is not a sure 90 degree card box - the default 2.5x3.5 outline was used."
+          : support > 0
+            ? `Surface edge snapped · ${Math.round(support * 100)}% of every side on a ridge`
+            : "The surface relief did not confirm this outline - it was left unchanged."
+      );
+    }
+  }
+
+  function resetOutlineState() {
+    state.outline = false;
+    state.outlineGrasped = false;
+    state.rawPeek = false;
+    state.draftQuad = null;
+    state.bowDraft = null;
+    state.focusTarget = null;
+  }
+
+  function clearSide() {
+    const s = state.side;
+    forgetCard();
+    state.photos[s] = null;
+    state.results[s] = null;
+    state.guideReq[s] = null;
+    state.ignored[s] = [];
+    state.excludePick = false;
+    state.frames[s] = null;
+    state.frameDirty[s] = false;
+    resetOutlineState();
+    state.growth[s] = 0;
+    state.view = { z: 1, x: 0.5, y: 0.5 };
+    updateZLabel();
+    const other = s === "front" ? "back" : "front";
+    if (!state.results[other]) state.grades = null;
+    updateTabs();
+    syncEmpty();
+    syncChrome();
+    draw();
+    renderPanel();
+    scheduleGrade(0);
+  }
+
+  function clearAll() {
+    forgetCard();
+    state.photos = { front: null, back: null };
+    state.results = { front: null, back: null };
+    state.guideReq = { front: null, back: null };
+    state.frames = { front: null, back: null };
+    state.frameDirty = { front: false, back: false };
+    state.growth = { front: 0, back: 0 };
+    state.grades = null;
+    resetOutlineState();
+    state.imgs.clear();
+    state.filterCache.clear();
+    state.view = { z: 1, x: 0.5, y: 0.5 };
+    updateZLabel();
+    updateTabs();
+    syncEmpty();
+    syncChrome();
+    draw();
+    renderPanel();
+  }
+
+  function bindViewControls() {
+    document.querySelectorAll(".tab, .mtab").forEach((tab) => {
+      tab.addEventListener("click", () => switchSide(tab.dataset.side));
+    });
+    document.querySelectorAll(".mview").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".mview").forEach((b) => b.classList.toggle("active", b === btn));
+        const target = btn.dataset.mview === "report" ? panel : $("#stage-wrap");
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+    document.querySelectorAll("#filter-group .seg").forEach((btn) => {
+      btn.addEventListener("click", () => setOpticalFilter(btn.dataset.filter));
+    });
+    document.querySelectorAll("[data-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.zoom;
+        if (mode === "fit") {
+          state.view = { z: 1, x: 0.5, y: 0.5 };
+          updateZLabel();
+          draw();
+        } else if (mode === "in") {
+          setZoom(state.view.z * 1.5);
+        } else {
+          setZoom(state.view.z / 1.5);
+        }
+      });
+    });
+    $("#btn-raw-peek").addEventListener("click", () => {
+      if (!state.results[state.side] || state.outline) return;
+      state.rawPeek = !state.rawPeek;
+      state.view = { z: 1, x: 0.5, y: 0.5 };
+      updateZLabel();
+      syncChrome();
+      draw();
+    });
+    $("#chk-defects").addEventListener("change", (ev) => { state.showDefects = ev.target.checked; draw(); });
+    $("#chk-pixel").addEventListener("change", (ev) => { state.pixel = ev.target.checked; draw(); });
+    $("#chk-loupe").addEventListener("change", (ev) => { state.loupe = ev.target.checked; draw(); });
+    $("#btn-loupe-mag").addEventListener("click", () => {
+      const idx = LOUPE_MAGS.indexOf(state.loupeZoom);
+      state.loupeZoom = LOUPE_MAGS[(idx + 1) % LOUPE_MAGS.length];
+      if (!state.loupe) {
+        state.loupe = true;
+        $("#chk-loupe").checked = true;
+      }
+      syncChrome();
+      draw();
+    });
+    $("#scale").addEventListener("change", (ev) => {
+      state.scale = ev.target.value;
+      scheduleGrade(0);
+    });
+    $("#corner-shape").addEventListener("change", (ev) => {
+      state.cornerShape = ev.target.value === "square" ? "square" : "round";
+      draw();
+    });
+    for (const sel of ["#card-year", "#card-maker", "#card-set", "#card-number"]) {
+      $(sel).addEventListener("change", () => {
+        if (state.results[state.side]) loadMarket();
+      });
+    }
+    $("#btn-identify").addEventListener("click", () => identifyPhoto(state.side));
+    $("#btn-card").addEventListener("click", openCard);
+    panel.addEventListener("change", (ev) => {
+      const sel = ev.target && ev.target.closest && ev.target.closest("[data-market-company]");
+      if (!sel || !state.market || !window.CarderChart) return;
+      state.marketCompany = sel.value;
+      const box = $("#card-grades");
+      if (box) window.CarderChart.draw(box, state.market, state.marketCompany, heroGrade());
+    });
+    $("#card-sport").addEventListener("change", () => syncSportField());
+    $("#card-category").addEventListener("change", (ev) => {
+      const value = ev.target.value;
+      if (value === "sports") state.game = "sports";
+      else if (value === "tcg") state.game = "tcg";
+      else if (value === "other") state.game = "other";
+      else state.game = "";
+      syncSportField();
+      syncCategoryField();
+      if (state.results[state.side]) scheduleGrade(0);
+    });
+    syncSportField();
+    syncCategoryField();
+  }
+
+  function bindJumpsAndDrop() {
+    document.querySelectorAll("#btn-jump-tl, #btn-jump-tr, #btn-jump-bl, #btn-jump-br").forEach((btn) => {
+      btn.addEventListener("click", () => jumpToCorner(btn.id.replace("btn-jump-", "")));
+    });
+    document.querySelectorAll("[data-stage-edge]").forEach((btn) => {
+      btn.addEventListener("click", () => jumpToEdge(btn.dataset.stageEdge));
+    });
+    let dragDepth = 0;
+    stageWrap.addEventListener("dragenter", (ev) => {
+      ev.preventDefault();
+      dragDepth++;
+      stageWrap.classList.add("dragover");
+      $("#drop-side-label").textContent = state.side;
+      $("#drop-banner").hidden = false;
+    });
+    stageWrap.addEventListener("dragover", (ev) => { ev.preventDefault(); });
+    stageWrap.addEventListener("dragleave", (ev) => {
+      ev.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        stageWrap.classList.remove("dragover");
+        $("#drop-banner").hidden = true;
+      }
+    });
+    stageWrap.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      dragDepth = 0;
+      stageWrap.classList.remove("dragover");
+      $("#drop-banner").hidden = true;
+      const file = ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (file) loadFile(file);
+    });
+  }
+
+  bind();
+  alignHeaderTabOrder();
+  window.addEventListener("resize", alignHeaderTabOrder);
+  fillYearOptions();
+  fillMakerOptions();
+  updateTabs();
+  syncEmpty();
+  syncChrome();
+  quotaClock.lastTickAt = performance.now();
+  syncQuota(window.QUOTA);
+  setInterval(quotaTick, QUOTA_TICK_MS);
+  scheduleMidnightRefresh();
+  window.addEventListener("pagehide", () => flushUsage(true, true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushUsage(true, true);
+    } else if (window.QUOTA && Date.now() - quotaClock.lastSync > 60000) {
+      refreshQuota();
+    }
+  });
+  draw();
+  renderPanel();
+  const savedCard = new URLSearchParams(window.location.search).get("card");
+  if (savedCard) loadSavedCard(savedCard);
+})();

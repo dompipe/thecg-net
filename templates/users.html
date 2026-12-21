@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Users online — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+{% macro bar_rows(rows, kind) %}
+  {% for row in rows %}
+  <div class="bar-row"{% if row.current %} data-now="{{ kind }}"{% endif %}>
+    <span class="bar-date">{{ row.label }}{% if row.current %} now{% endif %}</span>
+    <div class="bar-track" title="{{ row.date }} {{ row.label }} UTC: {{ row.users }} users"><div class="bar-fill" style="width: {{ row.bar }}%;"></div></div>
+    <span class="bar-count">{{ row.users }}</span>
+  </div>
+  {% endfor %}
+{% endmacro %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Live traffic</span>
+    <h1>Users online</h1>
+    <p>How many people use the site: concurrent users every {{ stats.slot_minutes }} minutes
+       and how many users each hour. It also shows how many accounts have signed in and
+       how many pay. The counts are anonymous.</p>
+    <div class="hero-actions">
+      <a class="btn btn-sm" href="/analytics">Site analytics</a>
+      <a class="btn btn-sm" href="/users">Refresh now</a>
+      <a class="btn subtle btn-sm" href="/privacy">Privacy policy</a>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-value" data-live="accounts">{{ accounts.accounts }}</div>
+      <div class="stat-label">Signed-in accounts</div>
+      <div class="stat-note">All accounts that have signed in</div>
+    </div>
+    <div class="stat-card good">
+      <div class="stat-value green" data-live="paying">{{ accounts.paying }}</div>
+      <div class="stat-label">Paying accounts</div>
+      <div class="stat-note">Active month pass or paid seller month</div>
+    </div>
+    <div class="stat-card accent">
+      <div class="stat-value" data-live="concurrent">{{ stats.concurrent }}</div>
+      <div class="stat-label">Concurrent users</div>
+      <div class="stat-note">Active in the last {{ stats.window_minutes }} minutes</div>
+    </div>
+    <div class="stat-card info">
+      <div class="stat-value cyan" data-live="last_hour">{{ stats.last_hour }}</div>
+      <div class="stat-label">Users in the last hour</div>
+      <div class="stat-note">Distinct people in {{ stats.hour_minutes }} minutes</div>
+    </div>
+    <div class="stat-card good">
+      <div class="stat-value green" data-live="peak">{{ stats.peak_slot.users }}</div>
+      <div class="stat-label">Busiest {{ stats.slot_minutes }} minutes · 24 h</div>
+      <div class="stat-note" data-live="peak_note">{{ stats.peak_slot.date }} {{ stats.peak_slot.label }} UTC</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value small" data-live="updated">{{ stats.updated }}</div>
+      <div class="stat-label">Updated (UTC)</div>
+      <div class="stat-note">Refreshes every 30 seconds</div>
+    </div>
+  </div>
+
+  <div class="panel-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Concurrent users · every {{ stats.slot_minutes }} minutes</h2>
+        <span class="tag">Last {{ stats.slots|length }} slots</span>
+      </div>
+      <div class="bar-chart">{{ bar_rows(stats.slots, "slot") }}</div>
+      <p class="tiny">Each bar is one {{ stats.slot_minutes }}-minute slot (UTC): the distinct users
+        active in it. The last bar is the slot in progress.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Users · every hour</h2>
+        <span class="tag">Last {{ stats.hours|length }} hours</span>
+      </div>
+      <div class="bar-chart">{{ bar_rows(stats.hours, "hour") }}</div>
+      <p class="tiny">Each bar is one clock hour (UTC): the distinct users active in it. The last
+        bar is the hour in progress.</p>
+    </section>
+  </div>
+
+  <div class="split-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>How the counts work</h2></div>
+      <p><b>Concurrent users</b> are the distinct people who loaded a page or graded a card in
+         the last {{ stats.window_minutes }} minutes.</p>
+      <p><b>Every {{ stats.slot_minutes }} minutes</b> the page keeps one sample: the distinct
+         people seen in that {{ stats.slot_minutes }}-minute slot.</p>
+      <p><b>Users in the last hour</b> are the distinct people seen in the last
+         {{ stats.hour_minutes }} minutes. <b>Every hour</b> the page keeps one count: the
+         distinct people seen in that clock hour.</p>
+      <p>A signed-in account counts once, even on two devices. A visitor who is not signed in
+         counts once per address and browser with a short-lived one-way code. The code and
+         last-seen time are saved for up to an hour, so a restart keeps the counts.</p>
+      <p><b>Signed-in accounts</b> is every account that has signed in once (a Google sign-in
+         or a passkey account): one account profile each.</p>
+      <p><b>Paying accounts</b> is the accounts with a paid plan active now: a month pass with
+         days left (a paid store seat pass too) or a seller month paid for this UTC month.
+         The owner account is in the signed-in accounts and not in the paying accounts.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>About these counts</h2></div>
+      <p>These counts are anonymous. They do not store an IP address, a cookie, an account id,
+         an email, search words or card names. The signed-in and paying totals show counts
+         only: no name or email address.</p>
+      <p>The live numbers (concurrent users and the last hour) and the 10-minute slots and
+         hourly counts stay when the server restarts. A visitor who comes back in the same
+         slot or hour is still counted once.</p>
+      <p class="tiny">Times are UTC. The page refreshes the counts every 30 seconds. See the
+         <a href="/privacy">privacy policy</a> and
+         <a href="/analytics">site analytics</a> for page views and site actions.</p>
+    </section>
+  </div>
+</main>
+{% include "_footer.html" %}
+<script>
+(function () {
+  function updateNowRow(kind, row) {
+    const el = document.querySelector('.bar-row[data-now="' + kind + '"]');
+    if (!el || !row) return;
+    el.querySelector(".bar-count").textContent = row.users;
+    el.querySelector(".bar-fill").style.width = row.bar + "%";
+    el.querySelector(".bar-track").title = row.date + " " + row.label + " UTC: " + row.users + " users";
+  }
+  async function refresh() {
+    try {
+      const res = await fetch("{{ url_for('users_api') }}", { cache: "no-store", credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.current_slot && data.current_slot !== "{{ stats.current_slot }}") {
+        window.location.reload();
+        return;
+      }
+      document.querySelectorAll("[data-live]").forEach((el) => {
+        const key = el.dataset.live;
+        let value;
+        if (key === "peak" && data.peak_slot) value = data.peak_slot.users;
+        else if (key === "peak_note" && data.peak_slot) value = data.peak_slot.date + " " + data.peak_slot.label + " UTC";
+        else value = data[key];
+        if (value !== undefined && value !== null) el.textContent = value;
+      });
+      if (Array.isArray(data.slots) && data.slots.length) updateNowRow("slot", data.slots[data.slots.length - 1]);
+      if (Array.isArray(data.hours) && data.hours.length) updateNowRow("hour", data.hours[data.hours.length - 1]);
+    } catch (_) { /* next refresh */ }
+  }
+  window.setInterval(refresh, 30000);
+})();
+</script>
+</body>
+</html>

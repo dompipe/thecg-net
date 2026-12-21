@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Trade and chat — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% from "_card.html" import card_item %}
+{% from "_trade_info.html" import trade_info with context %}
+{% include "_nav.html" %}
+
+<main class="daily-main trade-main">
+  <h1>Trade and chat</h1>
+  <p class="daily-sub">
+    Cards that users want to sell are here. Anyone can browse them. Press
+    <b>Show More</b> for the score breakdown, <b>Show graded version</b> to see the
+    graded card, and <b>Chat</b> to talk. Sign in to chat or to put your own cards
+    up for sale. Chat blocks email, phone numbers, links and other contact details.
+    With the $15 month pass, each seller shows a <b>Trade information</b> box
+    with an <b>Email</b> button. While card payments are not active, it also has a
+    PayPal button that uses the seller's PayPal email.
+  </p>
+  <p><a class="btn primary btn-sm" href="/search">Search cards with filters, order and views</a></p>
+
+  {% if notice %}<p class="alert-box warn trade-notice">{{ notice }}</p>{% endif %}
+
+  {% if user %}
+  <section class="trade-panel" id="seller-fee">
+    <h2>Month pass and selling</h2>
+    {% if quota and quota.seat_blocked %}
+      <p><span class="pill amber">Seat not paid</span>
+         Your store seat has no paid month. Grading and selling wait until you pay
+         ${{ seller.fee_usd }} for {{ grading_pass_days }} days. A card can go up for sale
+         after the seat is paid.</p>
+      <p><a class="btn primary" href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}">Pay ${{ seller.fee_usd }} for {{ grading_pass_days }} days</a>
+         <a class="btn subtle" href="{{ quota.store_banner_url }}">Open store banner</a></p>
+    {% elif seller.owner %}
+      <p><span class="pill green">Owner · unlimited</span>
+         Your owner account has unlimited grading and selling. Contact details are
+         unlocked and the pass popup is skipped when you list a card.</p>
+    {% elif seller.plan_active %}
+      <p><span class="pill green">Active</span>
+         Your ${{ seller.fee_usd }} month pass is active until {{ seller.until[:10] }} (UTC).
+         You can see contact details, the pass popup is skipped when you list a card,
+         and grading is included.</p>
+    {% elif seller.paid %}
+      <p><span class="pill green">Paid this month</span>
+         Your ${{ seller.fee_usd }} seller month is paid for {{ month_label }}. You can
+         see contact details, the fee popup is skipped, and grading is included
+         until next month.</p>
+    {% else %}
+      <p><span class="pill amber">Not active</span>
+         The ${{ seller.fee_usd }} month pass gives you {{ grading_pass_days }} days of
+         unlimited grading and selling. You can put cards up for sale before you pay.
+         Get the pass to see email addresses and other contact details, to skip the
+         popup when you list a card, and to grade without a limit.</p>
+      <p><button class="btn primary pay-seller-btn" type="button">Get the ${{ seller.fee_usd }} month pass</button>
+         <a class="btn subtle" href="/pay">Pay page</a>
+         {% if not paypal_ready %}<span class="tiny">PayPal is not set up yet.</span>{% endif %}</p>
+    {% endif %}
+    <p class="tiny"><a href="/seller-protection">How PayPal seller protection works</a> · <a href="/buyer-protection">How PayPal buyer protection works</a></p>
+  </section>
+
+  {% if chats %}
+  <section class="trade-panel" id="your-chats">
+    <h2>Your chats</h2>
+    <p class="tiny">Talk about a card or a sale with people you trade with.</p>
+    <ul class="chat-people">
+      {% for chat in chats %}
+      <li><a class="btn btn-sm" href="/chat?with={{ chat.key }}">{{ chat.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="trade-panel" id="seller-payout">
+    <h2>PayPal for card sale payments</h2>
+    <p class="tiny">Eligible card payments can have <a href="/buyer-protection">PayPal Purchase Protection</a> for the buyer. Buyers pay with PayPal. When card payments are active, PayPal sends the payment to your PayPal account under PayPal's rules. Enter the PayPal email for your account. It is not shown to the public or on your public cards.{% if not marketplace_ready %} Until card payments are active, users with the month pass can see it to pay you directly with PayPal Goods and Services.{% endif %}</p>
+    <form class="contact-form" id="paypal-form">
+      <label for="paypal-email">PayPal email for payouts</label>
+      <input id="paypal-email" name="paypal_email" type="email" maxlength="120" value="{{ my_profile.paypal_email or '' }}" placeholder="you@example.com" autocomplete="email">
+      <button class="btn btn-sm" type="submit">Save PayPal email</button>
+      <span class="tiny" id="paypal-status"></span>
+    </form>
+    <p class="tiny">
+      {% if marketplace_ready %}<span class="pill green">Card payments are active</span>
+      {% else %}<span class="pill amber">Card payments are not active yet</span> Buyers cannot pay for a card until then.{% endif %}
+    </p>
+  </section>
+
+  <section class="trade-panel">
+    <h2>Your contact info</h2>
+    <p class="tiny">Your Google email is <b>{{ user.email }}</b>. Only you and people with the
+       month pass can see this. Add other contact info if you want to share it with them.</p>
+    <form class="contact-form" id="contact-form">
+      <label for="contact-text">Other contact info (phone, social, etc.)</label>
+      <textarea id="contact-text" rows="2" maxlength="300" placeholder="Optional">{{ my_profile.contact or '' }}</textarea>
+      <button class="btn btn-sm" type="submit">Save contact info</button>
+      <span class="tiny" id="contact-status"></span>
+    </form>
+  </section>
+  {% else %}
+  <section class="trade-panel">
+    <h2>Browse and trade</h2>
+    <p>Sign in to chat with a seller, see contact details with the $15 month pass, or
+       put your own saved cards up for sale.</p>
+    <p><a class="btn primary btn-sm" href="/login">Sign in with Google</a></p>
+  </section>
+  {% endif %}
+
+  {% for section in sections %}
+  <section class="trade-user" id="user-{{ section.key }}" data-key="{{ section.key }}">
+    <div class="trade-user-head">
+      <h2>{{ section.name }}{% if section.is_self %} <span class="pill blue">You</span>{% endif %}</h2>
+      <div class="trade-user-links">
+        <span class="daily-note">{{ section.cards|length }} card{{ '' if section.cards|length == 1 else 's' }} for sale</span>
+        {% if not section.is_self %}
+          {% if user %}
+            <a class="btn btn-sm" href="/chat?with={{ section.key }}">Chat</a>
+          {% else %}
+            <a class="btn btn-sm" href="/login">Sign in to chat</a>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+    {% if section.is_self %}
+    <div class="contact-box">
+      <p><b>Email:</b> {{ section.email }}{% if section.contact %}<br><b>Other contact:</b> {{ section.contact }}{% endif %}{% if section.paypal_email %}<br><b>PayPal:</b> {{ section.paypal_email }}{% endif %}</p>
+      <p class="tiny">Only you and people with the month pass see this.</p>
+    </div>
+    {% else %}
+    {% set info_id = "trade-info-" ~ section.key %}
+    {% set info_note = "Open a card below for its payment QR code." if section.paypal_url else "" %}
+    {{ trade_info(section.name, email=section.email, contact=section.contact, paypal_email=section.paypal_email, paypal_url=section.paypal_url, locked=section.locked, signed_in=user, box_id=info_id, note=info_note) }}
+    {% endif %}
+    <ol class="trade-card-list">
+      {% for card in section.cards %}
+        {{ card_item(card, photo_url=card.photo_url, owner_key=section.key, is_self=section.is_self, trade=true, uid=section.key[:8] ~ '-' ~ loop.index, can_chat=user, buy_url=card.buy_url or '') }}
+      {% endfor %}
+    </ol>
+  </section>
+  {% else %}
+  <p class="daily-empty">No cards are for sale yet.</p>
+  {% endfor %}
+</main>
+
+{% if user %}
+{% include "_seller_fee.html" %}
+{% endif %}
+<script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>

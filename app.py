@@ -1,0 +1,2793 @@
+"""Card Grader web app: pages, JSON API, accounts, payments and store seats.
+
+Data is stored in small files on disk so the app survives shared-hosting
+restarts. Free grading time and the month pass live in ``grader.usage``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import math
+import os
+import secrets
+import time
+from urllib.parse import quote, urlencode
+
+from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
+                   send_from_directory, session)
+
+def _load_env_file() -> str:
+    """Load ``site.env`` (beside app.py or in deploy/) without overriding env vars."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "site.env"), os.path.join(here, "deploy", "site.env")):
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    name, _, value = line.partition("=")
+                    name = name.strip()
+                    value = value.strip().strip('"').strip("'")
+                    if name and value and name not in os.environ:
+                        os.environ[name] = value
+        except OSError:
+            continue
+        return path
+    return ""
+
+
+_load_env_file()
+
+REQUIRED_MODULES = (
+    "__init__",
+    "accounts",
+    "agreements",
+    "analytics",
+    "borders",
+    "browse",
+    "calibration",
+    "chat",
+    "defects",
+    "detect",
+    "ebay",
+    "games",
+    "geometry",
+    "googleauth",
+    "identify",
+    "imaging",
+    "linking",
+    "market",
+    "passkeys",
+    "paths",
+    "paypal",
+    "photo_refs",
+    "pictures",
+    "pipeline",
+    "presence",
+    "profiles",
+    "qr",
+    "scales",
+    "sdk",
+    "search_prefs",
+    "sellers",
+    "slabs",
+    "standards",
+    "stores",
+    "usage",
+    "visitors",
+)
+
+
+def _missing_modules():
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grader")
+    return [name for name in REQUIRED_MODULES if not os.path.isfile(os.path.join(folder, name + ".py"))]
+
+
+_missing = _missing_modules()
+if _missing:
+    raise RuntimeError(
+        "grader/ is incomplete - missing %s. Upload the whole carder.zip (or every "
+        "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
+    )
+
+from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
+                    identify, imaging, linking, market, passkeys, paypal, pictures, pipeline,
+                    presence, profiles, qr, scales, search_prefs, sellers, slabs, stores, usage,
+                    visitors)  # noqa: E402
+from grader.detect import DetectionError  # noqa: E402
+
+# A 24 MP lossless photo is about 30 MB before base64; keep this in step with
+# the client budget in static/app.js.
+MAX_PAYLOAD = 48 * 1024 * 1024  # bytes, JSON request body
+SECONDS_PER_DAY = 86400
+USAGE_TICK_MAX_SECONDS = 30.0
+OUTLINE_MARGIN_MAX_PX = 30.0
+PHOTO_NAME_MAX = 160
+PAYPAL_TITLE_MAX = 127
+SLAB_CERT_MAX = 24
+ANALYTICS_DAYS_DEFAULT = 30
+ANALYTICS_DAYS_MIN = 7
+ANALYTICS_DAYS_MAX = 90
+MIN_DATA_URL_LENGTH = 64
+RECENT_SALES_LIMIT = 5
+RECENT_CARDS_LIMIT = 4
+
+app = Flask(__name__, static_folder="static", template_folder="templates")
+app.config["MAX_CONTENT_LENGTH"] = MAX_PAYLOAD
+app.json.sort_keys = False
+app.logger.setLevel(logging.INFO)
+
+
+def _session_secret() -> str:
+    """Signing key from CARDER_SECRET, or a generated key kept in the data folder."""
+    told = (os.environ.get("CARDER_SECRET") or "").strip()
+    if told:
+        return told
+    try:
+        folder = accounts.root()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / "secret.key"
+        if target.is_file():
+            kept = target.read_text(encoding="utf-8").strip()
+            if kept:
+                return kept
+        made = secrets.token_urlsafe(48)
+        target.write_text(made, encoding="utf-8")
+        return made
+    except OSError as exc:
+        # A folder that cannot be written is not a reason to stop: the key then
+        # lasts for this run only, and every restart asks people to sign in again.
+        app.logger.warning("could not keep a session key (%s); it will last for this run only", exc)
+        return secrets.token_urlsafe(48)
+
+
+app.secret_key = _session_secret()
+app.config.update(
+    SESSION_COOKIE_NAME="carder_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # The cookie is only sent over HTTPS when the site is served that way.
+    SESSION_COOKIE_SECURE=bool(os.environ.get("CARDER_HTTPS")),
+    PERMANENT_SESSION_LIFETIME=dt.timedelta(days=30),
+    # 0 = do not let the browser keep a copy of a static file.
+    SEND_FILE_MAX_AGE_DEFAULT=0,
+)
+
+
+def _signed_in():
+    """Signed-in session profile, or None."""
+    user = session.get("user")
+    return user if isinstance(user, dict) and user.get("id") else None
+
+
+def _visitor_hash(create=False):
+    """Visitor cookie hash, creating a pending one when ``create`` is true."""
+    told = request.cookies.get(visitors.COOKIE)
+    if visitors.valid_hash(told):
+        return told
+    if not create:
+        return ""
+    fresh = getattr(g, "visitor_new", "")
+    if not fresh:
+        fresh = visitors.new_hash()
+        g.visitor_new = fresh
+    return fresh
+
+
+def _grader_user():
+    """Signed-in account, or the visitor archive of this browser."""
+    user = _signed_in()
+    if user:
+        return user
+    return visitors.guest_user(_visitor_hash(create=True))
+
+
+def _remember_user(user) -> None:
+    """Keep the public profile of a signed-in person up to date."""
+    if not user:
+        return
+    try:
+        profiles.save_profile(user)
+    except OSError as exc:
+        app.logger.warning("could not keep the profile: %s", exc)
+
+
+def _page_user():
+    """The signed-in person for a page, with their profile kept fresh."""
+    user = _signed_in()
+    if user:
+        _remember_user(user)
+    return user
+
+
+def _site_base() -> str:
+    """Public base URL of this site, without a trailing slash."""
+    host = request.host.split(":")[0].lower()
+    if host in ("localhost", "127.0.0.1", "[::1]"):
+        return request.url_root.rstrip("/")
+    told = (os.environ.get("CARDER_SITE_URL") or "").strip()
+    return (told or request.url_root).rstrip("/")
+
+
+def _paypal_urls() -> tuple:
+    base = _site_base()
+    return base + "/paypal/return", base + "/paypal/cancel"
+
+
+def _month_label(month: str) -> str:
+    try:
+        year, number = str(month).split("-", 1)
+        return "%s %s" % (MONTHS[int(number) - 1], year)
+    except (ValueError, IndexError, TypeError):
+        return str(month or "this month")
+
+
+@app.context_processor
+def _grading_pricing():
+    """Shared price and free-time values for every template."""
+    free_minutes = usage.FREE_SECONDS // 60
+    return {
+        "free_grading_minutes": free_minutes,
+        "grading_pass_days": usage.PASS_DAYS,
+        "grading_pass_price": usage.PASS_PRICE_USD,
+    }
+
+
+_PHOTO_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+
+
+def _photo_ok(name: str) -> bool:
+    """True for a plain photo file name in the allowed character set."""
+    if not name or len(name) > PHOTO_NAME_MAX or name in (".", ".."):
+        return False
+    return all(ch in _PHOTO_NAME_CHARS for ch in name)
+
+
+def _saved_photo(user, name):
+    """Bytes of one photo already kept in this user's account, or None."""
+    if not isinstance(name, str) or not _photo_ok(name):
+        return None
+    return pictures.read(user["id"], name)
+
+
+def _decorate_trade_card(profile_key: str, card: dict, is_self: bool) -> dict:
+    """Add the trade page URLs for one for-sale card and its merged sides."""
+    owner = quote(str(profile_key))
+    card_id = card.get("id") or ""
+    card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(str(card.get("photo"))))
+                         if card.get("photo") else "")
+    card["detail_url"] = "/trade/card/%s/%s" % (profile_key, card_id)
+    card["buy_url"] = (("/pay/card/%s/%s" % (profile_key, card_id))
+                       if (not is_self and card.get("price") is not None) else "")
+    for side_card in (card.get("sides") or {}).values():
+        side_photo = side_card.get("photo")
+        side_card["photo_url"] = (("/trade/photo/%s/%s" % (owner, quote(str(side_photo))))
+                                   if side_photo else "")
+        side_card["detail_url"] = "/trade/card/%s/%s" % (profile_key, side_card.get("id") or "")
+    return card
+
+
+def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool) -> dict | None:
+    """One seller's for-sale section, or None when they have no cards for sale."""
+    is_self = bool(my_key) and profile.get("key") == my_key
+    show_contact = paid or is_self
+    cards = accounts.active_for_sale(accounts.read_by_key(profile["key"]))
+    if not cards:
+        return None
+    for card in cards:
+        _decorate_trade_card(profile["key"], card, is_self)
+    paypal_email = ((profile.get("paypal_email") or "")
+                    if (show_contact and show_direct_pay) else "")
+    return {
+        "key": profile["key"],
+        "name": profile.get("name") or "User",
+        "is_self": is_self,
+        "email": profile.get("email") if show_contact else "",
+        "contact": profile.get("contact") if show_contact else "",
+        "paypal_email": paypal_email,
+        "paypal_url": _trade_pay_url(paypal_email) if not is_self else "",
+        "locked": not show_contact,
+        "cards": cards,
+        "for_sale": len(cards),
+    }
+
+
+def _trade_sections(user=None) -> list:
+    """Cards that users marked for sale. Contacts show only to paid viewers."""
+    my_key = profiles.key(user["id"]) if user else ""
+    paid = sellers.is_paid(user) if user else False
+    show_direct_pay = not paypal.marketplace_ready()
+    if user:
+        _remember_user(user)
+    sections = []
+    for profile in profiles.list_profiles():
+        section = _trade_section(profile, my_key, paid, show_direct_pay)
+        if section:
+            sections.append(section)
+    sections.sort(key=lambda row: (not row["is_self"], (row["name"] or "").lower()))
+    return sections
+
+
+def _card_title(card: dict) -> str:
+    """Short card title for a PayPal payment or payout."""
+    title = " ".join(str(card.get(key) or "") for key in
+                      ("year", "set", "name", "number")).strip()
+    return "Card: " + (title or str(card.get("id") or ""))
+
+
+def _trade_pay_url(paypal_email: str) -> str:
+    """A PayPal link for the Trade information box; the buyer enters the amount."""
+    email = str(paypal_email or "").strip()
+    return paypal.direct_pay_url(email, item_name="Card payment") if email else ""
+
+
+def _pay_url() -> str:
+    """The address of the fallback payment page for the $15 month pass."""
+    return (os.environ.get("CARDER_PAY_URL")
+            or "https://paypal.me/thexiv").strip()
+
+
+SEAT_BLOCK_GRADE = ("Your store seat has no paid month. Pay $%d for %d days to grade and sell again."
+                    % (usage.PASS_PRICE_USD, usage.PASS_DAYS))
+SEAT_BLOCK_SELL = ("Your store seat has no paid month. Pay $%d for %d days to put cards up for sale."
+                   % (usage.PASS_PRICE_USD, usage.PASS_DAYS))
+
+
+def _unpaid_seat(user):
+    """(store, seat) for an active store seat without a paid month, else (None, None)."""
+    if not (isinstance(user, dict) and user.get("id")):
+        return None, None
+    try:
+        store, seat = stores.find_for_key(profiles.key(user["id"]))
+    except OSError:
+        return None, None
+    if not store or not seat or seat.get("status") != "active":
+        return None, None
+    if sellers.is_paid(user):
+        return None, None
+    return store, seat
+
+
+def _quota(user) -> dict:
+    """The grading time this account (or visitor archive) has left."""
+    data = usage.status(user)
+    data["pay_url"] = _pay_url()
+    data["guest"] = visitors.is_guest(user)
+    store, seat = _unpaid_seat(user)
+    data["seat_blocked"] = bool(seat)
+    data["seat_pay_url"] = ("/paypal/seat/" + seat["key"]) if seat else ""
+    data["store_banner_url"] = ("/banner/" + store["invite"]) if store else ""
+    if seat:
+        data["remaining_seconds"] = 0.0
+        data["free_left_seconds"] = 0.0
+    return data
+
+
+def _seat_block_reply(quota: dict, error: str):
+    """A 402 answer for an unpaid store seat, or None when the seat may go on."""
+    if not (quota or {}).get("seat_blocked"):
+        return None
+    return jsonify({
+        "error": error,
+        "signed_in": True,
+        "seat_blocked": True,
+        "quota": quota,
+        "pay_url": quota["seat_pay_url"],
+        "store_banner_url": quota["store_banner_url"],
+    }), 402
+
+
+def _minutes_used_reply(user, quota: dict):
+    """402 answer when the day's free grading minutes are gone."""
+    values = (usage.FREE_SECONDS // 60, usage.PASS_PRICE_USD, usage.PASS_DAYS)
+    if visitors.is_guest(user):
+        return jsonify({
+            "error": "Your %d free minutes today are used. Sign in and pay $%d for %d days of grading "
+                     "and selling. Your cards and photos are kept for you until then." % values,
+            "guest": True,
+            "quota": quota,
+            "login": "/login?next=/paypal/pass",
+            "pay_url": quota["pay_url"],
+        }), 402
+    return jsonify({
+        "error": "Your %d free minutes today are used. $%d gives you %d days of grading and selling. "
+                 "Free time starts again tomorrow (UTC)." % values,
+        "signed_in": True,
+        "quota": quota,
+        "pay_url": quota["pay_url"],
+    }), 402
+
+
+def _quota_block(user):
+    """402 reply when the account may not grade now, else None."""
+    quota = _quota(user)
+    blocked = _seat_block_reply(quota, SEAT_BLOCK_GRADE)
+    if blocked:
+        return blocked
+    if quota["unlimited"] or (quota["remaining_seconds"] or 0) > 0:
+        return None
+    return _minutes_used_reply(user, quota)
+
+
+def _grading_refusal():
+    """(user, None): grading is open to signed-in accounts and visitor archives."""
+    return _grader_user(), None
+
+
+# Routes an account without the join agreement may still open: the join page
+# itself, the terms and privacy pages, sign-out, and a PayPal return so a
+# payment that already started is not lost.
+JOIN_OPEN_PATHS = ("/join", "/logout", "/terms", "/privacy",
+                   "/paypal/return", "/paypal/cancel")
+
+
+@app.before_request
+def _require_join_agreement():
+    """Send signed-in accounts without the current Terms agreement to /join."""
+    user = _signed_in()
+    if not user:
+        return None
+    path = request.path or "/"
+    if (path.startswith("/static/") or path.startswith("/auth/")
+            or path in JOIN_OPEN_PATHS):
+        return None
+    if _has_agreed(user):
+        if session.get("agreed") != agreements.JOIN_VERSION:
+            session["agreed"] = agreements.JOIN_VERSION
+        return None
+    if path.startswith("/api/") or request.method != "GET":
+        return jsonify({"error": "Agree to the Terms of use to keep using this account.",
+                        "signed_in": True, "join": "/join"}), 403
+    return redirect("/join")
+
+
+# Work on a card counts as activity, so a user who grades without loading a page stays counted.
+PRESENCE_POST_PATHS = ("/api/analyze", "/api/usage/time", "/api/grade", "/api/identify")
+
+
+@app.before_request
+def _count_traffic():
+    """Count public GET page views and mark the visitor in the live user count."""
+    profile = session.get("user")
+    pending = session.get("pending_user")
+    owner_profile = profile if isinstance(profile, dict) else pending
+    owner = isinstance(owner_profile, dict) and usage.is_unlimited(owner_profile)
+    if request.method == "GET" and not owner:
+        try:
+            analytics.record_page(request.path)
+        except Exception as exc:
+            app.logger.debug("analytics page count skipped: %s", exc)
+    try:
+        page = request.method == "GET" and bool(analytics.clean_path(request.path))
+        grading = request.method == "POST" and request.path in PRESENCE_POST_PATHS
+        if page or grading:
+            user_id = profile.get("id") if isinstance(profile, dict) else None
+            presence.record(user_id, request.remote_addr or "",
+                            request.headers.get("User-Agent", ""))
+    except Exception as exc:
+        app.logger.debug("user count skipped: %s", exc)
+
+
+@app.after_request
+def _headers(resp):
+    # The look and the features must not stay in a cache. A page, a style sheet
+    # or a script is asked for again every time, so an update shows at once.
+    # Flask gives static files their own long cache time, so this overrides it.
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    fresh = getattr(g, "visitor_new", "")
+    if fresh and request.cookies.get(visitors.COOKIE) != fresh:
+        resp.set_cookie(visitors.COOKIE, fresh,
+                        max_age=visitors.COOKIE_DAYS * SECONDS_PER_DAY, httponly=True,
+                        samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
+                        path="/")
+    return resp
+
+
+@app.get("/")
+def index():
+    user = _signed_in()
+    if user:
+        _remember_user(user)
+    notice = {
+        "owner": "Your owner account has unlimited grading and selling. You do not need a month pass.",
+        "pass": "Payment received. %d days of grading and selling were added to your account."
+                % usage.PASS_DAYS,
+        "minutes": "Payment received. Your old paid minutes were added to your account.",
+        "cancel": "The PayPal payment was cancelled.",
+        "error": "The PayPal payment could not be completed. Try again.",
+    }.get(str(request.args.get("pay") or ""), "")
+    # A visitor who is not signed in grades with the visitor archive, so the page
+    # has the same countdown and controls as a signed-in account.
+    grader = user or visitors.guest_user(_visitor_hash(create=True))
+    return render_template("index.html", build=BUILD, user=user,
+                           google_ready=googleauth.configured(),
+                           list_count=len(accounts.merged_cards(accounts.read(grader["id"]))),
+                           quota=_quota(grader),
+                           pay_url=_pay_url(), contact=_legal()["contact"],
+                           paypal_ready=paypal.configured(), notice=notice)
+
+
+def _choice_link(row: dict, card: dict, grade: str, designation: str = "") -> dict:
+    """One candidate card as a link that opens its own page."""
+    query = {
+        "name": row.get("name") or "",
+        "number": row.get("number") or card.get("number") or "",
+        "year": row.get("year") or card.get("year") or "",
+        "maker": card.get("maker") or "",
+        "set": row.get("set") or "",
+        "release": row.get("release") or "",
+        "grade": grade,
+        "designation": designation,
+    }
+    return dict(row, href="/card?" + urlencode({k: v for k, v in query.items() if v}))
+
+
+CARD_QUERY_FIELDS = ("name", "number", "year", "maker", "set", "release")
+
+
+def _card_query() -> dict:
+    """Card fields from the query string, stripped to strings."""
+    return {key: str(request.args.get(key) or "").strip() for key in CARD_QUERY_FIELDS}
+
+
+def _card_designation() -> str:
+    """BGS label tier sent by the grader, or empty for any other value."""
+    designation = str(request.args.get("designation") or "").strip()
+    return designation if designation in scales.BGS_DESIGNATIONS else ""
+
+
+def _card_market_lookup(card: dict, grade: str, closed: bool, designation: str = ""):
+    """(market_answer, error, why, choices) for a card page."""
+    answer, error, why, choices = None, "", "", []
+    if not (card["number"] or card["name"]):
+        return answer, error, why, choices
+    try:
+        answer = market.market(card)
+    except market.MarketSeveral as exc:
+        why = str(exc)
+        if not closed:
+            choices = [_choice_link(row, card, grade, designation) for row in exc.cards]
+    except market.MarketError as exc:
+        error = _source_error_text(exc)
+    return answer, error, why, choices
+
+
+@app.get("/card")
+def card_page():
+    """One card page: picture, grades and cached market data."""
+    card = _card_query()
+    grade = str(request.args.get("grade") or "").strip()
+    designation = _card_designation()
+    closed = request.args.get("choose") == "0"
+    answer, error, why, choices = _card_market_lookup(card, grade, closed, designation)
+    plain = "/card?" + urlencode(dict(card, grade=grade, designation=designation, choose="0"))
+    return render_template("card.html", card=card, market=answer, error=error, why=why,
+                           choices=choices, plain_href=plain, grade=grade,
+                           designation=designation, build=BUILD, user=_signed_in())
+
+
+def _setup_visible() -> bool:
+    """True on localhost, with CARDER_SETUP=1, or with ``?setup=1``."""
+    if (os.environ.get("CARDER_SETUP") or "").strip().lower() in ("1", "yes", "true"):
+        return True
+    if request.args.get("setup") == "1":
+        return True
+    return request.host.split(":")[0].lower() in ("localhost", "127.0.0.1", "[::1]")
+
+
+def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
+    """Render the sign-in page with Google and passkey options."""
+    if ready is None:
+        ready = googleauth.configured()
+    return render_template("signin.html", ready=ready, setup=_setup_visible(), error=error,
+                           build=BUILD, user=_signed_in(),
+                           passkeys_ready=passkeys.available(),
+                           redirect=googleauth.redirect_uri(request.url_root)), status
+
+
+# The pages that may be opened again after sign-in: the payment flow, the store
+# page and a store banner invite link.
+LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store")
+
+
+def _login_next(value) -> str:
+    """A known payment or store banner path to open after sign-in, or ''."""
+    text = str(value or "").strip()
+    if text in LOGIN_NEXT_PATHS:
+        return text
+    if text.startswith("/banner/") and stores.invite_ok(text[len("/banner/"):]):
+        return text
+    return ""
+
+
+TICK_BOX_ERROR = "Tick the box to agree to the Terms of use before you join."
+SAVE_ERROR = "The agreement could not be saved. Try again."
+
+
+def _has_agreed(user) -> bool:
+    """True when this signed-in account has agreed to the current join terms."""
+    if not user:
+        return False
+    return (session.get("agreed") == agreements.JOIN_VERSION
+            or agreements.accepted(user.get("id") or ""))
+
+
+def _join_page(error: str = "", ready: bool | None = None, status: int = 200,
+               finish: bool = False):
+    """The join page: the terms agreement, then Google sign-in or My list."""
+    if ready is None:
+        ready = googleauth.configured()
+    user = _signed_in()
+    pending = session.get("pending_user")
+    pending_name = ""
+    if isinstance(pending, dict) and pending.get("id"):
+        pending_name = str(pending.get("email") or pending.get("name") or "")
+    return render_template("join.html", ready=ready, error=error, build=BUILD,
+                           user=user, finish=bool(finish and user),
+                           pending_name=pending_name,
+                           passkeys_ready=passkeys.available()), status
+
+
+def _after_join_target() -> str:
+    """The saved payment or store page to open after joining, or My list."""
+    return _login_next(session.pop("login_next", "")) or "/list"
+
+
+def _claim_archive(user) -> int:
+    """Move this browser's visitor archive (photos and cards) into the account."""
+    told = request.cookies.get(visitors.COOKIE, "")
+    if not user or not visitors.valid_hash(told):
+        return 0
+    try:
+        return visitors.claim(user, told)
+    except OSError as exc:
+        app.logger.warning("could not move the visitor archive: %s", exc)
+        return 0
+
+
+def _link_google_profile(profile: dict) -> dict:
+    """Combine the signed-in passkey account if this Google email matches."""
+    try:
+        return linking.link_google_profile(profile, _signed_in())
+    except OSError as exc:
+        app.logger.warning("could not combine the Google account: %s", exc)
+        return profile
+
+
+def _finish_sign_in(profile: dict) -> None:
+    """Mark one Google profile as signed in with the current join terms."""
+    session.permanent = True
+    session["user"] = profile
+    session["agreed"] = agreements.JOIN_VERSION
+    session.pop("pending_user", None)
+    _remember_user(profile)
+    # An account that already has an active pass (or is the owner) opens the
+    # visitor archive at sign-in. Others get it when the pass is paid for.
+    try:
+        if usage.status(profile)["unlimited"]:
+            _claim_archive(profile)
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not check the pass for the visitor archive: %s", exc)
+
+
+def _record_join(user: dict) -> bool:
+    """Keep the join agreement; True when the record was written."""
+    try:
+        agreements.record(user)
+        return True
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not keep the join agreement: %s", exc)
+        return False
+
+
+@app.get("/join")
+def join_page():
+    """Join page: agree to the Terms, then sign in with Google or a passkey."""
+    user = _signed_in()
+    if user:
+        if _has_agreed(user):
+            session["agreed"] = agreements.JOIN_VERSION
+            return redirect("/list")
+        return _join_page(finish=True)
+    pending = session.get("pending_user")
+    if not (isinstance(pending, dict) and pending.get("id")):
+        session.pop("join_agreed", None)
+    return _join_page()
+
+
+@app.post("/join")
+def join_submit():
+    """Record the join agreement and continue sign-in."""
+    user = _signed_in()
+    if request.form.get("agree") != "1":
+        finish = bool(user and not _has_agreed(user))
+        return _join_page(TICK_BOX_ERROR, status=400, finish=finish)
+    if user:
+        if not _has_agreed(user) and not _record_join(user):
+            return _join_page(SAVE_ERROR, status=503, finish=True)
+        session["agreed"] = agreements.JOIN_VERSION
+        return redirect(_after_join_target())
+    pending = session.get("pending_user")
+    if isinstance(pending, dict) and pending.get("id"):
+        if not _record_join(pending):
+            return _join_page(SAVE_ERROR, status=503)
+        _finish_sign_in(pending)
+        return redirect(_after_join_target())
+    if not googleauth.configured():
+        return _join_page("Google sign-in is not open at the moment. Use a passkey to create an account, or try Google later.",
+                          ready=False)
+    session["join_agreed"] = agreements.JOIN_VERSION
+    session.pop("login_next", None)
+    state = secrets.token_urlsafe(24)
+    session["oauth_state"] = state
+    return redirect(googleauth.login_url(request.url_root, state))
+
+
+@app.get("/login")
+def login():
+    """Sign-in page; keeps a known ``next`` payment or store path in the session."""
+    # A plain sign-in does not record the Join agreement. An unfinished Join
+    # choice is dropped so it cannot count on a later Sign in.
+    session.pop("join_agreed", None)
+    target = _login_next(request.args.get("next"))
+    if target:
+        session["login_next"] = target
+    else:
+        session.pop("login_next", None)
+    return _signin_page()
+
+
+@app.get("/auth/google")
+def auth_google():
+    """Redirect to Google sign-in with a session state token."""
+    if not googleauth.configured():
+        return _signin_page("Google sign-in is not open at the moment. Use a passkey to sign in.",
+                            ready=False)
+    session.pop("join_agreed", None)
+    state = secrets.token_urlsafe(24)
+    session["oauth_state"] = state
+    return redirect(googleauth.login_url(request.url_root, state))
+
+
+@app.get("/auth/google/callback")
+def google_callback():
+    """Google's answer: swap the code for the profile, then open the list or a saved payment page."""
+    told = session.pop("oauth_state", None)
+    if not told or str(request.args.get("state") or "") != str(told):
+        return _signin_page("The sign-in link was not started here, or it has expired. Try again.",
+                            status=400)
+    if request.args.get("error"):
+        return _signin_page("Google said: %s" % request.args.get("error"), status=400)
+    try:
+        profile = googleauth.read_code(str(request.args.get("code") or ""), request.url_root)
+    except googleauth.GoogleError as exc:
+        return _signin_page(str(exc), status=422)
+    profile = _link_google_profile(profile)
+    agreed_now = session.pop("join_agreed", "") == agreements.JOIN_VERSION
+    if agreed_now:
+        agreed_now = _record_join(profile)
+    target = _login_next(session.pop("login_next", ""))
+    if agreed_now or agreements.accepted(profile["id"]):
+        _finish_sign_in(profile)
+        return redirect(target or "/list")
+    # Google confirmed the account, but the person has not agreed to the Terms
+    # of use yet. They are not signed in until they tick the box on /join.
+    session.pop("user", None)
+    session.pop("agreed", None)
+    session["pending_user"] = profile
+    session.permanent = True
+    if target:
+        session["login_next"] = target
+    return redirect("/join")
+
+
+@app.get("/logout")
+def logout():
+    for name in ("user", "agreed", "pending_user", "join_agreed", "login_next",
+                 "pay_back", "pay_done", "pk_reg", "pk_login"):
+        session.pop(name, None)
+    return redirect("/")
+
+
+# ------------------------------------------------------------- passkeys
+
+def _passkey_settings() -> tuple[str, str]:
+    """(rp_id, origin) for WebAuthn checks."""
+    host = request.host.split(":")[0].lower()
+    rp_id = (os.environ.get("PASSKEY_RP_ID") or "").strip() or host
+    origin = (os.environ.get("PASSKEY_ORIGIN") or "").strip() or _site_base()
+    return rp_id, origin
+
+
+def _passkey_challenge(options) -> str:
+    return passkeys.b64u_encode(options.challenge)
+
+
+def _passkey_credential(payload):
+    """The credential object from a passkey JSON body, or None."""
+    if isinstance(payload, dict):
+        if isinstance(payload.get("credential"), dict):
+            return payload["credential"]
+        if payload.get("id") and payload.get("rawId"):
+            return payload
+    return None
+
+
+def _passkey_new_account_options(payload: dict, rp_id: str):
+    """Registration options for a new passkey account. Returns (options, error)."""
+    if _signed_in():
+        return None, _error_reply("You are signed in already. Add the passkey to your account.")
+    if payload.get("agree") not in (1, "1", True, "true", "on"):
+        return None, _error_reply(TICK_BOX_ERROR)
+    uid = passkeys.new_user_id()
+    try:
+        options = passkeys.registration_options(
+            rp_id, uid, user_name="Card grader account", display_name="Card grader account")
+    except passkeys.PasskeyError as exc:
+        return None, _error_reply(str(exc), 503)
+    session["pk_reg"] = {"challenge": _passkey_challenge(options), "mode": "new",
+                         "user_id": uid}
+    return options, None
+
+
+def _passkey_add_options(user: dict, rp_id: str):
+    """Registration options for adding a passkey to a signed-in account."""
+    if not _has_agreed(user):
+        return None, jsonify({"error": "Agree to the Terms of use to keep using this account.",
+                              "signed_in": True, "join": "/join"}), 403
+    name = str(user.get("name") or user.get("email") or "Card grader account")
+    email = str(user.get("email") or user.get("name") or "Card grader account")
+    try:
+        options = passkeys.registration_options(
+            rp_id, user["id"], user_name=email, display_name=name,
+            exclude=[item["id"] for item in passkeys.list_for(user["id"])])
+    except passkeys.PasskeyError as exc:
+        return None, _error_reply(str(exc), 503)
+    session["pk_reg"] = {"challenge": _passkey_challenge(options), "mode": "add",
+                         "user_id": user["id"]}
+    return options, None
+
+
+@app.post("/api/passkey/register/options")
+def passkey_register_options():
+    """Begin making a passkey: a new account, or a passkey on this account."""
+    if not passkeys.available():
+        return _error_reply("Passkeys are not open on this server yet.", 503)
+    payload = _json_payload() or {}
+    user = _signed_in()
+    mode = str(payload.get("mode") or ("add" if user else "new"))
+    rp_id, _origin = _passkey_settings()
+    if mode == "new":
+        options, error = _passkey_new_account_options(payload, rp_id)
+    else:
+        if not user:
+            return jsonify({"error": "Sign in first to add a passkey.", "signed_in": False}), 401
+        options, error = _passkey_add_options(user, rp_id)
+    if error:
+        return error
+    return app.response_class(passkeys.options_json(options), mimetype="application/json")
+
+
+def _passkey_transports(payload, credential) -> list:
+    """Transports sent with a registration answer, or [] when absent."""
+    transports = payload.get("transports") if isinstance(payload, dict) else None
+    if isinstance(transports, list):
+        return transports
+    response = credential.get("response") if isinstance(credential, dict) else None
+    return response.get("transports") if isinstance(response, dict) else []
+
+
+def _save_passkey(user_id: str, verified: dict, transports: list) -> bool:
+    """Keep one verified passkey; False on save or validation error."""
+    try:
+        passkeys.add(user_id, verified["credential_id"], verified["public_key"],
+                     verified["sign_count"], transports=transports,
+                     aaguid=verified.get("aaguid"), backed_up=verified.get("backed_up"))
+        return True
+    except (OSError, passkeys.PasskeyError) as exc:
+        app.logger.warning("could not keep the passkey: %s", exc)
+        return False
+
+
+def _finish_new_passkey_account(user_id: str, verified: dict, transports: list):
+    """Create and sign in a new passkey account after its passkey verifies."""
+    if _signed_in():
+        return _error_reply("You are signed in already.")
+    profile = {"id": user_id, "email": "", "name": "", "picture": "", "passkey": True}
+    if not _record_join(profile):
+        return _error_reply(SAVE_ERROR, 503)
+    _remember_user(profile)
+    if not _save_passkey(user_id, verified, transports):
+        return _error_reply("The passkey could not be saved. Try again.", 500)
+    _finish_sign_in(profile)
+    analytics.record_event("passkey_account")
+    return jsonify({"ok": True, "mode": "new", "next": _after_join_target()})
+
+
+@app.post("/api/passkey/register/finish")
+def passkey_register_finish():
+    """Check the new passkey and keep it. A new account is signed in at once."""
+    pending = session.pop("pk_reg", None)
+    if not isinstance(pending, dict) or not pending.get("challenge"):
+        return _error_reply("Start the passkey setup again.")
+    payload = _json_payload()
+    credential = _passkey_credential(payload)
+    if not credential:
+        return _error_reply("The passkey answer was missing.")
+    transports = _passkey_transports(payload, credential)
+    rp_id, origin = _passkey_settings()
+    try:
+        verified = passkeys.verify_registration(
+            credential, passkeys.b64u_decode(pending["challenge"]), rp_id, origin)
+    except passkeys.PasskeyError as exc:
+        return _error_reply(str(exc))
+    user_id = str(pending.get("user_id") or "")
+    if pending.get("mode") == "new":
+        return _finish_new_passkey_account(user_id, verified, transports)
+    user = _signed_in()
+    if not user or str(user.get("id") or "") != user_id:
+        return _error_reply("Sign in again to add a passkey.", 401)
+    if not _save_passkey(user_id, verified, transports):
+        return _error_reply("The passkey could not be saved. Try again.", 500)
+    analytics.record_event("passkey_added")
+    return jsonify({"ok": True, "mode": "add", "passkeys": passkeys.list_for(user_id)})
+
+
+@app.post("/api/passkey/login/options")
+def passkey_login_options():
+    """Begin a passkey sign-in: the browser offers the passkeys of this site."""
+    if not passkeys.available():
+        return jsonify({"error": "Passkeys are not open on this server yet."}), 503
+    rp_id, _origin = _passkey_settings()
+    try:
+        options = passkeys.authentication_options(rp_id)
+    except passkeys.PasskeyError as exc:
+        return jsonify({"error": str(exc)}), 503
+    session["pk_login"] = {"challenge": _passkey_challenge(options)}
+    return app.response_class(passkeys.options_json(options), mimetype="application/json")
+
+
+def _passkey_profile(record: dict) -> dict:
+    """Session profile for the account that owns a passkey record."""
+    user_id = str(record.get("user_id") or "")
+    signed = _signed_in()
+    if signed and not signed.get("passkey") and str(signed.get("id") or "") != user_id:
+        try:
+            target_id = linking.link_passkey_to_google(user_id, signed)
+            if target_id:
+                user_id = target_id
+        except OSError as exc:
+            app.logger.warning("could not combine the passkey account: %s", exc)
+    stored = profiles.read(user_id) or {}
+    profile = {
+        "id": user_id,
+        "email": str(stored.get("email") or ""),
+        "name": str(stored.get("name") or ""),
+        "picture": str(stored.get("picture") or ""),
+    }
+    if stored.get("passkey"):
+        profile["passkey"] = True
+    return profile
+
+
+@app.post("/api/passkey/login/finish")
+def passkey_login_finish():
+    """Check a passkey sign-in and open the account."""
+    pending = session.pop("pk_login", None)
+    if not isinstance(pending, dict) or not pending.get("challenge"):
+        return _error_reply("Start the sign-in again.")
+    credential = _passkey_credential(_json_payload())
+    if not credential:
+        return _error_reply("The passkey answer was missing.")
+    record = passkeys.find(credential.get("id"))
+    if not record:
+        return _error_reply("This passkey is not on this site. Try another passkey, or sign in with Google.", 404)
+    rp_id, origin = _passkey_settings()
+    try:
+        verified = passkeys.verify_authentication(
+            credential, passkeys.b64u_decode(pending["challenge"]), rp_id, origin,
+            passkeys.b64u_decode(record["public_key"]), int(record.get("sign_count") or 0))
+    except passkeys.PasskeyError as exc:
+        return _error_reply(str(exc))
+    passkeys.update_sign_count(record["credential_id"], verified.get("sign_count", 0))
+    profile = _passkey_profile(record)
+    if not _has_agreed(profile):
+        _record_join(profile)
+    target = _login_next(session.pop("login_next", ""))
+    session.permanent = True
+    session.pop("pending_user", None)
+    _finish_sign_in(profile)
+    analytics.record_event("passkey_sign_in")
+    return jsonify({"ok": True, "next": target or "/list"})
+
+
+@app.post("/api/passkey/remove")
+def passkey_remove():
+    """Remove one passkey of the signed-in account."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to change your passkeys", "signed_in": False}), 401
+    payload = request.get_json(silent=True)
+    cred_id = str(payload.get("id") or "") if isinstance(payload, dict) else ""
+    stored = profiles.read(user["id"]) or {}
+    if (user.get("passkey") or stored.get("passkey")) and passkeys.count_for(user["id"]) <= 1:
+        return jsonify({"error": "Add another passkey before you remove this one."}), 400
+    if not passkeys.remove(user["id"], cred_id):
+        return jsonify({"error": "Passkey not found."}), 404
+    return jsonify({"ok": True, "passkeys": passkeys.list_for(user["id"])})
+
+
+@app.post("/api/account/details")
+def api_account_details():
+    """Save the name and email address of a passkey account."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to change your details", "signed_in": False}), 401
+    payload = request.get_json(silent=True)
+    payload = payload if isinstance(payload, dict) else {}
+    stored = profiles.read(user["id"]) or {}
+    if not (user.get("passkey") or stored.get("passkey")):
+        return jsonify({"error": "This account uses the email of its Google sign-in."}), 400
+    try:
+        profile = profiles.set_identity(user, payload.get("name"), payload.get("email"))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except OSError as exc:
+        app.logger.warning("could not save account details: %s", exc)
+        return jsonify({"error": "could not save your details"}), 500
+    session["user"] = dict(user, name=profile.get("name") or "",
+                           email=profile.get("email") or "", passkey=True)
+    return jsonify({"ok": True, "name": profile.get("name") or "",
+                    "email": profile.get("email") or ""})
+
+
+# ------------------------------------------------------------- store banners
+
+def _seat_month(seat: dict, now=None) -> dict:
+    """Paid state of one store seat: month pass, owner, or paid seller month."""
+    seat = seat or {}
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt.timezone.utc)
+    end = usage.pass_end_by_key(str(seat.get("usage") or ""), now)
+    if end:
+        days_left = max(1, int(math.ceil((end - now).total_seconds() / float(SECONDS_PER_DAY))))
+        return {"active": True, "until": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "days_left": days_left, "reason": "pass"}
+    email = str(seat.get("email") or "").strip().lower()
+    if email and email in tuple(item.strip().lower() for item in usage.UNLIMITED_EMAILS):
+        return {"active": True, "until": "", "days_left": 0, "reason": "owner"}
+    try:
+        legacy = sellers.status_key(str(seat.get("key") or ""), now)
+    except Exception:
+        legacy = {}
+    if legacy.get("paid"):
+        return {"active": True, "until": "", "days_left": 0, "reason": "seller"}
+    return {"active": False, "until": "", "days_left": 0, "reason": ""}
+
+
+def _banner_url(token: str) -> str:
+    """Full invite link of a store banner."""
+    return _site_base() + "/banner/" + quote(str(token or ""))
+
+
+def _banner_view(store: dict) -> dict:
+    """Active seats and pending requests of a store, with each seat's pass."""
+    seats = []
+    pending = []
+    for seat in store.get("seats") or []:
+        row = dict(seat)
+        if row.get("status") == "active":
+            row["month"] = _seat_month(row)
+            seats.append(row)
+        else:
+            pending.append(row)
+    return {"seats": seats, "pending": pending}
+
+
+@app.get("/store")
+def store_page():
+    """Store banner: make one under one store name, or open the one you are in."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/store")
+    store, _ = stores.find_for_key(profiles.key(user["id"]))
+    if store:
+        return redirect("/banner/" + store["invite"])
+    return render_template("store.html", user=user, error="", build=BUILD)
+
+
+@app.post("/store/create")
+def store_create():
+    """Make a store banner under one store name; the head is its first seat."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/store")
+    try:
+        store = stores.create(user, request.form.get("name") or "")
+    except ValueError as exc:
+        return render_template("store.html", user=user, error=str(exc), build=BUILD), 400
+    analytics.record_event("store_created")
+    return redirect("/banner/" + store["invite"])
+
+
+def _banner_state(store: dict, user, my_key: str) -> dict:
+    """Seat, head flag, visible seat lists and month state for one viewer."""
+    seat = stores.seat_of(store, my_key) if my_key else None
+    other = None
+    if user and not seat:
+        other, _ = stores.find_for_key(my_key)
+    active = bool(seat and seat.get("status") == "active")
+    is_head = bool(active and store.get("head") == my_key)
+    seats, pending = [], []
+    if active:
+        view = _banner_view(store)
+        seats = view["seats"]
+        pending = view["pending"] if is_head else []
+    return {"seat": seat, "other": other, "is_head": is_head, "seats": seats,
+            "pending": pending, "my_month": _seat_month(seat) if active else None}
+
+
+@app.get("/banner/<token>")
+def banner_page(token):
+    """A store banner, opened by its invite link."""
+    user = _page_user()
+    store = stores.find_by_invite(token)
+    if not store:
+        return render_template("banner.html", user=user, store=None, token="", seat=None,
+                               other=None, is_head=False, seats=[], pending=[], my_key="",
+                               my_month=None, invite_url="", paypal_ready=paypal.configured(),
+                               pay_url=_pay_url(), build=BUILD), 404
+    my_key = profiles.key(user["id"]) if user else ""
+    state = _banner_state(store, user, my_key)
+    return render_template(
+        "banner.html", user=user, store=store, token=token, my_key=my_key,
+        invite_url=_banner_url(store["invite"]) if state["is_head"] else "",
+        paypal_ready=paypal.configured(), pay_url=_pay_url(), build=BUILD, **state,
+    )
+
+
+@app.post("/banner/<token>/join")
+def banner_join(token):
+    """Ask the head of a store for a seat, after signing in with Google."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/banner/" + quote(token))
+    store = stores.find_by_invite(token)
+    if not store:
+        abort(404)
+    try:
+        stores.request_join(store["key"], user)
+    except ValueError as exc:
+        if "already in the store" in str(exc):
+            return redirect("/banner/" + token + "?join=other")
+        return redirect("/banner/" + token + "?join=full")
+    analytics.record_event("store_join_requested")
+    return redirect("/banner/" + token + "?join=requested")
+
+
+def _banner_head_action(token: str, action: str, event: str, done: str):
+    """One head-only change to a seat: approve, decline or remove."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/banner/" + quote(token))
+    store = stores.find_by_invite(token)
+    if not store:
+        abort(404)
+    seat_key = str(request.form.get("seat") or "")
+    try:
+        change = {"approve": stores.approve, "decline": stores.decline,
+                  "remove": stores.remove}[action]
+        change(store["key"], profiles.key(user["id"]), seat_key)
+    except PermissionError:
+        abort(403)
+    except ValueError:
+        return redirect("/banner/" + token + "?seat=missing")
+    analytics.record_event(event)
+    return redirect("/banner/" + token + "?seat=" + done)
+
+
+@app.post("/banner/<token>/approve")
+def banner_approve(token):
+    """The head approves one request: the person becomes an active seat."""
+    return _banner_head_action(token, "approve", "store_seat_approved", "approved")
+
+
+@app.post("/banner/<token>/decline")
+def banner_decline(token):
+    """The head turns down one request for a seat."""
+    return _banner_head_action(token, "decline", "store_seat_declined", "declined")
+
+
+@app.post("/banner/<token>/remove")
+def banner_remove(token):
+    """The head takes an active seat out of the store."""
+    return _banner_head_action(token, "remove", "store_seat_removed", "removed")
+
+
+@app.post("/banner/<token>/leave")
+def banner_leave(token):
+    """A pending person withdraws the request, or a seat leaves the store."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/banner/" + quote(token))
+    store = stores.find_by_invite(token)
+    if not store:
+        abort(404)
+    try:
+        stores.leave(store["key"], profiles.key(user["id"]))
+    except ValueError:
+        return redirect("/banner/" + token + "?seat=missing")
+    analytics.record_event("store_seat_left")
+    return redirect("/banner/" + token + "?join=left")
+
+
+@app.get("/list")
+def list_page():
+    """The signed-in person's own list of saved cards."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    raw_cards = accounts.read(user["id"])
+    cards = accounts.merged_cards(raw_cards)
+    my_key = profiles.key(user["id"])
+    _decorate_own_cards(cards, my_key)
+    linked = {str(card.get("photo")) for card in raw_cards if card.get("photo")}
+    unused_photos = [
+        {"name": name, "url": "/my-photo/" + quote(str(name))}
+        for name in sorted(pictures.known_hashes(user["id"]).values(), reverse=True)
+        if name not in linked
+    ]
+    seller = sellers.status(user)
+    return render_template("list.html", user=user, cards=cards, build=BUILD,
+                           unused_photos=unused_photos,
+                           seller=seller, quota=_quota(user),
+                           month_label=_month_label(seller["month"]),
+                           paypal_ready=paypal.configured(), pay_url=_pay_url(),
+                           my_key=my_key,
+                           my_profile=profiles.read(user["id"]) or {},
+                           marketplace_ready=paypal.marketplace_ready(),
+                           escrow_enabled=paypal.escrow_enabled())
+
+
+@app.get("/api/list")
+def api_list():
+    """The person's list, or the visitor archive of this browser, as JSON."""
+    user = _grader_user()
+    guest = visitors.is_guest(user)
+    return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
+                    "cards": accounts.merged_cards(accounts.read(user["id"]))})
+
+
+@app.post("/api/list")
+def api_list_add():
+    """Save one graded card side to the account's list, deduplicated by side."""
+    # A visitor who is not signed in saves into the archive of this browser;
+    # the card comes with them into the account when they sign in and pay.
+    user = _grader_user()
+    guest = visitors.is_guest(user)
+    payload = request.get_json(silent=True)
+    card = payload.get("card") if isinstance(payload, dict) else None
+    if not isinstance(card, dict):
+        return jsonify({"error": "expected a card"}), 400
+    # Saving a card never changes sale state: only /api/sell or a paid sale does.
+    card = {key: value for key, value in card.items() if key not in ("for_sale", "sold")}
+    for field in ("grade", "subgrades", "scale", "side"):
+        if payload.get(field) is not None and card.get(field) is None:
+            card[field] = payload[field]
+    try:
+        cards = accounts.add(user["id"], card, side=str(card.get("side") or ""))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    analytics.record_event("card_saved")
+    return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
+                    "cards": accounts.merged_cards(cards)})
+
+
+@app.delete("/api/list/<item_id>")
+def api_list_remove(item_id):
+    """Take one card off the person's list, or the visitor archive of this browser."""
+    user = _grader_user()
+    guest = visitors.is_guest(user)
+    return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
+                    "cards": accounts.merged_cards(accounts.remove(user["id"], item_id))})
+
+
+MONTHS = ("January", "February", "March", "April", "May", "June", "July",
+          "August", "September", "October", "November", "December")
+# The site's own name and address, and the owner's mail address, as they read on
+# the privacy page and in the terms. CARDER_SITE, CARDER_SITE_URL and
+# CARDER_CONTACT on the server replace them, so they change without a code change.
+SITE_FALLBACK = "thecg.net"
+SITE_URL_FALLBACK = "https://thecg.net"
+CONTACT_FALLBACK = "webmaster@thecg.net"
+
+
+def _legal() -> dict:
+    """Shared site facts for the privacy and terms pages, from env or defaults."""
+    site = (os.environ.get("CARDER_SITE") or "").strip() or SITE_FALLBACK
+    today = dt.date.today()
+    return {
+        "site": site,
+        "site_url": (os.environ.get("CARDER_SITE_URL") or "").strip() or SITE_URL_FALLBACK,
+        "owner": (os.environ.get("CARDER_OWNER") or "").strip()
+                 or "the operator of %s" % site,
+        "contact": (os.environ.get("CARDER_CONTACT") or "").strip() or CONTACT_FALLBACK,
+        "law": (os.environ.get("CARDER_LAW") or "").strip()
+               or "the country where this site is operated",
+        "changed": "%d %s %d" % (today.day, MONTHS[today.month - 1], today.year),
+        "build": BUILD,
+    }
+
+
+@app.get("/pay")
+def pay_page():
+    """The public $15 month pass page: 30 days of grading and selling."""
+    user = _page_user()
+    seller = sellers.status(user) if user else None
+    return render_template("pay.html", user=user,
+                           quota=_quota(user) if user else None,
+                           seller=seller,
+                           month_label=_month_label(seller["month"]) if seller else "",
+                           paypal_ready=paypal.configured(), pay_url=_pay_url(),
+                           **_legal())
+
+
+@app.get("/privacy")
+def privacy():
+    """What the site keeps, and what it does not: the privacy policy."""
+    return render_template("privacy.html", user=_page_user(), **_legal())
+
+
+@app.get("/terms")
+def terms():
+    """The rules of use, and what the grade is: the terms of use."""
+    return render_template("terms.html", user=_page_user(), **_legal())
+
+
+@app.get("/seller-protection")
+def seller_protection():
+    """How PayPal Seller Protection works for card sellers. Public page."""
+    policy = ((os.environ.get("PAYPAL_SELLER_PROTECTION_URL") or "").strip()
+              or "https://www.paypal.com/us/legalhub/seller-protection")
+    return render_template("seller_protection.html", policy_url=policy,
+                           user=_page_user(), **_legal())
+
+
+@app.get("/buyer-protection")
+def buyer_protection():
+    """How PayPal Purchase Protection works for card buyers. Public page."""
+    policy = ((os.environ.get("PAYPAL_BUYER_PROTECTION_URL") or "").strip()
+              or "https://www.paypal.com/en/legalhub/paypal/buyer-protection")
+    return render_template("buyer_protection.html", policy_url=policy,
+                           user=_page_user(), paypal_ready=paypal.configured(),
+                           marketplace_ready=paypal.marketplace_ready(), **_legal())
+
+
+@app.get("/guide")
+def guide_page():
+    """A plain guide to every part of the site."""
+    return render_template("guide.html", user=_page_user(), build=BUILD,
+                           contact=_legal()["contact"])
+
+
+@app.get("/analytics")
+def analytics_page():
+    """First-party aggregate counts: page views and site actions."""
+    try:
+        days = max(ANALYTICS_DAYS_MIN, min(ANALYTICS_DAYS_MAX,
+                   int(request.args.get("days") or ANALYTICS_DAYS_DEFAULT)))
+    except (TypeError, ValueError):
+        days = ANALYTICS_DAYS_DEFAULT
+    return render_template("analytics.html", user=_page_user(),
+                           stats=analytics.summary(days), build=BUILD)
+
+
+@app.get("/users")
+def users_page():
+    """Live user counts, signed-in accounts and paying accounts."""
+    user = _page_user()
+    return render_template("users.html", user=user, stats=presence.summary(),
+                           accounts=usage.account_counts(), build=BUILD)
+
+
+@app.get("/api/users")
+def users_api():
+    """The live user counts and account totals as JSON, for the user count page."""
+    data = presence.summary()
+    data.update(usage.account_counts())
+    return jsonify(data)
+
+
+def _decorate_own_cards(cards: list, my_key: str) -> list:
+    """Add photo and public detail URLs to the user's own cards and their sides."""
+    for card in cards:
+        card["photo_url"] = (("/my-photo/" + quote(str(card.get("photo"))))
+                             if card.get("photo") else "")
+        card["detail_url"] = "/trade/card/%s/%s" % (my_key, card.get("id") or "")
+        for side_card in (card.get("sides") or {}).values():
+            side_photo = side_card.get("photo")
+            side_card["photo_url"] = (("/my-photo/" + quote(str(side_photo)))
+                                      if side_photo else "")
+            side_card["detail_url"] = "/trade/card/%s/%s" % (my_key, side_card.get("id") or "")
+    return cards
+
+
+def _decorate_sales(sales: list, purchases: list) -> None:
+    """Add detail URL, price text and date text to sale rows in place."""
+    for sale in sales + purchases:
+        sale["detail_url"] = (("/trade/card/%s/%s" % (sale.get("seller_key"), sale.get("card_id")))
+                              if sale.get("seller_key") and sale.get("card_id") else "")
+        try:
+            sale["amount_text"] = "$%.2f" % float(sale.get("amount") or 0)
+        except (TypeError, ValueError):
+            sale["amount_text"] = "$%s" % (sale.get("amount") or "0.00")
+        sale["date_text"] = str(sale.get("paid_at") or "")[:10]
+
+
+def _dashboard_notice(user) -> str:
+    """Payment notice for the dashboard, with a prompt to finish a passkey account."""
+    if request.args.get("pay") != "pass":
+        return ""
+    notice = "Payment received. %d days of grading and selling were added to your account." % usage.PASS_DAYS
+    if not str(user.get("email") or "").strip():
+        notice += " Add your name and email below to finish your account."
+    return notice
+
+
+@app.get("/dashboard")
+def dashboard_page():
+    """The signed-in person's home: account, grading time, cards, sales and links."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    my_key = profiles.key(user["id"])
+    cards = _decorate_own_cards(accounts.merged_cards(accounts.read(user["id"])), my_key)
+    seller = sellers.status(user)
+    prefs = search_prefs.load_for(user, session)
+    store, seat = stores.find_for_key(my_key)
+    sales = sellers.sales_for(seller_key=my_key, limit=RECENT_SALES_LIMIT)
+    purchases = sellers.sales_for(buyer_key=my_key, limit=RECENT_SALES_LIMIT)
+    _decorate_sales(sales, purchases)
+    return render_template("dashboard.html", user=user, profile=profiles.read(user["id"]) or {},
+                           notice=_dashboard_notice(user),
+                           passkey_list=passkeys.list_for(user["id"]),
+                           webauthn_ready=passkeys.available(),
+                           my_key=my_key, cards=cards, recent_cards=cards[:RECENT_CARDS_LIMIT],
+                           total_cards=len(cards),
+                           for_sale_count=sum(1 for c in cards if c.get("for_sale") and not c.get("sold")),
+                           sold_count=sum(1 for c in cards if c.get("sold")),
+                           slab_count=sum(1 for c in cards if c.get("slab_company") and c.get("cert_number")),
+                           seller=seller, quota=_quota(user), prefs=prefs, sales=sales,
+                           purchases=purchases, month_label=_month_label(seller["month"]),
+                           store=store, seat=seat,
+                           paypal_ready=paypal.configured(),
+                           marketplace_ready=paypal.marketplace_ready(),
+                           escrow_enabled=paypal.escrow_enabled(), pay_url=_pay_url(),
+                           build=BUILD)
+
+
+def _source_error_text(exc) -> str:
+    """Return a short, safe message for a card data source error."""
+    text = str(exc)
+    low = text.lower()
+    if "api key" in low or "monthly limit" in low:
+        return "CardSight is not available right now."
+    if "could not be reached" in low:
+        return "CardSight could not be reached. Try again."
+    if "answered" in low or "could not read" in low:
+        return "CardSight did not answer correctly. Try again."
+    return text
+
+
+@app.get("/api/health")
+def health():
+    """Health check: returns the running build id."""
+    return jsonify({"ok": True, "build": BUILD})
+
+
+@app.get("/api/quota")
+def quota_status():
+    """The signed-in account's grading time now, for the live countdown."""
+    user, refused = _grading_refusal()
+    if refused:
+        return refused
+    return jsonify({"ok": True, "quota": _quota(user)})
+
+
+@app.post("/api/usage/time")
+def usage_time():
+    """Add the seconds the page spent in the camera or the centering tool."""
+    user, refused = _grading_refusal()
+    if refused:
+        return refused
+    blocked = _quota_block(user)
+    if blocked:
+        return blocked
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "expected a JSON body"}), 400
+    try:
+        seconds = float(payload.get("seconds"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "seconds must be a number"}), 400
+    if not math.isfinite(seconds) or seconds < 0 or seconds > USAGE_TICK_MAX_SECONDS:
+        return jsonify({"error": "seconds must be between 0 and %d" % int(USAGE_TICK_MAX_SECONDS)}), 400
+    source = str(payload.get("source") or "")
+    if source not in ("camera", "centering", "load"):
+        return jsonify({"error": "source must be camera, centering or load"}), 400
+    return jsonify({"ok": True, "quota": usage.charge(user, seconds)})
+
+
+def _json_payload() -> dict | None:
+    """The JSON object in the request body, or None."""
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else None
+
+
+def _error_reply(message: str, status: int = 400, **extra):
+    """JSON error response with an optional extra field."""
+    return jsonify({"error": message, **extra}), status
+
+
+def _missing_photo_reply():
+    """400 reply for a kept-photo name that is not on this server."""
+    return _error_reply(
+        "no image supplied: the kept photo was not found. Send the photo again.",
+        missing_photo=True,
+    )
+
+
+def _parse_outline_margin(payload: dict):
+    """(margin_px, None) or (None, error_response)."""
+    try:
+        margin = float(payload.get("outline_margin_px", 0.0))
+    except (TypeError, ValueError):
+        margin = None
+    if margin is None or not 0.0 <= margin <= OUTLINE_MARGIN_MAX_PX:
+        return None, _error_reply(
+            "outline margin must be between 0 and %d photo pixels" % int(OUTLINE_MARGIN_MAX_PX)
+        )
+    return margin, None
+
+
+def _parse_quad(payload: dict):
+    """(four [x, y] points or None, error_response or None)."""
+    quad = payload.get("quad")
+    if quad is None:
+        return None, None
+    if not isinstance(quad, list) or len(quad) != 4:
+        return None, _error_reply("quad must be four [x, y] points")
+    try:
+        return [[float(point[0]), float(point[1])] for point in quad], None
+    except (TypeError, ValueError, IndexError):
+        return None, _error_reply("quad points must be numeric")
+
+
+def _parse_bow(payload: dict):
+    """(four side offsets or None, error_response or None)."""
+    bow = payload.get("bow")
+    if bow is None:
+        return None, None
+    if not isinstance(bow, list) or len(bow) != 4:
+        return None, _error_reply("bow must be four side offsets")
+    try:
+        return [float(value) for value in bow], None
+    except (TypeError, ValueError):
+        return None, _error_reply("bow offsets must be numeric")
+
+
+def _analyze_photo_source(user, payload: dict):
+    """Validate side and image source. Returns (side, raw, data_url, error)."""
+    side = payload.get("side", "front")
+    if side not in ("front", "back"):
+        return None, None, None, _error_reply("side must be front or back")
+    photo_name = payload.get("photo")
+    raw = _saved_photo(user, photo_name)
+    data_url = payload.get("image")
+    if raw is None and (not isinstance(data_url, str) or len(data_url) < MIN_DATA_URL_LENGTH):
+        if isinstance(photo_name, str) and photo_name:
+            return None, None, None, _missing_photo_reply()
+        return None, None, None, _error_reply("no image supplied")
+    return side, raw, data_url, None
+
+
+def _analyze_inputs(user, payload: dict):
+    """Validate the photo request. Returns (inputs, error_response)."""
+    side, raw, data_url, error = _analyze_photo_source(user, payload)
+    if error:
+        return None, error
+    outline_margin_px, error = _parse_outline_margin(payload)
+    if error:
+        return None, error
+    quad, error = _parse_quad(payload)
+    if error:
+        return None, error
+    bow, error = _parse_bow(payload)
+    if error:
+        return None, error
+    if raw is None:
+        try:
+            raw = imaging.decode_data_url(data_url)
+        except Exception:
+            return None, _error_reply("image data could not be decoded")
+    detect_mode = payload.get("detect")
+    if detect_mode not in (None, "surface"):
+        detect_mode = None
+    ignore = payload.get("ignore")
+    card = payload.get("card")
+    return {
+        "raw": raw,
+        "side": side,
+        "quad": quad,
+        "game": str(payload.get("game") or ""),
+        "outline_margin_px": outline_margin_px,
+        "detect_mode": detect_mode,
+        "ignore": ignore if isinstance(ignore, list) else None,
+        "exact_quad": bool(payload.get("exact_quad")),
+        "outline_bow": bow,
+        "card": card if isinstance(card, dict) else None,
+    }, None
+
+
+def _analyse_result(inputs: dict):
+    """Run the grader. Returns (status, body)."""
+    try:
+        result = pipeline.analyse_photo(
+            inputs["raw"],
+            side=inputs["side"],
+            quad=inputs["quad"],
+            game=inputs["game"],
+            outline_margin_px=inputs["outline_margin_px"],
+            detect_mode=inputs["detect_mode"],
+            ignore=inputs["ignore"],
+            exact_quad=inputs["exact_quad"],
+            outline_bow=inputs["outline_bow"],
+            card=inputs["card"],
+        )
+        result["ok"] = True
+        result["build"] = BUILD
+        return 200, result
+    except imaging.ImageDecodeError as exc:
+        return 400, {"error": str(exc)}
+    except (ValueError, DetectionError) as exc:
+        return 422, {"error": str(exc)}
+    except MemoryError:
+        return 413, {"error": "That photo is too large to process. Try a smaller photo."}
+
+
+@app.post("/api/analyze")
+def analyze():
+    """Grade one photo and charge the time spent."""
+    user, refused = _grading_refusal()
+    if refused:
+        return refused
+    blocked = _quota_block(user)
+    if blocked:
+        return blocked
+    started = time.monotonic()
+    payload = _json_payload()
+    if payload is None:
+        return _error_reply("expected a JSON body")
+    inputs, error = _analyze_inputs(user, payload)
+    if error:
+        return error
+    status, body = _analyse_result(inputs)
+    elapsed = max(0.0, time.monotonic() - started)
+    usage.charge(user, elapsed)
+    body["quota"] = _quota(user)
+    body["charged_seconds"] = round(elapsed, 3)
+    if status == 200:
+        try:
+            saved = pictures.save(user["id"], inputs["raw"], side=inputs["side"])
+            body["photo"] = saved.name
+        except (OSError, ValueError) as exc:
+            app.logger.warning("could not keep the graded photo: %s", exc)
+    return jsonify(body), status
+
+
+def _identify_crop(payload: dict):
+    """Decoded card crop, or None when absent or unreadable."""
+    crop_url = payload.get("crop")
+    if not isinstance(crop_url, str) or len(crop_url) < MIN_DATA_URL_LENGTH:
+        return None
+    try:
+        return imaging.decode_data_url(crop_url)
+    except Exception:
+        return None
+
+
+def _identify_photo(user, payload: dict, crop):
+    """Return (raw_photo, error_response) for the identify request."""
+    photo_name = payload.get("photo")
+    raw = _saved_photo(user, photo_name)
+    if raw is not None:
+        return raw, None
+    data_url = payload.get("image")
+    if isinstance(data_url, str) and len(data_url) >= MIN_DATA_URL_LENGTH:
+        try:
+            return imaging.decode_data_url(data_url), None
+        except Exception:
+            return None, _error_reply("image data could not be decoded")
+    if crop is not None:
+        return crop, None
+    if isinstance(photo_name, str) and photo_name:
+        return None, _missing_photo_reply()
+    return None, _error_reply("no image supplied")
+
+
+@app.post("/api/identify")
+def identify_card():
+    """Read the card and slab label from the photo or its straightened crop."""
+    user, refused = _grading_refusal()
+    if refused:
+        return refused
+    blocked = _quota_block(user)
+    if blocked:
+        return blocked
+    started = time.monotonic()
+    payload = _json_payload()
+    if payload is None:
+        return _error_reply("expected a JSON body")
+    crop = _identify_crop(payload)
+    raw, error = _identify_photo(user, payload, crop)
+    if error:
+        return error
+    status = 200
+    try:
+        found = identify.read(raw, crop=None if crop is None or crop == raw else crop)
+        found["ok"] = True
+    except identify.IdentifyError as exc:
+        status, found = 422, {"error": _source_error_text(exc)}
+    elapsed = max(0.0, time.monotonic() - started)
+    usage.charge(user, elapsed)
+    found["quota"] = _quota(user)
+    found["charged_seconds"] = round(elapsed, 3)
+    return jsonify(found), status
+
+
+@app.post("/api/market")
+def market_card():
+    """Card picture, graded population and price per grade as JSON."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "expected a JSON body"}), 400
+    card = payload.get("card") if isinstance(payload.get("card"), dict) else payload
+    if not str(card.get("number") or "").strip():
+        return jsonify({"error": "the card needs a number before its market can be read"}), 400
+    try:
+        found = market.market(card)
+    except market.MarketError as exc:
+        return jsonify({"error": _source_error_text(exc)}), 422
+    found["ok"] = True
+    return jsonify(found)
+
+
+@app.post("/api/grade")
+def grade():
+    user, refused = _grading_refusal()
+    if refused:
+        return refused
+    blocked = _quota_block(user)
+    if blocked:
+        return blocked
+
+    started = time.monotonic()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "expected a JSON body"}), 400
+    status = 200
+    try:
+        result = pipeline.grade_request(payload)
+        result["ok"] = True
+    except ValueError as exc:
+        status, result = 422, {"error": str(exc)}
+    elapsed = max(0.0, time.monotonic() - started)
+    usage.charge(user, elapsed)
+    result["quota"] = _quota(user)
+    result["charged_seconds"] = round(elapsed, 3)
+    return jsonify(result), status
+
+
+@app.get("/api/photos")
+def my_photos():
+    """The hashes and names of the photos kept for this account or visitor."""
+    user = _grader_user()
+    photos = [{"hash": key, "name": name}
+              for key, name in sorted(pictures.known_hashes(user["id"]).items())]
+    return jsonify({"ok": True, "guest": visitors.is_guest(user), "photos": photos})
+
+
+@app.get("/my-photo/<filename>")
+def my_photo(filename):
+    """One graded photo of the signed-in user, or of this browser's visitor archive."""
+    user = _grader_user()
+    if not _photo_ok(filename):
+        return jsonify({"error": "no such photo"}), 404
+    folder = pictures.folder(user["id"])
+    if not os.path.isfile(os.path.join(str(folder), filename)):
+        return jsonify({"error": "no such photo"}), 404
+    return send_from_directory(str(folder), filename)
+
+
+@app.get("/trade/photo/<owner_key>/<filename>")
+def trade_photo(owner_key, filename):
+    """A photo of a card that its owner put up for sale. Anyone can view it."""
+    if not profiles.valid_key(owner_key) or not _photo_ok(filename):
+        return jsonify({"error": "no such photo"}), 404
+    shown = False
+    for card in accounts.active_for_sale(accounts.read_by_key(owner_key)):
+        photos = {card.get("photo")}
+        photos.update(side.get("photo") for side in (card.get("sides") or {}).values())
+        if filename in photos:
+            shown = True
+            break
+    if not shown:
+        return jsonify({"error": "no such photo"}), 404
+    folder = pictures.folder_by_key(owner_key)
+    if not os.path.isfile(os.path.join(str(folder), filename)):
+        return jsonify({"error": "no such photo"}), 404
+    return send_from_directory(str(folder), filename)
+
+
+@app.get("/trade")
+def trade_page():
+    """Public cards for sale, with score breakdowns and tools for signed-in users."""
+    user = _page_user()
+    seller = sellers.status(user) if user else None
+    my_key = profiles.key(user["id"]) if user else ""
+    chats = []
+    if user:
+        for row in chat.threads(my_key):
+            person = profiles.read_by_key(row["key"])
+            if person:
+                chats.append({"key": row["key"], "name": person.get("name") or "User"})
+    notice = {
+        "success": "Payment received. Selling is unlocked.",
+        "already": "Your selling access is already active.",
+        "cancel": "The PayPal payment was cancelled.",
+        "notready": "Card payments are not active yet.",
+        "error": "The PayPal payment could not be completed. Try again.",
+    }.get(str(request.args.get("pay") or ""), "") if user else ""
+    return render_template("trade.html", user=user, sections=_trade_sections(user),
+                           seller=seller, quota=_quota(user) if user else None,
+                           paypal_ready=paypal.configured(),
+                           pay_url=_pay_url(), notice=notice, chats=chats,
+                           month_label=_month_label(seller["month"]) if seller else "",
+                           my_profile=(profiles.read(user["id"]) or {}) if user else {},
+                           my_key=my_key, build=BUILD,
+                           marketplace_ready=paypal.marketplace_ready(),
+                           escrow_enabled=paypal.escrow_enabled())
+
+
+SLAB_FILTER_OPTIONS = (("", "Any slab"), ("raw", "Raw card (no slab)"),
+                       ("PSA", "PSA slab"), ("BGS", "BGS slab"), ("CGC", "CGC slab"))
+
+
+@app.get("/search")
+def search_page():
+    """Public card search with saved filters, sort orders and view modes."""
+    user = _page_user()
+    if request.args.get("reset") == "1":
+        search_prefs.clear_for(user, session)
+        return redirect("/search")
+    if request.args:
+        prefs = search_prefs.save_for(user, session, request.args)
+    else:
+        prefs = search_prefs.load_for(user, session)
+    rows = browse.listings()
+    results = browse.filter_sort(rows, prefs)
+    my_key = profiles.key(user["id"]) if user else ""
+    for row in results:
+        card = row["card"]
+        card["is_self"] = bool(my_key) and row["key"] == my_key
+        card["buy_url"] = (("/pay/card/%s/%s" % (row["key"], card.get("id") or ""))
+                           if (card.get("price") is not None and not card["is_self"]) else "")
+    if any(str(request.args.get(k) or "").strip() for k in ("q", "game", "slab", "seller")):
+        analytics.record_event("search")
+    return render_template("search.html", user=user, prefs=prefs, results=results,
+                           total=len(rows), count=len(results),
+                           sellers=browse.seller_options(rows),
+                           sort_options=search_prefs.SORT_OPTIONS,
+                           view_options=search_prefs.VIEW_OPTIONS,
+                                                       game_options={key: games.LABELS[key] for key in games.FILTER_GAMES}, slab_options=SLAB_FILTER_OPTIONS,
+                           marketplace_ready=paypal.marketplace_ready(), build=BUILD)
+
+
+def _card_photo_url(card: dict, owner_key: str, is_self: bool) -> str:
+    """Photo URL for a card page, or '' when there is no usable photo."""
+    name = card.get("photo")
+    if not name:
+        return ""
+    if is_self:
+        return "/my-photo/" + quote(str(name))
+    if card.get("for_sale"):
+        return "/trade/photo/%s/%s" % (owner_key, quote(str(name)))
+    return ""
+
+
+def _seller_paypal_fields(profile: dict, card: dict, contact_visible: bool,
+                          marketplace_ready: bool, is_self: bool) -> dict:
+    """Direct PayPal fields for the card page when marketplace checkout is off."""
+    empty = {"seller_paypal_email": "", "seller_paypal_url": "",
+             "seller_paypal_qr": "", "seller_paypal_price": ""}
+    if not contact_visible or marketplace_ready or is_self:
+        return empty
+    saved = str(profile.get("paypal_email") or "").strip()
+    if not saved:
+        return empty
+    fields = dict(empty, seller_paypal_email=saved)
+    if not card.get("for_sale") or card.get("sold") or card.get("price") is None:
+        return fields
+    try:
+        price = "%.2f" % float(card["price"])
+    except (TypeError, ValueError):
+        return fields
+    url = paypal.direct_pay_url(saved, price, _card_title(card))
+    try:
+        code = qr.svg(url, label="PayPal payment QR code for this card")
+    except ValueError:
+        code = ""
+    fields.update(seller_paypal_price=price, seller_paypal_url=url, seller_paypal_qr=code)
+    return fields
+
+
+def _sale_notice(code: str) -> str:
+    return {
+        "success": "Payment received. The card is marked as sold.",
+        "cancel": "The PayPal payment was cancelled.",
+        "error": "The PayPal payment could not be completed. Try again.",
+        "unavailable": "Card payments are not active yet. Pay the seller directly with PayPal using the details on the card page.",
+        "noprice": "The seller has not set a price for this card yet.",
+        "noseller": "The seller has not added a PayPal email for payouts yet.",
+        "own": "This is your own card.",
+    }.get(str(code or ""), "")
+
+
+def _card_for_detail_page(user, owner_key: str, item_id: str):
+    """(profile, card, my_key, is_self) for a visible card, else abort(404)."""
+    if not profiles.valid_key(owner_key):
+        abort(404)
+    profile = profiles.read_by_key(owner_key)
+    card = accounts.get_by_key(owner_key, item_id)
+    if not profile or not card:
+        abort(404)
+    my_key = profiles.key(user["id"]) if user else ""
+    is_self = bool(my_key) and my_key == owner_key
+    sold = card.get("sold") if isinstance(card.get("sold"), dict) else None
+    is_buyer = bool(my_key and sold and sold.get("buyer_key") == my_key)
+    if not card.get("for_sale") and not is_self and not is_buyer:
+        abort(404)
+    if not is_self and card.get("for_sale"):
+        if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card) is None:
+            abort(404)
+    return profile, card, my_key, is_self
+
+
+def _other_side_card(card: dict, owner_key: str, is_self: bool, my_key: str) -> dict | None:
+    """The saved other side of this card, when this viewer may see it."""
+    side = str(card.get("side") or "front")
+    if side not in ("front", "back"):
+        return None
+    other_side = "back" if side == "front" else "front"
+    other = accounts.get_by_key(owner_key, accounts.card_id(dict(card, side=other_side)))
+    if not other:
+        return None
+    sold = other.get("sold") if isinstance(other.get("sold"), dict) else None
+    is_buyer = bool(my_key and sold and sold.get("buyer_key") == my_key)
+    if not other.get("for_sale") and not is_self and not is_buyer:
+        return None
+    return other
+
+
+@app.get("/trade/card/<owner_key>/<item_id>")
+def card_detail_page(owner_key, item_id):
+    """One card for sale: scrutiny, flaw outlines, slab lookup and buying."""
+    user = _page_user()
+    profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    photo_url = _card_photo_url(card, owner_key, is_self)
+    other_card = _other_side_card(card, owner_key, is_self, my_key)
+    other_side = "back" if str(card.get("side") or "front") == "front" else "front"
+    other_photo_url = _card_photo_url(other_card, owner_key, is_self) if other_card else ""
+    other_detail_url = (("/trade/card/%s/%s" % (owner_key, other_card.get("id") or ""))
+                        if other_card else "")
+    paid = sellers.is_paid(user) if user else False
+    contact_visible = bool(is_self or paid)
+    marketplace_ready = paypal.marketplace_ready()
+    paypal_fields = _seller_paypal_fields(profile, card, contact_visible,
+                                          marketplace_ready, is_self)
+    graded_slab = bool(card.get("slab_company") and card.get("cert_number"))
+    flaws = [] if graded_slab else (card.get("flaws") or [])
+    code = str(request.args.get("pay") or "")
+    analytics.record_event("card_view")
+    return render_template("card_detail.html", user=user, profile=profile, card=card,
+                           owner_key=owner_key, is_self=is_self, photo_url=photo_url,
+                           other_side=other_side, other_side_card=other_card,
+                           other_photo_url=other_photo_url, other_detail_url=other_detail_url,
+                           graded_slab=graded_slab, flaws=flaws,
+                           notice=_sale_notice(code) if code else "",
+                           contact_visible=contact_visible,
+                           seller_email=profile.get("email") if contact_visible else "",
+                           seller_contact=profile.get("contact") if contact_visible else "",
+                           can_buy=bool(card.get("for_sale") and not is_self),
+                           marketplace_ready=marketplace_ready,
+                           escrow_enabled=paypal.escrow_enabled(),
+                           seller_paypal_set=bool(profile.get("paypal_email")),
+                           buy_url="/pay/card/%s/%s" % (owner_key, card.get("id") or ""),
+                           slab_options=("PSA", "BGS", "CGC"), build=BUILD,
+                           **paypal_fields)
+
+
+@app.post("/api/card/details/<item_id>")
+def api_card_details(item_id):
+    """Set the sale price and the slab grader and cert number of one own card."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to change your card", "signed_in": False}), 401
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = {}
+    current = next((row for row in accounts.read(user["id"])
+                    if row.get("id") == str(item_id or "")), None)
+    if current is None:
+        return jsonify({"error": "card not found"}), 404
+    if current.get("for_sale") and not current.get("sold"):
+        blocked = _seat_block_reply(_quota(user), SEAT_BLOCK_SELL)
+        if blocked:
+            return blocked
+    price = payload["price"] if "price" in payload else current.get("price")
+    company = payload["slab_company"] if "slab_company" in payload else current.get("slab_company")
+    cert = payload["cert_number"] if "cert_number" in payload else current.get("cert_number")
+    try:
+        cards = accounts.set_details(user["id"], item_id, price=price,
+                                     slab_company=company, cert_number=cert)
+    except ValueError as exc:
+        message = str(exc)
+        return jsonify({"error": message}), (404 if message == "card not found" else 400)
+    card = next((row for row in cards if row.get("id") == str(item_id)), None)
+    analytics.record_event("card_details_saved")
+    return jsonify({"ok": True, "card": card})
+
+
+@app.delete("/api/card/photo/<item_id>")
+def api_card_photo_delete(item_id):
+    """Delete one own card's saved picture and take that card off sale."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to delete a picture", "signed_in": False}), 401
+    _remember_user(user)
+    try:
+        cards, old_photo = accounts.delete_photo(user["id"], item_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    photo_deleted = False
+    if old_photo and not any(card.get("photo") == old_photo for card in cards):
+        photo_deleted = pictures.delete(user["id"], old_photo)
+    if old_photo:
+        analytics.record_event("card_photo_deleted")
+    return jsonify({"ok": True, "cards": accounts.merged_cards(cards),
+                    "photo_removed": bool(old_photo),
+                    "photo_deleted": bool(photo_deleted)})
+
+
+@app.delete("/api/photo/<filename>")
+def api_photo_delete(filename):
+    """Delete one stored picture that is not used by any card of the account."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to delete a picture", "signed_in": False}), 401
+    if not _photo_ok(filename):
+        return jsonify({"error": "no such photo"}), 404
+    name = os.path.basename(filename)
+    folder = pictures.folder(user["id"])
+    if not os.path.isfile(os.path.join(str(folder), name)):
+        return jsonify({"error": "no such photo"}), 404
+    cards = accounts.read(user["id"])
+    if any(card.get("photo") == name for card in cards):
+        return jsonify({"error": "this picture is on a card. Use Delete picture on the card."}), 409
+    if not pictures.delete(user["id"], name):
+        return jsonify({"error": "the picture could not be deleted"}), 500
+    analytics.record_event("photo_deleted")
+    return jsonify({"ok": True, "photo": name, "photo_deleted": True})
+
+
+@app.post("/api/profile/paypal")
+def api_profile_paypal():
+    """Save the PayPal email that receives money from this user's card sales."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to change your PayPal email", "signed_in": False}), 401
+    payload = request.get_json(silent=True)
+    text = payload.get("paypal_email") if isinstance(payload, dict) else ""
+    try:
+        profile = profiles.set_paypal_email(user, text)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except OSError as exc:
+        app.logger.warning("could not save PayPal email: %s", exc)
+        return jsonify({"error": "could not save the PayPal email"}), 500
+    analytics.record_event("paypal_email_saved")
+    return jsonify({"ok": True, "paypal_email": profile.get("paypal_email") or ""})
+
+
+@app.get("/api/slab-lookup")
+def api_slab_lookup():
+    """Look up a PSA slab cert number with the PSA Public API."""
+    analytics.record_event("slab_lookup")
+    try:
+        found = slabs.lookup(request.args.get("grader") or "", request.args.get("cert") or "")
+    except slabs.SlabConfigError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 503
+    except slabs.SlabNotFound as exc:
+        analytics.record_event("slab_lookup_not_found")
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except slabs.SlabError as exc:
+        message = str(exc)
+        remote = ("lookup service" in message or "Could not reach" in message
+                  or "API refused" in message)
+        return jsonify({"ok": False, "error": message}), (502 if remote else 400)
+    analytics.record_event("slab_lookup_found")
+    return jsonify(found)
+
+
+@app.get("/slab-lookup")
+def slab_lookup_page():
+    """Public PSA slab cert lookup page."""
+    user = _page_user()
+    grader = "PSA"
+    cert = "".join(ch for ch in str(request.args.get("cert") or "") if ch.isalnum())[:SLAB_CERT_MAX]
+    return render_template("slab_lookup.html", user=user, grader=grader, cert=cert,
+                           configured={"PSA": slabs.configured("PSA")},
+                           build=BUILD)
+
+
+@app.post("/api/sell/<item_id>")
+def api_sell(item_id):
+    """List or unlist a card; carries ``fee_due`` for unpaid accounts."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to sell a card", "signed_in": False}), 401
+    _remember_user(user)
+    payload = request.get_json(silent=True)
+    want = bool(payload.get("for_sale", True)) if isinstance(payload, dict) else True
+    if want:
+        blocked = _seat_block_reply(_quota(user), SEAT_BLOCK_SELL)
+        if blocked:
+            return blocked
+    try:
+        cards = accounts.set_for_sale(user["id"], item_id, want)
+    except ValueError as exc:
+        message = str(exc)
+        return jsonify({"error": message}), (404 if message == "card not found" else 400)
+    seller = sellers.status(user)
+    analytics.record_event("card_listed" if want else "card_unlisted")
+    return jsonify({
+        "ok": True, "cards": accounts.merged_cards(cards), "for_sale": want,
+        "seller": seller, "fee": seller,
+        "fee_due": bool(want and not seller["paid"]),
+        "paypal_ready": paypal.configured(),
+        "pay_url": "/paypal/seller" if paypal.configured() else _pay_url(),
+    })
+
+
+@app.post("/api/card/sold/<item_id>")
+def api_card_sold(item_id):
+    """Mark one own card sold after a direct PayPal payment."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to mark a card sold", "signed_in": False}), 401
+    _remember_user(user)
+    try:
+        cards = accounts.mark_sold_direct(user["id"], item_id)
+    except ValueError as exc:
+        message = str(exc)
+        return jsonify({"error": message}), (404 if message == "card not found" else 400)
+    analytics.record_event("card_marked_sold")
+    return jsonify({"ok": True, "cards": accounts.merged_cards(cards)})
+
+
+@app.post("/api/profile/contact")
+def api_profile_contact():
+    """Save the optional contact info shown only to people with the month pass."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to change contact info", "signed_in": False}), 401
+    payload = request.get_json(silent=True)
+    text = payload.get("contact") if isinstance(payload, dict) else ""
+    try:
+        profile = profiles.set_contact(user, text)
+    except OSError as exc:
+        app.logger.warning("could not save contact info: %s", exc)
+        return jsonify({"error": "could not save contact info"}), 500
+    return jsonify({"ok": True, "contact": profile.get("contact") or ""})
+
+
+def _start_plan_order(user, back: str) -> dict:
+    """Create one PayPal order for the $15 month pass: 30 days of grading and selling."""
+    return_url, cancel_url = _paypal_urls()
+    my_key = profiles.key(user["id"])
+    month = sellers.status(user)["month"]
+    order = paypal.create_order(
+        sellers.PLAN_PRICE_USD,
+        "%d days of grading and selling" % sellers.PLAN_DAYS,
+        "pass-%s-%s" % (my_key, month), return_url, cancel_url)
+    sellers.save_order({"order_id": order["id"], "user_key": my_key,
+                        "purpose": "pass", "amount": sellers.PLAN_PRICE_USD,
+                        "month": month, "back": back})
+    return order
+
+
+@app.get("/paypal/seller")
+def paypal_seller():
+    """Start the $15 month pass payment from Trade. The pass includes selling."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/paypal/seller")
+    if sellers.is_paid(user):
+        return redirect("/trade?pay=already")
+    store, seat = stores.find_for_key(profiles.key(user["id"]))
+    if store and seat and seat.get("status") == "active":
+        return redirect("/paypal/seat/" + seat["key"])
+    if not paypal.configured():
+        return redirect("/trade?pay=notready")
+    try:
+        order = _start_plan_order(user, "trade")
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the month pass payment: %s", exc)
+        return redirect("/trade?pay=error")
+    return redirect(order["approve_url"])
+
+
+@app.get("/paypal/pass")
+@app.get("/paypal/minutes")
+def paypal_pass():
+    """Start the $15 month pass payment: 30 days of grading and selling."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/paypal/pass")
+    if usage.is_unlimited(user):
+        return redirect("/?pay=owner")
+    store, seat = stores.find_for_key(profiles.key(user["id"]))
+    if store and seat and seat.get("status") == "active":
+        return redirect("/paypal/seat/" + seat["key"])
+    if not paypal.configured():
+        return redirect(_pay_url())
+    try:
+        order = _start_plan_order(user, "home")
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the month pass payment: %s", exc)
+        return redirect("/?pay=error")
+    return redirect(order["approve_url"])
+
+
+def _start_seat_order(user, store: dict, seat: dict) -> dict:
+    """Create a PayPal order for one store seat's month pass."""
+    return_url, cancel_url = _paypal_urls()
+    title = "%s seat: %s" % (store.get("name") or "Store", seat.get("name") or "Seat")
+    order = paypal.create_order(
+        sellers.PLAN_PRICE_USD, title[:PAYPAL_TITLE_MAX],
+        "seat-%s-%s" % (str(store.get("key") or "")[:8], str(seat.get("key") or "")[:20]),
+        return_url, cancel_url)
+    sellers.save_order({
+        "order_id": order["id"], "user_key": profiles.key(user["id"]),
+        "purpose": "seat", "amount": sellers.PLAN_PRICE_USD, "back": "store",
+        "store_key": store["key"], "store_name": store.get("name") or "",
+        "seat_key": seat["key"], "seat_name": seat.get("name") or "",
+        "seat_usage": seat.get("usage") or "",
+    })
+    return order
+
+
+def _start_store_order(user, store: dict, seats: list) -> dict:
+    """Create one PayPal order for every active seat's month pass."""
+    return_url, cancel_url = _paypal_urls()
+    count = len(seats)
+    amount = "%.2f" % (float(sellers.PLAN_PRICE_USD) * count)
+    title = "%s — %d seat%s, %d days of grading and selling" % (
+        store.get("name") or "Store", count, "" if count == 1 else "s", sellers.PLAN_DAYS)
+    order = paypal.create_order(
+        amount, title[:PAYPAL_TITLE_MAX], "store-%s" % str(store.get("key") or "")[:24],
+        return_url, cancel_url)
+    sellers.save_order({
+        "order_id": order["id"], "user_key": profiles.key(user["id"]),
+        "purpose": "store_seats", "amount": amount, "back": "store",
+        "store_key": store["key"], "store_name": store.get("name") or "",
+        "seat_usages": [seat.get("usage") or "" for seat in seats],
+    })
+    return order
+
+
+def _store_back(order, code: str = "") -> str:
+    """The store banner path of an order (with its pay notice), or of no order."""
+    store = stores.get(str((order or {}).get("store_key") or ""))
+    base = "/banner/" + store["invite"] if (store and stores.invite_ok(store.get("invite") or "")) else "/store"
+    return (base + "?pay=" + code) if code else base
+
+
+@app.get("/paypal/store/<token>")
+def paypal_store_seats(token):
+    """Start one PayPal payment for the $15 month pass of every active seat."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/banner/" + quote(token))
+    store = stores.find_by_invite(token)
+    if not store:
+        abort(404)
+    if store.get("head") != profiles.key(user["id"]):
+        abort(403)
+    seats = [seat for seat in store.get("seats") or [] if seat.get("status") == "active"]
+    if not seats:
+        return redirect("/banner/" + token + "?pay=error")
+    if not paypal.configured():
+        return redirect("/banner/" + token + "?pay=notready")
+    try:
+        order = _start_store_order(user, store, seats)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the store seat payment: %s", exc)
+        return redirect(_store_back({"store_key": store["key"]}, "error"))
+    session["pay_back"] = _store_back({"store_key": store["key"]})
+    session.pop("pay_done", None)
+    return redirect(order["approve_url"])
+
+
+@app.get("/paypal/seat/<seat_key>")
+def paypal_seat(seat_key):
+    """Start the $15 month pass payment for one seat of a store."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/store")
+    store, seat = stores.find_seat(seat_key)
+    if not store or not seat:
+        abort(404)
+    my_key = profiles.key(user["id"])
+    if my_key not in (store.get("head"), seat.get("key")):
+        abort(403)
+    if not paypal.configured():
+        return redirect(_store_back({"store_key": store["key"]}, "notready"))
+    try:
+        order = _start_seat_order(user, store, seat)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the seat payment: %s", exc)
+        return redirect(_store_back({"store_key": store["key"]}, "error"))
+    session["pay_back"] = _store_back({"store_key": store["key"]})
+    session.pop("pay_done", None)
+    return redirect(order["approve_url"])
+
+
+def _pay_card_target(user, owner_key: str, item_id: str):
+    """(profile, card, detail_url, error_response) for starting a card checkout."""
+    if not profiles.valid_key(owner_key):
+        abort(404)
+    profile = profiles.read_by_key(owner_key)
+    card = accounts.get_by_key(owner_key, item_id)
+    if not profile or not card or not card.get("for_sale"):
+        abort(404)
+    if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card) is None:
+        abort(404)
+    detail = "/trade/card/%s/%s" % (owner_key, item_id)
+    if owner_key == profiles.key(user["id"]):
+        return None, None, detail, redirect(detail + "?pay=own")
+    if not paypal.marketplace_ready():
+        return None, None, detail, redirect(detail + "?pay=unavailable")
+    if card.get("price") is None:
+        return None, None, detail, redirect(detail + "?pay=noprice")
+    if not str(profile.get("paypal_email") or "").strip():
+        return None, None, detail, redirect(detail + "?pay=noseller")
+    return profile, card, detail, None
+
+
+@app.get("/pay/card/<owner_key>/<item_id>")
+def pay_card(owner_key, item_id):
+    """Start a PayPal payment for one card, paid straight to the seller's PayPal."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    profile, card, detail, error = _pay_card_target(user, owner_key, item_id)
+    if error:
+        return error
+    seller_email = str(profile.get("paypal_email") or "").strip()
+    amount = "%.2f" % float(card["price"])
+    escrow = paypal.escrow_enabled()
+    title = _card_title(card)
+    return_url, cancel_url = _paypal_urls()
+    try:
+        order = paypal.create_order(
+            amount, title[:PAYPAL_TITLE_MAX], "card-%s-%s" % (owner_key[:12], str(card.get("id"))[:40]),
+            return_url, cancel_url, payee_email=seller_email, escrow=escrow)
+        sellers.save_order({
+            "order_id": order["id"], "user_key": profiles.key(user["id"]),
+            "purpose": "sale", "amount": amount, "seller_key": owner_key,
+            "card_id": card["id"], "escrow": escrow, "payee_email": seller_email,
+        })
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the card sale payment: %s", exc)
+        return redirect(detail + "?pay=error")
+    analytics.record_event("sale_started")
+    return redirect(order["approve_url"])
+
+
+RETURN_PURPOSES = ("sale", "seller", "pass", "minutes", "seat", "store_seats")
+
+
+def _sale_detail_url(order: dict) -> str:
+    """Card detail path for a sale order, or '' when its keys are invalid."""
+    seller_key = str(order.get("seller_key") or "")
+    card_id = str(order.get("card_id") or "")
+    if profiles.valid_key(seller_key) and card_id:
+        return "/trade/card/%s/%s" % (seller_key, card_id)
+    return ""
+
+
+def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
+    """Where to send the buyer after a failed or invalid return."""
+    if purpose == "sale":
+        return (sale_detail + "?pay=error") if sale_detail else "/search?pay=error"
+    if purpose in ("seat", "store_seats"):
+        return _store_back(order, "error")
+    if purpose == "seller" or (purpose == "pass" and order.get("back") == "trade"):
+        return "/trade?pay=error"
+    return "/?pay=error"
+
+
+def _return_store_usages(order: dict) -> list:
+    """Valid seat usage keys of a store-seat order, or [] when invalid."""
+    items = order.get("seat_usages") if isinstance(order.get("seat_usages"), list) else []
+    if not items or len(items) > stores.SEAT_LIMIT:
+        return []
+    if not all(usage.valid_key(item) for item in items):
+        return []
+    expected = "%.2f" % (float(sellers.PLAN_PRICE_USD) * len(items))
+    return items if str(order.get("amount")) == expected else []
+
+
+def _return_sale_card(order: dict, sale_detail: str):
+    """The card of a valid sale order, or None when missing, unsold or mispriced."""
+    if not sale_detail:
+        return None
+    card = accounts.get_by_key(str(order.get("seller_key") or ""),
+                               str(order.get("card_id") or ""))
+    if not card or not card.get("for_sale"):
+        return None
+    if "%.2f" % float(card.get("price") or 0) != str(order.get("amount")):
+        return None
+    if accounts.paired_other_for_sale(
+            accounts.read_by_key(str(order.get("seller_key") or "")), card) is None:
+        return None
+    return card
+
+
+def _capture_return_order(order_id: str, order: dict, purpose: str):
+    """Capture a PayPal order. Returns (captured, error_response)."""
+    try:
+        if purpose == "sale":
+            captured = paypal.capture_order(
+                order_id, payee_email=str(order.get("payee_email") or ""),
+                escrow=bool(order.get("escrow")))
+        else:
+            captured = paypal.capture_order(order_id)
+    except paypal.PayPalError as exc:
+        app.logger.warning("could not capture the PayPal order %s: %s", order_id, exc)
+        return None, exc
+    return captured, None
+
+
+def _finish_seller_return(user, order: dict, order_id: str):
+    """Legacy seller month paid: unlock selling for the current month."""
+    sellers.mark_paid(user, order_id)
+    sellers.delete_order(order_id)
+    analytics.record_event("seller_fee_paid")
+    return redirect("/trade?pay=success")
+
+
+def _finish_seat_return(order: dict, order_id: str):
+    """Credit one seat's month pass and return to its store banner."""
+    try:
+        usage.credit_pass_by_key(str(order.get("seat_usage") or ""))
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not add the seat month pass %s: %s", order_id, exc)
+        return None
+    sellers.delete_order(order_id)
+    analytics.record_event("seat_paid")
+    session["pay_done"] = _store_back(order)
+    session.pop("pay_back", None)
+    return redirect(_store_back(order, "seat_ok"))
+
+
+def _finish_store_seats_return(order: dict, order_id: str, store_usages: list):
+    """Credit every active seat's month pass and return to the store banner."""
+    try:
+        for seat_usage in store_usages:
+            usage.credit_pass_by_key(str(seat_usage))
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not add the store seat month passes %s: %s", order_id, exc)
+        return None
+    sellers.delete_order(order_id)
+    analytics.record_event("store_seats_paid")
+    session["pay_done"] = _store_back(order)
+    session.pop("pay_back", None)
+    return redirect(_store_back(order, "seats_ok"))
+
+
+def _finish_pass_return(user, order: dict, order_id: str):
+    """Credit the month pass, claim the visitor archive and return home."""
+    usage.credit_pass(user)
+    _claim_archive(user)
+    sellers.delete_order(order_id)
+    analytics.record_event("pass_paid")
+    if order.get("back") == "trade":
+        return redirect("/trade?pay=success")
+    if not str(user.get("email") or "").strip():
+        return redirect("/dashboard?pay=pass#account")
+    return redirect("/?pay=pass")
+
+
+def _finish_minutes_return(user, order_id: str):
+    """Credit a legacy $5 minute order."""
+    usage.credit_user(user, sellers.LEGACY_MINUTES_SECONDS)
+    _claim_archive(user)
+    sellers.delete_order(order_id)
+    analytics.record_event("minutes_paid")
+    return redirect("/?pay=minutes")
+
+
+def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dict, captured: dict):
+    """Record a paid card sale and mark the card sold."""
+    info = paypal.capture_details(captured)
+    paid_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sale = {
+        "card_id": card.get("id"),
+        "title": " ".join(str(card.get(key) or "") for key in
+                          ("year", "set", "name", "number")).strip(),
+        "buyer_key": my_key, "seller_key": order.get("seller_key"),
+        "amount": order.get("amount"), "escrow": bool(order.get("escrow")),
+        "payee_email": order.get("payee_email"),
+        "capture_id": info.get("capture_id") or "",
+        "seller_protection": info.get("seller_protection") or {},
+        "disbursement_mode": info.get("disbursement_mode") or ("DELAYED" if order.get("escrow") else "INSTANT"),
+        "paid_at": paid_at,
+    }
+    try:
+        sellers.save_sale(order_id, sale)
+        sold = accounts.mark_sold_by_key(str(order.get("seller_key") or ""),
+                                         str(order.get("card_id") or ""),
+                                         {"buyer_key": my_key, "amount": sale["amount"],
+                                          "escrow": sale["escrow"], "paid_at": paid_at,
+                                          "capture_id": sale["capture_id"]})
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not record the card sale %s: %s", order_id, exc)
+        return None
+    if sold is None:
+        return None
+    sellers.delete_order(order_id)
+    analytics.record_event("sale_paid")
+    return redirect("/trade/card/%s/%s?pay=success" % (order["seller_key"], card.get("id")))
+
+
+def _return_without_order(order) -> str:
+    """Return path when the order is missing or belongs to someone else."""
+    if order and order.get("store_key"):
+        return _store_back(order, "error")
+    if not order:
+        done = str(session.pop("pay_done", "") or "")
+        back = str(session.pop("pay_back", "") or "")
+        if done or back:
+            return (done or back) + "?pay=done"
+    return "/trade?pay=error"
+
+
+def _prepare_return_order(order: dict, purpose: str):
+    """Validate a return order. Returns (fail_url, card, store_usages, valid)."""
+    sale_detail = _sale_detail_url(order) if purpose == "sale" else ""
+    fail = _return_fail_url(order, purpose, sale_detail)
+    if purpose not in RETURN_PURPOSES:
+        return fail, None, [], False
+    card = _return_sale_card(order, sale_detail) if purpose == "sale" else None
+    if purpose == "sale" and card is None:
+        return fail, None, [], False
+    if purpose == "minutes" and order.get("amount") != sellers.LEGACY_MINUTES_PRICE_USD:
+        return fail, None, [], False
+    if purpose in ("pass", "seat") and order.get("amount") != sellers.PLAN_PRICE_USD:
+        return fail, None, [], False
+    store_usages = _return_store_usages(order) if purpose == "store_seats" else []
+    if purpose == "store_seats" and not store_usages:
+        return fail, None, [], False
+    return fail, card, store_usages, True
+
+
+def _finish_return(user, my_key: str, order: dict, order_id: str, purpose: str,
+                   card, store_usages: list, captured: dict, fail: str):
+    """Credit a captured order according to its purpose."""
+    plan_amount = sellers.PLAN_PRICE_USD
+    if purpose == "seller":
+        if order.get("amount") != sellers.SELLER_FEE_USD:
+            return redirect(fail)
+        return _finish_seller_return(user, order, order_id)
+    if purpose == "seat":
+        if order.get("amount") != plan_amount:
+            return redirect(fail)
+        return _finish_seat_return(order, order_id) or redirect(fail)
+    if purpose == "store_seats":
+        return _finish_store_seats_return(order, order_id, store_usages) or redirect(fail)
+    if purpose == "pass":
+        if order.get("amount") != plan_amount:
+            return redirect(fail)
+        return _finish_pass_return(user, order, order_id)
+    if purpose == "minutes":
+        return _finish_minutes_return(user, order_id)
+    if purpose == "sale":
+        return _finish_sale_return(user, my_key, order, order_id, card, captured) or redirect(fail)
+    return redirect("/trade?pay=error")
+
+
+@app.get("/paypal/return")
+def paypal_return():
+    """PayPal return: validate the order, capture it and credit the purchase."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    order_id = str(request.args.get("token") or "").strip()
+    order = sellers.read_order(order_id)
+    my_key = profiles.key(user["id"])
+    if not order or order.get("user_key") != my_key:
+        return redirect(_return_without_order(order))
+    purpose = str(order.get("purpose") or "")
+    if purpose not in ("seat", "store_seats"):
+        session.pop("pay_done", None)
+        session.pop("pay_back", None)
+    fail, card, store_usages, valid = _prepare_return_order(order, purpose)
+    if not valid:
+        return redirect(fail)
+    captured, error = _capture_return_order(order_id, order, purpose)
+    if error or str(captured.get("status") or "").upper() != "COMPLETED":
+        return redirect(fail)
+    return _finish_return(user, my_key, order, order_id, purpose, card,
+                          store_usages, captured, fail)
+
+
+@app.get("/paypal/cancel")
+def paypal_cancel():
+    """The person left PayPal without paying."""
+    order_id = str(request.args.get("token") or "").strip()
+    order = sellers.read_order(order_id) if order_id else None
+    purpose = str((order or {}).get("purpose") or "")
+    if order:
+        sellers.delete_order(order_id)
+    if purpose == "sale":
+        seller_key = str((order or {}).get("seller_key") or "")
+        card_id = str((order or {}).get("card_id") or "")
+        if profiles.valid_key(seller_key) and card_id:
+            return redirect("/trade/card/%s/%s?pay=cancel" % (seller_key, card_id))
+        return redirect("/search?pay=cancel")
+    if purpose in ("seat", "store_seats"):
+        session.pop("pay_back", None)
+        session.pop("pay_done", None)
+        return redirect(_store_back(order, "cancel"))
+    if purpose == "pass" and order and order.get("back") == "trade":
+        return redirect("/trade?pay=cancel")
+    return redirect("/?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
+
+
+def _trade_with(my_key: str, other_key: str) -> bool:
+    """True when the two users have a for-sale card, a sale, or a chat already."""
+    if accounts.active_for_sale(accounts.read_by_key(other_key)):
+        return True
+    for sale in sellers.list_sales(limit=1000):
+        pair = {str(sale.get("seller_key") or ""), str(sale.get("buyer_key") or "")}
+        if pair == {my_key, other_key}:
+            return True
+    return chat.has_thread(my_key, other_key)
+
+
+def _chat_partner(user, other_key: str):
+    """The other person, only when both users are in a trade."""
+    if not profiles.valid_key(other_key):
+        return None
+    my_key = profiles.key(user["id"])
+    if other_key == my_key:
+        return None
+    partner = profiles.read_by_key(other_key)
+    if not partner or not _trade_with(my_key, other_key):
+        return None
+    return partner
+
+
+@app.get("/chat")
+def chat_page():
+    """A private chat with a person you are trading with."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    other_key = str(request.args.get("with") or "").strip()
+    if not other_key:
+        return redirect("/trade")
+    partner = _chat_partner(user, other_key)
+    if not partner:
+        abort(404)
+    my_key = profiles.key(user["id"])
+    paid = sellers.is_paid(user)
+    partner_paypal = ((partner.get("paypal_email") or "")
+                      if (paid and not paypal.marketplace_ready()) else "")
+    partner_view = {
+        "key": partner["key"],
+        "name": partner.get("name") or "User",
+        "email": partner.get("email") if paid else "",
+        "contact": partner.get("contact") if paid else "",
+        "paypal_email": partner_paypal,
+        "paypal_url": _trade_pay_url(partner_paypal),
+        "locked": not paid,
+    }
+    return render_template("chat.html", user=user, partner=partner_view,
+                           my_key=my_key, seller=sellers.status(user),
+                           paypal_ready=paypal.configured(), pay_url=_pay_url(),
+                           month_label=_month_label(sellers.status(user)["month"]),
+                           build=BUILD)
+
+
+@app.get("/api/chat/<other_key>")
+def api_chat_read(other_key):
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to chat", "signed_in": False}), 401
+    partner = _chat_partner(user, other_key)
+    if not partner:
+        return jsonify({"error": "You can only chat with people you are trading with."}), 404
+    my_key = profiles.key(user["id"])
+    rows = []
+    for row in chat.messages(my_key, other_key):
+        rows.append({
+            "id": row.get("id") or "",
+            "from": row.get("from") or "",
+            "mine": row.get("from") == my_key,
+            "name": row.get("name") or "User",
+            "text": row.get("text") or "",
+            "ts": row.get("ts") or "",
+        })
+    return jsonify({"ok": True, "with": {"key": partner["key"],
+                                          "name": partner.get("name") or "User"},
+                    "messages": rows})
+
+
+@app.post("/api/chat/<other_key>")
+def api_chat_send(other_key):
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to chat", "signed_in": False}), 401
+    _remember_user(user)
+    partner = _chat_partner(user, other_key)
+    if not partner:
+        return jsonify({"error": "You can only chat with people you are trading with."}), 404
+    payload = request.get_json(silent=True)
+    text = payload.get("text") if isinstance(payload, dict) else ""
+    my_key = profiles.key(user["id"])
+    name = user.get("name") or user.get("email") or "User"
+    try:
+        message = chat.send(my_key, other_key, my_key, name, text)
+    except ValueError as exc:
+        return jsonify({"error": str(exc), "blocked": chat.CONTACT_ERROR in str(exc)}), 400
+    return jsonify({"ok": True, "message": {
+        "id": message["id"], "from": message["from"], "mine": True,
+        "name": message["name"], "text": message["text"], "ts": message["ts"],
+    }})
+
+
+@app.errorhandler(413)
+def too_large(_err):
+    return jsonify({"error": "That upload is too large. Try a smaller file."}), 413
+
+
+@app.errorhandler(500)
+def server_error(err):
+    app.logger.exception("unhandled error: %s", err)
+    return jsonify({"error": "internal error while analysing the photo"}), 500
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=True)

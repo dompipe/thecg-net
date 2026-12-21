@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Buyer protection with PayPal — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <div class="page-hero">
+    <span class="hero-eyebrow">PayPal Purchase Protection</span>
+    <h1>Buyer protection with PayPal</h1>
+    <p>Eligible card payments made with PayPal Goods and Services can have PayPal
+       Purchase Protection. PayPal applies it under its own policy. PayPal decides
+       each claim.</p>
+    <div class="hero-actions">
+      <a class="btn primary btn-sm" href="{{ policy_url }}" target="_blank" rel="noopener">Read PayPal's Purchase Protection policy</a>
+      <a class="btn btn-sm" href="/search">Find cards for sale</a>
+      <a class="btn subtle btn-sm" href="/guide">How to use this site</a>
+    </div>
+  </div>
+
+  <div class="callout warn"><b>Purchase Protection is a PayPal policy, not a switch on
+    this site.</b> The site cannot turn it on. PayPal applies it
+    to payments that meet its rules. The rules depend on your country and on the
+    type of payment. Always check the policy for your country.</div>
+
+  <h2>How to get Purchase Protection for a card</h2>
+  <ol>
+    <li><b>Pay with PayPal Goods and Services.</b> Press <b>Pay with PayPal</b> on a
+        card page when card payments are active. PayPal handles the payment to the
+        seller. Do not send a card payment as Friends and Family.</li>
+    <li><b>Read the card page before you pay.</b> Check the photos, the saved flaw
+        outlines for raw cards, the grade (an estimate), the price, the slab details
+        and the seller's description. Use the 2× and 3× zoom to look closely. The
+        complete scrutiny page shows what the seller saved about the card.</li>
+    <li><b>Keep your proof.</b> Keep the card page details, the photos, your chat
+        messages and the PayPal receipt. If you talk in chat, keep it on this site:
+        chat blocks contact details and keeps a record for both people.</li>
+    <li><b>Open a dispute in PayPal if there is a problem.</b> Go to the PayPal
+        <b>Resolution Center</b> for the payment. Choose the reason that fits, and
+        explain what is wrong. Add evidence when PayPal asks for it.</li>
+    <li><b>Answer PayPal on time.</b> If the dispute is not solved, escalate it to
+        a claim inside the deadline PayPal gives you. PayPal decides the result.</li>
+  </ol>
+
+  <h2>What PayPal Purchase Protection can cover</h2>
+  <ul>
+    <li><b>Item not received.</b> You paid, but the card did not arrive. PayPal
+        advises opening a dispute within <b>180 days</b> of the payment.</li>
+    <li><b>Significantly not as described.</b> The card arrives and is materially
+        different from the seller's description: for example, a different card,
+        wrong slab details, or damage that was not shown or stated. PayPal's policy
+        gives <b>30 days from delivery or 180 days from payment, whichever is
+        sooner</b> for these disputes. Check the policy for your country for the
+        exact deadline.</li>
+  </ul>
+  <p>For an eligible purchase, PayPal may refund the item price plus the original
+     shipping cost. PayPal may ask you to return the card, and the return shipping
+     rules depend on the country and the claim. PayPal decides each claim.</p>
+
+  <h2>What it does not cover</h2>
+  <ul>
+    <li>Payments sent as <b>Friends and Family</b>, or a payment made outside PayPal
+        Checkout or PayPal guest checkout.</li>
+    <li>Cards collected in person without a PayPal Goods and Services QR code.</li>
+    <li>Items that PayPal decides are prohibited under its Acceptable Use Policy,
+        or claims outside the deadlines in the policy.</li>
+    <li>A grade difference alone is not a promise. Every grade on this site is an
+        estimate from photos, not a grading company's grade. A card is covered only
+        when it is materially different from what the seller described. If a PSA
+        slab cert number is saved, look it up on the <a href="/slab-lookup">slab
+        lookup page</a> before you buy.</li>
+    <li>Money paid directly to a seller outside PayPal. If card payments are not
+        active yet, this site does not take card payments. Pay only through PayPal
+        Goods and Services so the purchase can be eligible.</li>
+  </ul>
+  <p>These lists are examples, not the full policy. Read the
+     <a href="{{ policy_url }}" target="_blank" rel="noopener">PayPal Purchase
+     Protection policy</a> for your country.</p>
+
+  <h2>What this site does</h2>
+  {% if marketplace_ready %}
+  <p>Card payments are active. When you press <b>Pay with PayPal</b> on a card page,
+     PayPal takes a Goods and Services payment and pays the seller under PayPal's
+     rules. The card is marked sold only after PayPal confirms the payment.</p>
+  {% else %}
+  <p>Card payments are not active yet. Until then, the site does not take card
+     payments. A user with an active month pass can see the seller's PayPal email
+     and a payment QR code on the card page. Pay the seller directly
+     with PayPal Goods and Services.</p>
+  {% endif %}
+  <p>A card sale is between the buyer and the seller. This site is not a party to
+     that sale and cannot promise that PayPal will approve a claim. See the
+     <a href="/terms">terms of use</a>, and the guide for
+     <a href="/seller-protection">seller protection</a>.</p>
+
+  <h2>Questions and contact</h2>
+  <p>Write to <a href="mailto:{{ contact }}">{{ contact }}</a> for a question about
+     this site. For a payment claim, contact PayPal through the Resolution Center.</p>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

@@ -1,0 +1,66 @@
+{% set footer_user = user if user is defined else none %}
+<footer class="site-footer" role="contentinfo">
+  <div class="site-footer-inner">
+    <div class="site-footer-brand">
+      <a class="site-footer-logo" href="/" aria-label="TCG Card Grader home">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="4" y="2" width="20" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.45"/>
+          <rect x="7" y="5" width="14" height="18" rx="1.5" fill="none" stroke="#ffb020" stroke-width="1.4"/>
+          <path d="M14 9v10M9 14h10" stroke="#5cc8ff" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span><b>TCG CARD</b><em>GRADER</em></span>
+      </a>
+      <p class="site-footer-tagline">Clear photo grades, a bright card search, and a friendly place to trade cards.</p>
+    </div>
+
+    <nav class="site-footer-cats" aria-label="Footer">
+      <div class="footer-cat">
+        <h2 class="footer-cat-title">Grade &amp; search</h2>
+        <ul class="footer-cat-list">
+          <li><a href="/">Card grader</a></li>
+          <li><a href="/search">Card search</a></li>
+          <li><a href="/slab-lookup">Slab lookup</a></li>
+          <li><a href="/guide">How to use</a></li>
+        </ul>
+      </div>
+      <div class="footer-cat">
+        <h2 class="footer-cat-title">Trade &amp; safety</h2>
+        <ul class="footer-cat-list">
+          <li><a href="/trade">Trade</a></li>
+          <li><a href="/buyer-protection">Buyer protection</a></li>
+          <li><a href="/seller-protection">Seller protection</a></li>
+          <li><a href="/pay">Month pass</a></li>
+        </ul>
+      </div>
+      <div class="footer-cat">
+        <h2 class="footer-cat-title">Your account</h2>
+        <ul class="footer-cat-list">
+          <li><a href="/dashboard">Dashboard</a></li>
+          <li><a href="/list">My list</a></li>
+          <li><a href="/analytics">Analytics</a></li>
+          {% if footer_user %}
+          <li><a href="/logout">Sign out</a></li>
+          {% else %}
+          <li><a href="/join">Join</a></li>
+          {% endif %}
+        </ul>
+      </div>
+      <div class="footer-cat">
+        <h2 class="footer-cat-title">About &amp; legal</h2>
+        <ul class="footer-cat-list">
+          <li><a href="/terms">Terms of use</a></li>
+          <li><a href="/privacy">Privacy policy</a></li>
+          {% if not footer_user %}
+          <li><a href="/login">Sign in</a></li>
+          {% endif %}
+        </ul>
+      </div>
+    </nav>
+  </div>
+
+  <div class="site-footer-bottom">
+    <p class="site-footer-note"><b>Grade disclaimer:</b> Every grade on this site is only an estimate from photos. It is not exact, and the card is not certain to grade that way. PSA, BGS or CGC can give a different grade, or decline to grade the card.</p>
+    <p class="site-footer-deals">Card deals are between the buyer and the seller.</p>
+  </div>
+</footer>
+<script type="module" src="{{ url_for('static', filename='three-ui.js') }}?v={{ build }}"></script>

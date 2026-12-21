@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Terms — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <h1>Terms of use</h1>
+  <p class="daily-sub"><a href="{{ site_url }}">{{ site }}</a> · last changed {{ changed }}</p>
+
+  <p>These terms are an agreement between you and {{ owner }}. If you use this
+     site, you agree to them. If you do not agree, please do not use the site.</p>
+
+  <h2>What the site does</h2>
+  <p>It measures a photo of a trading card and gives an estimate: centering,
+     corners, edges, surface, and a grade on a published scale. It can also show
+     card data and prices from CardSight, let anyone search cards for sale, show
+     each card for complete scrutiny, and look up PSA slab cert numbers.
+     Signed-in users get a dashboard, can save cards,
+     set a price and slab details, put cards up for sale on the public Trade page,
+     chat, and buy and sell cards. A public analytics page shows simple site
+     counts only. The <a href="/guide">guide</a> explains each part.</p>
+
+  <h2>The grade is an estimate</h2>
+  <ul>
+    <li>The grade is this site's own estimate from a photo. It is not a grading
+        company's grade, and it is not a certificate. Every page has a footer saying
+        the grade is not exact, and the card is not certain to grade that way with
+        PSA, BGS or CGC.</li>
+    <li>A grading company decides the grade of a card. This site cannot promise what
+        any company will decide, and it is not an appraisal of value.</li>
+    <li>Flaw outlines and flaw boxes are guides from the photo. They can
+        miss a flaw or mark something that is not a flaw. They are hidden for cards
+        that have a slab grader and cert number saved.</li>
+    <li>A slab lookup shows PSA's record for a PSA cert number.
+        Slab lookup is offered for PSA slabs only.</li>
+    <li>A price shown here is data from CardSight: the median of past sales, or an
+        asking price. It is information, not an offer, and it can be wrong or old.</li>
+    <li>A photo can be poor: glare, a shadow or a soft focus can hide wear. Better
+        photos give better estimates.</li>
+  </ul>
+
+  <h2>Your account, your list, your photos and profile</h2>
+  <p>You sign in with Google to grade a card. Keep your Google account safe, and do
+     not let another person use your sign-in. You keep whatever ownership and
+     copyright you have in the cards in your list and the photos you upload. You give
+     us permission to keep your photos with your account,
+     to show them to you, and to process them to run the grader. The separate
+     permission to display and promote with a for-sale card photo is in
+     <a href="#photo-permission">Your photo permission</a> below. You can add
+     optional contact info to your profile. When you press Join and agree, we keep a
+     record of the date and the version of these terms that you accepted. See the
+     <a href="/privacy">privacy policy</a> for what we keep and how to remove it.</p>
+
+  <h2 id="photo-permission">Your photo permission</h2>
+  <p><b>You keep your rights.</b> You keep whatever ownership and copyright you have
+     in every card photo you upload. This permission does not transfer ownership of
+     your photo to us.</p>
+  <p><b>Limited license to display and promote a for-sale card photo.</b> When you
+     mark a saved card for sale (for example, by pressing <b>Sell this card</b>), you
+     give {{ owner }} a limited, non-exclusive, royalty-free, worldwide license
+     (permission) to store, copy, resize, crop and display that card's photo on this
+     site: on the public <a href="/trade">Trade page</a>, in
+     <a href="/search">card search</a> results, and on the card's own scrutiny
+     page, to show the card for sale. The same permission also lets us use the photo
+     to promote this site and its Trade page, for example in ads, social media posts,
+     banners, emails and previews. We keep a record of the date and the terms version
+     of this permission with your card.</p>
+  <ul>
+    <li><b>Limited purpose.</b> We use the photo to show your for-sale card on this
+        site and to promote this site and its Trade page. We do not sell the photo,
+        license it to anyone else as a separate product, or use it for an unrelated
+        product or service.</li>
+    <li><b>Non-exclusive.</b> You can still use and share your own photo anywhere
+        else. You can let other people use it too.</li>
+    <li><b>No fee.</b> You pay us nothing for this permission, and we pay you
+        nothing to display or promote with the photo.</li>
+    <li><b>Worldwide and public.</b> The Trade page, card search and card page are
+        public, so anyone in any country can see the photo while the card is for
+        sale. Promotion can also be seen in many countries. Anyone can view,
+        screenshot, download or copy a public photo. We cannot control copies that
+        other people make or remove copies from other sites.</li>
+    <li><b>Ends when the listing ends.</b> This permission ends when you take the
+        card off sale, mark it sold, remove the card from your list, or ask us to
+        stop displaying the photo. We then stop showing the photo on the public Trade
+        page, card search and card page. We also stop using the photo in new
+        promotion. Copies already published or shared may stay online or in archives,
+        and we cannot control copies that other people make. Removing a card from
+        your list stops its public display, but does not delete the stored photo. The
+        stored photo stays with your account until you ask us to delete it. You can
+        delete a stored picture yourself with <b>Delete picture</b> on
+        <a href="/list">My list</a>; this also takes the card and its saved other side
+        off sale.</li>
+  </ul>
+  <p><b>Your promise.</b> By marking a card for sale, you confirm that you took the
+     photo yourself, or that you own the photo or have the legal right and permission
+     from its owner to let this site display and promote with it in the way described
+     above. Do not mark a card for sale with a photo that belongs to someone else
+     unless you have that permission. You are responsible for a claim from someone
+     who says you did not have the right to share the photo.</p>
+  <p>We may remove a listing or a photo if we believe you do not have the right to
+     share it, or if a rights owner asks us to remove it. You can withdraw this
+     permission at any time by taking the card off sale, marking it sold, removing
+     the card from your list, or asking us to delete the photo. If you do not want to
+     give this permission, do not mark the card for sale. If you listed a card before
+     this permission included promotion, we will ask you to confirm this wider
+     permission before we use its photo for promotion.</p>
+
+  <h2>Trade and chat</h2>
+  <ul>
+    <li>The <a href="/search">Card search</a> and <a href="/trade">Trade</a> pages
+        show cards that signed-in users marked for sale, with score breakdowns,
+        graded versions, flaw outlines for raw cards and complete scrutiny pages.
+        Anyone can browse these cards, with or without an account. A for-sale card's
+        photo is shown only under the license in
+        <a href="#photo-permission">Your photo permission</a>. A card can be
+        marked for sale before the seller gets the month pass. Signed-in users can
+        chat from the Trade page with people they are trading with, about a card or
+        a sale. The search page keeps the
+        filters, order and view a user chooses for that account or browser until
+        they press Reset.</li>
+    <li>Do not share email addresses, phone numbers, links, social handles or other
+        contact details in chat. The chat checks for these and refuses them. The chat
+        is the only place to talk on this site.</li>
+    <li>You can put a saved card up for sale before you pay. The month pass costs
+        $15 and gives {{ grading_pass_days }} days of unlimited grading and selling
+        from the time it is added, or from the end of the current pass if one is
+        active. Without an active pass, a pass popup shows when you list a card.
+        With an active pass, the popup is skipped, you can see other users' email
+        addresses and contact info, and grading through the site is unlimited. A
+        user without an active pass cannot see contact details.</li>
+    <li>The month pass is for grading and selling access, including contact details
+        and Trade information. It is not a commission, it does not buy a card, and
+        it does not guarantee a sale. A seller month paid under the old monthly
+        seller fee still unlocks selling until that calendar month ends.</li>
+    <li>Use contact details only to talk about trading, buying or selling cards. Do
+        not spam, harass, mislead or break the law. We may remove a listing or
+        message, or close an account, that breaks these rules.</li>
+  </ul>
+
+  <h2 id="user-deals">Deals between users are your own</h2>
+  <p>A sale, purchase or trade of a card (a deal) is an agreement between the buyer
+     and the seller only. The site is not a party to a deal. The site is not an
+     agent for either person. The site does not buy, sell, own, hold, ship, insure or
+     guarantee any card.</p>
+  <p>The site does not make, require, enforce or guarantee a deal that users make
+     on or through the site. A deal is not a rule of this site, and the site's rules
+     do not decide a deal. The site does not act as a court or a judge for a deal.
+     Deals between users are outside the site's jurisdiction: the site does not
+     decide them, and the governing law clause below covers claims against the site,
+     not a deal between users.</p>
+  <p>As far as the law allows, {{ owner }} is not responsible for what users agree,
+     say, pay, send, receive or fail to do, or for the condition, authenticity,
+     ownership or delivery of a card. If a deal goes wrong, the buyer and the seller
+     must settle it between themselves, with PayPal or with a court or agency that
+     has the power to decide it.</p>
+  <p>No term in this section takes away the power of a court or an agency to decide
+     a claim that the law allows, or a right that the law gives you and that cannot
+     be taken away. See <a href="#limits">Limits of liability</a> below.</p>
+
+  <h2>Card sales, PayPal payouts, Purchase Protection and Seller Protection</h2>
+  <p>A sale of a card is between the buyer and the seller. This site is not a party
+     to that sale. When card payments are active, a signed-in buyer can press
+     <b>Buy with PayPal</b> on a card page. PayPal takes a Goods and Services payment
+     and pays the seller under PayPal's rules. The card is marked sold only after
+     PayPal confirms the payment. If card payments are not active, the site does
+     not take the card payment and the buyer and seller must arrange payment
+     themselves.</p>
+  <p>While card payments are not active, a signed-in user with an active month pass
+     can see the seller's PayPal email and a payment QR code on the card page. That user can pay the seller directly through PayPal. Use PayPal
+     Goods and Services for a card sale. A direct payment is between the buyer and
+     the seller: the site does not receive it and does not mark the card sold. The
+     seller can mark the card as sold after payment. That takes it off the Trade
+     page and search.</p>
+  <p>PayPal Purchase Protection is a PayPal policy for eligible buyers. The site
+     cannot turn it on. PayPal applies it to eligible
+     Goods and Services payments, and PayPal decides each claim. Under PayPal's
+     policy, a buyer can open a dispute in the Resolution Center for an item not
+     received within 180 days of payment, or for a significantly not as described
+     item within 30 days of delivery or 180 days of payment, whichever is sooner.
+     Friends and Family payments, in-person pickup without a Goods and Services QR
+     code and payments outside PayPal Checkout are not covered. A grade on this site
+     is only an estimate. See <a href="/buyer-protection">Buyer protection with
+     PayPal</a> for the steps to follow.</p>
+  <p>PayPal Seller Protection is a PayPal policy and PayPal decides each claim. The
+     site cannot turn it on.</p>
+  <ul>
+    <li>To be eligible for PayPal Seller Protection, use PayPal <b>Goods and
+        Services</b> for the card sale. Do not use Friends and Family.</li>
+    <li>Ship the card to the shipping address on the PayPal Transaction Details page.
+        Use tracked shipping, keep the tracking number and proof of delivery, and
+        answer PayPal in the Resolution Center on time.</li>
+    <li>Seller Protection does not cover every claim. For example, it does not cover
+        a card that is not as described, a Friends and Family payment, or a card
+        handed over in person without a PayPal Goods and Services QR code. The rules
+        depend on the country of your PayPal account.</li>
+  </ul>
+  <p>See <a href="/seller-protection">Seller protection with PayPal</a> for the
+     steps to follow.</p>
+
+  <h2>Grading time and price</h2>
+  <p>Each signed-in account gets {{ free_grading_minutes }} free minutes of grading time at the start of each
+     calendar day (UTC). A live counter in the top bar shows the time left today.
+     Time is counted while the camera is open, while you use the centering tool, and
+     while the site grades a photo, reads a card, loads a grade or builds a grade.
+     It works like an alarm clock and rings when the free time is used.
+     When the {{ free_grading_minutes }} free minutes for that day are used, grading stops
+     until the next day (UTC) unless the account has an active month pass. A month
+     pass costs ${{ grading_pass_price }} and gives {{ grading_pass_days }} days of unlimited
+     grading and selling from the time it is added, or from the end of the current
+     pass if one is active. A legacy seller month that is paid for the current month
+     still includes grading for that month at no minute charge. One owner account
+     has no limit on grading or selling.</p>
+  <p>The <b>Pay ${{ grading_pass_price }}</b> button on the <a href="/pay">Pay page</a> opens a
+     PayPal payment page. PayPal handles the payment. The month pass is added after
+     PayPal confirms the payment. A month pass is not money and cannot be exchanged
+     for cash. It runs for {{ grading_pass_days }} days from the time it is added, or from
+     the end of the current pass if one is active.</p>
+
+  <h2>Fair use</h2>
+  <p>Do not try to break the site, overload it, or read other people's lists, photos
+     or chats. Do not use it to grade a card you do not have the right to photograph.
+     Only mark a card for sale if you have the right to let the site display and
+     promote with its photo under <a href="#photo-permission">Your photo
+     permission</a>. Do not use the Trade page
+     or chat to send spam or contact details. We may limit use to keep the site up
+     for everyone.</p>
+
+  <h2>Availability and changes</h2>
+  <p>The site is offered as it is, with no promise that it stays online or stays the
+     same. We can change the grading, the pages, the free daily minutes, the month
+     pass or the price, and we can stop the service. We try to give notice of a change that
+     matters to you. A change that widens how we may display or promote with your
+     photos needs your permission first.</p>
+
+  <h2 id="limits">Limits of liability</h2>
+  <p>As far as the law allows, {{ owner }} is not liable for a loss caused by a
+     grade, a price, a trade, a deal between users, a sale, a payment, a delivery, a
+     use of the site, or the site being down.</p>
+  <p>Nothing in these terms excludes or limits liability where the law does not
+     allow it. This includes liability for fraud or fraudulent misrepresentation, for
+     gross negligence or wilful misconduct, for death or personal injury caused by
+     negligence, and any right that the law gives you as a consumer that cannot be
+     taken away. If a part of these terms is not allowed by law, that part is
+     removed and the rest still applies.</p>
+
+  <h2>Governing law</h2>
+  <p>These terms follow the law of {{ law }}. This clause covers these terms and a
+     claim between you and {{ owner }}. It does not decide a deal between users, and
+     it does not take away a consumer rule of the country where you live that the law
+     says cannot be set aside.</p>
+
+  <h2>Questions</h2>
+  <p>{% if contact %}Write to <a href="mailto:{{ contact }}">{{ contact }}</a>.{% else %}Write to the owner of this site.{% endif %}</p>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

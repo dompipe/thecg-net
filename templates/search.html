@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Card search — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% from "_card.html" import card_item %}
+{% include "_nav.html" %}
+
+<main class="daily-main search-main">
+  <h1>Card search <span class="daily-date">{{ count }} of {{ total }} card{{ '' if total == 1 else 's' }} for sale</span></h1>
+  <p class="daily-sub">
+    Search cards that users put up for sale. Every word must match the card: name,
+    set, number, year, grade, price, slab, cert, seller or any other stat. Set the
+    filters, the order and the view you like. The site keeps your choices{% if user %} with your account{% else %} in this browser (sign in to keep them with your account){% endif %}.
+    Press <b>Reset</b> to clear them.
+  </p>
+
+  <form class="search-form" id="search-form" method="get" action="/search">
+    <div class="search-field search-q">
+      <label for="search-q">Words</label>
+      <input id="search-q" name="q" type="search" maxlength="80" value="{{ prefs.q }}" placeholder="Name, set, number, year, grade, price, slab, cert, seller, stats...">
+    </div>
+    <div class="search-field">
+      <label for="search-game">Game</label>
+      <select id="search-game" name="game">
+        <option value="">Any game</option>
+        {% for key, label in game_options.items() %}
+        <option value="{{ key }}"{% if prefs.game == key %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="search-field">
+      <label for="search-scale">Scale</label>
+      <select id="search-scale" name="scale">
+        <option value="">Any scale</option>
+        <option value="bgs"{% if prefs.scale == "bgs" %} selected{% endif %}>BGS-style</option>
+        <option value="psa"{% if prefs.scale == "psa" %} selected{% endif %}>PSA-style</option>
+      </select>
+    </div>
+    <div class="search-field">
+      <label for="search-min-grade">Min grade</label>
+      <input id="search-min-grade" name="min_grade" type="number" step="0.5" min="1" max="10" value="{{ prefs.min_grade if prefs.min_grade is not none else '' }}">
+    </div>
+    <div class="search-field">
+      <label for="search-max-grade">Max grade</label>
+      <input id="search-max-grade" name="max_grade" type="number" step="0.5" min="1" max="10" value="{{ prefs.max_grade if prefs.max_grade is not none else '' }}">
+    </div>
+    <div class="search-field">
+      <label for="search-min-price">Min price ($)</label>
+      <input id="search-min-price" name="min_price" type="number" step="0.01" min="0" value="{{ prefs.min_price if prefs.min_price is not none else '' }}">
+    </div>
+    <div class="search-field">
+      <label for="search-max-price">Max price ($)</label>
+      <input id="search-max-price" name="max_price" type="number" step="0.01" min="0" value="{{ prefs.max_price if prefs.max_price is not none else '' }}">
+    </div>
+    <div class="search-field">
+      <label for="search-seller">Seller</label>
+      <select id="search-seller" name="seller">
+        <option value="">Any seller</option>
+        {% for key, name in sellers %}
+        <option value="{{ key }}"{% if prefs.seller == key %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="search-field">
+      <label for="search-slab">Slab</label>
+      <select id="search-slab" name="slab">
+        {% for value, label in slab_options %}
+        <option value="{{ value }}"{% if prefs.slab == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="search-field">
+      <label for="search-sort">Order</label>
+      <select id="search-sort" name="sort">
+        {% for value, label in sort_options %}
+        <option value="{{ value }}"{% if prefs.sort == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="search-field">
+      <label for="search-view">View</label>
+      <select id="search-view" name="view">
+        {% for value, label in view_options %}
+        <option value="{{ value }}"{% if prefs.view == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="search-buttons">
+      <button class="btn primary" type="submit">Search</button>
+      <a class="btn ghost" href="/search?reset=1">Reset</a>
+    </div>
+  </form>
+
+  <p class="search-summary">
+    <span class="pill blue">View: {{ dict(view_options).get(prefs.view, prefs.view) }}</span>
+    <span class="pill">Order: {{ dict(sort_options).get(prefs.sort, prefs.sort) }}</span>
+    {% if not marketplace_ready %}<span class="pill amber">Card payments are not active yet.</span>{% endif %}
+  </p>
+
+  {% if results %}
+  <ol class="ebay-list search-results">
+    {% for row in results %}
+      {{ card_item(row.card, photo_url=row.photo_url, owner_key=row.key, is_self=row.card.is_self, uid='search-' ~ loop.index, view=prefs.view, buy_url=row.card.buy_url) }}
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="daily-empty">No cards match these filters. <a href="/search?reset=1">Reset the search</a>.</p>
+  {% endif %}
+</main>
+
+{% include "_footer.html" %}
+<script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
+</body>
+</html>

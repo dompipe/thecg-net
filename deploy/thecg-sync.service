@@ -1,0 +1,8 @@
+[Unit]
+Description=Sync thecg.net to thecg2 and restart changed services
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/thecg-sync.sh

@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Dashboard — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+{% if notice %}<div class="site-notice alert-box good">{{ notice }}</div>{% endif %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Your dashboard</span>
+    <h1>Welcome back, {{ user.name or user.email or 'Card grader user' }}</h1>
+    <p>This is your home on the site: your grading time, seller account, saved
+       cards, recent sales and the tools you use most.</p>
+    <div class="hero-actions">
+      <a class="btn primary btn-sm" href="/">Grade a card</a>
+      <a class="btn btn-sm" href="/list">My list</a>
+      <a class="btn btn-sm" href="/trade">Trade and sell</a>
+      <a class="btn subtle btn-sm" href="/guide">How to use the site</a>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card accent">
+      <div class="stat-value">{{ total_cards }}</div>
+      <div class="stat-label">Saved cards</div>
+      <div class="stat-note">{{ slab_count }} with slab details saved</div>
+    </div>
+    <div class="stat-card info">
+      <div class="stat-value cyan">{{ for_sale_count }}</div>
+      <div class="stat-label">For sale now</div>
+      <div class="stat-note">Shown on Trade and Search</div>
+    </div>
+    <div class="stat-card good">
+      <div class="stat-value green">{{ sold_count }}</div>
+      <div class="stat-label">Sold</div>
+      <div class="stat-note">Marked sold by you or after PayPal confirms</div>
+    </div>
+    <div class="stat-card">
+      {% if quota.seat_blocked %}
+        <div class="stat-value amber">Not paid</div>
+        <div class="stat-label">Store seat</div>
+        <div class="stat-note">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days to grade and sell</div>
+      {% elif quota.unlimited %}
+        <div class="stat-value amber">Unlimited</div>
+        <div class="stat-label">Grading</div>
+        <div class="stat-note">{% if quota.unlimited_reason == 'seller' %}Included with your paid month{% elif quota.unlimited_reason == 'pass' %}Month pass · {{ quota.pass_days_left }} days left{% else %}Owner account{% endif %}</div>
+      {% else %}
+        <div class="stat-value">{{ ((quota.remaining_seconds or 0) / 60)|round(0, 'ceil')|int }} min</div>
+        <div class="stat-label">Grading left today</div>
+        <div class="stat-note">{{ free_grading_minutes }} free minutes each day</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="split-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Your account</h2>
+        <a class="tiny" href="/privacy">Privacy policy</a>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+        {% set avatar = user.get('picture') or profile.get('picture') or '' %}
+        {% if avatar %}
+          <img src="{{ avatar }}" alt="" width="48" height="48" referrerpolicy="no-referrer" style="border-radius:50%;border:1px solid var(--border);">
+        {% endif %}
+        <div>
+          <b>{{ user.name or 'Card grader user' }}</b><br>
+          <span class="tiny">{{ user.email }}</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr><th>{% if profile.passkey or user.passkey %}Email{% else %}Google email{% endif %}</th><td>{% if user.email %}{{ user.email }}{% else %}<span class="tiny">Not added yet</span>{% endif %}</td></tr>
+            <tr><th>Other contact info</th><td>{% if profile.contact %}Saved · visible to people with the month pass{% else %}<span class="tiny">Not added</span> · <a href="/trade">Add on Trade</a>{% endif %}</td></tr>
+            <tr><th>PayPal payout email</th><td>{% if profile.paypal_email %}Saved for card payouts{% else %}<span class="tiny">Not added</span> · <a href="/trade#seller-payout">Add on Trade</a>{% endif %}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tiny">Your email and contact info are shown only to you and to users
+         with the month pass. Your PayPal payout email is not shown on your public
+         cards. Until card payments are active, users with the month pass can see it
+         to pay you directly.</p>
+
+      {% if profile.passkey or user.passkey %}
+      <div class="account-details" id="account" style="margin-top:14px;">
+        <h3>Your name and email</h3>
+        <p class="tiny">This account signs in with a passkey. Add your name and email
+           address so buyers and sellers can reach you after you pay.</p>
+        <form id="account-details-form" class="join-form" method="post" action="/api/account/details">
+          <label for="account-name">Name</label>
+          <input id="account-name" name="name" type="text" maxlength="80" value="{{ user.name if user.name and user.name != 'User' else '' }}" autocomplete="name" required>
+          <label for="account-email">Email</label>
+          <input id="account-email" name="email" type="email" maxlength="120" value="{{ user.email }}" autocomplete="email" required>
+          <p><button class="btn primary btn-sm" type="submit">Save details</button>
+             <span class="tiny" id="account-details-status" role="status"></span></p>
+        </form>
+        {% if user.email %}
+        <p class="tiny">Already use Google with this email? <a href="/auth/google">Sign in with Google</a> in this browser to combine both accounts.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if webauthn_ready %}
+      <div class="account-passkeys" id="passkeys" style="margin-top:14px;">
+        <h3>Passkeys</h3>
+        {% if passkey_list %}
+        <ul class="plain-list">
+          {% for pk in passkey_list %}
+          <li>{{ pk.label }} <span class="tiny">added {{ pk.added[:10] }}</span>
+            <button class="btn subtle btn-sm" type="button" data-passkey-remove="{{ pk.id }}">Remove</button></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="tiny">No passkey yet. Add one to sign in with Windows Hello (face,
+           fingerprint or PIN) on Windows, the screen lock on Android or iPhone, or
+           a security key.</p>
+        {% endif %}
+        <p><button class="btn subtle btn-sm" type="button" id="btn-passkey-add">Add a passkey</button>
+           <span class="tiny" id="passkey-status" role="status"></span></p>
+      </div>
+      {% endif %}
+    </section>
+
+    <div>
+      <section class="panel{% if seller.paid %} good{% endif %}" style="margin-bottom:14px;">
+        <div class="panel-head">
+          <h2>Seller account</h2>
+          {% if quota.seat_blocked %}<span class="tag amber">Seat not paid</span>
+          {% elif seller.owner %}<span class="tag green">Owner · unlimited</span>
+          {% elif seller.plan_active %}<span class="tag green">Active · until {{ seller.until[:10] }}</span>
+          {% elif seller.paid %}<span class="tag green">Paid · {{ month_label }}</span>
+          {% else %}<span class="tag amber">Not active</span>{% endif %}
+        </div>
+        {% if quota.seat_blocked %}
+          <p><b>Your store seat has no paid month.</b> Grading and selling wait until you pay
+             ${{ grading_pass_price }} for {{ grading_pass_days }} days. Pay from the store banner,
+             or the head of the store can pay for your seat.</p>
+          <p><a class="btn primary btn-sm" href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>
+             <a class="btn subtle btn-sm" href="{{ quota.store_banner_url }}">Open store banner</a></p>
+        {% elif seller.owner %}
+          <p><b>Your owner account has unlimited grading and selling.</b> Contact details
+             are unlocked, the pass popup is skipped, and you can grade without a limit.</p>
+        {% elif seller.plan_active %}
+          <p><b>Grading and selling are unlocked with your month pass until {{ seller.until[:10] }} (UTC).</b>
+             Contact details are unlocked and the pass popup is skipped when you list a card.</p>
+          <p class="tiny">The month pass runs for {{ quota.pass_days }} days from the time it is added. Buying again adds {{ quota.pass_days }} days to the end.</p>
+        {% elif seller.paid %}
+          <p><b>Your seller month is paid for {{ month_label }}.</b> Contact details
+             are unlocked, the fee popup is skipped, and <b>grading is included for
+             this month</b>.</p>
+          <p class="tiny">Paid at {{ (seller.paid_at or '')[:16]|replace('T', ' ') }}. The fee covers this calendar month and does not carry over.</p>
+        {% else %}
+          <p>The <b>${{ seller.fee_usd }} month pass</b> gives you {{ quota.pass_days }} days of
+             unlimited grading and selling. You can list cards before you pay. With the
+             pass you can see contact details, skip the pass popup, and grade without a limit.</p>
+          <p><a class="btn primary btn-sm" href="/pay">Get the month pass</a>
+             <a class="btn subtle btn-sm" href="/trade#seller-fee">Seller details</a></p>
+          {% if not paypal_ready %}<p class="tiny">PayPal is not set up yet. Open the <a href="/pay">Pay page</a> to see how to pay.</p>{% endif %}
+        {% endif %}
+        <p class="tiny"><a href="/trade#seller-fee">Manage seller account</a> · <a href="/seller-protection">Seller protection</a></p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Grading time</h2>
+          <span class="tag">{% if quota.seat_blocked %}Not paid{% elif quota.unlimited %}Included{% else %}Today{% endif %}</span>
+        </div>
+        {% if quota.seat_blocked %}
+          <p><b>Grading waits for the seat payment.</b></p>
+          <p class="tiny">Your store seat has no paid month. Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days to grade and sell.</p>
+          <p><a class="btn primary btn-sm" href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a></p>
+        {% elif quota.unlimited %}
+          {% if quota.unlimited_reason == 'seller' %}
+            <p><b>Unlimited grading with your paid month.</b></p>
+            <p class="tiny">Your seller month is paid for {{ month_label }}. Grading through this site is included until the month ends.</p>
+          {% elif quota.unlimited_reason == 'pass' %}
+            <p><b>Unlimited grading with your month pass.</b></p>
+            <p class="tiny">Your ${{ quota.pass_price }} month pass is active until {{ quota.pass_until[:10] }} (UTC). {{ quota.pass_days_left }} days left. Selling is included.</p>
+            <p class="tiny">Buying again adds {{ quota.pass_days }} days to the end.</p>
+            <p><a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Add {{ quota.pass_days }} more days for ${{ quota.pass_price }}</a></p>
+          {% else %}
+            <p><b>Unlimited grading and selling for the owner account.</b></p>
+          {% endif %}
+        {% else %}
+          <p><b>{{ ((quota.remaining_seconds or 0) / 60)|round(0, 'ceil')|int }} minutes left today.</b></p>
+          {% set free_used = quota.used_seconds or 0 %}
+          {% set free_pct = ([free_used / quota.free_seconds * 100, 100]|min)|round(1) %}
+          <div class="progress" title="Free minutes used today"><div class="progress-fill" style="width: {{ free_pct }}%;"></div></div>
+          <p class="tiny">Free minutes used today: {{ (free_used / 60)|round(1) }} of {{ (quota.free_seconds / 60)|int }} minutes.
+             Free time starts again at 00:00 UTC.</p>
+          {% if (quota.paid_seconds or 0) > 0.05 %}
+            <p class="tiny">Old paid minutes left: {{ (quota.paid_seconds / 60)|round(1) }} minutes.</p>
+          {% endif %}
+          <p class="tiny">Each account gets {{ (quota.free_seconds / 60)|int }} free minutes each day. ${{ quota.pass_price }} gives you {{ quota.pass_days }} days of unlimited grading and selling.</p>
+          <p class="tiny">No tokens. For ${{ quota.pass_price }} you get unlimited time on the site, every day, for {{ quota.pass_days }} days.</p>
+          <p><a class="btn primary btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Get {{ quota.pass_days }} days for ${{ quota.pass_price }}</a></p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+
+  <section class="panel" id="store-banner" style="margin-top:14px;">
+    <div class="panel-head">
+      <h2>Store banner</h2>
+      {% if store %}
+        <span class="tag {% if seat and seat.status == 'active' %}green{% else %}amber{% endif %}">{% if store.head == my_key %}Head{% elif seat and seat.status == 'active' %}Seat{% else %}Waiting for approval{% endif %}</span>
+      {% else %}
+        <span class="tag">Invite only</span>
+      {% endif %}
+    </div>
+    {% if store %}
+      <p><b>{{ store.name }}</b> — {% if store.head == my_key %}you are the head of this store.{% elif seat and seat.status == 'active' %}you hold a seat in this store.{% else %}your request for a seat is waiting for the head to approve it.{% endif %}</p>
+      <p><a class="btn btn-sm" href="/banner/{{ store.invite }}">Open store banner</a></p>
+      <p class="tiny">The store banner keeps one store name for your team. Each seat signs in with its own Google account and needs the ${{ grading_pass_price }} month pass ({{ grading_pass_days }} days) for grading and selling.</p>
+    {% else %}
+      <p>A store banner puts one card store under one name, with a seat for each person who signs in with their own Google account. Send the invite link; you approve each seat; each seat pays ${{ grading_pass_price }} a month for its month pass.</p>
+      <p><a class="btn btn-sm" href="/store">Create a store banner</a></p>
+    {% endif %}
+  </section>
+
+  <h2 style="margin-top:24px;font-size:11.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);">Useful tools</h2>
+  <div class="quick-grid">
+    <a class="quick-card" href="/"><span class="quick-icon">Grade</span><b>Grade a card</b><span>Centering, corners, edges, surface and flaws from a photo.</span></a>
+    <a class="quick-card" href="/search"><span class="quick-icon">Search</span><b>Search cards</b><span>Filters, sort orders and full scrutiny views. Your settings are saved.</span></a>
+    <a class="quick-card" href="/list"><span class="quick-icon">List</span><b>My list</b><span>Set prices and slab details, or put cards up for sale.</span></a>
+    <a class="quick-card" href="/slab-lookup"><span class="quick-icon">Slab</span><b>Slab lookup</b><span>Look up a PSA slab cert number.</span></a>
+    <a class="quick-card" href="/analytics"><span class="quick-icon">Data</span><b>Site analytics</b><span>Simple page view and action counts. No IP addresses, no tracking.</span></a>
+    <a class="quick-card" href="/buyer-protection"><span class="quick-icon">Buy safe</span><b>Buyer protection</b><span>How PayPal Purchase Protection works for card buyers.</span></a>
+    <a class="quick-card" href="/guide"><span class="quick-icon">Guide</span><b>How to use this site</b><span>Short steps from your first grade to a safe sale.</span></a>
+  </div>
+
+  <div class="split-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Your recent cards</h2>
+        <a class="tiny" href="/list">Open my list</a>
+      </div>
+      {% if recent_cards %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Card</th><th>Overall grade (estimate)</th><th class="num">Price</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for card in recent_cards %}
+            <tr>
+              <td>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  {% if card.photo_url %}<img src="{{ card.photo_url }}" alt="" width="36" height="50" style="object-fit:cover;border-radius:5px;border:1px solid var(--border);flex:none;">{% endif %}
+                  <div><b>{{ card.name or 'Card' }}</b>{% if card.number %} #{{ card.number }}{% endif %}
+                    {% set side_cards = card.sides or {} %}
+                    {% for side_name in ('front', 'back') %}
+                      {% if side_cards.get(side_name) %}<span class="pill side">{{ side_name|capitalize }} side</span>{% endif %}
+                    {% endfor %}
+                    {% if not side_cards %}<span class="pill side">{{ card.side|capitalize }} side</span>{% endif %}<br><span class="tiny">{{ [card.year, card.set]|select|join(' · ') }}</span></div>
+                </div>
+              </td>
+              <td>{{ card.grade if card.grade is not none else '—' }} <span class="tiny">{{ (card.scale or 'bgs')|upper }} (estimate)</span>{% if card.designation == 'Black Label' or card.designation == 'Pristine' %} <span class="pill {{ 'black-label' if card.designation == 'Black Label' else 'pristine' }}">{{ card.designation }}</span>{% endif %}</td>
+              <td class="num">{% if card.price is not none %}${{ '%.2f'|format(card.price) }}{% else %}—{% endif %}</td>
+              <td>{% if card.sold %}<span class="tag amber">Sold</span>{% elif card.for_sale %}<span class="tag green">For sale</span>{% else %}<span class="tag">Saved</span>{% endif %}</td>
+              <td><a class="btn btn-sm" href="{{ card.detail_url }}">Open</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">No cards yet. <a href="/">Grade your first card</a> and press <b>Save to my list</b>.</div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Saved search settings</h2>
+        <a class="tiny" href="/search">Open search</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr><th>Words</th><td>{{ prefs.q or 'Any' }}</td></tr>
+            <tr><th>Game</th><td>{{ prefs.game or 'Any' }}</td></tr>
+            <tr><th>Slab</th><td>{{ prefs.slab or 'Any' }}</td></tr>
+            <tr><th>Grade range</th><td>{{ prefs.min_grade if prefs.min_grade is not none else 'Any' }} to {{ prefs.max_grade if prefs.max_grade is not none else 'Any' }}</td></tr>
+            <tr><th>Price range</th><td>{% if prefs.min_price is not none or prefs.max_price is not none %}${{ prefs.min_price if prefs.min_price is not none else '0' }} to ${{ prefs.max_price if prefs.max_price is not none else 'Any' }}{% else %}Any{% endif %}</td></tr>
+            <tr><th>Order</th><td>{{ prefs.sort|replace('_', ' ') }}</td></tr>
+            <tr><th>View</th><td>{% if prefs.view == 'overall' %}Overall grade (estimate) only{% elif prefs.view == 'subgrades' %}With subgrades{% elif prefs.view == 'full' %}Full details and breakdown{% else %}{{ prefs.view|replace('_', ' ') }}{% endif %}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tiny">The search page keeps your filters, order and view for your account.
+         Press Reset on the search page to clear them.</p>
+    </section>
+  </div>
+
+  <div class="split-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Your recent sales</h2>
+        <span class="tiny">{{ sales|length }} shown</span>
+      </div>
+      {% if sales %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Card</th><th>Paid</th><th class="num">Amount</th><th>Payout</th><th></th></tr></thead>
+          <tbody>
+            {% for sale in sales %}
+            <tr>
+              <td><b>{{ sale.title or ('Card #' ~ (sale.card_id or '')) }}</b></td>
+              <td>{{ sale.date_text }}</td>
+              <td class="num">{{ sale.amount_text }}</td>
+              <td>{% if sale.escrow %}<span class="tag amber">Delayed</span>{% else %}<span class="tag green">Paid</span>{% endif %}</td>
+              <td>{% if sale.detail_url %}<a class="btn btn-sm" href="{{ sale.detail_url }}">Open</a>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="tiny">PayPal pays your PayPal account under its own rules. PayPal confirms each payment before a card is marked sold. After a direct PayPal payment, mark the card as sold on <a href="/list">My list</a> or the card page.</p>
+      {% else %}
+      <div class="empty-state">No paid card sales yet. Mark a saved card for sale on <a href="/list">My list</a> or <a href="/trade">Trade</a>.</div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Your recent purchases</h2>
+        <span class="tiny">{{ purchases|length }} shown</span>
+      </div>
+      {% if purchases %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Card</th><th>Paid</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody>
+            {% for purchase in purchases %}
+            <tr>
+              <td><b>{{ purchase.title or ('Card #' ~ (purchase.card_id or '')) }}</b></td>
+              <td>{{ purchase.date_text }}</td>
+              <td class="num">{{ purchase.amount_text }}</td>
+              <td>{% if purchase.detail_url %}<a class="btn btn-sm" href="{{ purchase.detail_url }}">Open</a>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="tiny">Eligible PayPal Goods and Services card payments can have <a href="/buyer-protection">PayPal Purchase Protection</a>. PayPal decides each claim.</p>
+      {% else %}
+      <div class="empty-state">No card purchases yet. <a href="/search">Search cards for sale</a>.</div>
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% include "_footer.html" %}
+{% if webauthn_ready %}<script src="{{ url_for('static', filename='passkeys.js') }}?v={{ build }}"></script>{% endif %}
+</body>
+</html>

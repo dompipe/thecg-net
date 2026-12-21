@@ -1,0 +1,27 @@
+<div class="modal" id="fee-modal" hidden role="dialog" aria-modal="true" aria-labelledby="fee-title">
+  <div class="modal-body fee-modal">
+    <div class="modal-head">
+      <span class="modal-title" id="fee-title">Month pass</span>
+      <button class="btn ghost btn-sm" id="fee-close" type="button">Close</button>
+    </div>
+    {% set seat_blocked = quota is defined and quota and quota.seat_blocked %}
+    <p><b>${{ seller.fee_usd }} for {{ grading_pass_days }} days of grading and selling.</b></p>
+    {% if seat_blocked %}
+    <p>Your store seat has no paid month. Pay ${{ seller.fee_usd }} for {{ grading_pass_days }} days to grade and sell under your store name.</p>
+    {% else %}
+    <p>The month pass unlocks grading and selling for {{ grading_pass_days }} days. Skip this popup when you list a card, see email addresses and other contact details, and grade without a limit.</p>
+    {% endif %}
+    <p class="tiny"><a href="/seller-protection" target="_blank" rel="noopener">How PayPal seller protection works</a></p>
+    <div class="modal-actions">
+      {% if seat_blocked %}
+        <a class="btn primary" id="fee-pay" href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}"{% if not paypal_ready %} target="_blank" rel="noopener"{% endif %}>Pay ${{ seller.fee_usd }} for {{ grading_pass_days }} days</a>
+      {% elif paypal_ready %}
+        <a class="btn primary" id="fee-pay" href="/paypal/seller">Pay ${{ seller.fee_usd }} with PayPal</a>
+      {% else %}
+        <a class="btn primary" id="fee-pay" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ seller.fee_usd }}</a>
+        <p class="tiny">PayPal is not set up yet.</p>
+      {% endif %}
+      <button class="btn ghost" id="fee-cancel" type="button">Cancel</button>
+    </div>
+  </div>
+</div>

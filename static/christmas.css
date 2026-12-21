@@ -1,0 +1,164 @@
+/* ---------------------------------------------------------------------------
+   Festive motif: evergreen chrome, a string of lights, light snow.
+   The measurement surfaces (canvas, filters, numbers) keep their neutral
+   colours so a grade stays readable against the decoration.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --xmas-red: #d6362c;
+  --xmas-red-deep: #8f1d17;
+  --xmas-green: #2f9e63;
+  --xmas-pine: #0d2118;
+  --xmas-gold: #f6c453;
+  --xmas-cream: #fff7ea;
+}
+
+/* ------------------------------------------------------- string of lights */
+
+.xmas-garland {
+  position: relative;
+  z-index: 30;
+  flex: 0 0 auto;
+  height: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  padding: 0 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0a1c14 0%, #081510 100%);
+  border-bottom: 1px solid rgba(246, 196, 83, 0.22);
+}
+
+.xmas-garland::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--xmas-gold), transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.xmas-garland span {
+  width: 6px;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 50% 50% 55% 55%;
+  background: radial-gradient(circle at 35% 30%, #ffe6e2 0%, var(--xmas-red) 58%, var(--xmas-red-deep) 100%);
+  box-shadow: 0 0 7px rgba(214, 54, 44, 0.85), 0 0 2px rgba(255, 255, 255, 0.5);
+  animation: xmas-twinkle 2.6s ease-in-out infinite;
+}
+
+.xmas-garland span:nth-child(3n) {
+  background: radial-gradient(circle at 35% 30%, #eafff2 0%, var(--xmas-green) 58%, #0d3d24 100%);
+  box-shadow: 0 0 7px rgba(47, 158, 99, 0.85), 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+.xmas-garland span:nth-child(3n + 2) {
+  background: radial-gradient(circle at 35% 30%, #fffdf0 0%, var(--xmas-gold) 58%, #7a5a0f 100%);
+  box-shadow: 0 0 7px rgba(246, 196, 83, 0.85), 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+.xmas-garland span:nth-child(2n) { animation-delay: 0.85s; }
+.xmas-garland span:nth-child(4n) { animation-delay: 1.7s; }
+
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* ------------------------------------------------------------------- snow */
+
+.xmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.xmas-snow canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ----------------------------------------------------------------- topbar */
+
+.topbar {
+  background: linear-gradient(180deg, #0e2419 0%, var(--bg-chrome) 82%);
+  border-bottom-color: rgba(246, 196, 83, 0.22);
+}
+
+.brand-text span {
+  color: var(--xmas-red);
+  text-shadow: 0 0 14px rgba(214, 54, 44, 0.35);
+}
+
+.xmas-holly {
+  width: 18px;
+  height: 15px;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.brand-mark rect:nth-of-type(2) { stroke: var(--xmas-green); }
+.brand-mark path { stroke: var(--xmas-gold); }
+
+/* ------------------------------------------------------------- controls */
+
+.btn.primary {
+  background: var(--xmas-red);
+  border-color: var(--xmas-red);
+  color: var(--xmas-cream);
+  box-shadow: inset 0 0 0 1px rgba(246, 196, 83, 0.28);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: #e2453a;
+  border-color: #e2453a;
+}
+
+.btn:focus-visible,
+.chip:focus-visible,
+.tab:focus-visible,
+.seg:focus-visible,
+.zbtn:focus-visible,
+.icon-btn:focus-visible,
+.select select:focus-visible {
+  outline-color: var(--xmas-gold);
+}
+
+.tab.active {
+  background: rgba(47, 158, 99, 0.14);
+  border-color: rgba(47, 158, 99, 0.45);
+  color: var(--xmas-cream);
+}
+
+.seg.active {
+  color: var(--xmas-gold);
+  box-shadow: inset 0 0 0 1px rgba(246, 196, 83, 0.32);
+}
+
+/* ------------------------------------------------------------ empty state */
+
+.empty-eyebrow { color: var(--xmas-gold); }
+
+.empty h2 {
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.mat-reticle svg rect[stroke="#2f9e63"] {
+  filter: drop-shadow(0 0 6px rgba(47, 158, 99, 0.35));
+}
+
+/* --------------------------------------------------------- reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-garland span {
+    animation: none;
+  }
+  .xmas-snow { opacity: 0.6; }
+}

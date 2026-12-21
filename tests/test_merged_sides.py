@@ -1,0 +1,179 @@
+"""Front and back sides of one physical card show as one card and sell together."""
+
+from __future__ import annotations
+
+import io
+import os
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as web  # noqa: E402
+from grader import accounts, agreements, pictures, profiles  # noqa: E402
+from PIL import Image  # noqa: E402
+
+
+def small_png(color) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (12, 16), color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+class MergedSidesTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._env = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+        self.alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        self.bob = {"id": "bob-id", "email": "bob@example.com", "name": "Bob"}
+        for user in (self.alice, self.bob):
+            profiles.save_profile(user)
+            agreements.record(user)
+        self.alice_key = profiles.key(self.alice["id"])
+
+    def client_for(self, user=None):
+        client = web.app.test_client()
+        if user:
+            with client.session_transaction() as sess:
+                sess["user"] = user
+                sess["agreed"] = agreements.JOIN_VERSION
+        return client
+
+    def add_side(self, user, side="front", number="4", photo="", **extra):
+        payload = {
+            "game": "pokemon", "set": "Base Set", "number": number, "name": "Charizard",
+            "year": "1999", "scale": "bgs", "grade": 9.5, "side": side,
+            "subgrades": {"centering": 9.5, "corners": 9.5, "edges": 9.5, "surface": 9.5},
+            "photo": photo, "flaws": [], "breakdown": {},
+        }
+        payload.update(extra)
+        return accounts.add(user["id"], payload, side=side)[0]
+
+    def add_pair(self, user, number="4", **extra):
+        front_photo = pictures.save(user["id"], small_png((200, 30, 30)), "front")
+        back_photo = pictures.save(user["id"], small_png((30, 30, 200)), "back")
+        front = self.add_side(user, "front", number=number, photo=front_photo.name, **extra)
+        back = self.add_side(user, "back", number=number, photo=back_photo.name, **extra)
+        return front, back, front_photo, back_photo
+
+    def test_front_and_back_are_one_card_in_list_api_dashboard_and_views(self):
+        front, back, _, _ = self.add_pair(self.alice)
+        alice = self.client_for(self.alice)
+        merged = accounts.merged_cards(accounts.read(self.alice["id"]))
+        self.assertEqual(len(merged), 1)
+        self.assertTrue(merged[0]["merged"])
+        self.assertEqual(set(merged[0]["sides"]), {"front", "back"})
+
+        listing = alice.get("/api/list").get_json()["cards"]
+        self.assertEqual(len(listing), 1)
+        self.assertEqual(listing[0]["id"], front["id"])
+        self.assertEqual(listing[0]["sides"]["back"]["id"], back["id"])
+
+        for path in ("/list", "/dashboard"):
+            html = alice.get(path).get_data(as_text=True)
+            if path == "/list":
+                self.assertEqual(html.count('class="ebay-card trade-card'), 1, path)
+            self.assertEqual(html.count("Charizard"), 3 if path == "/list" else 1, path)
+            self.assertIn("Front side", html, path)
+            self.assertIn("Back side", html, path)
+
+        accounts.set_for_sale(self.alice["id"], front["id"], True)
+        anon = self.client_for()
+        for path in ("/search", "/trade"):
+            html = anon.get(path).get_data(as_text=True)
+            self.assertEqual(html.count('class="ebay-card trade-card'), 1, path)
+            self.assertIn("Charizard", html, path)
+            self.assertIn("Front side", html, path)
+            self.assertIn("Back side", html, path)
+        search_html = anon.get("/search?q=charizard").get_data(as_text=True)
+        self.assertEqual(search_html.count('class="ebay-card trade-card'), 1)
+
+    def test_only_both_sides_can_go_on_sale(self):
+        alice = self.client_for(self.alice)
+        front = self.add_side(self.alice, "front")
+        res = alice.post("/api/sell/%s" % front["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("front", res.get_json()["error"])
+        self.assertIn("back", res.get_json()["error"])
+        with self.assertRaises(ValueError):
+            accounts.set_for_sale(self.alice["id"], front["id"], True)
+
+        other = self.add_side(self.alice, "front", number="9")
+        res = alice.post("/api/sell/%s" % other["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 400)
+
+        # A back side alone is also refused.
+        back_only = self.add_side(self.alice, "back", number="10")
+        res = alice.post("/api/sell/%s" % back_only["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(alice.get("/search").get_data(as_text=True).count('class="ebay-card trade-card'), 0)
+
+        # The card with both sides can go on sale, and both records are listed.
+        back = self.add_side(self.alice, "back")
+        res = alice.post("/api/sell/%s" % front["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        by_id = {card["id"]: card for card in accounts.read(self.alice["id"])}
+        self.assertTrue(by_id[front["id"]]["for_sale"])
+        self.assertTrue(by_id[back["id"]]["for_sale"])
+        listed = [card for card in res.get_json()["cards"] if card.get("for_sale")]
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["id"], front["id"])
+
+        # Taking it off sale removes both sides.
+        res = alice.post("/api/sell/%s" % back["id"], json={"for_sale": False})
+        self.assertEqual(res.status_code, 200)
+        by_id = {card["id"]: card for card in accounts.read(self.alice["id"])}
+        self.assertFalse(by_id[front["id"]]["for_sale"])
+        self.assertFalse(by_id[back["id"]]["for_sale"])
+
+    def test_saving_for_sale_without_the_other_side_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.add_side(self.alice, "front", for_sale=True)
+        self.assertEqual(accounts.read(self.alice["id"]), [])
+        # With the other side saved first, saving for sale admits both sides.
+        back = self.add_side(self.alice, "back", number="21")
+        front = self.add_side(self.alice, "front", number="21", for_sale=True)
+        saved = {card["id"]: card for card in accounts.read(self.alice["id"])}
+        self.assertTrue(saved[front["id"]]["for_sale"])
+        self.assertTrue(saved[back["id"]]["for_sale"])
+
+    def test_price_and_slab_details_apply_to_both_sides(self):
+        front, back, _, _ = self.add_pair(self.alice)
+        alice = self.client_for(self.alice)
+        res = alice.post("/api/card/details/%s" % back["id"],
+                         json={"price": "42.00", "slab_company": "PSA", "cert_number": "12345678"})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved = {card["side"]: card for card in accounts.read(self.alice["id"])}
+        for side in ("front", "back"):
+            self.assertEqual("%.2f" % float(saved[side]["price"]), "42.00")
+            self.assertEqual(saved[side]["slab_company"], "PSA")
+            self.assertEqual(saved[side]["cert_number"], "12345678")
+
+    def test_remove_takes_both_sides_and_mark_sold_needs_both(self):
+        front, back, _, _ = self.add_pair(self.alice)
+        alice = self.client_for(self.alice)
+        with self.assertRaises(ValueError):
+            accounts.mark_sold_direct(self.alice["id"], front["id"])
+        res = alice.delete("/api/list/%s" % back["id"])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(accounts.read(self.alice["id"]), [])
+        self.assertEqual(res.get_json()["cards"], [])
+
+    def test_back_only_cannot_be_marked_sold_or_bought(self):
+        back = self.add_side(self.alice, "back", number="77")
+        alice = self.client_for(self.alice)
+        res = alice.post("/api/card/sold/%s" % back["id"])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("sale", res.get_json()["error"])
+        res = alice.post("/api/sell/%s" % back["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("front", res.get_json()["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

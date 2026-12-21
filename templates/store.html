@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Store banner — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Store banner</span>
+    <h1>Create a store banner</h1>
+    <p>A store banner puts your card store under one name. Your team signs in with their own
+       Google accounts. Each person gets a seat when you approve them from the invite link, and
+       each seat pays ${{ grading_pass_price }} a month for the {{ grading_pass_days }}-day month pass.</p>
+  </div>
+  {% if error %}<p class="alert-box error">{{ error }}</p>{% endif %}
+  {% if request.args.get('pay') == 'error' %}<p class="alert-box error">The store payment did not finish. Nothing was added.</p>{% endif %}
+  <section class="panel accent" id="create-store">
+    <div class="panel-head"><h2>Store name</h2><span class="tag amber">One name for payment</span></div>
+    <form method="post" action="/store/create" class="join-form">
+      <p>
+        <label for="store-name"><b>Store name</b></label><br>
+        <input id="store-name" name="name" type="text" maxlength="60" minlength="2" required
+               placeholder="For example: Main Street Cards" style="max-width:420px;width:100%;">
+      </p>
+      <p><button class="btn primary" type="submit">Create store banner</button></p>
+    </form>
+  </section>
+  <section class="panel" style="margin-top:14px;">
+    <div class="panel-head"><h2>How a store works</h2></div>
+    <ul style="margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.7;">
+      <li><b>Invite only.</b> The banner has one invite link. The store is not listed anywhere on the site.</li>
+      <li><b>Own Google login.</b> Each person signs in with their own Google account and asks to join
+          through the link. You see who asked, and you approve the seat.</li>
+      <li><b>One name.</b> The store name sits on every seat and on every seat payment.</li>
+      <li><b>${{ grading_pass_price }} a month for each seat.</b> Every seat needs the
+          {{ grading_pass_days }}-day month pass for unlimited grading and selling. You can pay for any
+          seat from the banner, or a seat can pay for itself.</li>
+      <li><b>A paid month to work.</b> A seat cannot grade or sell until its
+          {{ grading_pass_days }}-day month pass is paid. The banner shows each seat as Paid or
+          Not paid.</li>
+    </ul>
+  </section>
+  <p class="tiny">Each Google account holds a seat in one store at a time. See the
+     <a href="/terms">terms of use</a>.</p>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

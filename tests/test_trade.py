@@ -1,0 +1,1047 @@
+"""Tests for the trade page, score breakdowns, chat filter, seller fee and PayPal."""
+
+import base64
+import io
+import os
+import re
+from datetime import datetime, timedelta, timezone
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as web  # noqa: E402
+from grader import accounts, agreements, chat, pictures, profiles, sellers, usage  # noqa: E402
+
+
+def small_png() -> bytes:
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (6, 8), (30, 100, 170)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+class TradeTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._patch = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._patch.start()
+        self.addCleanup(self._patch.stop)
+        self.alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice",
+                      "picture": "https://example.com/a.png"}
+        self.bob = {"id": "bob-id", "email": "bob@example.com", "name": "Bob",
+                    "picture": "https://example.com/b.png"}
+        profiles.save_profile(self.alice)
+        profiles.save_profile(self.bob)
+        agreements.record(self.alice)
+        agreements.record(self.bob)
+        self.alice_key = profiles.key(self.alice["id"])
+        self.bob_key = profiles.key(self.bob["id"])
+
+    def client_for(self, user=None):
+        client = web.app.test_client()
+        if user:
+            with client.session_transaction() as sess:
+                sess["user"] = user
+                sess["agreed"] = agreements.JOIN_VERSION
+        return client
+
+    def add_card(self, user, photo_name="", for_sale=False):
+        payload = {
+            "game": "sports",
+            "set": "1986-87 Fleer",
+            "number": "57",
+            "name": "Michael Jordan",
+            "year": "1986-87",
+            "scale": "psa",
+            "grade": 9.0,
+            "side": "front",
+            "subgrades": {"centering": 9.5, "corners": 9.0, "edges": 9.0, "surface": 9.0},
+            "photo": photo_name,
+            "breakdown": {
+                "centering": {"left_pct": 48.0, "right_pct": 52.0, "top_pct": 50.0,
+                              "bottom_pct": 50.0, "deviation_x": 2.0, "deviation_y": 0.0,
+                              "frame_source": "photo"},
+                "corners": [{"id": "tl", "grade": 9.5}, {"id": "br", "grade": 9.0}],
+                "edges": [{"id": "top", "grade": 9.0}],
+                "surface": {"grade": 9.0, "count": 2, "specks": 1},
+                "summary": ["PSA-style report", "Corners TL 9.5"],
+            },
+        }
+        accounts.add(user["id"], dict(payload, side="back"), side="back")
+        front = accounts.add(user["id"], payload, side="front")[0]
+        if for_sale:
+            accounts.set_for_sale(user["id"], front["id"], True)
+        return next(row for row in accounts.read(user["id"]) if row["id"] == front["id"])
+
+    def test_chat_blocks_contact_details_and_allows_card_talk(self):
+        for good in ("Is the 1986-87 Fleer #57 still for sale?",
+                     "PSA 9 cert 12345678 looks good.",
+                     "What price do you want for this card?"):
+            self.assertEqual(chat.contact_reason(good), "", good)
+        for bad in ("email me at seller@example.com",
+                    "call me on 555-123-4567",
+                    "my number is 5551234567",
+                    "add me on discord",
+                    "whatsapp me",
+                    "name at gmail dot com",
+                    "see https://example.com/card",
+                    "follow @cardtrader",
+                    "send me your phone number"):
+            self.assertEqual(chat.contact_reason(bad), chat.CONTACT_ERROR, bad)
+            with self.assertRaises(ValueError):
+                chat.clean_text(bad)
+
+    def test_chat_routes_store_clean_messages_and_refuse_contact(self):
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+        # No trade link yet: chat is refused, and /chat goes back to Trade.
+        self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 404)
+        self.assertEqual(bob.get("/api/chat/%s" % self.alice_key).status_code, 404)
+        self.assertEqual(bob.post("/api/chat/%s" % self.alice_key,
+                                  json={"text": "Hello"}).status_code, 404)
+        res = alice.get("/chat")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/trade")
+
+        # Alice has a card for sale, so Bob can talk to her about the trade.
+        self.add_card(self.alice, for_sale=True)
+        res = bob.get("/chat?with=%s" % self.alice_key)
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("Back to Trade", html)
+        self.assertNotIn("Choose a person to chat with", html)
+        res = bob.post("/api/chat/%s" % self.alice_key, json={"text": "Hello about card #57"})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        body = res.get_json()
+        self.assertEqual(body["message"]["text"], "Hello about card #57")
+        self.assertTrue(body["message"]["mine"])
+
+        res = alice.get("/api/chat/%s" % self.bob_key)
+        self.assertEqual(res.status_code, 200)
+        messages = res.get_json()["messages"]
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]["name"], "Bob")
+        self.assertNotIn("email", messages[0])
+
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       json={"text": "Mail me at bob@example.com"})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Do not share email", res.get_json()["error"])
+        self.assertEqual(len(alice.get("/api/chat/%s" % self.bob_key).get_json()["messages"]), 1)
+        self.assertEqual(self.client_for().get("/api/chat/%s" % self.bob_key).status_code, 401)
+
+        # Alice sees the chat on the Trade page and can reply.
+        html = alice.get("/trade").get_data(as_text=True)
+        self.assertIn("Your chats", html)
+        self.assertIn("/chat?with=%s" % self.bob_key, html)
+
+        # The chat stays open after Alice takes the card off sale.
+        card = accounts.read(self.alice["id"])[0]
+        accounts.set_for_sale(self.alice["id"], card["id"], False)
+        self.assertEqual(bob.get("/api/chat/%s" % self.alice_key).status_code, 200)
+
+    def test_chat_is_allowed_between_buyer_and_seller_after_a_sale(self):
+        sellers.save_sale("SALEORDER123", {
+            "seller_key": self.alice_key, "buyer_key": self.bob_key,
+            "amount": "10.00", "paid_at": "2026-12-16T00:00:00Z"})
+        bob = self.client_for(self.bob)
+        self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 200)
+        self.assertEqual(bob.get("/api/chat/%s" % self.alice_key).status_code, 200)
+
+    def test_trade_page_is_public_and_shows_only_for_sale_cards(self):
+        raw = small_png()
+        saved = pictures.save(self.alice["id"], raw, "front")
+        card = self.add_card(self.alice, photo_name=saved.name)
+        alice = self.client_for(self.alice)
+        bob = self.client_for(self.bob)
+        anon = self.client_for()
+
+        # Unsold cards stay private, even from signed-in users.
+        res = anon.get("/trade")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertNotIn("Michael Jordan", html)
+        self.assertIn("No cards are for sale yet", html)
+        self.assertNotIn("alice@example.com", html)
+        self.assertNotIn("Michael Jordan", alice.get("/trade").get_data(as_text=True))
+        self.assertEqual(bob.get("/trade/photo/%s/%s" % (self.alice_key, saved.name)).status_code, 404)
+
+        # Alice can mark a card for sale before she pays the seller fee.
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            res = alice.post("/api/sell/%s" % card["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        body = res.get_json()
+        self.assertTrue(body["for_sale"])
+        self.assertTrue(body["fee_due"])
+        self.assertEqual(body["fee"]["fee_usd"], "15.00")
+        self.assertEqual(body["pay_url"], "/paypal/seller")
+        self.assertTrue(accounts.read(self.alice["id"])[0]["for_sale"])
+        self.assertFalse(sellers.is_paid(self.alice))
+
+        # Anyone can browse the for-sale card, without signing in.
+        res = anon.get("/trade")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        for text in ("Show More", "Show graded version", "Sign in to chat", "Michael Jordan",
+                     "1986-87 Fleer", "card for sale"):
+            self.assertIn(text, html)
+        self.assertNotIn("alice@example.com", html)
+        self.assertNotIn("Put in grader", html)
+        self.assertNotIn("Remove from sale", html)
+        self.assertIn("Contact details are hidden", html)
+
+        # The photo is public only while that card is for sale.
+        res = anon.get("/trade/photo/%s/%s" % (self.alice_key, saved.name))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data, raw)
+        res.close()
+        self.assertEqual(anon.get("/trade/photo/%s/other.png" % self.alice_key).status_code, 404)
+
+        # Bob signed in but unpaid sees the card and hidden contact details.
+        bob_html = bob.get("/trade").get_data(as_text=True)
+        self.assertIn("Michael Jordan", bob_html)
+        self.assertIn("bob@example.com", bob_html)       # own address is always visible
+        self.assertNotIn("alice@example.com", bob_html)   # Alice's address stays hidden
+        self.assertIn("Contact details are hidden", bob_html)
+
+        # Alice sees her own listing with owner tools.
+        alice_html = alice.get("/trade").get_data(as_text=True)
+        self.assertIn("Remove from sale", alice_html)
+        self.assertIn("Put in grader", alice_html)
+        self.assertIn("alice@example.com", alice_html)
+        self.assertNotIn("bob@example.com", alice_html)
+
+        # After payment the fee is skipped, and an unsold card leaves public view.
+        sellers.mark_paid(self.alice, "ORDER12345")
+        res = alice.post("/api/sell/%s" % card["id"], json={"for_sale": False})
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.get_json()["fee_due"])
+        self.assertFalse(accounts.read(self.alice["id"])[0]["for_sale"])
+        self.assertNotIn("Michael Jordan", anon.get("/trade").get_data(as_text=True))
+        self.assertEqual(anon.get("/trade/photo/%s/%s" % (self.alice_key, saved.name)).status_code, 404)
+
+        res = alice.post("/api/sell/%s" % card["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.get_json()["fee_due"])
+        self.assertIn("Paid this month", alice.get("/trade").get_data(as_text=True))
+
+    def test_contact_info_is_hidden_until_seller_fee_is_paid(self):
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+        anon = self.client_for()
+        self.add_card(self.bob, for_sale=True)
+        res = bob.post("/api/profile/contact", json={"contact": "Telegram: bobcard / 555-111-2222"})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Telegram: bobcard", profiles.read(self.bob["id"])["contact"])
+        profiles.set_paypal_email(self.bob, "bob-pay@example.com")
+
+        html = alice.get("/trade").get_data(as_text=True)
+        self.assertIn("Bob", html)
+        self.assertNotIn("bob@example.com", html)
+        self.assertNotIn("Telegram: bobcard", html)
+        self.assertNotIn("bob-pay@example.com", html)
+        anon_html = anon.get("/trade").get_data(as_text=True)
+        self.assertIn("Michael Jordan", anon_html)
+        self.assertNotIn("bob@example.com", anon_html)
+        self.assertNotIn("Telegram: bobcard", anon_html)
+        self.assertNotIn("bob-pay@example.com", anon_html)
+        sellers.mark_paid(self.alice, "ORDER12345")
+        html = alice.get("/trade").get_data(as_text=True)
+        self.assertIn("bob@example.com", html)
+        self.assertIn("Telegram: bobcard", html)
+        self.assertIn("bob-pay@example.com", html)
+        self.assertIn("<b>PayPal:</b>", html)
+        html = bob.get("/trade").get_data(as_text=True)
+        self.assertIn("Telegram: bobcard", html)
+
+    def test_paid_user_chat_shows_paypal_email_until_card_payments_open(self):
+        card = self.add_card(self.alice, for_sale=True)
+        accounts.set_details(self.alice["id"], card["id"], price="125.50")
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        bob = self.client_for(self.bob)
+        anon = self.client_for()
+        html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
+        self.assertNotIn("alice-pay@example.com", html)
+
+        sellers.mark_paid_key(self.bob_key)
+        html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
+        self.assertIn("alice-pay@example.com", html)
+        html = bob.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True)
+        self.assertIn("Pay the seller directly", html)
+        self.assertIn("alice-pay@example.com", html)
+        self.assertIn("business=alice-pay%40example.com", html)
+        self.assertIn("amount=125.50", html)
+        self.assertIn("qr-svg", html)
+        self.assertNotIn("alice-pay@example.com", anon.get("/trade").get_data(as_text=True))
+        self.assertNotIn("alice-pay@example.com",
+                         anon.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True))
+
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
+            html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
+        self.assertNotIn("alice-pay@example.com", html)
+
+    def test_paypal_direct_link_and_qr_code(self):
+        with unittest.mock.patch.dict(os.environ, {"PAYPAL_ENV": "live", "PAYPAL_API_BASE": ""}):
+            url = web.paypal.direct_pay_url("alice-pay@example.com", "125.50", "Card: Test #57")
+        self.assertTrue(url.startswith("https://www.paypal.com/cgi-bin/webscr?"))
+        for part in ("cmd=_xclick", "business=alice-pay%40example.com", "amount=125.50",
+                     "currency_code=USD", "item_name=Card%3A%20Test%20%2357"):
+            self.assertIn(part, url)
+        from grader import qr
+        svg = qr.svg(url, label="PayPal payment QR code for this card")
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn('aria-label="PayPal payment QR code for this card"', svg)
+        self.assertIn('<path d="M', svg)
+        self.assertNotEqual(qr.svg("https://example.test/a"), qr.svg("https://example.test/b"))
+        with self.assertRaises(ValueError):
+            qr.svg("x" * 500)
+
+    def test_list_page_has_show_more_and_graded_preview(self):
+        raw = small_png()
+        saved = pictures.save(self.alice["id"], raw, "front")
+        card = self.add_card(self.alice, photo_name=saved.name)
+        alice = self.client_for(self.alice)
+        res = alice.get("/list")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        for text in ("Show More", "Show graded version", "Put in grader", "Sell this card",
+                     "id=\"fee-modal\"", "/?card=%s" % card["id"], "Michael Jordan",
+                     "48.0% / 52.0%"):
+            self.assertIn(text, html)
+        res = alice.get("/my-photo/%s" % saved.name)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data, raw)
+        res.close()
+        self.assertEqual(self.client_for(self.bob).get("/my-photo/%s" % saved.name).status_code, 404)
+
+    def test_saved_card_route_keeps_photo_and_breakdown(self):
+        alice = self.client_for(self.alice)
+        raw = small_png()
+        data_url = "data:image/png;base64," + base64.b64encode(raw).decode()
+        res = alice.post("/api/list", json={"card": {
+            "name": "Test Card", "number": "1", "set": "Base", "year": "1990",
+            "game": "pokemon", "side": "front", "scale": "bgs", "grade": 9.5,
+            "subgrades": {"centering": 9.5}, "photo": "saved.png",
+            "breakdown": {"centering": {"left_pct": 50.0, "right_pct": 50.0}},
+        }, "side": "front", "scale": "bgs", "grade": 9.5,
+            "subgrades": {"centering": 9.5}})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        card = res.get_json()["cards"][0]
+        self.assertEqual(card["photo"], "saved.png")
+        self.assertEqual(card["breakdown"]["centering"]["left_pct"], 50.0)
+        self.assertFalse(card["for_sale"])
+        # A visitor who is not signed in gets the archive of their own browser.
+        guest = self.client_for().get("/api/list")
+        self.assertEqual(guest.status_code, 200)
+        self.assertEqual(guest.get_json()["cards"], [])
+
+    def test_saved_card_keeps_its_guide_for_grading_again(self):
+        alice = self.client_for(self.alice)
+        guide = {
+            "quad": [[10.5, 20.25], [300.5, 21], [299.75, 420.5], [11, 419.5]],
+            "exact": True,
+            "bow": [0.0, 1.5, -2.0, 0.5],
+            "margin": 6,
+            "frame": {"left": 62.5, "right": 74.0, "top": 70.25, "bottom": 88.0},
+        }
+        res = alice.post("/api/list", json={"card": {
+            "name": "Test Card", "number": "7", "set": "Base", "year": "1999",
+            "game": "pokemon", "side": "front", "scale": "bgs", "grade": 9.0,
+            "subgrades": {"centering": 9.0}, "guide": guide,
+        }, "side": "front", "scale": "bgs", "grade": 9.0,
+            "subgrades": {"centering": 9.0}})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        card = res.get_json()["cards"][0]
+        self.assertEqual(card["guide"]["quad"][1], [300.5, 21.0])
+        self.assertEqual(card["guide"]["exact"], True)
+        self.assertEqual(card["guide"]["margin"], 6.0)
+        self.assertEqual(card["guide"]["bow"], [0.0, 1.5, -2.0, 0.5])
+        self.assertEqual(card["guide"]["frame"],
+                         {"left": 62.5, "right": 74.0, "top": 70.25, "bottom": 88.0})
+        again = alice.get("/api/list").get_json()["cards"][0]
+        self.assertEqual(again["guide"], card["guide"])
+
+    def test_saved_guide_keeps_the_automatic_outline_and_drops_bad_values(self):
+        base = {"name": "Guide Card", "set": "Base", "game": "pokemon", "side": "front"}
+        auto = accounts.add(self.alice["id"], dict(base, number="8", guide={
+            "frame": {"left": 10, "right": 900, "top": 20, "bottom": 1400},
+        }), side="front")[0]
+        self.assertEqual(auto["guide"],
+                         {"frame": {"left": 10.0, "right": 900.0, "top": 20.0, "bottom": 1400.0}})
+        bad = accounts.add(self.alice["id"], dict(base, number="9",
+                                                  guide={"quad": [[1, 2], [3, 4]]}), side="front")[0]
+        self.assertIsNone(bad["guide"])
+        partial = accounts.add(self.alice["id"], dict(base, number="10", guide={
+            "quad": [[1, 2], [3, 4], [5, 6], [7, 8]], "exact": True, "detect": "surface",
+            "margin": 99, "bow": ["x", 0, 0, 0],
+            "frame": {"left": 10, "right": -5, "top": 20, "bottom": 30},
+        }), side="front")[0]
+        self.assertEqual(partial["guide"],
+                         {"quad": [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]],
+                          "exact": True, "detect": "surface"})
+        kept = accounts.add(self.alice["id"], dict(base, number="10"), side="front")[0]
+        self.assertEqual(kept["guide"], partial["guide"])
+
+    def test_paypal_seller_route_starts_the_month_pass_and_unlocks_selling(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                          return_value={"id": "ORDERPAY123", "approve_url": "https://paypal.test/approve"}) as create, \
+                unittest.mock.patch.object(web.paypal, "capture_order",
+                                          return_value={"status": "COMPLETED"}) as capture:
+            res = bob.get("/paypal/seller")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://paypal.test/approve")
+            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][1], "30 days of grading and selling")
+            order = sellers.read_order("ORDERPAY123")
+            self.assertEqual(order["purpose"], "pass")
+            self.assertEqual(order["back"], "trade")
+            self.assertEqual(order["user_key"], self.bob_key)
+
+            res = bob.get("/paypal/return?token=ORDERPAY123")
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("/trade?pay=success", res.headers["Location"])
+            capture.assert_called_once_with("ORDERPAY123")
+            self.assertTrue(sellers.is_paid(self.bob))
+            status = usage.status(self.bob)
+            self.assertTrue(status["pass_active"])
+            self.assertEqual(status["pass_days_left"], 30)
+            self.assertIsNone(sellers.read_order("ORDERPAY123"))
+
+            res = bob.get("/paypal/seller")
+            self.assertIn("/trade?pay=already", res.headers["Location"])
+            html = bob.get("/trade?pay=success").get_data(as_text=True)
+            self.assertIn("Payment received. Selling is unlocked.", html)
+
+    def test_old_pending_seller_order_still_marks_legacy_month_paid(self):
+        bob = self.client_for(self.bob)
+        sellers.save_order({"order_id": "ORDERLEGAL1", "user_key": self.bob_key,
+                            "purpose": "seller", "amount": "15.00", "month": "2026-12"})
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "capture_order",
+                                          return_value={"status": "COMPLETED"}):
+            res = bob.get("/paypal/return?token=ORDERLEGAL1")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/trade?pay=success", res.headers["Location"])
+        self.assertTrue(sellers.month_paid(self.bob))
+        self.assertTrue(sellers.is_paid(self.bob))
+        self.assertFalse(usage.status(self.bob)["pass_active"])
+
+    def test_paypal_cancel_for_trade_pass_returns_to_trade(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                          return_value={"id": "ORDERCAN1", "approve_url": "https://paypal.test/c"}):
+            res = bob.get("/paypal/seller")
+            self.assertEqual(res.status_code, 302)
+        res = bob.get("/paypal/cancel?token=ORDERCAN1")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/trade?pay=cancel")
+        self.assertIsNone(sellers.read_order("ORDERCAN1"))
+        self.assertFalse(sellers.is_paid(self.bob))
+
+    def test_paypal_return_refuses_another_users_order(self):
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+        sellers.save_order({"order_id": "ORDEROTHER1", "user_key": self.bob_key,
+                            "purpose": "seller", "amount": "15.00", "month": "2026-12"})
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "capture_order") as capture:
+            res = alice.get("/paypal/return?token=ORDEROTHER1")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("pay=error", res.headers["Location"])
+        capture.assert_not_called()
+        self.assertFalse(sellers.is_paid(self.alice))
+
+    def test_paypal_pass_payment_credits_30_days_and_selling(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                          return_value={"id": "ORDERPASS123", "approve_url": "https://paypal.test/pass"}) as create, \
+                unittest.mock.patch.object(web.paypal, "capture_order",
+                                          return_value={"status": "COMPLETED"}), \
+                unittest.mock.patch.object(web.paypal, "api_base", return_value="https://api-m.paypal.com"):
+            res = bob.get("/paypal/pass")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][1], "30 days of grading and selling")
+            order = sellers.read_order("ORDERPASS123")
+            self.assertEqual(order["purpose"], "pass")
+            res = bob.get("/paypal/return?token=ORDERPASS123")
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("pay=pass", res.headers["Location"])
+            self.assertIsNone(sellers.read_order("ORDERPASS123"))
+        status = usage.status(self.bob)
+        self.assertTrue(status["unlimited"])
+        self.assertTrue(status["pass_active"])
+        self.assertEqual(status["unlimited_reason"], "pass")
+        self.assertEqual(status["pass_days_left"], usage.PASS_DAYS)
+        self.assertEqual(usage.PASS_DAYS, 30)
+        self.assertIsNone(status["remaining_seconds"])
+        # The same payment unlocks selling.
+        self.assertTrue(sellers.is_paid(self.bob))
+        self.assertTrue(sellers.status(self.bob)["plan_active"])
+
+    def test_paypal_minutes_path_is_alias_for_grading_pass(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                          return_value={"id": "ORDERALIAS123", "approve_url": "https://paypal.test/pass"}) as create:
+            res = bob.get("/paypal/minutes")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://paypal.test/pass")
+            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(sellers.read_order("ORDERALIAS123")["purpose"], "pass")
+
+    def test_paypal_pass_without_paypal_uses_pay_url(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=False), \
+                unittest.mock.patch.dict(os.environ, {"CARDER_PAY_URL": "https://pay.example/15days"}):
+            res = bob.get("/paypal/pass")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://pay.example/15days")
+
+    def test_pay_page_shows_one_15_dollar_month_pass_with_selling(self):
+        anon = self.client_for()
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            res = anon.get("/pay")
+            self.assertEqual(res.status_code, 200)
+            html = res.get_data(as_text=True)
+            plain = " ".join(html.split())
+            for text in ("Pay $15 for one month of grading and selling",
+                         "30 days of grading and selling",
+                         "No tokens. For $15 you get unlimited time on the site, every day, for 30 days.",
+                         "Included in the month pass",
+                         "site-footer", "/login?next=/paypal/pass",
+                         "Sign in with Google first"):
+                self.assertIn(text, plain)
+            self.assertIn("/login?next=/paypal/pass", html)
+            self.assertIn('id="pay-pass"', html)
+            self.assertNotIn("Seller fee", plain)
+            self.assertNotIn("next=/paypal/seller", html)
+            self.assertEqual(html.count('id="pay-pass"'), 1)
+            html = bob.get("/pay").get_data(as_text=True)
+            self.assertIn('href="/paypal/pass"', html)
+            self.assertNotIn('href="/paypal/seller"', html)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=False), \
+                unittest.mock.patch.dict(os.environ, {"CARDER_PAY_URL": "https://pay.example/15"}):
+            html = anon.get("/pay").get_data(as_text=True)
+            self.assertEqual(html.count('href="https://pay.example/15"'), 1)
+            self.assertNotIn("Sign in with Google first", html)
+        usage.credit_pass(self.bob)
+        html = bob.get("/pay").get_data(as_text=True)
+        self.assertIn("Your pass is active until", html)
+        self.assertNotIn("Your seller month is paid for", html)
+        sellers.mark_paid(self.alice, "ORDERPAID1")
+        html = alice.get("/pay").get_data(as_text=True)
+        self.assertIn("Your seller month is paid for", html)
+        self.assertIn("Grading and selling are unlocked until the month ends", html)
+
+    def test_signed_out_payment_returns_to_paypal_after_sign_in(self):
+        anon = self.client_for()
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            self.assertEqual(anon.get("/paypal/pass").headers["Location"],
+                             "/login?next=/paypal/pass")
+            self.assertEqual(anon.get("/paypal/seller").headers["Location"],
+                             "/login?next=/paypal/seller")
+        with unittest.mock.patch.object(web.googleauth, "configured", return_value=True), \
+                unittest.mock.patch.object(web.googleauth, "login_url",
+                                           return_value="https://google.test/auth"):
+            page = anon.get("/login?next=/paypal/seller")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Sign in with Google", page.get_data(as_text=True))
+            res = anon.get("/auth/google")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://google.test/auth")
+            with anon.session_transaction() as sess:
+                state = sess["oauth_state"]
+            with unittest.mock.patch.object(web.googleauth, "read_code",
+                                            return_value=self.bob):
+                res = anon.get("/auth/google/callback?state=%s&code=CODE1" % state)
+        self.assertEqual(res.headers["Location"], "/paypal/seller")
+        other = self.client_for()
+        with unittest.mock.patch.object(web.googleauth, "configured", return_value=True), \
+                unittest.mock.patch.object(web.googleauth, "login_url",
+                                           return_value="https://google.test/auth"):
+            other.get("/login?next=//evil.test")
+            other.get("/auth/google")
+            with other.session_transaction() as sess:
+                state = sess["oauth_state"]
+            with unittest.mock.patch.object(web.googleauth, "read_code",
+                                            return_value=self.alice):
+                res = other.get("/auth/google/callback?state=%s&code=CODE2" % state)
+        self.assertEqual(res.headers["Location"], "/list")
+
+    def test_old_pending_minute_order_still_credits_legacy_minutes(self):
+        bob = self.client_for(self.bob)
+        sellers.save_order({"order_id": "ORDEROLD123", "user_key": self.bob_key,
+                            "purpose": "minutes", "amount": "5.00", "month": "2026-12"})
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "capture_order",
+                                          return_value={"status": "COMPLETED"}), \
+                unittest.mock.patch.object(web.paypal, "api_base", return_value="https://api-m.paypal.com"):
+            res = bob.get("/paypal/return?token=ORDEROLD123")
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("pay=minutes", res.headers["Location"])
+        self.assertGreaterEqual(usage.status(self.bob)["paid_seconds"], 6000.0)
+
+    def test_unknown_or_wrong_pass_order_is_refused_before_capture(self):
+        bob = self.client_for(self.bob)
+        for order_id, purpose, amount in (
+            ("ORDERWEIRD1", "weird", "15.00"),
+            ("ORDERPASSBAD", "pass", "14.00"),
+        ):
+            sellers.save_order({"order_id": order_id, "user_key": self.bob_key,
+                                "purpose": purpose, "amount": amount, "month": "2026-12"})
+            with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                    unittest.mock.patch.object(web.paypal, "capture_order") as capture:
+                res = bob.get("/paypal/return?token=" + order_id)
+                self.assertEqual(res.status_code, 302)
+                self.assertIn("pay=error", res.headers["Location"])
+                capture.assert_not_called()
+
+    def test_seller_protection_page_is_public(self):
+        anon = self.client_for()
+        res = anon.get("/seller-protection")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        for text in ("Seller protection with PayPal", "Goods and Services",
+                     "Friends and Family", "Resolution Center", "not as described",
+                     "paypal.com/us/legalhub/seller-protection", "not a switch"):
+            self.assertIn(text, html)
+        self.assertIn("/seller-protection", anon.get("/trade").get_data(as_text=True))
+        self.assertIn("/seller-protection", self.client_for(self.alice).get("/list").get_data(as_text=True))
+        self.assertIn("/seller-protection", anon.get("/terms").get_data(as_text=True))
+
+    def test_public_trade_and_private_chat(self):
+        anon = self.client_for()
+        res = anon.get("/trade")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Trade and chat", res.get_data(as_text=True))
+        self.assertEqual(anon.get("/chat").status_code, 302)
+        self.assertIn("/login", anon.get("/chat").headers["Location"])
+        alice = self.client_for(self.alice)
+        res = alice.get("/chat")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/trade")
+        self.assertNotIn('href="/chat"', alice.get("/guide").get_data(as_text=True))
+        self.assertEqual(anon.post("/api/sell/abc", json={"for_sale": True}).status_code, 401)
+        self.assertEqual(anon.post("/api/profile/contact", json={"contact": "x"}).status_code, 401)
+        self.assertEqual(anon.get("/api/chat/%s" % self.alice_key).status_code, 401)
+
+    def test_seller_can_mark_card_sold_after_direct_paypal_payment(self):
+        card = self.add_card(self.alice, for_sale=True)
+        accounts.set_details(self.alice["id"], card["id"], price="125.50")
+        alice = self.client_for(self.alice)
+        bob = self.client_for(self.bob)
+        anon = self.client_for()
+
+        # The owner sees the control on My list, Trade and the card page.
+        for path in ("/list", "/trade",
+                     "/trade/card/%s/%s" % (self.alice_key, card["id"])):
+            html = alice.get(path).get_data(as_text=True)
+            self.assertIn("Mark as sold", html, path)
+            self.assertIn("mark-sold-btn", html, path)
+
+        # Signed-out visitors and other users cannot mark it sold.
+        self.assertEqual(anon.post("/api/card/sold/%s" % card["id"]).status_code, 401)
+        self.assertEqual(bob.post("/api/card/sold/%s" % card["id"]).status_code, 404)
+        self.assertTrue(accounts.get_by_key(self.alice_key, card["id"])["for_sale"])
+
+        # The seller marks it sold after a direct PayPal payment.
+        res = alice.post("/api/card/sold/%s" % card["id"], json={})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertTrue(res.get_json()["ok"])
+        saved = accounts.get_by_key(self.alice_key, card["id"])
+        self.assertFalse(saved["for_sale"])
+        self.assertEqual(saved["sold"]["method"], "direct")
+        self.assertEqual(saved["sold"]["amount"], "125.50")
+        self.assertTrue(saved["sold"]["paid_at"])
+
+        # It leaves public Trade and Search, and the public card page.
+        self.assertNotIn("Michael Jordan", anon.get("/trade").get_data(as_text=True))
+        self.assertNotIn("Michael Jordan", anon.get("/search").get_data(as_text=True))
+        self.assertEqual(anon.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).status_code, 404)
+
+        # The seller sees the sold state, and the control is gone.
+        html = alice.get("/list").get_data(as_text=True)
+        self.assertIn("Sold", html)
+        self.assertNotIn("mark-sold-btn", html)
+        html = alice.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True)
+        self.assertIn("Sold", html)
+        self.assertIn("for $125.50", html)
+        self.assertIn("Marked sold by the seller after a direct PayPal payment.", html)
+        self.assertNotIn("mark-sold-btn", html)
+
+        # A second request does not overwrite the sale record.
+        res = alice.post("/api/card/sold/%s" % card["id"], json={})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("already marked sold", res.get_json()["error"])
+
+        # A card with no price can be marked sold too, with no bad amount.
+        bare = self.add_card(self.bob, for_sale=True)
+        res = bob.post("/api/card/sold/%s" % bare["id"], json={})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved_bare = accounts.get_by_key(self.bob_key, bare["id"])
+        self.assertEqual(saved_bare["sold"]["amount"], "")
+        html = bob.get("/trade/card/%s/%s" % (self.bob_key, bare["id"])).get_data(as_text=True)
+        self.assertIn("Sold on", html)
+        self.assertNotIn("for $0.00", html)
+        self.assertIn("Marked sold by the seller after a direct PayPal payment.", html)
+
+        # A card that is not for sale cannot be marked sold this way.
+        hidden = accounts.add(self.alice["id"], {
+            "game": "sports", "set": "1986-87 Fleer", "number": "999",
+            "name": "Hidden Card", "year": "1986-87", "scale": "psa",
+            "grade": 9.0, "side": "front", "for_sale": False,
+        }, side="front")[0]
+        res = alice.post("/api/card/sold/%s" % hidden["id"], json={})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("put the card up for sale", res.get_json()["error"])
+
+    def test_trade_information_email_button_needs_paid_seller_fee(self):
+        card = self.add_card(self.alice, for_sale=True)
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+        anon = self.client_for()
+        card_url = "/trade/card/%s/%s" % (self.alice_key, card["id"])
+        chat_url = "/chat?with=%s" % self.alice_key
+        mail_link = 'href="mailto:alice@example.com"'
+
+        # Unpaid Bob sees Trade information, but it is locked: no email, no button.
+        for path in ("/trade", card_url, chat_url):
+            html = bob.get(path).get_data(as_text=True)
+            self.assertIn("Trade information", html, path)
+            self.assertIn("The $15 month pass includes Trade information: 30 days of unlimited grading and selling.", html, path)
+            self.assertIn('href="/pay"', html, path)
+            if path == card_url:
+                self.assertNotIn("pay-seller-btn", html)
+            self.assertIn("trade-info-box", html, path)
+            self.assertNotIn(mail_link, html, path)
+            self.assertNotIn("trade-email-btn", html, path)
+            self.assertNotIn("Email Alice", html, path)
+
+        # Visitors who are not signed in cannot see the email or the button.
+        for path in ("/trade", card_url):
+            html = anon.get(path).get_data(as_text=True)
+            self.assertIn("Trade information", html, path)
+            self.assertNotIn(mail_link, html, path)
+            self.assertNotIn("trade-email-btn", html, path)
+        self.assertEqual(anon.get(chat_url).status_code, 302)
+
+        # The owner does not get an Email button for their own card or listing.
+        html = alice.get(card_url).get_data(as_text=True)
+        self.assertNotIn("trade-email-btn", html)
+        self.assertIn("alice@example.com", html)
+        html = alice.get("/trade").get_data(as_text=True)
+        self.assertNotIn("trade-email-btn", html)
+
+        # A seller fee paid for an earlier month does not unlock Trade information.
+        last_month = datetime.now(timezone.utc).replace(day=1) - timedelta(days=1)
+        sellers.mark_paid_key(self.bob_key, "OLDORDER", now=last_month)
+        for path in ("/trade", card_url, chat_url):
+            html = bob.get(path).get_data(as_text=True)
+            self.assertNotIn(mail_link, html, path)
+            self.assertNotIn("trade-email-btn", html, path)
+            self.assertIn("The $15 month pass includes Trade information: 30 days of unlimited grading and selling.", html, path)
+
+        # After Bob pays the $15 seller fee for this month, Trade information
+        # opens on Trade, the card page and the chat with email buttons.
+        sellers.mark_paid_key(self.bob_key)
+        html = bob.get("/trade").get_data(as_text=True)
+        self.assertIn("Trade information", html)
+        self.assertIn(mail_link, html)
+        self.assertIn("trade-email-btn", html)
+        self.assertIn(">Email Alice</a>", html)
+        self.assertIn("alice@example.com", html)
+        html = bob.get(card_url).get_data(as_text=True)
+        self.assertIn("Trade information", html)
+        self.assertIn(mail_link, html)
+        self.assertIn("trade-email-btn", html)
+        self.assertIn(">Email Alice</a>", html)
+        html = bob.get(chat_url).get_data(as_text=True)
+        self.assertIn("Trade information", html)
+        self.assertIn(mail_link, html)
+        self.assertIn("trade-email-btn", html)
+        self.assertIn(">Email Alice</a>", html)
+        self.assertNotIn("The $15 month pass includes Trade information", html)
+
+        # The email button stays when card payments go live, but the seller's
+        # PayPal email is hidden again on all three pages.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
+            for path in ("/trade", card_url, chat_url):
+                html = bob.get(path).get_data(as_text=True)
+                self.assertIn("Trade information", html, path)
+                self.assertIn(mail_link, html, path)
+                self.assertIn("trade-email-btn", html, path)
+                self.assertNotIn("alice-pay@example.com", html, path)
+
+        # Visitors still get nothing after Bob pays.
+        for path in ("/trade", card_url):
+            html = anon.get(path).get_data(as_text=True)
+            self.assertNotIn(mail_link, html, path)
+            self.assertNotIn("trade-email-btn", html, path)
+
+    def test_owner_has_unlimited_selling(self):
+        owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        card = self.add_card(self.alice, for_sale=True)
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        client = self.client_for(owner)
+        self.assertTrue(sellers.is_paid(owner))
+        status = sellers.status(owner)
+        self.assertTrue(status["paid"])
+        self.assertTrue(status["owner"])
+        self.assertFalse(status["plan_active"])
+        # Contact details are visible on Trade, the card page and chat.
+        for path in ("/trade", "/trade/card/%s/%s" % (self.alice_key, card["id"]),
+                     "/chat?with=%s" % self.alice_key):
+            html = client.get(path).get_data(as_text=True)
+            self.assertIn("alice@example.com", html, path)
+        html = client.get("/trade").get_data(as_text=True)
+        self.assertIn("trade-email-btn", html)
+        self.assertIn("Owner · unlimited", html)
+        html = client.get("/dashboard").get_data(as_text=True)
+        self.assertIn("Your owner account has unlimited grading and selling", html)
+        self.assertIn("Owner · unlimited", html)
+        # Listing a card skips the pass popup.
+        own = self.add_card(owner)
+        res = client.post("/api/sell/%s" % own["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertFalse(res.get_json()["fee_due"])
+        self.assertTrue(res.get_json()["seller"]["owner"])
+        # The Pay page shows the owner status and no pay button.
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            html = client.get("/pay").get_data(as_text=True)
+        plain = " ".join(html.split())
+        self.assertIn("Your owner account has unlimited grading and selling", plain)
+        self.assertNotIn("Press the button to open PayPal", plain)
+        self.assertNotIn('id="pay-pass"', html)
+        # The payment routes do not charge the owner or start an order.
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order") as create:
+            res = client.get("/paypal/seller")
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("/trade?pay=already", res.headers["Location"])
+            res = client.get("/paypal/pass")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/?pay=owner")
+            create.assert_not_called()
+        html = client.get("/?pay=owner").get_data(as_text=True)
+        self.assertIn("Your owner account has unlimited grading and selling", html)
+
+    def test_month_pass_includes_selling(self):
+        card = self.add_card(self.alice, for_sale=True)
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        bob = self.client_for(self.bob)
+        self.assertNotIn("alice@example.com", bob.get("/trade").get_data(as_text=True))
+        usage.credit_pass(self.bob)
+        html = bob.get("/trade").get_data(as_text=True)
+        self.assertIn("alice@example.com", html)
+        self.assertIn("trade-email-btn", html)
+        html = bob.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True)
+        self.assertIn("alice-pay@example.com", html)
+        html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
+        self.assertIn("alice@example.com", html)
+        # Listing a card skips the pass popup while the pass is active.
+        own = self.add_card(self.bob)
+        res = bob.post("/api/sell/%s" % own["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        body = res.get_json()
+        self.assertFalse(body["fee_due"])
+        self.assertTrue(body["seller"]["plan_active"])
+        self.assertTrue(body["seller"]["paid"])
+
+    def test_trade_info_paypal_button_uses_seller_paypal_email_until_payments_open(self):
+        card = self.add_card(self.alice, for_sale=True)
+        accounts.set_details(self.alice["id"], card["id"], price="125.50")
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+        anon = self.client_for()
+        card_url = "/trade/card/%s/%s" % (self.alice_key, card["id"])
+        chat_url = "/chat?with=%s" % self.alice_key
+
+        # With no amount, the PayPal link lets the buyer enter the amount.
+        with unittest.mock.patch.dict(os.environ, {"PAYPAL_ENV": "live", "PAYPAL_API_BASE": ""}):
+            url = web.paypal.direct_pay_url("alice-pay@example.com")
+            url_price = web.paypal.direct_pay_url("alice-pay@example.com", "125.50", "Card: Test")
+        self.assertTrue(url.startswith("https://www.paypal.com/cgi-bin/webscr?"))
+        for part in ("cmd=_xclick", "business=alice-pay%40example.com", "currency_code=USD"):
+            self.assertIn(part, url)
+        self.assertNotIn("amount=", url)
+        self.assertIn("amount=125.50", url_price)
+        self.assertEqual(web.paypal.direct_pay_url("", "10.00"), "")
+
+        def paypal_href(html):
+            match = re.search(r'class="[^"]*trade-paypal-btn[^"]*"[^>]*href="([^"]+)"', html)
+            self.assertIsNotNone(match)
+            return match.group(1).replace("&amp;", "&")
+
+        # Before Bob pays, no PayPal button on Trade, chat or the card page.
+        for path in ("/trade", chat_url, card_url):
+            html = bob.get(path).get_data(as_text=True)
+            self.assertNotIn("trade-paypal-btn", html, path)
+            self.assertNotIn("Pay with PayPal", html, path)
+            self.assertNotIn("business=alice-pay", html, path)
+
+        sellers.mark_paid_key(self.bob_key)
+        for path in ("/trade", chat_url):
+            html = bob.get(path).get_data(as_text=True)
+            self.assertIn("Trade information", html, path)
+            self.assertIn("trade-paypal-btn", html, path)
+            self.assertIn("Pay with PayPal", html, path)
+            self.assertIn("PayPal Goods and Services, not Friends and Family", html, path)
+            href = paypal_href(html)
+            self.assertTrue(href.startswith("https://www.paypal.com/cgi-bin/webscr?"), path)
+            for part in ("cmd=_xclick", "business=alice-pay%40example.com", "currency_code=USD"):
+                self.assertIn(part, href, path)
+            self.assertNotIn("amount=", href, path)
+            self.assertIn('target="_blank"', html, path)
+            self.assertIn('rel="noopener"', html, path)
+        self.assertIn('aria-label="Pay Alice with PayPal"', bob.get("/trade").get_data(as_text=True))
+
+        # The card page keeps its card-price link and QR, with no generic button.
+        html = bob.get(card_url).get_data(as_text=True)
+        self.assertNotIn("trade-paypal-btn", html)
+        self.assertIn("business=alice-pay%40example.com", html)
+        self.assertIn("amount=125.50", html)
+
+        # The owner and visitors do not get a PayPal button.
+        for client, path in ((alice, "/trade"), (anon, "/trade"), (anon, card_url)):
+            html = client.get(path).get_data(as_text=True)
+            self.assertNotIn("trade-paypal-btn", html, path)
+
+        # With no PayPal email saved, no PayPal button shows; Email stays.
+        profiles.set_paypal_email(self.alice, "")
+        for path in ("/trade", chat_url):
+            html = bob.get(path).get_data(as_text=True)
+            self.assertNotIn("trade-paypal-btn", html, path)
+            self.assertNotIn("Pay with PayPal", html, path)
+            self.assertIn("trade-email-btn", html, path)
+
+        # When card payments go live, the PayPal email and button are hidden.
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
+            for path in ("/trade", chat_url):
+                html = bob.get(path).get_data(as_text=True)
+                self.assertNotIn("trade-paypal-btn", html, path)
+                self.assertNotIn("Pay with PayPal", html, path)
+                self.assertNotIn("alice-pay@example.com", html, path)
+                self.assertNotIn("business=alice-pay", html, path)
+                self.assertIn("trade-email-btn", html, path)
+
+    def test_terms_and_privacy_give_limited_photo_display_permission(self):
+        anon = self.client_for()
+        terms = " ".join(anon.get("/terms").get_data(as_text=True).split())
+        self.assertIn('id="photo-permission"', terms)
+        self.assertIn("45 free minutes", terms)
+        self.assertIn("$15 and gives 30 days of unlimited grading and selling", terms)
+        self.assertIn('href="/pay"', terms)
+        self.assertIn("opens a PayPal payment page", terms)
+        self.assertIn("A live counter in the top bar shows the time left today", terms)
+        self.assertIn("while the camera is open, while you use the centering tool", terms)
+        self.assertIn("works like an alarm clock and rings when the free time is used", terms)
+        for text in ("Your photo permission", "You keep whatever ownership and copyright you have",
+                     "does not transfer ownership of your photo",
+                     "limited, non-exclusive, royalty-free, worldwide license",
+                     "store, copy, resize, crop and display",
+                     "public <a href=\"/trade\">Trade page</a>",
+                     "in <a href=\"/search\">card search</a> results",
+                     "card's own scrutiny page", "to show the card for sale",
+                     "promote this site and its Trade page",
+                     "ads, social media posts, banners, emails and previews",
+                     "We keep a record of the date and the terms version of this permission",
+                     "We do not sell the photo, license it to anyone else as a separate product, or use it for an unrelated product or service",
+                     "Anyone can view, screenshot, download or copy a public photo",
+                     "Ends when the listing ends",
+                     "take the card off sale, mark it sold, remove the card from your list",
+                     "We also stop using the photo in new promotion",
+                     "Copies already published or shared may stay online or in archives",
+                     "Removing a card from your list stops its public display, but does not delete the stored photo",
+                     "The stored photo stays with your account until you ask us to delete it",
+                     "You can withdraw this permission at any time",
+                     "you took the photo yourself",
+                     "legal right and permission from its owner",
+                     "You are responsible for a claim",
+                     "before this permission included promotion, we will ask you to confirm this wider permission"):
+            self.assertIn(text, terms)
+
+        privacy = " ".join(anon.get("/privacy").get_data(as_text=True).split())
+        self.assertIn("45 free minutes each day", privacy)
+        self.assertIn("$15 for 30 days of grading and selling", privacy)
+        self.assertIn("Month pass and payment records", privacy)
+        self.assertIn("camera time, centering-tool time and grading load time", privacy)
+        self.assertIn("you go to PayPal's payment page", privacy)
+        self.assertIn('id="photo-permission"', privacy)
+        for text in ("Your photo and permission",
+                     "You keep whatever ownership and copyright you have in your card photos",
+                     "limited, non-exclusive, royalty-free, worldwide permission",
+                     "store, copy, resize, crop and display",
+                     "to show the card for sale", "promote this site and its Trade page",
+                     "ads, social media posts, banners, emails and previews",
+                     "We do not sell the photo, license it to anyone else as a separate product, or use it for an unrelated product or service",
+                     "we keep a record of the date and terms version of your photo permission",
+                     "visitors can screenshot, download or copy a public photo",
+                     "We then stop showing the photo on the public pages and stop using it in new promotion",
+                     "Copies already published or shared may stay online or in archives",
+                     "social media or ad platform",
+                     "Removing a card from your list stops its public display, but does not delete the stored photo",
+                     "You can withdraw it at any time", "marking it sold",
+                     "/terms#photo-permission"):
+            self.assertIn(text, privacy)
+
+        # My list shows the notice with links to both pages before a card is listed.
+        card = self.add_card(self.alice)
+        alice = self.client_for(self.alice)
+        listing = " ".join(alice.get("/list").get_data(as_text=True).split())
+        self.assertIn("/terms#photo-permission", listing)
+        self.assertIn("/privacy#photo-permission", listing)
+        self.assertIn("to promote this site and its Trade page", listing)
+        self.assertIn("you confirm that you took the photo or have the right to share it", listing)
+        self.assertIn("You keep whatever ownership and copyright you have in your photo", listing)
+
+        # Listing a card records the photo permission; taking it off sale ends it
+        # but keeps the record.
+        self.assertNotIn("photo_permission", accounts.read(self.alice["id"])[0])
+        res = alice.post("/api/sell/%s" % card["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved = accounts.read(self.alice["id"])[0]
+        self.assertTrue(saved["for_sale"])
+        self.assertEqual(saved["photo_permission"]["version"], accounts.PHOTO_PERMISSION_VERSION)
+        self.assertTrue(saved["photo_permission"]["accepted_at"])
+        self.assertTrue(saved["photo_permission"]["active"])
+        self.assertTrue(accounts.promotion_allowed(saved))
+
+        # Re-saving the card keeps the listing and its photo permission record.
+        self.add_card(self.alice)
+        saved = accounts.read(self.alice["id"])[0]
+        self.assertTrue(saved["for_sale"])
+        self.assertTrue(saved["photo_permission"]["active"])
+        self.assertTrue(accounts.promotion_allowed(saved))
+
+        # An older permission version does not allow promotion.
+        old = dict(saved)
+        old["photo_permission"] = dict(saved["photo_permission"], version="2026-12-16")
+        self.assertFalse(accounts.promotion_allowed(old))
+
+        res = alice.post("/api/sell/%s" % card["id"], json={"for_sale": False})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved = accounts.read(self.alice["id"])[0]
+        self.assertFalse(saved["for_sale"])
+        self.assertFalse(saved["photo_permission"]["active"])
+        self.assertTrue(saved["photo_permission"]["accepted_at"])
+        self.assertFalse(accounts.promotion_allowed(saved))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>My list — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% from "_card.html" import card_item %}
+{% include "_nav.html" %}
+
+<main class="daily-main">
+  <h1>My list <span class="daily-date" id="list-count">{{ cards|length }} cards</span></h1>
+  <p class="daily-sub">
+    Only you see this list page. Front and back sides of the same card show as one
+    card here. Press <b>Sell this card</b> to put a card on the public
+    <a href="/trade">Trade page</a>. A card needs both its front and back sides before
+    it can go up for sale. Anyone can browse it, even before you get the month
+    pass. Press <b>Show More</b> for the full score breakdown, <b>Show graded version</b>
+    to see the graded card, and <b>Put in grader</b> to grade the saved card again.
+    Open <b>Price and slab details</b> to set the sale price, the slab grader (PSA, BGS or CGC)
+    and the cert number. Buyers use these for PayPal payment and PSA slab lookup.
+    After a direct PayPal payment, press <b>Mark as sold</b> to take the card off the
+    Trade page and search. A store seat cannot put a card up for sale until its month pass is paid.
+    Tick the check box on each card you want, then press <b>Put selected for sale</b>,
+    <b>Take selected off sale</b> or <b>Delete selected pictures</b>. Press <b>Delete picture</b>
+    on a card to delete only its stored picture. Deleting a picture takes that card and its
+    saved other side off sale and cannot be undone. <b>Remove</b> takes the card off your list
+    but keeps its stored picture.
+  </p>
+  {% if quota and quota.seat_blocked %}
+  <div class="callout warn"><b>Your store seat has no paid month.</b> Grading and selling wait
+    until you pay ${{ grading_pass_price }} for {{ grading_pass_days }} days.
+    <a href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>
+    · <a href="{{ quota.store_banner_url }}">Open store banner</a></div>
+  {% endif %}
+  {% if cards %}
+    <p class="tiny">By pressing <b>Sell this card</b>, you confirm that you took the photo or have the right to share it. You allow this site to show that card's photo on the public Trade page, in card search results and on the card's own scrutiny page, and to use it to promote this site and its Trade page. You keep whatever ownership and copyright you have in your photo and can stop the display and new promotion by taking the card off sale, marking it sold, removing the card or asking us to remove it. See <a href="/terms#photo-permission">Photo permission</a> and <a href="/privacy#photo-permission">Privacy</a>.</p>
+    <p class="tiny">The ${{ grading_pass_price }} month pass includes grading and selling for {{ grading_pass_days }} days. <a href="/trade#seller-fee">Month pass details</a> · <a href="/buyer-protection">Buyer protection</a></p>
+    <p>
+      <a class="btn primary btn-sm" href="/trade">Trade and sell cards</a>
+    </p>
+    <div class="list-tools">
+      <label for="list-search"><b>Search my cards</b></label>
+      <input id="list-search" type="search" placeholder="Name, set, number or year" autocomplete="off">
+      <span class="tiny" id="list-search-status" role="status"></span>
+    </div>
+    <div class="list-bulk" id="list-bulk" role="group" aria-label="Actions for selected cards">
+      <label class="list-select-all"><input type="checkbox" id="list-select-all"> Select all</label>
+      <button class="btn btn-sm" type="button" id="bulk-sell-btn">Put selected for sale</button>
+      <button class="btn btn-sm" type="button" id="bulk-unsell-btn">Take selected off sale</button>
+      <button class="btn btn-sm list-danger" type="button" id="bulk-photo-delete-btn">Delete selected pictures</button>
+      <span class="tiny" id="bulk-status" role="status"></span>
+    </div>
+    <ol class="ebay-list" id="list">
+    {% for card in cards %}
+      {{ card_item(card, photo_url=card.photo_url, owner_key=my_key, is_self=true, trade=true, uid='list-' ~ loop.index, show_remove=true, show_edit=true, show_select=true, show_photo_delete=true, page_hidden=loop.index > 20) }}
+    {% endfor %}
+    </ol>
+    <nav class="list-pagination" id="list-pagination" aria-label="My list pages">
+      <p class="tiny" id="list-page-status" role="status"></p>
+      <button class="btn btn-sm" type="button" id="list-load-more">Show next 20</button>
+      <div class="list-pages" id="list-pager"></div>
+    </nav>
+  {% else %}
+    <p class="daily-empty">Nothing saved yet. Grade a card, then press <b>Save to my list</b> under its grade.</p>
+  {% endif %}
+  {% if unused_photos %}
+  <section class="list-orphans" id="unused-pictures">
+    <h2>Saved pictures not on a card</h2>
+    <p class="tiny">These stored pictures are not on any card in your list. Tick the ones you want to delete, then press <b>Delete selected pictures</b>, or press <b>Delete picture</b> on one picture. This cannot be undone.</p>
+    <div class="list-bulk" role="group" aria-label="Actions for selected saved pictures">
+      <label class="list-select-all"><input type="checkbox" id="orphan-select-all"> Select all</label>
+      <button class="btn btn-sm list-danger" type="button" id="orphan-delete-btn">Delete selected pictures</button>
+      <span class="tiny" id="orphan-status" role="status"></span>
+    </div>
+    <ul class="orphan-photo-list">
+      {% for photo in unused_photos %}
+      <li class="orphan-photo">
+        <label>
+          <input type="checkbox" class="orphan-select" value="{{ photo.name }}" aria-label="Select saved picture {{ loop.index }}">
+          <img src="{{ photo.url }}" alt="Saved picture not on a card, number {{ loop.index }}" loading="lazy">
+        </label>
+        <button class="btn btn-sm list-danger photo-file-delete" type="button" data-photo="{{ photo.name }}">Delete picture</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+{% include "_seller_fee.html" %}
+<script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>

@@ -1,0 +1,28 @@
+{% macro trade_info(name, role="Seller", email="", contact="", paypal_email="", paypal_url="", locked=false, signed_in="", trade_link=false, box_id="trade-information", note="") %}
+<div class="contact-box trade-info-box{% if locked %} locked{% endif %}" id="{{ box_id }}">
+  <h3>Trade information</h3>
+  <p><b>{{ role }}:</b> {{ name }}</p>
+  {% if locked %}
+    {% if signed_in %}
+      <p class="locked-contact">Contact details are hidden. The ${{ grading_pass_price }} month pass includes Trade information: {{ grading_pass_days }} days of unlimited grading and selling. Get the month pass{% if trade_link %} on the <a href="/trade#seller-fee">Trade page</a>{% endif %} or on the <a href="/pay">Pay page</a> to see emails, the seller's PayPal email and a payment QR code.</p>
+      <a class="btn btn-sm" href="/pay">Get the ${{ grading_pass_price }} month pass</a>
+    {% else %}
+      <p class="locked-contact">Contact details are hidden. Sign in and get the ${{ grading_pass_price }} month pass to see emails, the seller's PayPal email and a payment QR code.</p>
+      <a class="btn btn-sm" href="/login">Sign in</a>
+    {% endif %}
+  {% else %}
+    {% if email %}<p><b>Email:</b> {{ email }}</p>{% endif %}
+    {% if contact %}<p><b>Other contact:</b> {{ contact }}</p>{% endif %}
+    {% if paypal_email %}<p><b>PayPal:</b> {{ paypal_email }}</p>{% endif %}
+    {% if email or paypal_url %}
+      <p class="trade-info-actions">
+        {% if email %}<a class="btn primary btn-sm trade-email-btn" href="mailto:{{ email }}">Email {{ name }}</a>{% endif %}
+        {% if paypal_url %}<a class="btn btn-sm paypal-btn trade-paypal-btn" href="{{ paypal_url }}" target="_blank" rel="noopener" aria-label="Pay {{ name }} with PayPal">Pay with PayPal</a>{% endif %}
+      </p>
+    {% endif %}
+    <p class="tiny">Selling is unlocked for your account, so contact details are visible. Trade information is available.</p>
+    {% if paypal_url %}<p class="tiny">Card payments are not active yet. Press Pay with PayPal and enter the amount. Use PayPal Goods and Services, not Friends and Family.</p>{% endif %}
+    {% if note %}<p class="tiny">{{ note }}</p>{% endif %}
+  {% endif %}
+</div>
+{% endmacro %}

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Chat — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% from "_trade_info.html" import trade_info with context %}
+{% include "_nav.html" %}
+
+<main class="daily-main chat-main">
+  <h1>Chat</h1>
+  <p class="daily-sub">
+    Talk about a card or a sale with someone you are trading with. Chat blocks email
+    addresses, phone numbers, links, social handles and other contact details. Users
+    with the $15 month pass can see the <b>Trade information</b> box
+    below, with an <b>Email</b> button and, while card payments are not active, a
+    PayPal button for the other person.
+  </p>
+
+  {% if partner %}
+  <p><a class="brand-link" href="/trade">← Back to Trade</a></p>
+  <section class="trade-panel chat-partner" data-key="{{ partner.key }}">
+    <div class="trade-user-head">
+      <h2>{{ partner.name }}</h2>
+      <a class="btn btn-sm" href="/trade">Trade page</a>
+    </div>
+    {{ trade_info(partner.name, role="Trader", email=partner.email, contact=partner.contact, paypal_email=partner.paypal_email, paypal_url=partner.paypal_url, locked=partner.locked, signed_in=user, box_id="trade-information") }}
+    <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
+    <form class="chat-form" id="chat-form">
+      <label class="sr-only" for="chat-text">Message</label>
+      <textarea id="chat-text" rows="2" maxlength="1000" placeholder="Write a message..." autocomplete="off"></textarea>
+      <button class="btn primary" type="submit">Send</button>
+    </form>
+    <p class="chat-error" id="chat-error" hidden></p>
+  </section>
+  {% else %}
+  <section class="trade-panel">
+    <h2>Start a chat on the Trade page</h2>
+    <p>Pick a seller or a card on the <a href="/trade">Trade page</a> to start a chat with someone you are trading with.</p>
+  </section>
+  {% endif %}
+</main>
+
+{% if partner %}
+{% include "_seller_fee.html" %}
+<script>window.CHAT = {{ {"with": partner.key, "me": my_key, "name": partner.name}|tojson }};</script>
+<script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
+<script src="{{ url_for('static', filename='chat.js') }}?v={{ build }}"></script>
+{% endif %}
+{% include "_footer.html" %}
+</body>
+</html>

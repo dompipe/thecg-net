@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Site analytics — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Traffic overview</span>
+    <h1>Site analytics</h1>
+    <p>Simple counts of page views and site actions. No IP addresses, no cookies,
+       no user ids and no third-party tracking.</p>
+    <div class="hero-actions">
+      <a class="btn btn-sm{% if stats.days == 7 %} primary{% endif %}" href="/analytics?days=7">Last 7 days</a>
+      <a class="btn btn-sm{% if stats.days == 30 %} primary{% endif %}" href="/analytics?days=30">Last 30 days</a>
+      <a class="btn btn-sm{% if stats.days == 90 %} primary{% endif %}" href="/analytics?days=90">Last 90 days</a>
+      <a class="btn btn-sm" href="/users">Users online</a>
+      <a class="btn subtle btn-sm" href="/privacy">Privacy policy</a>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card accent">
+      <div class="stat-value">{{ stats.today_views }}</div>
+      <div class="stat-label">Page views today</div>
+      <div class="stat-note">{{ stats.today_views }} today · {{ stats.today_events }} actions today</div>
+    </div>
+    <div class="stat-card info">
+      <div class="stat-value cyan">{{ stats.total_views }}</div>
+      <div class="stat-label">Page views · {{ stats.days }} days</div>
+      <div class="stat-note">No personal data</div>
+    </div>
+    <div class="stat-card good">
+      <div class="stat-value green">{{ stats.total_events }}</div>
+      <div class="stat-label">Recorded actions · {{ stats.days }} days</div>
+      <div class="stat-note">Searches, card views, lookups, saves, sales</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value small">{{ stats.days }} days</div>
+      <div class="stat-label">Period ending</div>
+      <div class="stat-note">{{ stats.today }}</div>
+    </div>
+  </div>
+
+  <div class="panel-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Page views by day</h2>
+        <span class="tag">Last 14 days</span>
+      </div>
+      <div class="bar-chart">
+        {% for row in stats.daily[-14:] %}
+        <div class="bar-row">
+          <span class="bar-date">{{ row.date[5:] }}</span>
+          <div class="bar-track" title="{{ row.date }}: {{ row.views }} page views"><div class="bar-fill" style="width: {{ row.bar }}%;"></div></div>
+          <span class="bar-count">{{ row.views }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="tiny">Each bar is one day. Empty days show zero.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Top pages</h2>
+        <span class="tag">{{ stats.total_views }} views</span>
+      </div>
+      {% if stats.top_pages %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Page path</th><th class="num">Views</th><th class="num">Share</th></tr></thead>
+          <tbody>
+            {% for row in stats.top_pages %}
+            <tr>
+              <td><a href="{{ row.path if not row.path.startswith('/trade/card (') else '/' }}">{{ row.path }}</a></td>
+              <td class="num">{{ row.views }}</td>
+              <td class="num">{{ row.share }}%</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">No page views recorded in this period yet.</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="split-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Site actions</h2>
+        <span class="tag">{{ stats.total_events }} total</span>
+      </div>
+      {% if stats.events %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Action</th><th class="num">Count</th></tr></thead>
+          <tbody>
+            {% for event in stats.events %}
+            <tr>
+              <td><b>{{ event.name|replace('_', ' ')|capitalize }}</b></td>
+              <td class="num">{{ event.count }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">No site actions recorded in this period yet. Search, open a card page, save a card, do a slab lookup or start a sale to see actions here.</div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>About these counts</h2></div>
+      <p>These counts are anonymous. They help the owner see which pages are used. They do not include an IP address, cookie id, account id, email, search words, card names or any personal data.</p>
+      <p>Opening or refreshing this page or the <a href="/users">users online</a> page adds no page view and no live visit.</p>
+      <p class="tiny">See the <a href="/privacy">privacy policy</a> for more about privacy on this site.</p>
+    </section>
+  </div>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

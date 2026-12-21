@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{% if store %}{{ store.name }} — Store banner{% else %}Store banner{% endif %} — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+{% if not store %}
+  <div class="page-hero">
+    <span class="hero-eyebrow">Store banner</span>
+    <h1>This invite link is not valid</h1>
+    <p>Check the link with the head of the store. A store banner opens only with its own invite link.</p>
+  </div>
+  <p><a class="btn subtle" href="/">Back to the grader</a></p>
+{% else %}
+  <div class="page-hero">
+    <span class="hero-eyebrow">Store banner</span>
+    <h1>{{ store.name }}</h1>
+    <p>Head of the store: <b>{{ store.head_name }}</b>. One store name, one banner for the whole
+       team. Each seat signs in with its own Google account and needs the
+       ${{ grading_pass_price }} month pass ({{ grading_pass_days }} days) for grading and selling.</p>
+  </div>
+
+  {% set pay = request.args.get('pay') %}
+  {% if pay == 'seats_ok' %}<p class="callout good"><b>Payment received.</b> {{ grading_pass_days }} days were added to the month pass of every seat.</p>
+  {% elif pay == 'seat_ok' %}<p class="callout good"><b>Payment received.</b> {{ grading_pass_days }} days were added to the seat's month pass.</p>
+  {% elif pay == 'done' %}<p class="callout warn">No open payment was found. If you paid already, the seat shows Paid below.</p>
+  {% elif pay == 'cancel' %}<p class="callout warn">Payment cancelled. Nothing was charged.</p>
+  {% elif pay == 'error' %}<p class="callout warn">The payment did not finish. Nothing was added to the seat.</p>
+  {% elif pay == 'notready' %}<p class="callout warn">PayPal is not set up yet. Try again later.</p>{% endif %}
+  {% set seat_flag = request.args.get('seat') %}
+  {% if is_head and seat_flag == 'approved' %}<p class="callout good">Seat approved. The person can now open the banner and pay the ${{ grading_pass_price }} month pass to grade and sell under {{ store.name }}.</p>
+  {% elif is_head and seat_flag == 'declined' %}<p class="callout warn">Request declined. The seat was not added.</p>
+  {% elif is_head and seat_flag == 'removed' %}<p class="callout warn">Seat removed from the store.</p>
+  {% elif is_head and seat_flag == 'missing' %}<p class="callout warn">That seat was not found. It may have changed already.</p>{% endif %}
+  {% if request.args.get('join') == 'left' %}<p class="callout good">You are no longer in this store.</p>
+  {% elif request.args.get('join') == 'full' %}<p class="callout warn">This store has no open seat right now.</p>
+  {% elif request.args.get('join') == 'other' %}<p class="callout warn">Your Google account is already in another store. An account holds a seat in one store at a time.</p>{% endif %}
+
+  {% if seat and seat.status == 'active' and my_month and not my_month.active %}
+  <div class="callout warn">
+    <b>Your seat has no paid month.</b> Grading and selling wait until you pay
+    ${{ grading_pass_price }} for {{ grading_pass_days }} days.
+    {% if paypal_ready %}<a href="/paypal/seat/{{ seat.key }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>
+    {% else %}<a href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_pass_price }}</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if not user %}
+  <section class="panel accent">
+    <div class="panel-head"><h2>Invite only</h2><span class="tag amber">Sign in to ask</span></div>
+    <p>This store banner is private. Sign in with Google to ask the head of {{ store.name }} for a seat.</p>
+    <p><a class="btn primary" href="/login?next=/banner/{{ token }}">Sign in with Google to ask to join</a></p>
+    <p class="tiny">One Google account holds a seat in one store at a time. Each seat needs the
+       ${{ grading_pass_price }} month pass for grading and selling.</p>
+  </section>
+  {% elif seat and seat.status == 'active' %}
+  {% if is_head %}
+  <section class="panel accent" id="invite">
+    <div class="panel-head"><h2>Invite link</h2><span class="tag amber">Invite only</span></div>
+    <p>Send this link to the people who work in your store. They sign in with Google, ask to join,
+       and you approve each seat below. Do not post the link in public.</p>
+    <p>
+      <input id="invite-url" type="text" readonly value="{{ invite_url }}" aria-label="Invite link" style="max-width:520px;width:100%;">
+      <button class="btn btn-sm" id="invite-copy" type="button">Copy link</button>
+    </p>
+  </section>
+
+  {% if pending %}
+  <section class="panel" id="requests">
+    <div class="panel-head"><h2>Requests to join</h2><span class="tag amber">{{ pending|length }}</span></div>
+    <p class="tiny">These Google accounts opened your invite link and asked for a seat. Approve the people you know.</p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Person</th><th>Google email</th><th>Asked (UTC)</th><th></th></tr></thead>
+        <tbody>
+          {% for p in pending %}
+          <tr>
+            <td><b>{{ p.name }}</b></td>
+            <td>{{ p.email }}</td>
+            <td>{{ (p.requested or '')[:16]|replace('T', ' ') }}</td>
+            <td>
+              <form method="post" action="/banner/{{ token }}/approve" style="display:inline;">
+                <input type="hidden" name="seat" value="{{ p.key }}">
+                <button class="btn primary btn-sm" type="submit">Approve</button>
+              </form>
+              <form method="post" action="/banner/{{ token }}/decline" style="display:inline;">
+                <input type="hidden" name="seat" value="{{ p.key }}">
+                <button class="btn subtle btn-sm" type="submit">Decline</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+  {% endif %}
+
+  <section class="panel" id="seats">
+    <div class="panel-head"><h2>Seats</h2><span class="tag">{{ seats|length }}</span></div>
+    {% if is_head %}
+    <p>
+      {% if paypal_ready %}
+      <a class="btn primary" id="pay-all-seats" href="/paypal/store/{{ token }}">Pay ${{ grading_pass_price * seats|length }} for all {{ seats|length }} seat{{ '' if seats|length == 1 else 's' }} ({{ grading_pass_days }} days each)</a>
+      {% else %}
+      <a class="btn primary" id="pay-all-seats" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_pass_price * seats|length }} for all {{ seats|length }} seat{{ '' if seats|length == 1 else 's' }}</a>
+      {% endif %}
+      <span class="tiny">One payment under {{ store.name }}: ${{ grading_pass_price }} a month for each seat.</span>
+    </p>
+    {% endif %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Seat</th><th>Role</th><th>Month pass</th><th>Payment</th>{% if is_head %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for s in seats %}
+          <tr>
+            <td><b>{{ s.name }}</b>{% if is_head and s.email %}<br><span class="tiny">{{ s.email }}</span>{% endif %}{% if s.key == my_key %}<br><span class="tiny">You</span>{% endif %}</td>
+            <td>{% if s.role == 'head' %}<span class="tag green">Head</span>{% else %}<span class="tag">Seat</span>{% endif %}</td>
+            <td>{% if s.month.active and s.month.until %}<span class="pill green">Paid · until {{ s.month.until[:10] }}</span> <span class="tiny">{{ s.month.days_left }} day{{ '' if s.month.days_left == 1 else 's' }} left</span>{% elif s.month.active and s.month.reason == 'owner' %}<span class="pill green">Owner · unlimited</span>{% elif s.month.active %}<span class="pill green">Paid this month</span>{% else %}<span class="pill amber">Not paid</span> <span class="tiny">No grading or selling</span>{% endif %}</td>
+            <td>
+              {% if is_head or s.key == my_key %}
+                {% if paypal_ready %}
+                <a class="btn primary btn-sm" href="/paypal/seat/{{ s.key }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>
+                {% else %}
+                <a class="btn btn-sm" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_pass_price }}</a>
+                {% endif %}
+              {% else %}
+                <span class="tiny">—</span>
+              {% endif %}
+            </td>
+            {% if is_head %}
+            <td>
+              {% if s.role != 'head' %}
+              <form method="post" action="/banner/{{ token }}/remove" onsubmit="return confirm('Remove this seat from the store?');">
+                <input type="hidden" name="seat" value="{{ s.key }}">
+                <button class="btn subtle btn-sm" type="submit">Remove</button>
+              </form>
+              {% endif %}
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="tiny">One store name, one banner: every seat keeps its own Google sign-in and its own
+       list. Each seat needs the ${{ grading_pass_price }} month pass for unlimited grading and
+       selling ({{ grading_pass_days }} days, added each time it is paid). A seat with no paid
+       month cannot grade or sell until it pays. PayPal handles the
+       payment; the site never sees card or bank details.</p>
+    {% if not is_head %}
+    <form method="post" action="/banner/{{ token }}/leave" onsubmit="return confirm('Leave this store? Your seat is removed.');" style="margin-top:10px;">
+      <button class="btn subtle btn-sm" type="submit">Leave this store</button>
+    </form>
+    {% endif %}
+  </section>
+  {% elif seat and seat.status == 'pending' %}
+  <section class="panel accent">
+    <div class="panel-head"><h2>Request sent</h2><span class="tag amber">Waiting for the head</span></div>
+    <p>You are signed in as <b>{{ user.name or user.email }}</b> ({{ user.email }}).</p>
+    <p>The head of {{ store.name }}, <b>{{ store.head_name }}</b>, has your request to join.
+       When the head approves the seat, this banner shows your seat and your grading under
+       {{ store.name }}.</p>
+    <p><a class="btn subtle btn-sm" href="/">Go to the grader</a></p>
+    <form method="post" action="/banner/{{ token }}/leave" style="margin-top:10px;">
+      <button class="btn subtle btn-sm" type="submit">Withdraw my request</button>
+    </form>
+  </section>
+  {% elif other %}
+  <section class="panel">
+    <div class="panel-head"><h2>One store at a time</h2><span class="tag amber">Another store</span></div>
+    <p>Your Google account is signed in as <b>{{ user.name or user.email }}</b> and already belongs
+       to the store <b>{{ other.name }}</b>. An account holds a seat in one store at a time.</p>
+    <p><a class="btn subtle btn-sm" href="/store">Open my store banner</a></p>
+  </section>
+  {% else %}
+  <section class="panel accent">
+    <div class="panel-head"><h2>Ask to join</h2><span class="tag amber">Invite only</span></div>
+    <p>You are signed in as <b>{{ user.name or user.email }}</b> ({{ user.email }}).</p>
+    <p>Press the button to tell the head of {{ store.name }}, <b>{{ store.head_name }}</b>, that you
+       signed in and asked for a seat. The head approves the seat in another step.</p>
+    <form method="post" action="/banner/{{ token }}/join">
+      <button class="btn primary" type="submit">Ask to join {{ store.name }}</button>
+    </form>
+  </section>
+  {% endif %}
+{% endif %}
+</main>
+
+{% if store and seat and seat.status == 'active' and is_head %}
+<script>
+(function () {
+  var input = document.getElementById("invite-url");
+  var button = document.getElementById("invite-copy");
+  if (!input || !button) return;
+  button.addEventListener("click", function () {
+    var done = function () {
+      button.textContent = "Copied";
+      setTimeout(function () { button.textContent = "Copy link"; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(done, function () {
+        input.select();
+        document.execCommand("copy");
+        done();
+      });
+    } else {
+      input.select();
+      try { document.execCommand("copy"); } catch (_) { /* nothing copied */ }
+      done();
+    }
+  });
+})();
+</script>
+{% endif %}
+{% include "_footer.html" %}
+</body>
+</html>

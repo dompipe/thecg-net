@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Join — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <h1>Join TCG Card Grader</h1>
+  {% if error %}
+    <p class="alert-box error">{{ error }}</p>
+  {% endif %}
+
+  {% if ready or finish or pending_name or passkeys_ready %}
+    {% if pending_name %}
+    <p class="callout good">Google confirmed your account: <b>{{ pending_name }}</b>.
+       Tick the box to agree to the Terms of use to finish joining.</p>
+    {% elif finish %}
+    <p class="callout warn">You are signed in as <b>{{ user.email or user.name }}</b>.
+       Tick the box to agree to the Terms of use to keep using the site.</p>
+    {% endif %}
+    <p class="daily-sub">Join to grade cards, keep your own list and buy or sell cards.
+       Each account gets {{ free_grading_minutes }} free minutes each day;
+       ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
+
+    <form class="join-form" method="post" action="/join">
+      <div class="callout warn join-agree">
+        <b>Terms agreement.</b> Read the <a href="/terms">Terms of use</a> before you
+        join. When you join, you agree to these rules:
+      </div>
+      <ul class="join-rules">
+        <li><b>A card sale is a deal between the buyer and the seller.</b> The site is
+            not a party to the deal. The site does not buy, sell, hold or ship a card.</li>
+        <li><b>Agreements made on the site are not ours to require or enforce.</b> The
+            site does not make, require, enforce or guarantee a deal between users. A
+            deal between users is not a site rule.</li>
+        <li><b>We are not responsible for a deal between users.</b> Deals are outside
+            the site's jurisdiction: the site does not decide them. If a deal goes
+            wrong, the buyer and the seller must settle it between themselves, through
+            PayPal or the courts.</li>
+        <li>Nothing in this agreement takes away a right that the law gives you and
+            that cannot be taken away. The
+            <a href="/terms#limits">Limits of liability</a> in the Terms of use
+            explain this.</li>
+      </ul>
+      <label class="join-check" for="join-agree-box">
+        <input type="checkbox" id="join-agree-box" name="agree" value="1" required>
+        <span>I agree to the <a href="/terms">Terms of use</a>. I understand that
+        selling or buying a card is a deal between the buyer and the seller only. The
+        site does not make, require or enforce that deal, and the site is not
+        responsible for it.</span>
+      </label>
+      {% if finish %}
+      <button class="btn primary" type="submit">Agree and continue</button>
+      {% elif pending_name %}
+      <button class="btn primary" type="submit">Agree and finish joining</button>
+      {% else %}
+      {% if ready %}
+      <button class="btn primary" type="submit">Join with Google</button>
+      {% else %}
+      <p class="tiny">Google sign-in is not open at the moment. You can create an account with a passkey below.</p>
+      {% endif %}
+      {% if passkeys_ready %}
+      <button class="btn{% if ready %} subtle{% else %} primary{% endif %}" type="button" data-passkey-create>Create account with a passkey</button>
+      <p class="tiny" id="passkey-join-status" role="status">A passkey uses Windows Hello (face, fingerprint or PIN) on Windows, the screen lock or Google Password Manager on Android, Touch ID or Face ID on iPhone, or a security key. No password is needed. Your name and email come after you pay.</p>
+      {% endif %}
+      {% endif %}
+    </form>
+  {% else %}
+    <p class="daily-sub">Joining is not open yet. Neither Google sign-in nor passkeys are switched on
+       at the moment, so a new account cannot be made.</p>
+    <p><a class="btn subtle" href="/">Back to the grader</a></p>
+  {% endif %}
+</main>
+{% include "_footer.html" %}
+{% if passkeys_ready %}<script src="{{ url_for('static', filename='passkeys.js') }}?v={{ build }}"></script>{% endif %}
+</body>
+</html>

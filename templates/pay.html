@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Pay — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Payments</span>
+    <h1>Pay ${{ grading_pass_price }} for one month of grading and selling</h1>
+    {% if seller and seller.owner %}
+    <p>Your owner account has unlimited grading and selling. You do not need the month
+       pass.</p>
+    {% else %}
+    <p>One payment of ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
+       grading and selling. PayPal handles the payment. Press the button to open PayPal's
+       payment page. The site never sees your card or bank details.</p>
+    {% endif %}
+  </div>
+
+  {% if not (seller and seller.owner) %}
+  <div class="callout good" id="no-tokens">No tokens. For ${{ grading_pass_price }} you get unlimited time on the site, every day, for {{ grading_pass_days }} days. There is no token or credit to buy.</div>
+  {% endif %}
+
+  {% if quota and quota.seat_blocked %}
+  <div class="callout warn"><b>Your store seat has no paid month.</b> Grading and selling wait
+    until you pay ${{ grading_pass_price }} for {{ grading_pass_days }} days. Your payment is
+    taken under the name of your store.</div>
+  {% endif %}
+
+  {% if not user and paypal_ready %}
+  <div class="callout warn"><b>Sign in with Google first.</b> The pay button asks you to
+    sign in, then opens PayPal. The month is added to your account after PayPal confirms
+    the payment.</div>
+  {% endif %}
+
+  <div class="panel-grid">
+    <section class="panel accent" id="month-pass">
+      <div class="panel-head">
+        <h2>Month pass</h2>
+        <span class="tag amber">${{ grading_pass_price }} · {{ grading_pass_days }} days</span>
+      </div>
+      <div class="stat-value amber">${{ grading_pass_price }}</div>
+      <div class="stat-label">One month of grading and selling</div>
+      <p>{{ grading_pass_days }} days of unlimited grading and selling from the time the pass
+         is added. Selling includes other users' contact details, the Trade information box,
+         and no pass popup when you list a card. Buying again while the pass is active adds
+         {{ grading_pass_days }} days to the end. Each account also gets
+         {{ free_grading_minutes }} free minutes of grading each day.</p>
+      {% if seller and seller.owner %}
+      <p><span class="pill green">Owner</span> Your owner account has unlimited grading
+         and selling. You do not need the month pass.</p>
+      {% elif quota and quota.pass_active %}
+      <p><span class="pill green">Active</span> Your pass is active until
+         {{ quota.pass_until[:10] }} (UTC), with {{ quota.pass_days_left }}
+         day{{ "" if quota.pass_days_left == 1 else "s" }} left. Buying again adds
+         {{ quota.pass_days }} days.</p>
+      {% elif seller and seller.paid %}
+      <p><span class="pill green">Active</span> Your seller month is paid for
+         {{ month_label }}. Grading and selling are unlocked until the month ends.</p>
+      {% endif %}
+      {% if not (seller and seller.owner) %}
+      {% if paypal_ready %}
+      <p><a class="btn primary" id="pay-pass" href="{% if user %}{% if quota and quota.seat_blocked %}{{ quota.seat_pay_url }}{% else %}/paypal/pass{% endif %}{% else %}/login?next=/paypal/pass{% endif %}">{% if user %}Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days{% else %}Sign in and pay ${{ grading_pass_price }}{% endif %}</a></p>
+      {% else %}
+      <p><a class="btn primary" id="pay-pass" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_pass_price }}</a></p>
+      <p class="tiny">PayPal checkout is not set up yet. After you pay, send the receipt to
+         <a href="mailto:{{ contact }}">{{ contact }}</a> to add the month to your account.</p>
+      {% endif %}
+      {% endif %}
+      <p class="tiny">The month pass is not money and cannot be exchanged for cash. See the
+         <a href="/terms">terms of use</a>.</p>
+    </section>
+
+    <section class="panel" id="includes">
+      <div class="panel-head">
+        <h2>Included in the month pass</h2>
+      </div>
+      <ul style="margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.7;">
+        <li><b>Grading.</b> {{ grading_pass_days }} days of unlimited grading. Each account
+            also gets {{ free_grading_minutes }} free minutes of grading each day.</li>
+        <li><b>Selling.</b> Put cards up for sale on <a href="/trade">Trade</a> without the
+            pass popup.</li>
+        <li><b>Contact details.</b> See other users' email addresses, other contact info and
+            the Trade information box.</li>
+      </ul>
+      <p class="tiny">Read about <a href="/trade#seller-fee">selling on Trade</a>,
+         <a href="/seller-protection">seller protection</a> and
+         <a href="/buyer-protection">buyer protection</a>.</p>
+    </section>
+  </div>
+
+  {% if not (seller and seller.owner) %}
+  <p class="tiny">PayPal handles the payment under its own rules. The month is added after
+     PayPal confirms the payment. Questions? Write to
+     <a href="mailto:{{ contact }}">{{ contact }}</a>.</p>
+  {% endif %}
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>TCG Card Grader — Card Grading Studio · Holiday Edition</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2308090c'/><rect x='8' y='4' width='16' height='24' rx='2.5' fill='none' stroke='%23f59e0b' stroke-width='2'/><path d='M12 10h8M12 15h8M12 20h5' stroke='%2338bdf8' stroke-width='1.6' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='christmas.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="grader-page">
+<script>window.APP_BASE = {{ (request.script_root or '')|tojson }};</script>
+<script>window.USER = {{ ((user.name or user.email or user.id) if user else '')|tojson }};</script>
+<script>window.QUOTA = {{ quota|tojson }};</script>
+<script>window.PAY_URL = {{ (pay_url or '')|tojson }};</script>
+<script>window.CONTACT = {{ (contact or '')|tojson }};</script>
+<script>window.PAYPAL_READY = {{ (paypal_ready if paypal_ready is defined else false)|tojson }};</script>
+
+{% include "_nav.html" %}
+
+<div class="xmas-garland" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<div class="xmas-snow" aria-hidden="true"><canvas></canvas></div>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+      <rect x="4" y="2" width="20" height="24" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.45"/>
+      <rect x="7" y="5" width="14" height="18" rx="1.5" fill="none" stroke="#f59e0b" stroke-width="1.4"/>
+      <path d="M14 9v10M9 14h10" stroke="#38bdf8" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>
+    <div class="brand-text"><b>TCG CARD</b><span>GRADER</span></div>
+    <svg class="xmas-holly" viewBox="0 0 20 16" aria-hidden="true">
+      <path d="M10 15C6.6 12.2 2.6 9.6 1 4.2c4 1 7.2 4.6 9 10.8Z" fill="#2f9e63"/>
+      <path d="M10 15c3.4-2.8 7.4-5.4 9-10.8-4 1-7.2 4.6-9 10.8Z" fill="#38b26f"/>
+      <circle cx="7.1" cy="8.4" r="1.5" fill="#d6362c"/>
+      <circle cx="10" cy="10.8" r="1.5" fill="#d6362c"/>
+      <circle cx="12.9" cy="8.4" r="1.5" fill="#d6362c"/>
+    </svg>
+  </div>
+
+  <div class="toolbar toolbar-workflow" role="toolbar" aria-label="Card input and outline tools">
+    <button class="btn primary" id="btn-camera" type="button">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 4.3 4.5H2.5A1.5 1.5 0 0 0 1 6v6.5A1.5 1.5 0 0 0 2.5 14h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5h-1.8L10.5 3h-5Z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+      <span>Camera</span>
+    </button>
+    <label class="btn" for="file" tabindex="0">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5m0 0L5 5.5m3-3 3 3M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1.5 1.5 0 0 0 1-1v-1.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Upload</span>
+    </label>
+    <input id="file" type="file" accept="image/*" hidden>
+    <span class="bar-sep" aria-hidden="true"></span>
+    <button class="btn" id="btn-outline" type="button" disabled title="Adjust the card outline (O)">Adjust outline</button>
+    <button class="btn subtle" id="btn-reset-auto" type="button" hidden title="Reset to the automatic outline">Reset auto</button>
+    <button class="btn subtle" id="btn-surface-edge" type="button" hidden title="Find the card edge from the card itself">Surface edge</button>
+    <button class="btn subtle" id="btn-exclude" type="button" hidden title="Click a spot on the card to leave it out of the grade">Exclude spot</button>
+    <button class="btn ghost" id="btn-unexclude" type="button" hidden title="Put every spot back into the grade">Undo exclusions</button>
+    <button class="btn ghost" id="btn-clear-side" type="button" disabled title="Remove only the current side">Clear side</button>
+    <button class="btn ghost" id="btn-clear" type="button" disabled title="Reset both sides and start a new card">New</button>
+  </div>
+
+  <div class="toolbar toolbar-id" role="group" aria-label="Card identity">
+    <label class="select" id="category-field" title="Type of card">
+      <span>Category</span>
+      <select id="card-category">
+        <option value="">Choose</option>
+        <option value="sports">Sports Cards</option>
+        <option value="tcg">TCG</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <label class="select" id="sport-field" title="Sport of the card" hidden>
+      <span>Sport</span>
+      <select id="card-sport">
+        <option value="">Any</option>
+        <option value="basketball">Basketball</option>
+        <option value="baseball">Baseball</option>
+        <option value="football">Football</option>
+        <option value="hockey">Hockey</option>
+        <option value="soccer">Soccer</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <label class="select ref-field" title="Year printed on the card">
+      <span>Year</span>
+      <input id="card-year" type="text" autocomplete="off" spellcheck="false"
+             placeholder="1986 or 1986-87" maxlength="9" list="year-list">
+      <datalist id="year-list"></datalist>
+    </label>
+    <label class="select ref-field" title="Maker printed on the card">
+      <span>Maker</span>
+      <select id="card-maker"><option value="">Any</option></select>
+    </label>
+    <label class="select ref-field" title="Card set">
+      <span>Set</span>
+      <input id="card-set" type="text" autocomplete="off" spellcheck="false" placeholder="1986-87 Fleer">
+    </label>
+    <label class="select ref-field" title="Collector number, for example 4/102">
+      <span>No.</span>
+      <input id="card-number" type="text" autocomplete="off" spellcheck="false" placeholder="4/102">
+    </label>
+    <label class="select" title="Grade scale for the report">
+      <span>Scale</span>
+      <select id="scale">
+        <option value="bgs">BGS-style</option>
+        <option value="psa">PSA-style</option>
+      </select>
+    </label>
+    <label class="select" title="Card corner shape: Square corners draw no corner shape on the stage">
+      <span>Corners</span>
+      <select id="corner-shape">
+        <option value="round">Round</option>
+        <option value="square">Square</option>
+      </select>
+    </label>
+    <span class="ref-note" id="card-note" hidden></span>
+    <button class="btn ghost btn-sm" id="btn-identify" type="button" disabled
+            title="Read the card and slab label">Read card</button>
+    <button class="btn btn-sm" id="btn-card" type="button"
+            title="Open the page of this card: its grades, the graded population and the price of each grade">Card page</button>
+  </div>
+
+  <div class="toolbar toolbar-account" role="group" aria-label="Account and saving">
+    <span class="quota-chip" id="quota-chip" title="Grading time left today"></span>
+    <button class="btn primary btn-sm" id="btn-save-top" type="button" hidden title="Save the graded sides to your list">Save to my list</button>
+    {% if user %}
+    <a class="btn subtle btn-sm" id="btn-trade" href="/trade" title="Cards, chat, buying and selling">Trade</a>
+    <a class="btn subtle btn-sm" id="btn-my-list" href="/list" title="Your saved cards">My list{% if list_count %} ({{ list_count }}){% endif %}</a>
+    <a class="btn ghost btn-sm" id="btn-sign-out" href="/logout" title="{{ user.email }}">Sign out</a>
+    {% endif %}
+    <button class="icon-btn" id="btn-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+  </div>
+</header>
+
+{% if notice %}<div class="site-notice alert-box warn">{{ notice }}</div>{% endif %}
+{% if quota and quota.seat_blocked %}
+<div class="site-notice alert-box warn">Your store seat has no paid month. Grading and selling wait until you pay ${{ grading_pass_price }} for {{ grading_pass_days }} days. <a href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a> · <a href="{{ quota.store_banner_url }}">Open store banner</a></div>
+{% endif %}
+
+<div class="mobile-bar" id="mobile-bar" hidden>
+  <div class="mobile-bar-sides">
+    <button class="mtab active" data-side="front">Front</button>
+    <button class="mtab" data-side="back">Back</button>
+  </div>
+  <div class="mobile-bar-grade" id="mobile-grade">–</div>
+  <button class="btn primary btn-sm mobile-save" id="btn-save-mobile" type="button" hidden title="Save the graded sides to your list" aria-label="Save to my list">Save</button>
+  <div class="mobile-bar-views" role="group" aria-label="Mobile view jump">
+    <button class="mview active" data-mview="stage">Stage</button>
+    <button class="mview" data-mview="report">Report</button>
+  </div>
+</div>
+
+<main>
+  <section class="stage" id="stage-wrap">
+    <div class="stagebar">
+      <div class="sides">
+        <button class="tab active" data-side="front" type="button"><span class="side-dot"></span>Front</button>
+        <button class="tab" data-side="back" type="button"><span class="side-dot"></span>Back</button>
+        <span class="sideflag" id="sideflag"></span>
+      </div>
+
+      <div class="stage-actions">
+        <div class="seg-group" id="filter-group" role="group" aria-label="Optical inspection filter">
+          <button class="seg active" data-filter="true" type="button" title="Normal card view (V)">True</button>
+          <button class="seg" data-filter="colour" type="button" title="Colour map: flat ink contoured every 8 levels off the ink around it (V)">Colour</button>
+          <button class="seg" data-filter="limbo" type="button" title="Show the outside border band along the card edge (V)">Edge band</button>
+          <button class="seg" data-filter="surface" type="button" title="Show surface texture for scratches and dents (V)">Surface</button>
+          <button class="seg" data-filter="edges" type="button" title="Show border wear (V)">Edges</button>
+        </div>
+
+        <div class="zoomgroup" role="group" aria-label="Zoom">
+          <button class="zbtn" data-zoom="out" type="button" title="Zoom out (-)">&minus;</button>
+          <span class="zlabel" id="zlabel">1&times;</span>
+          <button class="zbtn" data-zoom="in" type="button" title="Zoom in (+)">+</button>
+          <button class="zbtn wide" data-zoom="fit" type="button" title="Fit the whole card (0)">Fit</button>
+        </div>
+
+        <div class="jumpgroup" role="group" aria-label="Corner and edge quick zoom">
+          <button class="chip" id="btn-jump-tl" type="button" title="Zoom to top-left corner (1)">TL</button>
+          <button class="chip" id="btn-jump-tr" type="button" title="Zoom to top-right corner (2)">TR</button>
+          <button class="chip" id="btn-jump-bl" type="button" title="Zoom to bottom-left corner (3)">BL</button>
+          <button class="chip" id="btn-jump-br" type="button" title="Zoom to bottom-right corner (4)">BR</button>
+          <span class="chip-sep" aria-hidden="true"></span>
+          <button class="chip" data-stage-edge="top" type="button" title="Zoom to top edge">T</button>
+          <button class="chip" data-stage-edge="right" type="button" title="Zoom to right edge">R</button>
+          <button class="chip" data-stage-edge="bottom" type="button" title="Zoom to bottom edge">B</button>
+          <button class="chip" data-stage-edge="left" type="button" title="Zoom to left edge">L</button>
+        </div>
+
+        <div class="togglegroup">
+          <button class="chip toggle-chip" id="btn-raw-peek" type="button" title="Compare the original photo with the card">Raw</button>
+          <label class="chk" title="Show the worst wear marks on the card (D)"><input type="checkbox" id="chk-defects" checked> Wear</label>
+          <label class="chk" title="Show a grid when zoomed in (P)"><input type="checkbox" id="chk-pixel"> Grid</label>
+          <div class="loupe-ctrl">
+            <label class="chk" title="Magnifier loupe follows the pointer (L)"><input type="checkbox" id="chk-loupe"> Loupe</label>
+            <button class="chip loupe-mag" id="btn-loupe-mag" type="button" title="Change loupe magnification">8&times;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="canvas-wrap" id="canvas-wrap">
+      <canvas id="stage"></canvas>
+
+      <div class="drop-banner" id="drop-banner" hidden>
+        <div class="drop-banner-box">Drop image to load onto <b id="drop-side-label">Front</b></div>
+      </div>
+
+      <div class="empty" id="empty">
+        <div class="empty-inner">
+          <div class="mat-reticle" aria-hidden="true">
+            <svg viewBox="0 0 140 196">
+              <defs>
+                <pattern id="matgrid" width="14" height="14" patternUnits="userSpaceOnUse">
+                  <path d="M 14 0 L 0 0 0 14" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="0.7"/>
+                </pattern>
+              </defs>
+              <rect x="2" y="2" width="136" height="192" rx="10" fill="url(#matgrid)" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+              <rect x="16" y="16" width="108" height="164" rx="6" fill="none" stroke="#2f9e63" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.65"/>
+              <path d="M16 32V16h16M108 16h16v16M16 164v16h16M108 180h16v-16" fill="none" stroke="#d6362c" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M70 84v28M56 98h28" stroke="#2f9e63" stroke-width="1.2" opacity="0.8"/>
+              <text x="70" y="156" text-anchor="middle" fill="rgba(255,255,255,0.4)" font-size="8" font-family="JetBrains Mono, monospace">2.5 : 3.5</text>
+            </svg>
+          </div>
+          <div class="empty-copy">
+            <span class="empty-eyebrow">Card grading bench</span>
+            <h2>Photograph, drop, or paste a card</h2>
+            <p>For the best result, lay the card flat on a plain matte surface with even light and fill the frame. Add both the front and the back.</p>
+            <div class="empty-actions">
+              <button class="btn primary" id="btn-camera2" type="button">Use camera</button>
+              <label class="btn" for="file" tabindex="0">Choose file</label>
+              <button class="btn" id="btn-paste" type="button" title="Paste image from clipboard (Ctrl+V)">Paste image</button>
+            </div>
+            {% if quota and quota.seat_blocked %}
+            <p class="tiny">Your store seat needs its paid month pass: ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
+            {% elif user %}
+            <p class="tiny">Each account gets {{ free_grading_minutes }} free minutes each day. No tokens. For ${{ grading_pass_price }} you get unlimited time on the site, every day, for {{ grading_pass_days }} days. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere.</p>
+            {% else %}
+            <p class="tiny">Each visitor gets {{ free_grading_minutes }} free minutes each day. No tokens. For ${{ grading_pass_price }} you get unlimited time on the site, every day, for {{ grading_pass_days }} days. Your cards and photos are kept for you; <a href="/join">join</a> and pay to open them on your account. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere.</p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="busy" id="busy" hidden><span class="spin"></span> <span id="busy-text">Analysing&hellip;</span></div>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+
+    <div class="stagefoot">
+      <span id="stagehint">Load a card to begin.</span>
+      <span class="foot-meta">
+        <span id="buildinfo" class="mono"></span>
+        <span id="cursorinfo" class="mono"></span>
+      </span>
+    </div>
+  </section>
+
+  <aside class="panel" id="panel" aria-label="Grading inspection report">
+    <div class="panel-empty">
+      <p>Results appear here: overall grade (estimate), subgrades, centering, corners, edges, surface flaws, and a front and back comparison.</p>
+    </div>
+  </aside>
+</main>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cam-modal-title">
+  <div class="modal-body cam-modal">
+    <div class="modal-head">
+      <span class="modal-title" id="cam-modal-title">Camera Capture</span>
+      <div class="modal-head-right">
+        <span class="mono cam-res" id="cam-quota" title="Grading time left today"></span>
+        <span class="mono cam-res" id="cam-res"></span>
+        <select id="cam-device" class="cam-select" hidden aria-label="Select camera"></select>
+      </div>
+    </div>
+    <div class="cam-viewport">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="cam-guide" aria-hidden="true">
+        <div class="cam-frame">
+          <span class="cb tl"></span><span class="cb tr"></span>
+          <span class="cb bl"></span><span class="cb br"></span>
+          <span class="cam-cross"></span>
+          <span class="cam-tip">Keep flat &middot; Fill frame &middot; Avoid glare</span>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn primary" id="btn-shoot" type="button">Capture <kbd>Space</kbd></button>
+      <button class="btn ghost" id="btn-close" type="button">Close <kbd>Esc</kbd></button>
+    </div>
+    <p class="tiny" id="camerr"></p>
+  </div>
+</div>
+
+<div class="modal" id="shortcuts-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sc-modal-title">
+  <div class="modal-body shortcuts-modal">
+    <div class="modal-head">
+      <span class="modal-title" id="sc-modal-title">Studio Keyboard Shortcuts</span>
+      <button class="btn ghost btn-sm" id="btn-close-shortcuts" type="button">Close <kbd>Esc</kbd></button>
+    </div>
+    <div class="sc-grid">
+      <div class="sc-group">
+        <h4>Navigation &amp; Zoom</h4>
+        <div class="sc-row"><span>Switch Front / Back</span><span><kbd>F</kbd> / <kbd>B</kbd></span></div>
+        <div class="sc-row"><span>Zoom to TL / TR / BL / BR</span><span><kbd>1</kbd>–<kbd>4</kbd></span></div>
+        <div class="sc-row"><span>Fit whole card</span><span><kbd>0</kbd></span></div>
+        <div class="sc-row"><span>Zoom in / out</span><span><kbd>+</kbd> / <kbd>-</kbd></span></div>
+      </div>
+      <div class="sc-group">
+        <h4>Inspection &amp; Editing</h4>
+        <div class="sc-row"><span>Switch view filter</span><span><kbd>V</kbd></span></div>
+        <div class="sc-row"><span>Toggle magnifier loupe</span><span><kbd>L</kbd></span></div>
+        <div class="sc-row"><span>Toggle grid</span><span><kbd>P</kbd></span></div>
+        <div class="sc-row"><span>Toggle flaw boxes</span><span><kbd>D</kbd></span></div>
+        <div class="sc-row"><span>Toggle outline mode</span><span><kbd>O</kbd></span></div>
+        <div class="sc-row"><span>Nudge line, corner, centre or outline</span><span><kbd>Arrows</kbd> / <kbd>Shift</kbd></span></div>
+        <div class="sc-row"><span>Paste image from clipboard</span><span><kbd>Ctrl+V</kbd></span></div>
+        <div class="sc-row"><span>Show / hide this help</span><span><kbd>?</kbd></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='snow.js') }}?v={{ build }}"></script>
+<script src="{{ url_for('static', filename='card-chart.js') }}?v={{ build }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>

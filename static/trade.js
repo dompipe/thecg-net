@@ -1,0 +1,841 @@
+/* Shared controls for My list, Trade and Chat pages. */
+(function () {
+  "use strict";
+
+  function $(sel) { return document.querySelector(sel); }
+  function $all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+
+  function toast(text, kind) {
+    const el = $("#toast");
+    if (!el) { if (text) console.log(text); return; }
+    el.textContent = text;
+    el.className = "toast" + (kind === "info" ? " info" : "");
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.hidden = true; }, 6500);
+  }
+
+  // My list paging and search: show 20 cards at a time. "Show next 20" adds
+  // the next page below without moving the page; the number buttons skip to
+  // one page.
+  let refreshListPaging = function () {};
+  (function setupListPaging() {
+    const list = $("#list");
+    if (!list) return;
+    const PAGE_SIZE = 20;
+    const search = $("#list-search");
+    const searchStatus = $("#list-search-status");
+    const loadMore = $("#list-load-more");
+    const pager = $("#list-pager");
+    const pageStatus = $("#list-page-status");
+    let query = "";
+    let firstPage = 1;
+    let lastPage = 1;
+
+    function allItems() {
+      return $all("#list > .trade-card");
+    }
+    function filteredItems(all) {
+      if (!query) return all;
+      return all.filter(function (item) {
+        const text = item.dataset.search || "";
+        return String(text).toLowerCase().indexOf(query) !== -1;
+      });
+    }
+    function pageCount(filtered) {
+      return Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    }
+    function renderList(scrollToTop) {
+      const all = allItems();
+      const filtered = filteredItems(all);
+      const pages = pageCount(filtered);
+      if (firstPage > pages) firstPage = pages;
+      if (lastPage > pages) lastPage = pages;
+      if (lastPage < firstPage) lastPage = firstPage;
+      const start = (firstPage - 1) * PAGE_SIZE;
+      const end = Math.min(filtered.length, lastPage * PAGE_SIZE);
+      all.forEach(function (item) {
+        item.hidden = true;
+      });
+      filtered.forEach(function (item, index) {
+        item.hidden = !(index >= start && index < end);
+      });
+      syncSelectAll($("#list-select-all"), ".card-select");
+      const count = $("#list-count");
+      if (count) {
+        count.textContent = query
+          ? filtered.length + " of " + all.length + (all.length === 1 ? " card" : " cards")
+          : all.length + (all.length === 1 ? " card" : " cards");
+      }
+      if (searchStatus) {
+        searchStatus.textContent = query ? filtered.length + (filtered.length === 1 ? " match" : " matches") : "";
+      }
+      if (pageStatus) {
+        if (!filtered.length) pageStatus.textContent = "No cards match your search.";
+        else if (firstPage === lastPage) pageStatus.textContent = "Page " + firstPage + " of " + pages;
+        else pageStatus.textContent = "Pages " + firstPage + " to " + lastPage + " of " + pages;
+      }
+      if (loadMore) {
+        loadMore.hidden = lastPage >= pages;
+        loadMore.textContent = "Show next 20";
+      }
+      if (pager) {
+        pager.textContent = "";
+        for (let page = 1; page <= pages; page += 1) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-sm list-page-btn" + (page >= firstPage && page <= lastPage ? " primary" : "");
+          button.textContent = String(page);
+          button.dataset.page = String(page);
+          button.setAttribute("aria-label", "Show page " + page);
+          if (page === lastPage) button.setAttribute("aria-current", "page");
+          pager.appendChild(button);
+        }
+      }
+      if (scrollToTop && typeof list.scrollIntoView === "function") {
+        list.scrollIntoView({ block: "start" });
+      }
+    }
+
+    refreshListPaging = function () { renderList(false); };
+    if (search) {
+      search.addEventListener("input", function () {
+        query = search.value.trim().toLowerCase();
+        firstPage = 1;
+        lastPage = 1;
+        renderList(false);
+      });
+    }
+    if (loadMore) {
+      loadMore.addEventListener("click", function () {
+        const pages = pageCount(filteredItems(allItems()));
+        if (lastPage < pages) lastPage += 1;
+        renderList(false);
+      });
+    }
+    if (pager) {
+      pager.addEventListener("click", function (ev) {
+        const button = ev.target && ev.target.closest ? ev.target.closest(".list-page-btn") : null;
+        if (!button) return;
+        const page = Number(button.dataset.page) || 1;
+        firstPage = page;
+        lastPage = page;
+        renderList(true);
+      });
+    }
+    renderList(false);
+  })();
+
+  // Show More: reveal the full score breakdown of one card.
+  $all(".card-more").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const box = document.getElementById(button.dataset.target);
+      if (!box) return;
+      const open = box.hidden;
+      box.hidden = !open;
+      button.textContent = open ? "Show Less" : "Show More";
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  });
+
+  // Show graded version: the card photo in a slab with its grade.
+  $all(".graded-toggle").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const box = document.getElementById(button.dataset.target);
+      if (!box) return;
+      const open = box.hidden;
+      box.hidden = !open;
+      button.textContent = open ? "Hide graded version" : "Show graded version";
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  });
+
+  // Remove one card from My list.
+  $all(".list-remove").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const id = button.dataset.id;
+      const item = document.querySelector('.trade-card[data-id="' + id + '"]');
+      fetch("/api/list/" + encodeURIComponent(id), { method: "DELETE" })
+        .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+        .then(function (out) {
+          if (!out.ok) { button.textContent = out.body.error || "Could not remove"; return; }
+          if (item) item.remove();
+          const count = $("#list-count");
+          if (count) count.textContent = out.body.cards.length + (out.body.cards.length === 1 ? " card" : " cards");
+          refreshListPaging();
+          syncSelectAll($("#list-select-all"), ".card-select");
+          if (!out.body.cards.length) location.reload();
+        })
+        .catch(function () { button.textContent = "Could not remove"; });
+    });
+  });
+
+  // Seller fee popup.
+  const feeModal = $("#fee-modal");
+  function openFeeModal(payUrl) {
+    if (!feeModal) return;
+    const pay = $("#fee-pay");
+    if (pay && payUrl && payUrl.indexOf("http") === 0) {
+      pay.href = payUrl;
+      pay.target = "_blank";
+    } else if (pay && payUrl) {
+      pay.href = payUrl;
+      pay.target = "";
+    }
+    feeModal.hidden = false;
+    const close = $("#fee-close");
+    if (close) close.focus();
+  }
+  let reloadAfterFee = false;
+  function closeFeeModal() {
+    if (feeModal) feeModal.hidden = true;
+    if (reloadAfterFee) { reloadAfterFee = false; location.reload(); }
+  }
+  $all(".pay-seller-btn").forEach(function (button) {
+    button.addEventListener("click", function () { openFeeModal(); });
+  });
+  if (feeModal) {
+    const close = $("#fee-close");
+    const cancel = $("#fee-cancel");
+    if (close) close.addEventListener("click", closeFeeModal);
+    if (cancel) cancel.addEventListener("click", closeFeeModal);
+    feeModal.addEventListener("click", function (ev) { if (ev.target === feeModal) closeFeeModal(); });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && !feeModal.hidden) closeFeeModal();
+    });
+  }
+
+  // Sell a card. Other accounts can list before the fee is paid; an unpaid store seat gets the pass popup.
+  const SELL_CONFIRM = "By marking this card for sale, you confirm that you took the photo or have the right to share it, and you give this site permission to show its photo on the Trade page, card search and the card's own scrutiny page, and to use it to promote this site and its Trade page. You keep whatever ownership and copyright you have in the photo. Continue?";
+  const BULK_SELL_CONFIRM = "By marking the selected cards for sale, you confirm that you took their photos or have the right to share them, and you give this site permission to show their photos on the Trade page, card search and each card's own scrutiny page, and to use them to promote this site and its Trade page. You keep whatever ownership and copyright you have in the photos. Continue?";
+  const DELETE_PICTURE_CONFIRM = "Delete the saved picture of this card? The card and its grade stay in your list. If the card is for sale, it and its saved other side are taken off sale. This cannot be undone.";
+  const BULK_DELETE_PICTURE_CONFIRM = "Delete the saved pictures of the selected cards? The cards and grades stay in your list. Any for-sale cards and their saved other sides are taken off sale. This cannot be undone.";
+  $all(".sell-btn").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const id = button.dataset.id;
+      const want = button.dataset.forSale === "1";
+      if (want && !confirm(SELL_CONFIRM)) return;
+      const oldText = button.textContent;
+      button.disabled = true;
+      fetch("/api/sell/" + encodeURIComponent(id), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ for_sale: want }),
+      })
+        .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+        .then(function (out) {
+          button.disabled = false;
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            button.textContent = oldText;
+            if (out.status === 402 && out.body && out.body.seat_blocked) {
+              openFeeModal(out.body.pay_url || "");
+            }
+            toast((out.body && out.body.error) || "The card could not be changed.");
+            return;
+          }
+          const body = out.body || {};
+          if (body.for_sale) {
+            button.dataset.forSale = "0";
+            button.textContent = "Remove from sale";
+          } else {
+            button.dataset.forSale = "1";
+            button.textContent = "Sell this card";
+          }
+          if (body.fee_due) {
+            openFeeModal(body.pay_url || "/paypal/seller");
+            return;
+          }
+          location.reload();
+        })
+        .catch(function () {
+          button.disabled = false;
+          button.textContent = oldText;
+          toast("The card could not be changed.");
+        });
+    });
+  });
+
+  // Seller marks a card sold after a direct PayPal payment.
+  $all(".mark-sold-btn").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const id = button.dataset.id;
+      if (!confirm("Mark this card as sold? It will be taken off the Trade page and search.")) return;
+      const oldText = button.textContent;
+      button.disabled = true;
+      fetch("/api/card/sold/" + encodeURIComponent(id), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      })
+        .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+        .then(function (out) {
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            button.disabled = false;
+            button.textContent = oldText;
+            toast((out.body && out.body.error) || "The card could not be marked sold.");
+            return;
+          }
+          location.reload();
+        })
+        .catch(function () {
+          button.disabled = false;
+          button.textContent = oldText;
+          toast("The card could not be marked sold.");
+        });
+    });
+  });
+
+  function requestJson(url, options) {
+    return fetch(url, options).then(function (r) {
+      return r.json().then(function (body) { return { status: r.status, body: body }; });
+    });
+  }
+
+  // Run one task at a time. A task gives back false to stop the run.
+  function runInOrder(items, task) {
+    let index = 0;
+    function next() {
+      if (index >= items.length) return Promise.resolve();
+      const item = items[index];
+      index += 1;
+      return Promise.resolve(task(item)).then(function (keepGoing) {
+        if (keepGoing === false) return undefined;
+        return next();
+      });
+    }
+    return next();
+  }
+
+  // Delete one saved picture, then reload. Used by the card and orphan buttons.
+  function deleteOnePhoto(url, button) {
+    const oldText = button.textContent;
+    button.disabled = true;
+    requestJson(url, { method: "DELETE" })
+      .then(function (out) {
+        if (out.status === 401) { location.assign("/login"); return; }
+        if (out.status !== 200) {
+          button.disabled = false;
+          button.textContent = oldText;
+          toast((out.body && out.body.error) || "The picture could not be deleted.");
+          return;
+        }
+        location.reload();
+      })
+      .catch(function () {
+        button.disabled = false;
+        button.textContent = oldText;
+        toast("The picture could not be deleted.");
+      });
+  }
+
+  // Delete the saved picture of one own card. The card and its grade stay.
+  $all(".photo-delete-btn").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const id = button.dataset.id || "";
+      if (!id || !confirm(DELETE_PICTURE_CONFIRM)) return;
+      deleteOnePhoto("/api/card/photo/" + encodeURIComponent(id), button);
+    });
+  });
+
+  // Delete one stored picture that is not on any card.
+  $all(".photo-file-delete").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const name = button.dataset.photo || "";
+      if (!name || !confirm("Delete this saved picture? This cannot be undone.")) return;
+      deleteOnePhoto("/api/photo/" + encodeURIComponent(name), button);
+    });
+  });
+
+  function checkedBoxes(selector) {
+    return $all(selector).filter(function (box) { return box.checked; });
+  }
+  function visibleBoxes(selector) {
+    return $all(selector).filter(function (box) {
+      return !(box.closest && box.closest("[hidden]"));
+    });
+  }
+  function syncSelectAll(selectAll, boxSelector) {
+    if (!selectAll) return;
+    const boxes = visibleBoxes(boxSelector);
+    const on = boxes.filter(function (box) { return box.checked; }).length;
+    selectAll.checked = boxes.length > 0 && on === boxes.length;
+    selectAll.indeterminate = on > 0 && on < boxes.length;
+  }
+  function wireSelectAll(selectAllSelector, boxSelector) {
+    const selectAll = $(selectAllSelector);
+    $all(boxSelector).forEach(function (box) {
+      box.addEventListener("change", function () { syncSelectAll(selectAll, boxSelector); });
+    });
+    if (selectAll) {
+      selectAll.addEventListener("change", function () {
+        visibleBoxes(boxSelector).forEach(function (box) { box.checked = selectAll.checked; });
+        syncSelectAll(selectAll, boxSelector);
+      });
+    }
+  }
+  wireSelectAll("#list-select-all", ".card-select");
+  wireSelectAll("#orphan-select-all", ".orphan-select");
+
+  // Put selected cards for sale, or take them off sale, one after another.
+  function bulkSell(want, button) {
+    const boxes = checkedBoxes(".card-select");
+    const status = $("#bulk-status");
+    function say(text) { if (status) status.textContent = text || ""; }
+    if (!boxes.length) {
+      toast("Select at least one card first.");
+      say("Select at least one card first.");
+      return;
+    }
+    const ids = boxes.map(function (box) { return box.value; }).filter(Boolean);
+    if (!ids.length) { toast("Select at least one card first."); return; }
+    if (want && !confirm(ids.length === 1 ? SELL_CONFIRM : BULK_SELL_CONFIRM)) return;
+    const oldText = button.textContent;
+    button.disabled = true;
+    say("Updating...");
+    let done = 0;
+    let failed = 0;
+    let feeDue = false;
+    let feeUrl = "";
+    let blocked = false;
+    let lastError = "";
+    runInOrder(ids, function (id) {
+      return requestJson("/api/sell/" + encodeURIComponent(id), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ for_sale: want }),
+      }).then(function (out) {
+        if (out.status === 401) { location.assign("/login"); return false; }
+        if (out.status === 402 && out.body && out.body.seat_blocked) {
+          blocked = true;
+          feeUrl = out.body.pay_url || "";
+          return false;
+        }
+        if (out.status !== 200) {
+          failed += 1;
+          lastError = (out.body && out.body.error) || lastError;
+        } else {
+          done += 1;
+          if (out.body && out.body.fee_due) {
+            feeDue = true;
+            feeUrl = out.body.pay_url || "/paypal/seller";
+          }
+        }
+        return true;
+      });
+    }).then(function () {
+      button.disabled = false;
+      button.textContent = oldText;
+      if (blocked) { say(""); openFeeModal(feeUrl); return; }
+      if (!done) {
+        say("");
+        toast(lastError || "The cards could not be changed.");
+        return;
+      }
+      let message = done + (done === 1 ? " card updated." : " cards updated.");
+      if (failed) message += " " + failed + " could not be changed.";
+      say(message);
+      if (failed) {
+        // Keep the message on the page instead of hiding it behind a reload.
+        toast(lastError ? message + " " + lastError : message);
+        if (feeDue) openFeeModal(feeUrl);
+        return;
+      }
+      if (feeDue) {
+        if (feeModal) { reloadAfterFee = true; openFeeModal(feeUrl); return; }
+        location.reload();
+        return;
+      }
+      location.reload();
+    }).catch(function () {
+      button.disabled = false;
+      button.textContent = oldText;
+      say("");
+      toast("The cards could not be changed.");
+    });
+  }
+  const bulkSellBtn = $("#bulk-sell-btn");
+  const bulkUnsellBtn = $("#bulk-unsell-btn");
+  if (bulkSellBtn) bulkSellBtn.addEventListener("click", function () { bulkSell(true, bulkSellBtn); });
+  if (bulkUnsellBtn) bulkUnsellBtn.addEventListener("click", function () { bulkSell(false, bulkUnsellBtn); });
+
+  // Delete the saved pictures of the selected cards. Cards and grades stay.
+  const bulkPhotoBtn = $("#bulk-photo-delete-btn");
+  if (bulkPhotoBtn) {
+    bulkPhotoBtn.addEventListener("click", function () {
+      const boxes = checkedBoxes(".card-select");
+      const status = $("#bulk-status");
+      function say(text) { if (status) status.textContent = text || ""; }
+      if (!boxes.length) {
+        toast("Select at least one card first.");
+        say("Select at least one card first.");
+        return;
+      }
+      const ids = [];
+      boxes.filter(function (box) { return box.dataset.hasPhoto === "1"; }).forEach(function (box) {
+        const sideIds = (box.dataset.photoIds || "").split(",").filter(Boolean);
+        if (sideIds.length) ids.push.apply(ids, sideIds);
+        else if (box.value) ids.push(box.value);
+      });
+      if (!ids.length) {
+        toast("None of the selected cards has a saved picture.");
+        say("None of the selected cards has a saved picture.");
+        return;
+      }
+      if (!confirm(BULK_DELETE_PICTURE_CONFIRM)) return;
+      const oldText = bulkPhotoBtn.textContent;
+      bulkPhotoBtn.disabled = true;
+      say("Deleting...");
+      let done = 0;
+      let failed = 0;
+      let lastError = "";
+      runInOrder(ids, function (id) {
+        return requestJson("/api/card/photo/" + encodeURIComponent(id), { method: "DELETE" })
+          .then(function (out) {
+            if (out.status === 401) { location.assign("/login"); return false; }
+            if (out.status !== 200) {
+              failed += 1;
+              lastError = (out.body && out.body.error) || lastError;
+            } else {
+              done += 1;
+            }
+            return true;
+          });
+      }).then(function () {
+        bulkPhotoBtn.disabled = false;
+        bulkPhotoBtn.textContent = oldText;
+        if (!done) {
+          say("");
+          toast(lastError || "The pictures could not be deleted.");
+          return;
+        }
+        if (failed) {
+          const message = done + " deleted. " + failed + " could not be deleted.";
+          say(message);
+          toast(lastError ? message + " " + lastError : message);
+          return;
+        }
+        location.reload();
+      }).catch(function () {
+        bulkPhotoBtn.disabled = false;
+        bulkPhotoBtn.textContent = oldText;
+        say("");
+        toast("The pictures could not be deleted.");
+      });
+    });
+  }
+
+  // Delete selected stored pictures that are not on any card.
+  const orphanDeleteBtn = $("#orphan-delete-btn");
+  if (orphanDeleteBtn) {
+    orphanDeleteBtn.addEventListener("click", function () {
+      const names = checkedBoxes(".orphan-select").map(function (box) { return box.value; }).filter(Boolean);
+      const status = $("#orphan-status");
+      function say(text) { if (status) status.textContent = text || ""; }
+      if (!names.length) {
+        toast("Select at least one picture first.");
+        say("Select at least one picture first.");
+        return;
+      }
+      if (!confirm("Delete the selected saved pictures? This cannot be undone.")) return;
+      const oldText = orphanDeleteBtn.textContent;
+      orphanDeleteBtn.disabled = true;
+      say("Deleting...");
+      let done = 0;
+      let failed = 0;
+      let lastError = "";
+      runInOrder(names, function (name) {
+        return requestJson("/api/photo/" + encodeURIComponent(name), { method: "DELETE" })
+          .then(function (out) {
+            if (out.status === 401) { location.assign("/login"); return false; }
+            if (out.status !== 200) {
+              failed += 1;
+              lastError = (out.body && out.body.error) || lastError;
+            } else {
+              done += 1;
+            }
+            return true;
+          });
+      }).then(function () {
+        orphanDeleteBtn.disabled = false;
+        orphanDeleteBtn.textContent = oldText;
+        if (!done) {
+          say("");
+          toast(lastError || "The pictures could not be deleted.");
+          return;
+        }
+        if (failed) {
+          const message = done + " deleted. " + failed + " could not be deleted.";
+          say(message);
+          toast(lastError ? message + " " + lastError : message);
+          return;
+        }
+        location.reload();
+      }).catch(function () {
+        orphanDeleteBtn.disabled = false;
+        orphanDeleteBtn.textContent = oldText;
+        say("");
+        toast("The pictures could not be deleted.");
+      });
+    });
+  }
+
+  // Contact info form on the Trade page.
+  const contactForm = $("#contact-form");
+  if (contactForm) {
+    contactForm.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const box = $("#contact-text");
+      const status = $("#contact-status");
+      if (status) status.textContent = "Saving...";
+      fetch("/api/profile/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contact: box ? box.value : "" }),
+      })
+        .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+        .then(function (out) {
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            if (status) status.textContent = (out.body && out.body.error) || "Could not save.";
+            return;
+          }
+          if (box) box.value = out.body.contact || "";
+          if (status) status.textContent = "Saved.";
+        })
+        .catch(function () { if (status) status.textContent = "Could not save."; });
+    });
+  }
+
+  // Save the PayPal email that receives money for this user's card sales.
+  const paypalForm = $("#paypal-form");
+  if (paypalForm) {
+    paypalForm.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const input = $("#paypal-email");
+      const status = $("#paypal-status");
+      if (status) status.textContent = "Saving...";
+      fetch("/api/profile/paypal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paypal_email: input ? input.value : "" }),
+      })
+        .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+        .then(function (out) {
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            if (status) status.textContent = (out.body && out.body.error) || "Could not save.";
+            return;
+          }
+          if (input) input.value = out.body.paypal_email || "";
+          if (status) status.textContent = "Saved.";
+        })
+        .catch(function () { if (status) status.textContent = "Could not save."; });
+    });
+  }
+
+  // Save the price and slab details of one own card.
+  $all(".card-details-form").forEach(function (form) {
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const id = form.dataset.id || "";
+      const price = form.querySelector('[name="price"]');
+      const company = form.querySelector('[name="slab_company"]');
+      const cert = form.querySelector('[name="cert_number"]');
+      const status = form.querySelector(".card-details-status");
+      if (status) status.textContent = "Saving...";
+      fetch("/api/card/details/" + encodeURIComponent(id), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          price: price ? price.value : "",
+          slab_company: company ? company.value : "",
+          cert_number: cert ? cert.value : "",
+        }),
+      })
+        .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+        .then(function (out) {
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            if (status) status.textContent = (out.body && out.body.error) || "Could not save.";
+            return;
+          }
+          if (status) status.textContent = "Saved.";
+          setTimeout(function () { location.reload(); }, 350);
+        })
+        .catch(function () { if (status) status.textContent = "Could not save."; });
+    });
+  });
+
+  // Slab cert lookup: PSA only.
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function safeUrl(url) {
+    const text = String(url || "").trim();
+    return /^https?:\/\//i.test(text) ? text : "";
+  }
+
+  function renderSlabResult(target, data) {
+    if (!target) return;
+    target.hidden = false;
+    data = data || {};
+    if (!data.ok) {
+      target.innerHTML = '<p class="slab-message error">' + esc(data.error || "The slab lookup failed.") + '</p>';
+      return;
+    }
+    let html = '<div class="slab-card-result">';
+    const image = safeUrl(data.image_url);
+    if (image) html += '<img class="slab-thumb" src="' + esc(image) + '" alt="Slab photo" loading="lazy">';
+    html += '<div class="slab-fields">';
+    html += '<p class="slab-head"><b>' + esc(data.grader || "") + ' #' + esc(data.cert || "") + '</b> ' +
+      '<span class="pill green">Grade ' + esc(data.grade || "—") + '</span>' +
+      (data.auto_grade ? ' <span class="pill">Auto ' + esc(data.auto_grade) + '</span>' : "") + '</p>';
+    const rows = [
+      ["Name", data.name], ["Year", data.year], ["Maker", data.maker], ["Set", data.set],
+      ["Number", data.number], ["Category", data.category], ["Label", data.label_type],
+      ["Population", data.population], ["Population higher", data.population_higher],
+    ];
+    rows.forEach(function (row) {
+      if (row[1] !== null && row[1] !== undefined && row[1] !== "") {
+        html += '<p><span class="tiny">' + esc(row[0]) + '</span> <b>' + esc(row[1]) + '</b></p>';
+      }
+    });
+    if (Array.isArray(data.notes) && data.notes.length) {
+      html += '<ul class="slab-notes">' + data.notes.map(function (note) {
+        return '<li>' + esc(note) + '</li>';
+      }).join("") + '</ul>';
+    }
+    if (data.source) html += '<p class="tiny">Source: ' + esc(data.source) + '</p>';
+    const lookup = safeUrl(data.lookup_url);
+    if (lookup) html += '<p class="tiny"><a href="' + esc(lookup) + '" target="_blank" rel="noopener">Open the grader\'s official lookup page</a></p>';
+    html += '</div></div>';
+    target.innerHTML = html;
+  }
+
+  $all(".slab-lookup-form").forEach(function (form) {
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const graderEl = form.querySelector('[name="grader"]');
+      const certEl = form.querySelector('[name="cert"]');
+      const grader = String((graderEl && graderEl.value) || form.dataset.grader || "").trim().toUpperCase();
+      const cert = String((certEl && certEl.value) || form.dataset.cert || "").trim();
+      const target = form.querySelector(".slab-result") || $("#slab-result");
+      if (!target) return;
+      if (!cert) {
+        target.hidden = false;
+        target.innerHTML = '<p class="slab-message error">Enter a cert number.</p>';
+        return;
+      }
+      target.hidden = false;
+      target.innerHTML = '<p class="slab-message">Looking up ' + esc(grader) + ' #' + esc(cert) + '...</p>';
+      fetch("/api/slab-lookup?grader=" + encodeURIComponent(grader) + "&cert=" + encodeURIComponent(cert))
+        .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+        .then(function (out) { renderSlabResult(target, out.body); })
+        .catch(function () {
+          target.innerHTML = '<p class="slab-message error">Could not look up that slab. Try again.</p>';
+        });
+    });
+  });
+
+  // Card detail page: photo zoom, drag to move the photo, and flaw outline toggle.
+  const photoFrame = $("#detail-photo-frame");
+  if (photoFrame) {
+    const photoImg = $("#detail-photo-img");
+
+    function updatePanState() {
+      const canPan = photoFrame.scrollWidth > photoFrame.clientWidth + 1 ||
+        photoFrame.scrollHeight > photoFrame.clientHeight + 1;
+      photoFrame.classList.toggle("can-pan", canPan);
+    }
+
+    function setZoom(level) {
+      const oldWidth = photoFrame.scrollWidth || 1;
+      const oldHeight = photoFrame.scrollHeight || 1;
+      const centerX = (photoFrame.scrollLeft + photoFrame.clientWidth / 2) / oldWidth;
+      const centerY = (photoFrame.scrollTop + photoFrame.clientHeight / 2) / oldHeight;
+      photoFrame.classList.remove("zoom-1", "zoom-2", "zoom-3");
+      photoFrame.classList.add("zoom-" + level);
+      updatePanState();
+      const newWidth = photoFrame.scrollWidth || 1;
+      const newHeight = photoFrame.scrollHeight || 1;
+      photoFrame.scrollLeft = Math.max(0, Math.round(centerX * newWidth - photoFrame.clientWidth / 2));
+      photoFrame.scrollTop = Math.max(0, Math.round(centerY * newHeight - photoFrame.clientHeight / 2));
+    }
+
+    $all("[data-detail-zoom]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        setZoom(button.dataset.detailZoom || "1");
+        $all("[data-detail-zoom]").forEach(function (other) {
+          other.classList.toggle("active", other === button);
+        });
+      });
+    });
+
+    // Drag the photo to move around inside the frame. The frame keeps the
+    // photo's scroll position, so the image and flaw outlines move together.
+    let drag = null;
+    function endDrag(ev) {
+      if (!drag) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== drag.id) return;
+      if (photoFrame.hasPointerCapture && photoFrame.hasPointerCapture(drag.id)) {
+        try { photoFrame.releasePointerCapture(drag.id); } catch (err) { /* already released */ }
+      }
+      drag = null;
+      photoFrame.classList.remove("dragging");
+    }
+    photoFrame.addEventListener("dragstart", function (ev) { ev.preventDefault(); });
+    photoFrame.addEventListener("pointerdown", function (ev) {
+      if (ev.target === photoFrame) return;
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      if (drag || !photoFrame.classList.contains("can-pan")) return;
+      drag = {
+        id: ev.pointerId,
+        x: ev.clientX,
+        y: ev.clientY,
+        left: photoFrame.scrollLeft,
+        top: photoFrame.scrollTop,
+      };
+      photoFrame.classList.add("dragging");
+      if (photoFrame.setPointerCapture) {
+        try { photoFrame.setPointerCapture(ev.pointerId); } catch (err) { /* not captured */ }
+      }
+      ev.preventDefault();
+    });
+    photoFrame.addEventListener("lostpointercapture", endDrag);
+    // Listen on the window so the drag also ends if the pointer leaves the frame
+    // or the browser refuses pointer capture.
+    window.addEventListener("pointermove", function (ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      photoFrame.scrollLeft = drag.left - (ev.clientX - drag.x);
+      photoFrame.scrollTop = drag.top - (ev.clientY - drag.y);
+      ev.preventDefault();
+    });
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    window.addEventListener("blur", endDrag);
+
+    if (photoImg) {
+      photoImg.addEventListener("dragstart", function (ev) { ev.preventDefault(); });
+      if (photoImg.complete) updatePanState();
+      else photoImg.addEventListener("load", updatePanState);
+    }
+    window.addEventListener("resize", updatePanState);
+    updatePanState();
+  }
+  const flawToggle = $("#flaw-toggle");
+  if (flawToggle) {
+    flawToggle.addEventListener("click", function () {
+      const overlay = $("#flaw-overlay");
+      if (!overlay) return;
+      const hide = !overlay.hidden;
+      overlay.hidden = hide;
+      flawToggle.textContent = hide ? "Show flaw outlines" : "Hide flaw outlines";
+      flawToggle.setAttribute("aria-expanded", hide ? "false" : "true");
+    });
+  }
+})();

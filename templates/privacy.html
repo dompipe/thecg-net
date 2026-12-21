@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Privacy — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <h1>Privacy policy</h1>
+  <p class="daily-sub"><a href="{{ site_url }}">{{ site }}</a> · last changed {{ changed }}</p>
+
+  <p>This page says what this site collects, why, and what it does not collect.
+     Short version: your graded photos and saved cards stay with your account. A
+     photo is shown publicly only when you mark its card for sale, to display that
+     listing on the Trade page, card search and the card's own scrutiny page, and to
+     promote this site and its Trade page. Your profile and chat help run the trade
+     page, your saved card search
+     choices stay with your account or browser, and we keep records of your grading
+     time, month pass and card sales.</p>
+
+  <h2>Who runs the site</h2>
+  <p>{{ owner }}. {% if contact %}Write to <a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}Write to the owner of this site{% endif %} for any
+     question about this page, or to have your data removed.</p>
+
+  <h2>What we collect</h2>
+  <ul>
+    <li><b>A photo you grade.</b> We use it to measure the card and keep it with
+        your account. If you grade the same photo again, we do not keep a second
+        copy. You keep whatever ownership and copyright you have in your photo. When
+        you put a saved card up for sale, its photo appears on the public Trade page,
+        card search and the card's own scrutiny page to show the card for sale, and
+        we may use it to promote this site and its Trade page. See
+        <a href="#photo-permission">Your photo and permission</a> below for the
+        limited permission you give us.</li>
+    <li><b>Your sign-in and profile.</b> If you sign in with Google, Google gives us
+        your account id, mail address, name and picture address. If you make an
+        account or sign in with a passkey (Windows Hello, the Android or iPhone
+        screen lock, or another passkey), your
+        device keeps the private key; we keep only the public key, the sign-in
+        counter and the name and email you type after you pay. We keep your name,
+        mail address, picture and any contact info you type. Your mail address and
+        contact info are shown to you and to people with the month pass.</li>
+    <li><b>Your join agreement.</b> When you press Join and agree to the Terms of
+        use, we keep the date and the terms version you accepted with your account.
+        The record holds no extra personal text.</li>
+    <li><b>Your list.</b> The cards you press <b>Save to my list</b> on: the card
+        name, set, number, year, maker, game, side, grade, subgrades and score
+        breakdown. It also keeps the sale price you set, the slab grader (PSA, BGS
+        or CGC) and cert number you enter, the flaw marks shown on the saved photo,
+        and a record of a sale when the card is sold. When you mark a card for sale,
+        we keep a record of the date and terms version of your photo permission with
+        the card. Cards you mark for sale
+        appear on the public Trade page, card search and the card's own scrutiny
+        page. Anyone can browse them, with or without an account. Flaw marks are
+        not shown for graded slab cards.</li>
+    <li><b>Your saved search choices.</b> The filters, order and view you choose
+        on the Card search page. If you are signed in they stay with your account.
+        If you are not signed in they stay with your browser. Press Reset to clear
+        them.</li>
+    <li><b>Your contact info.</b> Optional text you type on the Trade page, such as a
+        phone number or social handle. It is shown only to you and to people who
+        have the month pass. Chat blocks contact details.</li>
+    <li><b>Your PayPal payout email.</b> Optional text you type on the Trade page so
+        buyers can pay you for a card sale. It is shown only to you and to users who
+        have the month pass, and only while card payments are not active, so they can
+        pay you directly with PayPal. It is not shown to the public or on
+        your public cards. We also send it to PayPal for a payout when card payments
+        are active.</li>
+    <li><b>Chat messages.</b> Messages between two people in a trade are kept so both
+        people can read the conversation. Chat blocks email addresses, phone
+        numbers, links, social handles and other contact details. Only the two
+        people in a chat can read it on this site.</li>
+    <li><b>Your grading time.</b> We keep your mail address, the UTC day, the
+        minutes of grading used that day (including camera time, centering-tool time
+        and grading load time), any month pass end time and any old paid minutes
+        left. We use it to give {{ free_grading_minutes }} free minutes each day and to
+        apply the ${{ grading_pass_price }} for {{ grading_pass_days }} days of grading and
+        selling rule. When the month pass is active, grading and selling are
+        included.</li>
+    <li><b>Month pass and payment records.</b> We keep the time you paid for the
+        ${{ grading_pass_price }} month pass and the pass end time. If you paid the old
+        monthly seller fee, we keep the month you paid, the time and the PayPal order
+        number. For a paid card sale we keep a record of the buyer and seller
+        accounts, the card, the amount and the PayPal payment details. We do not keep
+        your card or bank details.</li>
+    <li><b>Site counts.</b> We keep daily counts of page views and simple site
+        actions, such as a search, a card view or a slab lookup. We also keep user
+        counts: how many users are active in the last 10 minutes, in each
+        10-minute slot and in each hour. To count a visitor as one user, the
+        server makes a short one-way code from a signed-in account id, or for a
+        visitor who is not signed in from the IP address and browser name. That
+        code and the time of the last visit are kept in the site's data folder
+        for about an hour, with a secret key that stays on the server, so a
+        server restart keeps the counts. The code is a one-way value and cannot
+        be turned back into an address or account. The counts do not hold your
+        IP address, browser cookie, account, email, search words or card
+        names. Opening or refreshing the analytics page or the users online page
+        adds no page view and no live visit.</li>
+  </ul>
+
+  <h2 id="photo-permission">Your photo and permission</h2>
+  <p>You keep whatever ownership and copyright you have in your card photos. When you
+     mark a saved card for sale, you give {{ owner }} a limited, non-exclusive,
+     royalty-free, worldwide permission (license) to store, copy, resize, crop and
+     display that card's photo on this site, on the public Trade page, card search
+     results and the card's own scrutiny page, to show the card for sale. The same
+     permission lets us use the photo to promote this site and its Trade page, for
+     example in ads, social media posts, banners, emails and previews. You can still
+     use and share your photo anywhere else. We do not sell the photo, license it to
+     anyone else as a separate product, or use it for an unrelated product or
+     service. We keep a record of the date and terms version of this permission with
+     the card.</p>
+  <p>You give this permission when you mark the card for sale. You can withdraw it at
+     any time by taking the card off sale, marking it sold, removing it from your
+     list, or asking us to delete the photo. We then stop showing the photo on the
+     public pages and stop using it in new promotion. Copies already published or
+     shared may stay online or in archives. Removing a card from your list stops its
+     public display, but does not delete the stored photo. The photo stays in your
+     account until you ask us to delete it. You can delete a stored picture yourself
+     with <b>Delete picture</b> on <a href="/list">My list</a>; this also takes the card
+     and its saved other side off sale.</p>
+  <p>The public Trade page, card search and card page can be viewed by anyone, and
+     visitors can screenshot, download or copy a public photo. We cannot control
+     copies that other people make or remove copies from other sites.</p>
+  <p>If we use a photo in promotion on another service, such as a social media or ad
+     platform, that service may receive and show the photo under its own privacy
+     policy. We only share the photo with that service for the promotion.</p>
+  <p>The full permission and the promise that you have the right to share the photo
+     are in <a href="/terms#photo-permission">Your photo permission</a> in the Terms
+     of use. If you listed a card before this permission included promotion, we will
+     ask you to confirm this wider permission before we use its photo for
+     promotion.</p>
+
+  <h2>What we do not collect</h2>
+  <p>We do not show ads on this site, we do not use third-party tracking pixels or
+     advertising analytics, and we do not build a profile of you beyond the data
+     listed here.
+     The <a href="/analytics">analytics page</a> uses only anonymous counts. Those
+     counts are not tied to a person, browser or account. The <a href="/users">users
+     online page</a> also uses only anonymous counts: an IP address, a browser
+     name or an account id is never stored with them. We do not sell or rent
+     your data to anyone.</p>
+
+  <h2>Cookies</h2>
+  <p>We use one cookie for sign-in and for your saved search choices in this
+     browser when you are not signed in. Signing out removes the sign-in part.
+     Grading needs a signed-in account, so no grading is done without this cookie.
+     The site counts use no cookies.</p>
+
+  <h2>Other companies</h2>
+  <ul>
+    <li><b>Google</b> signs you in, under the
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>.</li>
+    <li><b>CardSight</b> gives the card data and the prices. A photo is sent to
+        CardSight only when you press <b>Read card</b>. The card name and number are
+        sent when you open a card page.</li>
+    <li><b>PayPal</b> handles payments for the ${{ grading_pass_price }} month pass and
+        card sales. When you press <b>Pay</b>, you go to PayPal's payment page. For a
+        card sale, the seller's PayPal email and the card amount are sent to PayPal so
+        the seller gets the payment. If card payments are not active yet, a user with
+        the month pass can see the seller's PayPal email and a payment QR code on the
+        card page, and pay the seller directly through PayPal. PayPal handles the
+        payment under its own privacy policy. We do not see or keep your card or bank
+        details.</li>
+    <li><b>PSA</b> receives a slab cert number when you press <b>Look up slab</b> on
+        a PSA slab card. PSA provides the slab record. No other grading company
+        receives data from this site.</li>
+    <li><b>Promotion services</b> may receive and show a for-sale card photo when we
+        use it to promote this site and its Trade page, for example on a social
+        media or ad platform. They handle the photo under their own privacy policy.
+        We only share it with them for that promotion.</li>
+    <li><b>Our hosting provider</b> keeps the site and network logs, as every web
+        host does. No site count data is sent to another company.</li>
+  </ul>
+
+  <h2>How long we keep it</h2>
+  <p>Your list stays until you remove a card, or until you ask us to delete the
+     whole list. Your photos stay with your account until you ask us to delete
+     them. You can delete any stored picture yourself on <a href="/list">My list</a>. Your profile, contact info, PayPal payout email, saved search choices,
+     chat messages, grading time, join agreement, month pass record and card sale
+     records stay while your account is used. Daily site counts stay until the owner removes
+     them. You can ask us to delete any of these, or to remove a saved card and
+     its photo from the Trade page. Taking a card off sale, marking it sold or
+     removing it from your list also stops the public display of its photo, but
+     removing a card does not delete its stored photo. Saved search choices can be
+     cleared at any time with Reset on the Card search page.</p>
+
+  <h2>Your rights</h2>
+  <p>You can see your list on <a href="/list">My list</a>, remove any card there, and
+     ask us to delete the rest. You can ask for a copy of your list, and you can ask
+     us to correct it. You can withdraw your permission to display or promote with a
+     photo by taking its card off sale, marking it sold, removing the card from your
+     list, or asking us to delete the photo. You can also ask for a copy of your photos, profile, contact
+     info, chat messages and payment records, or ask us to delete them. {% if contact %}To do any of this, write to
+     <a href="mailto:{{ contact }}">{{ contact }}</a>.{% else %}To do any of this,
+     write to the owner of this site.{% endif %}</p>
+
+  <h2>Children</h2>
+  <p>This site is not made for children under 13, and we do not knowingly keep data
+     about them. If a child signed in, write to us and we will delete the list,
+     photos, profile and chat messages.</p>
+
+  <h2>Changes</h2>
+  <p>If this page changes, the date at the top changes too. A change that gives your
+     data to a new company needs your permission first. A change that widens how we
+     may display or promote with your photos also needs your permission first.</p>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

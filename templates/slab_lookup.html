@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>PSA slab cert lookup — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <h1>Slab cert lookup</h1>
+  <p class="daily-sub">Look up a PSA slab cert number. PSA cert numbers are digits only.</p>
+
+  <form class="slab-lookup-form slab-lookup-page-form" id="slab-lookup-form" method="get" action="/slab-lookup">
+    <label>Grader
+      <select name="grader" id="slab-grader">
+        <option value="PSA" selected>PSA</option>
+      </select>
+    </label>
+    <label>Cert number
+      <input name="cert" id="slab-cert" type="text" maxlength="24" value="{{ cert }}" placeholder="e.g. 12345678" autocomplete="off" inputmode="numeric">
+    </label>
+    <button class="btn primary" type="submit">Look up PSA slab</button>
+  </form>
+
+  <ul class="slab-status-list">
+    <li><b>PSA:</b> {% if configured.PSA %}<span class="pill green">PSA lookup is ready</span>{% else %}<span class="pill amber">PSA lookup is not ready yet</span>{% endif %}</li>
+  </ul>
+
+  <div class="slab-result" id="slab-result" hidden></div>
+
+  <p class="tiny">Results come from PSA. See the <a href="/terms">terms</a>.</p>
+</main>
+
+{% include "_footer.html" %}
+<script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
+</body>
+</html>

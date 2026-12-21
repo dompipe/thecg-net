@@ -1,0 +1,14 @@
+[Unit]
+Description=lsyncd - sync thecg.net to thecg2 on file changes
+Documentation=man:lsyncd(1)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/lsyncd -nodaemon /etc/lsyncd/lsyncd.conf.lua
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

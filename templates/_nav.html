@@ -1,0 +1,57 @@
+{% set nav_user = user if user is defined else none %}
+{% set nav_path = request.path or '/' %}
+{% set nav_root = request.script_root or '' %}
+<header class="site-nav" role="banner">
+  <div class="site-nav-inner">
+    <a class="site-nav-brand" href="{{ nav_root }}/" title="TCG Card Grader home">
+      <svg class="site-nav-mark" viewBox="0 0 28 28" aria-hidden="true">
+        <rect x="4" y="2" width="20" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+        <rect x="7" y="5" width="14" height="18" rx="1.5" fill="none" stroke="#ffb020" stroke-width="1.4"/>
+        <path d="M14 9v10M9 14h10" stroke="#5cc8ff" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="site-nav-brand-text"><b>TCG CARD</b><span>GRADER</span></span>
+    </a>
+
+    <nav class="site-nav-links" aria-label="Main navigation">
+      <a class="nav-link{% if nav_path == (nav_root ~ '/') or nav_path == '/' %} active{% endif %}" href="{{ nav_root }}/">Grader</a>
+      <a class="nav-link{% if nav_path.startswith(nav_root ~ '/search') %} active{% endif %}" href="{{ nav_root }}/search">Search</a>
+      <a class="nav-link{% if nav_path.startswith(nav_root ~ '/trade') %} active{% endif %}" href="{{ nav_root }}/trade">Trade</a>
+      <a class="nav-link{% if nav_path.startswith(nav_root ~ '/slab-lookup') %} active{% endif %}" href="{{ nav_root }}/slab-lookup">Slab lookup</a>
+      <details class="nav-more">
+        <summary class="nav-link">More <span class="nav-caret" aria-hidden="true">&#9662;</span></summary>
+        <div class="nav-menu" role="menu">
+          <div class="nav-menu-col">
+            <span class="nav-menu-title">Your site</span>
+            <a href="{{ nav_root }}/dashboard">Dashboard</a>
+            <a href="{{ nav_root }}/store">Store banner</a>
+            <a href="{{ nav_root }}/analytics">Analytics</a>
+            <a href="{{ nav_root }}/users">Users online</a>
+            <a href="{{ nav_root }}/guide">How to use</a>
+          </div>
+          <div class="nav-menu-col">
+            <span class="nav-menu-title">Buy and sell</span>
+            <a href="{{ nav_root }}/buyer-protection">Buyer protection</a>
+            <a href="{{ nav_root }}/seller-protection">Seller protection</a>
+          </div>
+          <div class="nav-menu-col">
+            <span class="nav-menu-title">Info</span>
+            <a href="{{ nav_root }}/privacy">Privacy</a>
+            <a href="{{ nav_root }}/terms">Terms</a>
+          </div>
+        </div>
+      </details>
+    </nav>
+
+    <div class="site-nav-account">
+      {% if nav_user %}
+        <a class="nav-account-link{% if nav_path.startswith(nav_root ~ '/dashboard') %} active{% endif %}" href="{{ nav_root }}/dashboard">Dashboard</a>
+        <a class="nav-account-link{% if nav_path.startswith(nav_root ~ '/list') %} active{% endif %}" href="{{ nav_root }}/list">My list</a>
+        <span class="site-nav-chip" title="{{ nav_user.email }}">{{ nav_user.name or nav_user.email or 'Account' }}</span>
+        <a class="btn ghost btn-sm site-nav-signout" href="{{ nav_root }}/logout">Sign out</a>
+      {% else %}
+        <a class="btn google-btn btn-sm site-nav-signin" href="{{ nav_root }}/login">Sign in</a>
+        <a class="btn primary btn-sm site-nav-join" href="{{ nav_root }}/join">Join</a>
+      {% endif %}
+    </div>
+  </div>
+</header>

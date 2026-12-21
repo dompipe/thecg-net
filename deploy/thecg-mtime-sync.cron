@@ -1,0 +1,9 @@
+# Installed as /etc/cron.d/thecg-mtime-sync on both thecg and thecg2.
+# Every 30 seconds (two cron lines: at the top of each minute, and 30 seconds
+# later) the script checks the mtime of each file under /var/www/ and /opt/ on
+# both servers. It runs the sync only when the two lists differ.
+# A changed element will be up on both servers within the next 30 seconds.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * root /usr/local/sbin/thecg-mtime-sync.sh >> /var/log/thecg-mtime-sync.log 2>&1
+* * * * * root sleep 30; /usr/local/sbin/thecg-mtime-sync.sh >> /var/log/thecg-mtime-sync.log 2>&1

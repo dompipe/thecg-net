@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Seller protection with PayPal — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <h1>Seller protection with PayPal</h1>
+  <p class="daily-sub"><a href="{{ site_url }}">{{ site }}</a> · last changed {{ changed }}</p>
+
+  <p><b>PayPal Seller Protection is a PayPal policy, not a switch on this site.</b>
+     The site cannot turn it on. PayPal applies it to payments that
+     meet its rules. You can check each payment in PayPal under Transaction Details.
+     Buyers have a separate guide: <a href="/buyer-protection">Buyer protection with
+     PayPal</a>.</p>
+
+  <h2>How to get Seller Protection for a card sale</h2>
+  <ol>
+    <li><b>Use PayPal Goods and Services.</b> Send the buyer a PayPal invoice or a
+        payment request. The buyer must pay as Goods and Services. Do not use Friends
+        and Family for a card sale.</li>
+    <li><b>Ship to the address in PayPal.</b> Send the card to the shipping address on
+        the PayPal Transaction Details page. Do not change the address because the
+        buyer asks you in a chat or message.</li>
+    <li><b>Use tracked shipping.</b> Use a carrier that gives online tracking. Keep
+        the tracking number, the receipt and proof of delivery. Ship within the time
+        you state; PayPal suggests you ship within 7 days of payment.</li>
+    <li><b>Answer PayPal on time.</b> If the buyer opens a claim, answer PayPal in the
+        Resolution Center before its deadline and send the proof it asks for.</li>
+    <li><b>Check the status in PayPal.</b> The Transaction Details page shows whether
+        that payment is Eligible, Partially eligible or Not eligible. PayPal decides
+        the result of each claim.</li>
+  </ol>
+
+  <h2>What PayPal Seller Protection can cover</h2>
+  <ul>
+    <li><b>Item not received.</b> The buyer says the card did not arrive, and the claim
+        is filed through PayPal's Resolution Center.</li>
+    <li><b>Unauthorized transaction.</b> The buyer says they did not approve the
+        payment, on an eligible payment.</li>
+  </ul>
+  <p>PayPal decides each claim. The exact rules depend on the country of your PayPal
+     account. Read the policy for your country:
+     <a href="{{ policy_url }}" target="_blank" rel="noopener">PayPal Seller Protection policy</a>.</p>
+
+  <h2>What it does not cover</h2>
+  <ul>
+    <li>A card that is <b>not as described</b>, such as a card with damage that was
+        not shown or stated.</li>
+    <li>Payments sent as <b>Friends and Family</b>.</li>
+    <li>An Item Not Received claim that the buyer files with their card issuer
+        instead of PayPal.</li>
+    <li>An item handed over in person without a PayPal Goods and Services QR code.</li>
+    <li>Shipping to an address that is not the one on the PayPal Transaction Details
+        page, or shipping arranged by the buyer.</li>
+    <li>Items that PayPal decides are counterfeit, or sales outside PayPal Checkout
+        or PayPal guest checkout.</li>
+  </ul>
+
+  <h2>What this site does</h2>
+  <p>The <a href="/search">card search</a> and <a href="/trade">Trade</a> pages let
+     buyers find cards that users want to sell. With an active month pass, the site
+     shows that user the seller's contact details so they can arrange the sale.
+     When card payments are active, a buyer can press <b>Buy with PayPal</b> on a
+     card page. PayPal takes a Goods and Services payment and pays the seller under
+     PayPal's rules. Until card payments are active, that user can see the seller's
+     PayPal email and a payment QR code on the card page and pay the seller directly
+     with PayPal Goods and Services. The site cannot promise that PayPal will approve a claim. Keep
+     your shipping proof and check each payment in PayPal. Buyers should read
+     <a href="/buyer-protection">Buyer protection with PayPal</a>. See the
+     <a href="/terms">terms of use</a>.</p>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

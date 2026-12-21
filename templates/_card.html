@@ -1,0 +1,238 @@
+{% macro card_item(card, photo_url='', owner_key='', is_self=false, trade=false, uid='', show_remove=false, can_chat=true, view='full', buy_url='', show_edit=false, show_select=false, show_photo_delete=false, page_hidden=false) %}
+{% set bd = card.breakdown or {} %}
+{% set _uid = uid or card.id or 'card' %}
+{% set graded_slab = card.slab_company and card.cert_number %}
+{% set desig = card.get('designation') or '' %}
+{% set desig_ok = desig == 'Black Label' or desig == 'Pristine' %}
+{% set side_cards = card.sides or {} %}
+{% set side_names = [] %}{% for side_name in ('front', 'back') %}{% if side_cards.get(side_name) %}{% set _ = side_names.append(side_name) %}{% endif %}{% endfor %}
+{% set has_side_photo = side_cards.values()|selectattr('photo')|list|length > 0 %}
+{% set photo_side_ids = [] %}{% for side_name in ('front', 'back') %}{% set _sc = side_cards.get(side_name) %}{% if _sc and _sc.photo %}{% set _ = photo_side_ids.append(_sc.id) %}{% endif %}{% endfor %}
+{% set search_text = [card.name, card.set, card.number, card.year, card.game, card.maker, card.release, card.slab_company, card.cert_number]|select|join(' ')|lower %}
+<li class="ebay-card trade-card view-{{ view }}" data-id="{{ card.id }}" data-owner="{{ owner_key }}" data-search="{{ search_text|e }}"{% if page_hidden %} hidden{% endif %}>
+  <div class="trade-card-head">
+    <div class="trade-card-tags">
+      {% if show_select %}
+      <label class="card-select-wrap" title="Select this card">
+        <input type="checkbox" class="card-select" value="{{ card.id }}" data-has-photo="{{ '1' if (card.photo or has_side_photo) else '0' }}" data-photo-ids="{{ photo_side_ids|join(',') }}" aria-label="Select {{ [card.year, card.set, card.name]|select|join(' ') or 'card' }}{% if card.number %} #{{ card.number }}{% endif %} {{ (side_names or [card.side or 'front'])|join(' and ') }} side">
+      </label>
+      {% endif %}
+      <span class="daily-game">{{ card.game or "Card" }}</span>
+      {% if side_names %}
+        {% for side_name in side_names %}
+          <span class="pill side">{{ side_name|capitalize }} side</span>
+        {% endfor %}
+      {% else %}
+        <span class="pill side">{{ card.side|capitalize }} side</span>
+      {% endif %}
+      {% if card.for_sale and not card.sold %}<span class="pill green">For sale</span>{% endif %}
+      {% if card.sold %}<span class="pill amber">Sold</span>{% endif %}
+      {% if is_self %}<span class="pill blue">Yours</span>{% endif %}
+      {% if card.price is not none %}<span class="pill price">${{ '%.2f'|format(card.price) }}</span>{% endif %}
+      {% if graded_slab %}<span class="pill slab">{{ card.slab_company }} #{{ card.cert_number }}</span>{% endif %}
+      {% if desig_ok %}<span class="pill {{ 'black-label' if desig == 'Black Label' else 'pristine' }}">{{ desig }}</span>{% endif %}
+    </div>
+    <span class="trade-grade">
+      {% if card.grade is not none %}{{ card.grade }}{% else %}—{% endif %}
+      <span>Overall · {{ (card.scale or "bgs")|upper }} (estimate)</span>
+    </span>
+  </div>
+  <p class="trade-title">
+    {{ card.year }}{% if card.year and card.set %} {% endif %}{{ card.set }}
+    {% if card.number %}#{{ card.number }}{% endif %}
+    {% if card.name %}· {{ card.name }}{% endif %}
+  </p>
+  {% if card.merged and side_names %}
+  <div class="trade-sides">
+    {% for side_name in side_names %}
+      {% set side_card = side_cards.get(side_name) %}
+      <div class="trade-side merged-side-{{ side_name }}">
+        <b>{{ side_name|capitalize }}</b>
+        {% if side_card.photo_url %}
+          <img src="{{ side_card.photo_url }}" alt="{{ side_name|capitalize }} side photo" loading="lazy">
+        {% else %}
+          <span class="tiny">No saved photo for this side.</span>
+        {% endif %}
+        <span class="tiny">Overall {{ side_card.grade if side_card.grade is not none else '—' }} · {{ (side_card.scale or card.scale or 'bgs')|upper }} (estimate)</span>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if view != 'overall' %}
+  <div class="daily-subs">
+    {% for key, value in (card.subgrades or {}).items() %}
+      <span class="daily-pill{% if value < 10 %} short{% endif %}">{{ key }} {{ value }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="trade-actions">
+    {% if view == 'full' %}
+      <button class="btn btn-sm card-more" type="button" data-target="break-{{ _uid }}" aria-expanded="false">Show More</button>
+      <button class="btn btn-sm graded-toggle" type="button" data-target="graded-{{ _uid }}" aria-expanded="false">Show graded version</button>
+    {% elif view == 'subgrades' %}
+      <button class="btn btn-sm graded-toggle" type="button" data-target="graded-{{ _uid }}" aria-expanded="false">Show graded version</button>
+    {% endif %}
+    {% if owner_key and card.id %}
+      <a class="btn subtle btn-sm inspect-link" href="/trade/card/{{ owner_key }}/{{ card.id }}">Complete scrutiny</a>
+    {% endif %}
+    {% if buy_url %}
+      <a class="btn primary btn-sm buy-btn" href="{{ buy_url }}">Buy with PayPal{% if card.price is not none %} · ${{ '%.2f'|format(card.price) }}{% endif %}</a>
+    {% endif %}
+    {% if is_self %}
+      <a class="btn subtle btn-sm" href="/?card={{ card.id }}">Put in grader</a>
+      {% if trade %}
+        <button class="btn btn-sm sell-btn" type="button" data-id="{{ card.id }}" data-for-sale="{{ '0' if card.for_sale else '1' }}">{{ "Remove from sale" if card.for_sale else "Sell this card" }}</button>
+        {% if card.for_sale and not card.sold %}
+          <button class="btn btn-sm mark-sold-btn" type="button" data-id="{{ card.id }}" title="Use after a direct PayPal payment">Mark as sold</button>
+        {% endif %}
+      {% endif %}
+      {% if show_photo_delete %}
+        {% if card.merged and side_names %}
+          {% for side_name in side_names %}
+            {% set side_card = side_cards.get(side_name) %}
+            {% if side_card.photo %}
+              <button class="btn btn-sm photo-delete-btn" type="button" data-id="{{ side_card.id }}" title="Delete this saved picture and take the card and its saved other side off sale">Delete {{ side_name }} picture</button>
+            {% endif %}
+          {% endfor %}
+        {% elif card.photo %}
+          <button class="btn btn-sm photo-delete-btn" type="button" data-id="{{ card.id }}" title="Delete this saved picture and take the card and its saved other side off sale">Delete picture</button>
+        {% endif %}
+      {% endif %}
+    {% elif trade %}
+      {% if can_chat %}
+        <a class="btn subtle btn-sm" href="/chat?with={{ owner_key }}">Chat</a>
+      {% else %}
+        <a class="btn subtle btn-sm" href="/login">Sign in to chat</a>
+      {% endif %}
+    {% endif %}
+    {% if show_remove %}
+      <button class="ebay-copy list-remove" type="button" data-id="{{ card.id }}">Remove</button>
+    {% endif %}
+  </div>
+
+  {% if show_edit and is_self %}
+  <details class="card-edit">
+    <summary>Price and slab details</summary>
+    <form class="card-details-form" data-id="{{ card.id }}">
+      <label>Sale price ($)
+        <input name="price" type="number" step="0.01" min="0.01" max="1000000" value="{{ card.price if card.price is not none else '' }}" placeholder="e.g. 49.99">
+      </label>
+      <label>Slab grader
+        <select name="slab_company">
+          <option value="">Raw card (no slab)</option>
+          <option value="PSA"{% if card.slab_company == "PSA" %} selected{% endif %}>PSA</option>
+          <option value="BGS"{% if card.slab_company == "BGS" %} selected{% endif %}>BGS</option>
+          <option value="CGC"{% if card.slab_company == "CGC" %} selected{% endif %}>CGC</option>
+        </select>
+      </label>
+      <label>Cert number
+        <input name="cert_number" type="text" maxlength="24" value="{{ card.cert_number or '' }}" placeholder="e.g. 12345678">
+      </label>
+      <button class="btn btn-sm" type="submit">Save details</button>
+      <span class="tiny card-details-status"></span>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if view == 'full' %}
+  <div class="card-breakdown" id="break-{{ _uid }}" hidden>
+    <div class="breakdown-grid">
+      <div class="breakdown-box">
+        <h4>Subgrades</h4>
+        <ul class="breakdown-list">
+          {% for key, value in (card.subgrades or {}).items() %}
+            <li><span>{{ key|capitalize }}</span><b>{{ value }}</b></li>
+          {% else %}
+            <li><span>No subgrades saved.</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% if bd.centering %}
+      <div class="breakdown-box">
+        <h4>Centering</h4>
+        <ul class="breakdown-list">
+          {% if bd.centering.get('left_pct') is not none %}
+            <li><span>Left / Right</span><b>{{ bd.centering.get('left_pct') }}% / {{ bd.centering.get('right_pct') }}%</b></li>
+          {% endif %}
+          {% if bd.centering.get('top_pct') is not none %}
+            <li><span>Top / Bottom</span><b>{{ bd.centering.get('top_pct') }}% / {{ bd.centering.get('bottom_pct') }}%</b></li>
+          {% endif %}
+          {% if bd.centering.get('deviation_x') is not none %}
+            <li><span>Deviation</span><b>{{ bd.centering.get('deviation_x') }} / {{ bd.centering.get('deviation_y') }} pts</b></li>
+          {% endif %}
+          {% if bd.centering.get('frame_source') %}
+            <li><span>Frame</span><b>{{ bd.centering.get('frame_source') }}</b></li>
+          {% endif %}
+        </ul>
+      </div>
+      {% endif %}
+      {% if bd.corners or bd.edges or bd.surface %}
+      <div class="breakdown-box">
+        <h4>Detail</h4>
+        <ul class="breakdown-list">
+          {% if bd.corners %}
+            <li><span>Corners</span><b>{% for item in bd.corners %}{{ item.id|upper }} {{ item.grade }}{% if not loop.last %} · {% endif %}{% endfor %}</b></li>
+          {% endif %}
+          {% if bd.edges %}
+            <li><span>Edges</span><b>{% for item in bd.edges %}{{ item.id|upper }} {{ item.grade }}{% if not loop.last %} · {% endif %}{% endfor %}</b></li>
+          {% endif %}
+          {% if bd.surface %}
+            <li><span>Surface</span><b>{{ bd.surface.get('grade') }}{% if bd.surface.get('count') is not none %} · {{ bd.surface.get('count') }} marks{% endif %}{% if bd.surface.get('specks') is not none %} · {{ bd.surface.get('specks') }} specks{% endif %}</b></li>
+          {% endif %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="breakdown-box breakdown-flaws">
+      <h4>Flaw outlines</h4>
+      {% if graded_slab %}
+        <p class="tiny">Flaw outlines are off for graded slabs ({{ card.slab_company }} #{{ card.cert_number }}).</p>
+      {% elif photo_url %}
+        <div class="flaw-wrap-sm">
+          <img src="{{ photo_url }}" alt="Card photo with flaw outlines" loading="lazy">
+          {% if card.flaws %}
+          {% for flaw in card.flaws %}
+            {% set fb = flaw.box %}
+            <span class="flaw-box{% if flaw.kind == 'crease' %} flaw-crease{% elif flaw.kind == 'fish_eye' %} flaw-fisheye{% elif flaw.kind in ['spot', 'scuff'] %} flaw-spot{% endif %}"
+                  style="left:{{ '%.3f'|format(fb[0] * 100 / 1080) }}%;top:{{ '%.3f'|format(fb[1] * 100 / 1512) }}%;width:{{ '%.3f'|format(fb[2] * 100 / 1080) }}%;height:{{ '%.3f'|format(fb[3] * 100 / 1512) }}%;"
+                  title="#{{ loop.index }} {{ flaw.label or flaw.kind }}"><b>{{ loop.index }}</b></span>
+          {% endfor %}
+          {% endif %}
+        </div>
+        <p class="tiny">{% if card.flaws %}{{ card.flaws|length }} flaw outline{{ '' if card.flaws|length == 1 else 's' }} marked on the photo. They are guides, not exact.{% else %}No flaw outlines were saved with this card.{% endif %}</p>
+      {% else %}
+        <p class="tiny">No saved photo for flaw outlines.</p>
+      {% endif %}
+    </div>
+
+    {% if bd.summary %}
+    <details class="breakdown-summary">
+      <summary>Report lines</summary>
+      <pre>{% for line in bd.summary %}{{ line }}
+{% endfor %}</pre>
+    </details>
+    {% endif %}
+    <p class="tiny">Saved {{ (card.added or '')[:16]|replace('T', ' ') }} · {{ side_names|join(' and ') if side_names else card.side }} side · {{ (card.scale or 'bgs')|upper }} scale</p>
+  </div>
+  {% endif %}
+
+  {% if view != 'overall' %}
+  <div class="graded-preview" id="graded-{{ _uid }}" hidden>
+    <div class="graded-slab{% if not photo_url %} no-photo{% endif %}">
+      {% if photo_url %}
+        <img src="{{ photo_url }}" alt="Saved card photo" loading="lazy">
+      {% else %}
+        <div class="graded-no-photo">No saved photo for this card yet.</div>
+      {% endif %}
+      <div class="graded-label">
+        <span class="graded-label-scale">Overall · {{ (card.scale or "bgs")|upper }} (estimate)</span>
+        <strong class="graded-label-grade">{{ card.grade if card.grade is not none else "—" }}</strong>
+        {% if desig_ok %}<span class="pill {{ 'black-label' if desig == 'Black Label' else 'pristine' }}">{{ desig }}</span>{% endif %}
+        <span class="graded-label-name">{{ card.year }} {{ card.set }} {{ card.name }} · {{ card.side|capitalize }} side</span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</li>
+{% endmacro %}

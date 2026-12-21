@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>How to use the site — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Site guide</span>
+    <h1>How to use TCG Card Grader</h1>
+    <p>From your first photo to a safe card sale. Every grade is an estimate from
+       photos, not an official grading company's grade. Use the site as a measuring
+       aid and a place to meet other collectors.</p>
+    <div class="hero-actions">
+      <a class="btn primary btn-sm" href="/">Start grading</a>
+      <a class="btn btn-sm" href="/search">Search cards</a>
+      <a class="btn btn-sm" href="/dashboard">Open dashboard</a>
+      <a class="btn subtle btn-sm" href="/buyer-protection">Buyer protection</a>
+    </div>
+  </div>
+
+  <div class="step-grid">
+    <article class="step-card">
+      <span class="step-num">1</span>
+      <h3>Grade with or without an account</h3>
+      <p>Grading works right away, signed in or not. Press <b>Sign in</b> in the top
+         bar to keep your cards and photos on your Google account, or on an account
+         made with a passkey (Windows Hello on Windows, screen lock on Android or
+         iPhone). Make a passkey account on
+         the Join page and add your name and email after you pay. Without sign-in
+         they stay in this browser in a visitor archive, kept
+         until you sign in and pay. Your name and email are never shown on your
+         public cards.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">2</span>
+      <h3>Photograph and grade a card</h3>
+      <p>On <a href="/">Grader</a>, lay the card flat on a plain surface. Use <b>Use
+         camera</b>, <b>Choose file</b>, paste or drag and drop. Check the corner
+         outline; the report then grades the card. Add the front and the back for a
+         complete report. Good light and a sharp photo give the best estimate.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">3</span>
+      <h3>Read the report</h3>
+      <p>You get an overall grade (estimate) with subgrades for centering, corners, edges and
+         surface, plus flaw boxes. The <b>BGS-style</b> scale shows half grades: centering
+         weighs most on its overall grade (estimate), then corners, edges and surface. The
+         <b>PSA-style</b> scale shows whole grades and follows the lowest subgrade.
+         Switch scales to compare. Press
+         <b>Read card</b> to fill in the card name and set data from CardSight.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">4</span>
+      <h3>Save cards to your list</h3>
+      <p>Press <b>Save to my list</b>. Both graded sides are saved together, so the back
+         side shows in your list, trade cards, search and card details. On <a href="/list">My list</a>, each card has
+         <b>Show More</b> for the full breakdown, <b>Show graded version</b>, and
+         <b>Price and slab details</b> for the sale price, slab grader and cert
+         number. <b>Sell this card</b> puts it on the public Trade page. When you
+         list a card, you confirm that you took the photo or have the right to share
+         it, and you give the site permission to show its photo on the Trade page,
+         card search and the card's own scrutiny page, and to use it to promote this
+         site and its Trade page. You keep whatever ownership and copyright you have
+         in the photo. See
+         <a href="/terms#photo-permission">photo permission</a> in the Terms.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">5</span>
+      <h3>Search and compare cards</h3>
+      <p><a href="/search">Search</a> shows every card marked for sale. Filter by
+         words, game, grade range, price range, slab or seller. Pick an order and a
+         view: overall grade (estimate) only, with subgrades, or full details. Your choices are
+         saved; press <b>Reset</b> to clear them. Press a card for its complete
+         scrutiny page.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">6</span>
+      <h3>Check a slab cert</h3>
+      <p>Use <a href="/slab-lookup">Slab lookup</a> for a PSA slab. Results come
+         from PSA. On a card page, flaw outlines are hidden when slab details are
+         saved. A slab lookup shows PSA's record, not a new grade. Slab lookup is
+         offered for PSA slabs only.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">7</span>
+      <h3>Trade and chat</h3>
+      <p>Browse <a href="/trade">Trade</a> to see cards for sale. Sign in and press
+         <b>Chat</b> on a seller or a card to start a chat. You can only chat with
+         people you are trading with. Chat blocks email, phone numbers, links and
+         other contact details. The <b>$15 month pass</b> gives you 30 days of
+         unlimited grading and selling. It unlocks other users' contact details,
+         skips the pass popup when you list a card, and includes grading. You can
+         list a card before you get the pass. With an active pass, you see a
+         <b>Trade information</b> box on the Trade page, on card pages and in chat.
+         The box has an <b>Email</b> button that opens your mail app with the other
+         person's address. While card payments are not active, the box on the Trade
+         page and in chat also has a <b>Pay with PayPal</b> button that uses the
+         seller's PayPal email; PayPal asks you to enter the amount. With the pass
+         you can also see a seller's PayPal email and a payment QR code on the card
+         page.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">8</span>
+      <h3>Grading time and price</h3>
+      <p>Each account and each visitor gets <b>{{ free_grading_minutes }} free minutes each day</b> (UTC). A live
+         counter in the top bar shows the time left today. It runs down while the
+         camera is open, while you use the centering tool, and while a grade loads.
+         The server also counts the time it spends grading a photo, reading a card or
+         building a grade. It works like an alarm clock and rings when the time is
+         used. After that, grading stops until the next day unless you
+         have a pass. A visitor's cards and photos are kept in the visitor archive
+         until they sign in and pay; the pass then moves them into the account.
+         <b>${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
+         unlimited grading and selling</b>, and buying again while a pass is active adds
+         {{ grading_pass_days }} days to its end. The pass also includes selling: contact
+         details, Trade information and no pass popup when you list a card.
+         No tokens. For ${{ grading_pass_price }} you get unlimited time on the
+         site, every day, for {{ grading_pass_days }} days.</p>
+    </article>
+
+    <article class="step-card">
+      <span class="step-num">9</span>
+      <h3>Buy and sell with PayPal</h3>
+      <p>When card payments are active, press <b>Pay with PayPal</b> on a card page.
+         PayPal handles a Goods and Services payment to the seller. The card is
+         marked sold after PayPal confirms the payment. While card payments are not
+         active yet, a user with an active month pass can see the seller's
+         PayPal email and a payment QR code on the card page and pay the seller
+         directly with PayPal Goods and Services. After a direct PayPal payment, the
+         seller can press <b>Mark as sold</b> on the card to take it off the Trade
+         page and search. Eligible purchases can have
+         <a href="/buyer-protection">PayPal Purchase Protection</a>; sellers should
+         read <a href="/seller-protection">seller protection</a>. PayPal decides each
+         claim.</p>
+    </article>
+  </div>
+
+  <div class="panel-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>Good to know</h2></div>
+      <ul style="margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.7;">
+        <li>The grade is an estimate. PSA, BGS or CGC can give a different grade or decline to grade the card.</li>
+        <li>Flaw outlines are guides; they can miss a flaw or mark something that is not a flaw.</li>
+        <li>Your saved search settings, cards, grading time and seller status are all in one place on the <a href="/dashboard">dashboard</a>.</li>
+        <li>The <a href="/analytics">analytics page</a> shows simple site counts. No IP addresses, no cookies and no personal profiles.</li>
+      </ul>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Need help?</h2></div>
+      <p>Read the <a href="/terms">terms of use</a> and the
+         <a href="/privacy">privacy policy</a>. For account, privacy or payment
+         questions, write to <a href="mailto:{{ contact }}">{{ contact }}</a>.</p>
+      <p><a class="btn primary btn-sm" href="/dashboard">Go to my dashboard</a></p>
+    </section>
+  </div>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>
