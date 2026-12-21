@@ -114,7 +114,9 @@ def claim(user, archive_hash) -> int:
         return 0
     gid = user_id(archive_hash)
     cards = accounts.read(gid)
-    merged = accounts.merge_cards(user["id"], cards) if cards else 0
+    ledger = accounts.sold_ledger(gid)
+    merged = (accounts.merge_cards(user["id"], cards, ledger=ledger)
+              if (cards or ledger) else 0)
     source = _photo_dir(gid)
     target = pictures.folder(user["id"])
     moved = _move_photos(source, target)

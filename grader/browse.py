@@ -54,7 +54,8 @@ def _profile_rows(profile: dict) -> list[dict]:
     key = str(profile.get("key") or "")
     name = profile.get("name") or "User"
     rows = []
-    for raw in accounts.active_for_sale(accounts.read_by_key(key)):
+    for raw in accounts.active_for_sale(accounts.read_by_key(key),
+                                        accounts.sold_ledger_by_key(key)):
         card = _display_card(raw, key, name)
         rows.append({
             "key": key,

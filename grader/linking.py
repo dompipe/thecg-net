@@ -65,8 +65,9 @@ def _move_photos(source_key: str, target_key: str) -> None:
 
 def _merge_cards(source_id: str, target_id: str, source_key: str) -> None:
     cards = accounts.read(source_id)
-    if cards:
-        accounts.merge_cards(target_id, cards)
+    ledger = accounts.sold_ledger(source_id)
+    if cards or ledger:
+        accounts.merge_cards(target_id, cards, ledger=ledger)
     _unlink(accounts.folder() / (source_key + ".json"))
 
 

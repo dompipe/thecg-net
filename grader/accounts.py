@@ -6,8 +6,15 @@ import hashlib
 import json
 import math
 import os
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows has no fcntl; one process is enough for tests.
+    fcntl = None
 
 from . import scales
 
@@ -100,14 +107,19 @@ def _designation(card: dict) -> str:
     return scales.bgs_designation(subs)
 
 
-def _read_cards(target: Path) -> list:
+def _read_data(target: Path) -> dict:
     try:
         data = json.loads(target.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return []
-    cards = data.get("cards") if isinstance(data, dict) else None
+        return {"cards": []}
+    return data if isinstance(data, dict) else {"cards": []}
+
+
+def _read_cards(target: Path) -> list:
+    data = _read_data(target)
+    cards = data.get("cards")
     out = []
-    for card in (cards or []):
+    for card in (cards if isinstance(cards, list) else []):
         if isinstance(card, dict):
             card["designation"] = _designation(card)
             out.append(card)
@@ -129,12 +141,80 @@ def _write_json(target: Path, data: dict) -> None:
         raise
 
 
-def _write_by_key(user_key: str, cards: list) -> None:
-    _write_json(folder() / (user_key + ".json"), {"cards": cards})
+_LOCKS = {}
+_LOCKS_GUARD = threading.Lock()
+_HELD_LOCKS = threading.local()
 
 
-def _write(user_id: str, cards: list) -> None:
-    _write_by_key(key(user_id), cards)
+@contextmanager
+def _user_lock(user_key: str):
+    """Serialize card writes for one user across threads and web workers."""
+    user_key = str(user_key or "")
+    if not _valid_key(user_key):
+        yield
+        return
+    with _LOCKS_GUARD:
+        lock = _LOCKS.setdefault(user_key, threading.RLock())
+    with lock:
+        held = getattr(_HELD_LOCKS, "keys", None)
+        if held is None:
+            held = {}
+            _HELD_LOCKS.keys = held
+        if held.get(user_key):
+            held[user_key] += 1
+            try:
+                yield
+            finally:
+                held[user_key] -= 1
+            return
+        if fcntl is None:
+            held[user_key] = 1
+            try:
+                yield
+            finally:
+                held.pop(user_key, None)
+            return
+        handle = None
+        try:
+            lock_dir = root() / "locks"
+            lock_dir.mkdir(parents=True, exist_ok=True)
+            handle = open(lock_dir / (user_key + ".lock"), "a+", encoding="ascii")
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        except OSError:
+            if handle is not None:
+                handle.close()
+            held[user_key] = 1
+            try:
+                yield
+            finally:
+                held.pop(user_key, None)
+            return
+        held[user_key] = 1
+        try:
+            yield
+        finally:
+            held.pop(user_key, None)
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                handle.close()
+
+
+def _write_by_key(user_key: str, cards: list, ledger: dict | None = None) -> None:
+    target = folder() / (user_key + ".json")
+    data = _read_data(target)
+    sold = _ledger_from(data) if ledger is None else dict(ledger)
+    sold = _with_card_sales(sold, cards)
+    data["cards"] = cards
+    if sold:
+        data["sold_cards"] = sold
+    else:
+        data.pop("sold_cards", None)
+    _write_json(target, data)
+
+
+def _write(user_id: str, cards: list, ledger: dict | None = None) -> None:
+    _write_by_key(key(user_id), cards, ledger)
 
 
 def card_id(card: dict) -> str:
@@ -430,26 +510,33 @@ def add(user_id: str, payload: dict, side: str = "") -> list:
     card = card_of(payload, side)
     if not card["number"] and not card["name"]:
         raise ValueError("a card needs a name or a number before it can be saved")
-    existing = read(user_id)
-    old = next((item for item in existing if item.get("id") == card["id"]), None)
-    if old:
-        _carry_old_fields(card, old)
-    requested_sale = bool(payload.get("for_sale"))
-    other = _other_side(existing, card)
-    if requested_sale and other is None:
-        raise ValueError(BOTH_SIDES_ERROR)
-    if requested_sale and other is not None:
-        if card.get("sold") or other.get("sold"):
-            raise ValueError("a sold card cannot be put up for sale")
-        _put_for_sale(card)
-        _put_for_sale(other)
-    elif card["for_sale"] and other is None:
-        card["for_sale"] = False
-    cards = [item for item in existing if item.get("id") != card["id"]]
-    cards.insert(0, card)
-    cards = cards[:LIMIT]
-    _write(user_id, cards)
-    return cards
+    with _user_lock(key(user_id)):
+        existing = read(user_id)
+        ledger = sold_ledger(user_id)
+        old = next((item for item in existing if item.get("id") == card["id"]), None)
+        if old:
+            _carry_old_fields(card, old)
+        recorded = _ledger_hit(ledger, card)
+        if recorded and not isinstance(card.get("sold"), dict):
+            card["sold"] = dict(recorded)
+        requested_sale = bool(payload.get("for_sale"))
+        other = _other_side(existing, card)
+        if requested_sale and other is None:
+            raise ValueError(BOTH_SIDES_ERROR)
+        if requested_sale and other is not None:
+            if is_sold(card, ledger) or is_sold(other, ledger):
+                raise ValueError("a sold card cannot be put up for sale")
+            if _sale_conflict(existing, ledger, card):
+                raise ValueError("this card is already for sale and cannot be listed twice")
+            _put_for_sale(card)
+            _put_for_sale(other)
+        elif card["for_sale"] and other is None:
+            card["for_sale"] = False
+        cards = [item for item in existing if item.get("id") != card["id"]]
+        cards.insert(0, card)
+        cards = cards[:LIMIT]
+        _write(user_id, cards, ledger)
+        return cards
 
 
 def read_by_key(user_key: str) -> list:
@@ -499,6 +586,131 @@ def _other_side(cards: list, card: dict) -> dict | None:
 def base_id(card: dict) -> str:
     """The id of the physical card: front and back sides share it."""
     return card_id(dict(card, side=""))
+
+
+def _photo_key(card: dict) -> str:
+    """Content hash part of a card's saved photo name, when it has one."""
+    name = _photo_name(card.get("photo"))
+    if not name or "." not in name:
+        return ""
+    stem = name.rsplit(".", 1)[0]
+    if "_" not in stem:
+        return ""
+    tail = stem.rsplit("_", 1)[1].lower()
+    if len(tail) != CARD_ID_LEN or any(ch not in HEX_CHARS for ch in tail):
+        return ""
+    return "photo:" + tail
+
+
+def _identity_keys(card: dict) -> tuple[str, ...]:
+    """Every key that identifies one physical card for sale and sold checks."""
+    keys = ["card:" + base_id(card)]
+    company = _clean_slab_company(card.get("slab_company"))
+    cert = _clean_cert(card.get("cert_number"))
+    if company and cert:
+        keys.append("slab:%s:%s" % (company, cert))
+    photo = _photo_key(card)
+    if photo:
+        keys.append(photo)
+    set_name = _clean(card.get("set")).casefold()
+    number = _clean(card.get("number")).casefold()
+    year = _clean(card.get("year")).casefold()
+    if set_name and number:
+        seed = "setnum|%s|%s|%s" % (set_name, number, year)
+        keys.append("setnum:" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:CARD_ID_LEN])
+    else:
+        name = _clean(card.get("name")).casefold()
+        if name and number and year:
+            seed = "nameyear|%s|%s|%s" % (name, number, year)
+            keys.append("nameyear:" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:CARD_ID_LEN])
+    return tuple(dict.fromkeys(keys))
+
+
+def sale_keys(card: dict) -> tuple[str, ...]:
+    """Stable keys for a physical card, used by the sold ledger."""
+    return _identity_keys(card)
+
+
+def _ledger_from(data: dict) -> dict:
+    raw = data.get("sold_cards") if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    return {str(name): dict(sale) for name, sale in raw.items()
+            if name and isinstance(sale, dict)}
+
+
+def _with_card_sales(ledger: dict, cards: list) -> dict:
+    out = dict(ledger)
+    for card in cards or []:
+        sale = card.get("sold") if isinstance(card, dict) else None
+        if isinstance(sale, dict):
+            for name in _identity_keys(card):
+                out.setdefault(name, dict(sale))
+    return out
+
+
+def _record_sale(ledger: dict, cards: list, sale: dict) -> dict:
+    out = dict(ledger)
+    for card in cards or []:
+        if isinstance(card, dict):
+            for name in _identity_keys(card):
+                out[name] = dict(sale)
+    return out
+
+
+def _ledger_hit(ledger: dict, card: dict):
+    if not isinstance(card, dict):
+        return None
+    for name in _identity_keys(card):
+        sale = ledger.get(name)
+        if isinstance(sale, dict):
+            return sale
+    return None
+
+
+def sold_ledger(user_id: str) -> dict:
+    """Every recorded sale of this user, kept even after a card is removed."""
+    return _ledger_from(_read_data(path(user_id)))
+
+
+def sold_ledger_by_key(user_key: str) -> dict:
+    """Every recorded sale of one user, found by the account hash."""
+    user_key = str(user_key or "")
+    if not _valid_key(user_key):
+        return {}
+    return _ledger_from(_read_data(folder() / (user_key + ".json")))
+
+
+def is_sold(card: dict, ledger: dict | None = None) -> bool:
+    """True when the card or the same physical card was already sold."""
+    if not isinstance(card, dict):
+        return False
+    if card.get("sold"):
+        return True
+    return bool(ledger and _ledger_hit(ledger, card))
+
+
+def _sale_conflict(cards: list, ledger: dict, card: dict) -> bool:
+    """True when another active listing is the same physical card."""
+    mine = set(_identity_keys(card))
+    other = _other_side(cards, card)
+    if other is not None:
+        mine.update(_identity_keys(other))
+    for listed in merged_cards(cards):
+        if base_id(listed) == base_id(card):
+            continue
+        sides = [side for side in (listed.get("sides") or {}).values()
+                 if isinstance(side, dict)] or [listed]
+        if listed.get("sold") or any(is_sold(side, ledger) for side in sides):
+            continue
+        if not all(side.get("for_sale") for side in sides):
+            continue
+        keys = set()
+        for side in sides:
+            keys.update(_identity_keys(side))
+        if mine & keys:
+            return True
+    return False
 
 
 def merged_cards(cards: list) -> list:
@@ -552,16 +764,36 @@ def merged_cards(cards: list) -> list:
     return out
 
 
-def active_for_sale(cards: list) -> list:
+def active_for_sale(cards: list, ledger: dict | None = None) -> list:
     """One merged card per physical card that has both sides on sale."""
-    return [card for card in merged_cards(cards)
-            if card.get("for_sale") and not card.get("sold")]
+    ledger = ledger if isinstance(ledger, dict) else {}
+    out = []
+    seen = set()
+    for card in merged_cards(cards):
+        if not card.get("for_sale") or card.get("sold"):
+            continue
+        sides = [side for side in (card.get("sides") or {}).values()
+                 if isinstance(side, dict)] or [card]
+        keys = set()
+        sold = False
+        for side in sides:
+            if is_sold(side, ledger):
+                sold = True
+                break
+            keys.update(_identity_keys(side))
+        if sold or keys & seen:
+            continue
+        seen.update(keys)
+        out.append(card)
+    return out
 
 
-def paired_other_for_sale(cards: list, card: dict) -> dict | None:
+def paired_other_for_sale(cards: list, card: dict, ledger: dict | None = None) -> dict | None:
     """The saved other side of a card when it is also on sale and not sold."""
     other = _other_side(cards, card)
     if not other or not other.get("for_sale") or other.get("sold"):
+        return None
+    if ledger is not None and (is_sold(card, ledger) or is_sold(other, ledger)):
         return None
     return other
 
@@ -573,53 +805,57 @@ def _put_for_sale(card: dict) -> None:
         "accepted_at": time.strftime(STAMP_FORMAT_UTC, time.gmtime()),
         "active": True,
     }
-    if card.get("sold"):
-        card["sold"] = None
 
 
 def set_for_sale(user_id: str, item_id: str, for_sale: bool) -> list:
     """Put a card up for sale, with its saved other side, or take it off sale."""
-    cards = read(user_id)
-    card = _find_card(cards, item_id)
-    if card is None:
-        raise ValueError("card not found")
-    other = _other_side(cards, card)
-    if for_sale:
-        if other is None:
-            raise ValueError(BOTH_SIDES_ERROR)
-        if card.get("sold") or other.get("sold"):
-            raise ValueError("a sold card cannot be put up for sale")
-        _put_for_sale(card)
-        _put_for_sale(other)
-    else:
-        card["for_sale"] = False
-        _end_photo_permission(card)
-        if other is not None and other.get("for_sale"):
-            other["for_sale"] = False
-            _end_photo_permission(other)
-    _write(user_id, cards)
-    return cards
+    with _user_lock(key(user_id)):
+        cards = read(user_id)
+        ledger = sold_ledger(user_id)
+        card = _find_card(cards, item_id)
+        if card is None:
+            raise ValueError("card not found")
+        other = _other_side(cards, card)
+        if for_sale:
+            if other is None:
+                raise ValueError(BOTH_SIDES_ERROR)
+            if is_sold(card, ledger) or is_sold(other, ledger):
+                raise ValueError("a sold card cannot be put up for sale")
+            if _sale_conflict(cards, ledger, card):
+                raise ValueError("this card is already for sale and cannot be listed twice")
+            _put_for_sale(card)
+            _put_for_sale(other)
+        else:
+            card["for_sale"] = False
+            _end_photo_permission(card)
+            if other is not None and other.get("for_sale"):
+                other["for_sale"] = False
+                _end_photo_permission(other)
+        _write(user_id, cards, ledger)
+        return cards
 
 
 def delete_photo(user_id: str, item_id: str) -> tuple[list, str]:
     """Clear one card's saved photo and take it off sale. Returns (cards, old name)."""
-    cards = read(user_id)
-    card = _find_card(cards, item_id)
-    if card is None:
-        raise ValueError("card not found")
-    old_photo = str(card.get("photo") or "")
-    if not old_photo:
-        return cards, ""
-    card["photo"] = ""
-    if card.get("for_sale"):
-        card["for_sale"] = False
-        _end_photo_permission(card)
-        other = _other_side(cards, card)
-        if other is not None and other.get("for_sale"):
-            other["for_sale"] = False
-            _end_photo_permission(other)
-    _write(user_id, cards)
-    return cards, old_photo
+    with _user_lock(key(user_id)):
+        cards = read(user_id)
+        ledger = sold_ledger(user_id)
+        card = _find_card(cards, item_id)
+        if card is None:
+            raise ValueError("card not found")
+        old_photo = str(card.get("photo") or "")
+        if not old_photo:
+            return cards, ""
+        card["photo"] = ""
+        if card.get("for_sale"):
+            card["for_sale"] = False
+            _end_photo_permission(card)
+            other = _other_side(cards, card)
+            if other is not None and other.get("for_sale"):
+                other["for_sale"] = False
+                _end_photo_permission(other)
+        _write(user_id, cards, ledger)
+        return cards, old_photo
 
 
 def _sell_direct(card: dict) -> None:
@@ -639,22 +875,27 @@ def _sell_direct(card: dict) -> None:
 
 def mark_sold_direct(user_id: str, item_id: str) -> list:
     """Mark one own card sold after a direct PayPal payment and take it off sale."""
-    cards = read(user_id)
-    card = _find_card(cards, item_id)
-    if card is None:
-        raise ValueError("card not found")
-    if card.get("sold") or not card.get("for_sale"):
+    with _user_lock(key(user_id)):
+        cards = read(user_id)
+        ledger = sold_ledger(user_id)
+        card = _find_card(cards, item_id)
+        if card is None:
+            raise ValueError("card not found")
+        if card.get("sold") or not card.get("for_sale"):
+            _sell_direct(card)
+        other = _other_side(cards, card)
+        if other is None:
+            raise ValueError(BOTH_SIDES_ERROR)
+        if _ledger_hit(ledger, card) or _ledger_hit(ledger, other):
+            raise ValueError("card is already marked sold")
         _sell_direct(card)
-    other = _other_side(cards, card)
-    if other is None:
-        raise ValueError(BOTH_SIDES_ERROR)
-    _sell_direct(card)
-    if other.get("for_sale"):
-        other["for_sale"] = False
-        _end_photo_permission(other)
-    other["sold"] = dict(card["sold"])
-    _write(user_id, cards)
-    return cards
+        if other.get("for_sale"):
+            other["for_sale"] = False
+            _end_photo_permission(other)
+        other["sold"] = dict(card["sold"])
+        ledger = _record_sale(ledger, [card, other], card["sold"])
+        _write(user_id, cards, ledger)
+        return cards
 
 
 def _strict_price(price) -> float | None:
@@ -684,39 +925,54 @@ def set_details(user_id: str, item_id: str, *, price=None, slab_company="", cert
     """Set the sale price, slab grader and cert number of one own card."""
     clean_price = _strict_price(price)
     company, cert = _slab_fields(slab_company, cert_number)
-    cards = read(user_id)
-    card = _find_card(cards, item_id)
-    if card is None:
-        raise ValueError("card not found")
-    targets = [card]
-    other = _other_side(cards, card)
-    if other is not None:
-        targets.append(other)
-    for target in targets:
-        target["price"] = clean_price
-        target["slab_company"] = company
-        target["cert_number"] = cert
-    _write(user_id, cards)
-    return cards
+    with _user_lock(key(user_id)):
+        cards = read(user_id)
+        ledger = sold_ledger(user_id)
+        card = _find_card(cards, item_id)
+        if card is None:
+            raise ValueError("card not found")
+        targets = [card]
+        other = _other_side(cards, card)
+        if other is not None:
+            targets.append(other)
+        for target in targets:
+            target["price"] = clean_price
+            target["slab_company"] = company
+            target["cert_number"] = cert
+        if any(target.get("for_sale") for target in targets):
+            if _sale_conflict(cards, ledger, card):
+                raise ValueError("another card with these details is already for sale")
+        _write(user_id, cards, ledger)
+        return cards
 
 
 def mark_sold_by_key(owner_key: str, item_id: str, sale: dict) -> dict | None:
-    """Mark a card sold and take it and its saved other side off sale."""
-    cards = read_by_key(owner_key)
-    card = _find_card(cards, item_id)
-    if card is None:
+    """Mark a card sold once and take it and its saved other side off sale."""
+    owner_key = str(owner_key or "")
+    if not _valid_key(owner_key):
         return None
-    card["for_sale"] = False
-    _end_photo_permission(card)
-    card["sold"] = dict(sale)
-    other = _other_side(cards, card)
-    if other is not None:
-        if other.get("for_sale"):
-            other["for_sale"] = False
-            _end_photo_permission(other)
+    with _user_lock(owner_key):
+        cards = read_by_key(owner_key)
+        card = _find_card(cards, item_id)
+        if card is None or card.get("sold") or not card.get("for_sale"):
+            return None
+        ledger = sold_ledger_by_key(owner_key)
+        if _ledger_hit(ledger, card):
+            return None
+        other = _other_side(cards, card)
+        if other is None or other.get("sold") or not other.get("for_sale"):
+            return None
+        if _ledger_hit(ledger, other):
+            return None
+        card["for_sale"] = False
+        _end_photo_permission(card)
+        card["sold"] = dict(sale)
+        other["for_sale"] = False
+        _end_photo_permission(other)
         other["sold"] = dict(sale)
-    _write_by_key(owner_key, cards)
-    return card
+        ledger = _record_sale(ledger, [card, other], sale)
+        _write_by_key(owner_key, cards, ledger)
+        return card
 
 
 def _merge_incoming(existing: list, incoming: list) -> int:
@@ -734,26 +990,44 @@ def _merge_incoming(existing: list, incoming: list) -> int:
     return added
 
 
-def merge_cards(user_id: str, incoming: list) -> int:
+def merge_cards(user_id: str, incoming: list, ledger: dict | None = None) -> int:
     """Add cards from an archive that this list does not have yet, by card id."""
-    existing = read(user_id)
-    added = _merge_incoming(existing, incoming)
-    if added:
-        existing.sort(key=lambda card: str(card.get("added") or ""), reverse=True)
-        _write(user_id, existing[:LIMIT])
-    return added
+    with _user_lock(key(user_id)):
+        existing = read(user_id)
+        current = sold_ledger(user_id)
+        if isinstance(ledger, dict):
+            for name, sale in _ledger_from({"sold_cards": ledger}).items():
+                current.setdefault(name, sale)
+        incoming = list(incoming or [])
+        for index, card in enumerate(incoming):
+            if not isinstance(card, dict):
+                continue
+            hit = _ledger_hit(current, card)
+            if hit and not isinstance(card.get("sold"), dict):
+                copied = dict(card)
+                copied["sold"] = dict(hit)
+                incoming[index] = copied
+        added = _merge_incoming(existing, incoming)
+        final_ledger = _with_card_sales(current, existing)
+        if added:
+            existing.sort(key=lambda card: str(card.get("added") or ""), reverse=True)
+        if added or final_ledger != _ledger_from(_read_data(path(user_id))):
+            _write(user_id, existing[:LIMIT] if added else existing, final_ledger)
+        return added
 
 
 def remove(user_id: str, item_id: str) -> list:
     """Take one card, with its saved other side, off the list."""
-    current = read(user_id)
-    card = _find_card(current, item_id)
-    if card is None:
-        return current
-    other = _other_side(current, card)
-    drop = {str(card.get("id") or "")}
-    if other is not None:
-        drop.add(str(other.get("id") or ""))
-    cards = [old for old in current if str(old.get("id") or "") not in drop]
-    _write(user_id, cards)
-    return cards
+    with _user_lock(key(user_id)):
+        current = read(user_id)
+        card = _find_card(current, item_id)
+        if card is None:
+            return current
+        ledger = _with_card_sales(sold_ledger(user_id), current)
+        other = _other_side(current, card)
+        drop = {str(card.get("id") or "")}
+        if other is not None:
+            drop.add(str(other.get("id") or ""))
+        cards = [old for old in current if str(old.get("id") or "") not in drop]
+        _write(user_id, cards, ledger)
+        return cards

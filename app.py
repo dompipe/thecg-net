@@ -12,6 +12,7 @@ import math
 import os
 import secrets
 import time
+from contextlib import nullcontext
 from urllib.parse import quote, urlencode
 
 from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
@@ -51,6 +52,7 @@ REQUIRED_MODULES = (
     "browse",
     "calibration",
     "chat",
+    "cleanup",
     "defects",
     "detect",
     "ebay",
@@ -275,7 +277,8 @@ def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool
     """One seller's for-sale section, or None when they have no cards for sale."""
     is_self = bool(my_key) and profile.get("key") == my_key
     show_contact = paid or is_self
-    cards = accounts.active_for_sale(accounts.read_by_key(profile["key"]))
+    cards = accounts.active_for_sale(accounts.read_by_key(profile["key"]),
+                                     accounts.sold_ledger_by_key(profile["key"]))
     if not cards:
         return None
     for card in cards:
@@ -1824,7 +1827,8 @@ def trade_photo(owner_key, filename):
     if not profiles.valid_key(owner_key) or not _photo_ok(filename):
         return jsonify({"error": "no such photo"}), 404
     shown = False
-    for card in accounts.active_for_sale(accounts.read_by_key(owner_key)):
+    for card in accounts.active_for_sale(accounts.read_by_key(owner_key),
+                                         accounts.sold_ledger_by_key(owner_key)):
         photos = {card.get("photo")}
         photos.update(side.get("photo") for side in (card.get("sides") or {}).values())
         if filename in photos:
@@ -1967,7 +1971,9 @@ def _card_for_detail_page(user, owner_key: str, item_id: str):
     if not card.get("for_sale") and not is_self and not is_buyer:
         abort(404)
     if not is_self and card.get("for_sale"):
-        if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card) is None:
+        ledger = accounts.sold_ledger_by_key(owner_key)
+        if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card,
+                                          ledger) is None:
             abort(404)
     return profile, card, my_key, is_self
 
@@ -2370,7 +2376,8 @@ def _pay_card_target(user, owner_key: str, item_id: str):
     card = accounts.get_by_key(owner_key, item_id)
     if not profile or not card or not card.get("for_sale"):
         abort(404)
-    if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card) is None:
+    if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card,
+                                      accounts.sold_ledger_by_key(owner_key)) is None:
         abort(404)
     detail = "/trade/card/%s/%s" % (owner_key, item_id)
     if owner_key == profiles.key(user["id"]):
@@ -2458,8 +2465,12 @@ def _return_sale_card(order: dict, sale_detail: str):
         return None
     if "%.2f" % float(card.get("price") or 0) != str(order.get("amount")):
         return None
+    seller_key = str(order.get("seller_key") or "")
+    ledger = accounts.sold_ledger_by_key(seller_key)
+    if accounts.is_sold(card, ledger):
+        return None
     if accounts.paired_other_for_sale(
-            accounts.read_by_key(str(order.get("seller_key") or "")), card) is None:
+            accounts.read_by_key(seller_key), card, ledger) is None:
         return None
     return card
 
@@ -2642,14 +2653,17 @@ def paypal_return():
     if purpose not in ("seat", "store_seats"):
         session.pop("pay_done", None)
         session.pop("pay_back", None)
-    fail, card, store_usages, valid = _prepare_return_order(order, purpose)
-    if not valid:
-        return redirect(fail)
-    captured, error = _capture_return_order(order_id, order, purpose)
-    if error or str(captured.get("status") or "").upper() != "COMPLETED":
-        return redirect(fail)
-    return _finish_return(user, my_key, order, order_id, purpose, card,
-                          store_usages, captured, fail)
+    lock = (accounts._user_lock(str(order.get("seller_key") or ""))
+            if purpose == "sale" else nullcontext())
+    with lock:
+        fail, card, store_usages, valid = _prepare_return_order(order, purpose)
+        if not valid:
+            return redirect(fail)
+        captured, error = _capture_return_order(order_id, order, purpose)
+        if error or str(captured.get("status") or "").upper() != "COMPLETED":
+            return redirect(fail)
+        return _finish_return(user, my_key, order, order_id, purpose, card,
+                              store_usages, captured, fail)
 
 
 @app.get("/paypal/cancel")
@@ -2677,7 +2691,8 @@ def paypal_cancel():
 
 def _trade_with(my_key: str, other_key: str) -> bool:
     """True when the two users have a for-sale card, a sale, or a chat already."""
-    if accounts.active_for_sale(accounts.read_by_key(other_key)):
+    if accounts.active_for_sale(accounts.read_by_key(other_key),
+                                accounts.sold_ledger_by_key(other_key)):
         return True
     for sale in sellers.list_sales(limit=1000):
         pair = {str(sale.get("seller_key") or ""), str(sale.get("buyer_key") or "")}
