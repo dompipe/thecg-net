@@ -15,8 +15,8 @@ import time
 from contextlib import nullcontext
 from urllib.parse import quote, urlencode
 
-from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
-                   send_from_directory, session)
+from flask import (Flask, Response, abort, g, jsonify, redirect, render_template,
+                   request, send_from_directory, session)
 from werkzeug.exceptions import NotFound
 
 def _load_env_file() -> str:
@@ -57,6 +57,8 @@ REQUIRED_MODULES = (
     "defects",
     "detect",
     "ebay",
+    "forms",
+    "formpdf",
     "games",
     "geometry",
     "googleauth",
@@ -100,7 +102,7 @@ if _missing:
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
                     identify, imaging, linking, market, passkeys, paypal, pictures, pipeline,
                     presence, profiles, qr, scales, search_prefs, sellers, slabs, stores, usage,
-                    visitors)  # noqa: E402
+                    visitors, forms as grading_forms, formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
 
 # A 24 MP lossless photo is about 30 MB before base64; keep this in step with
@@ -605,7 +607,7 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store", "/shopify")
+LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store", "/shopify", "/forms")
 
 
 def _login_next(value) -> str:
@@ -2369,6 +2371,144 @@ def shopify_checkout_page():
                            marketplace_ready=marketplace_ready, paid=paid, build=BUILD)
 
 
+def _forms_prefill(user) -> dict:
+    """Name and email for the grading form, from the signed-in account."""
+    if not user:
+        return {}
+    profile = profiles.read(user["id"]) or {}
+    return {"name": (user.get("name") or profile.get("name") or "").strip(),
+            "email": (user.get("email") or profile.get("email") or "").strip()}
+
+
+def _forms_render(user, values, errors=None, notice="", error_notice=False, status=200):
+    """The grading form page with its options, notices and earlier paid forms."""
+    paid_forms = (grading_forms.for_user(profiles.key(user["id"]))
+                  if user else [])
+    shown_grader = values.get("grader") if values.get("grader") in grading_forms.GRADERS else "PSA"
+    return render_template(
+        "forms.html", user=user, v=values, errors=errors or [], notice=notice,
+        error_notice=bool(error_notice), graders=grading_forms.GRADERS,
+        shown_grader=shown_grader,
+        service_options=grading_forms.SERVICES.get(shown_grader, grading_forms.SERVICES["PSA"]),
+        grader_options={"services": grading_forms.SERVICES,
+                        "grading_types": grading_forms.GRADING_TYPES,
+                        "return_shipping": grading_forms.RETURN_SHIPPING},
+        form_price=grading_forms.PRICE_USD, paypal_ready=paypal.configured(),
+        paid_forms=paid_forms, build=BUILD), status
+
+
+@app.get("/forms")
+def forms_page():
+    """The $2 grading form fill: type card details, pay, download a filled PDF."""
+    user = _page_user()
+    notice = ""
+    error_notice = False
+    pay = str(request.args.get("pay") or "")
+    if pay == "error":
+        notice = "The payment did not complete. Try again."
+        error_notice = True
+    elif pay == "cancel":
+        notice = "Payment cancelled. Your form was not made."
+    elif pay == "pending":
+        notice = "Pay with PayPal first. Then your filled form opens here."
+        error_notice = True
+    elif pay == "success":
+        notice = "Payment received. Your form is ready."
+    values = grading_forms.default_values(_forms_prefill(user))
+    return _forms_render(user, values, notice=notice, error_notice=error_notice)
+
+
+@app.post("/forms")
+def forms_submit():
+    """Check the form, save it unpaid, then start the $2 PayPal payment."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/forms")
+    values = grading_forms.form_values(request.form)
+    submission, errors = grading_forms.validate(values)
+    if errors:
+        return _forms_render(user, values, errors=errors, status=400)
+    if not paypal.configured():
+        notice = ("PayPal checkout is not set up yet. Write to %s and we can send "
+                  "you a payment link." % _legal()["contact"])
+        return _forms_render(user, values, notice=notice, error_notice=True)
+    my_key = profiles.key(user["id"])
+    record = grading_forms.create(my_key, submission)
+    return_url, cancel_url = _paypal_urls()
+    title = "%s submission form PDF" % submission["grader"]
+    try:
+        order = paypal.create_order(
+            grading_forms.PRICE_USD, title[:PAYPAL_TITLE_MAX],
+            "form-%s" % record["token"][:24], return_url, cancel_url)
+        sellers.save_order({
+            "order_id": order["id"], "user_key": my_key, "purpose": "form_fill",
+            "amount": grading_forms.PRICE_USD, "form_token": record["token"],
+            "grader": submission["grader"],
+        })
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the form fill payment: %s", exc)
+        grading_forms.delete(record["token"])
+        return _forms_render(user, values, error_notice=True,
+                             notice="PayPal could not start the payment. Try again.")
+    analytics.record_event("form_fill_started")
+    return redirect(order["approve_url"])
+
+
+def _owned_paid_form(token):
+    """The signed-in user's paid form record, or 404."""
+    user = _signed_in()
+    if not user:
+        return None
+    record = grading_forms.read(token)
+    if (not record or record.get("user_key") != profiles.key(user["id"])
+            or not record.get("paid")):
+        abort(404)
+    return record
+
+
+@app.get("/forms/<token>")
+def form_result_page(token):
+    """The paid form page: download the PDF and open the print view."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/forms")
+    record = grading_forms.read(token)
+    if not record or record.get("user_key") != profiles.key(user["id"]):
+        abort(404)
+    if not record.get("paid"):
+        return redirect("/forms?pay=pending")
+    return render_template("form_result.html", user=user,
+                           record=grading_forms.view(record), build=BUILD)
+
+
+@app.get("/forms/<token>/pdf")
+def form_pdf_download(token):
+    """Send the filled submission form PDF of a paid form."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/forms")
+    record = _owned_paid_form(token)
+    data = grading_forms.view(record)
+    pdf_bytes = formpdf.build(record)
+    filename = "%s-submission-form-%s.pdf" % (data["grader"], data["reference"])
+    disposition = "inline" if str(request.args.get("inline") or "") == "1" else "attachment"
+    return Response(pdf_bytes, mimetype="application/pdf", headers={
+        "Content-Disposition": "%s; filename=\"%s\"" % (disposition, filename),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@app.get("/forms/<token>/print")
+def form_print_page(token):
+    """A clean printable copy of a paid form; the browser print dialog opens."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/forms")
+    record = _owned_paid_form(token)
+    return render_template("form_print.html", record=grading_forms.view(record), build=BUILD)
+
+
 @app.post("/api/card/details/<item_id>")
 def api_card_details(item_id):
     """Set the sale price and the slab grader and cert number of one own card."""
@@ -2758,7 +2898,7 @@ def pay_card(owner_key, item_id):
     return redirect(order["approve_url"])
 
 
-RETURN_PURPOSES = ("sale", "seller", "pass", "minutes", "seat", "store_seats")
+RETURN_PURPOSES = ("sale", "seller", "pass", "minutes", "seat", "store_seats", "form_fill")
 
 
 def _sale_detail_url(order: dict) -> str:
@@ -2776,6 +2916,8 @@ def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
         return (sale_detail + "?pay=error") if sale_detail else "/search?pay=error"
     if purpose in ("seat", "store_seats"):
         return _store_back(order, "error")
+    if purpose == "form_fill":
+        return "/forms?pay=error"
     if purpose == "seller" or (purpose == "pass" and order.get("back") == "trade"):
         return "/trade?pay=error"
     return "/?pay=error"
@@ -2921,6 +3063,8 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
 
 def _return_without_order(order) -> str:
     """Return path when the order is missing or belongs to someone else."""
+    if order and order.get("purpose") == "form_fill":
+        return "/forms?pay=error"
     if order and order.get("store_key"):
         return _store_back(order, "error")
     if not order:
@@ -2947,13 +3091,39 @@ def _prepare_return_order(order: dict, purpose: str):
     store_usages = _return_store_usages(order) if purpose == "store_seats" else []
     if purpose == "store_seats" and not store_usages:
         return fail, None, [], False
+    if purpose == "form_fill":
+        if order.get("amount") != grading_forms.PRICE_USD:
+            return fail, None, [], False
+        record = grading_forms.read(order.get("form_token"))
+        if not record or record.get("paid"):
+            return fail, None, [], False
     return fail, card, store_usages, True
+
+
+def _finish_form_return(user, order: dict, order_id: str, captured: dict):
+    """Mark the $2 form fill paid, save the capture id and open the result page."""
+    token = str(order.get("form_token") or "")
+    record = grading_forms.read(token)
+    if (not record or record.get("paid")
+            or record.get("user_key") != profiles.key(user["id"])):
+        return None
+    info = paypal.capture_details(captured) if isinstance(captured, dict) else {}
+    try:
+        grading_forms.mark_paid(token, order_id, str(info.get("capture_id") or ""))
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not mark the form fill %s paid: %s", order_id, exc)
+        return None
+    sellers.delete_order(order_id)
+    analytics.record_event("form_fill_paid")
+    return redirect("/forms/%s?pay=success" % token)
 
 
 def _finish_return(user, my_key: str, order: dict, order_id: str, purpose: str,
                    card, store_usages: list, captured: dict, fail: str):
     """Credit a captured order according to its purpose."""
     plan_amount = sellers.PLAN_PRICE_USD
+    if purpose == "form_fill":
+        return _finish_form_return(user, order, order_id, captured) or redirect(fail)
     if purpose == "seller":
         if order.get("amount") != sellers.SELLER_FEE_USD:
             return redirect(fail)
@@ -3021,6 +3191,13 @@ def paypal_cancel():
         session.pop("pay_back", None)
         session.pop("pay_done", None)
         return redirect(_store_back(order, "cancel"))
+    if purpose == "form_fill":
+        token = str((order or {}).get("form_token") or "")
+        record = grading_forms.read(token) if token else None
+        if (record and not record.get("paid")
+                and record.get("user_key") == order.get("user_key")):
+            grading_forms.delete(token)
+        return redirect("/forms?pay=cancel")
     if purpose == "pass" and order and order.get("back") == "trade":
         return redirect("/trade?pay=cancel")
     return redirect("/?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")

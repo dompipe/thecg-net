@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ record.grader }} submission form — {{ record.contact.name }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='forms.css') }}?v={{ build }}">
+</head>
+<body class="ff-print-body">
+
+<div class="ff-print-bar">
+  <button class="ff-print-btn" type="button" onclick="window.print()">Print / Save as PDF</button>
+  <a href="/forms/{{ record.token }}">Back to my form</a>
+  <span>Ref {{ record.reference }} · paid $2.00</span>
+</div>
+
+<article class="ff-print-doc">
+  <header class="ff-doc-head">
+    <div>
+      <p class="ff-doc-eyebrow">TCG CARD GRADER / GRADING FORMS</p>
+      <h1 class="ff-doc-title">{{ record.grader }} SUBMISSION FORM</h1>
+      <p class="ff-doc-sub">Prepared for {{ record.contact.name }} on {{ record.created_text }}</p>
+    </div>
+    <p class="ff-doc-paid">Paid $2.00<br>Ref {{ record.reference }}</p>
+  </header>
+
+  <p class="ff-doc-disclaimer"><b>Prepared with thecg.net ($2 form fill). This is not an official PSA or BGS form.</b><br>
+    Check the grader's current form, fees, service levels and mailing address before you send cards.</p>
+
+  <section class="ff-doc-section">
+    <h2>Submitter</h2>
+    <div class="ff-doc-fields">
+      <div><span>Your name</span><b>{{ record.contact.name }}</b></div>
+      <div><span>Email</span><b>{{ record.contact.email }}</b></div>
+      <div><span>Phone</span><b>{{ record.contact.phone }}</b></div>
+      <div><span>Account #</span><b>{{ record.contact.account or 'New account' }}</b></div>
+      <div class="ff-full"><span>Street address</span><b>{{ record.contact.address }}</b></div>
+      <div><span>City</span><b>{{ record.contact.city }}</b></div>
+      <div><span>State / province</span><b>{{ record.contact.state }}</b></div>
+      <div><span>ZIP / postal code</span><b>{{ record.contact.zip }}</b></div>
+      <div><span>Country</span><b>{{ record.contact.country }}</b></div>
+    </div>
+  </section>
+
+  <section class="ff-doc-section">
+    <h2>Submission details</h2>
+    <div class="ff-doc-fields">
+      <div><span>Grader</span><b>{{ record.grader_label }}</b></div>
+      <div><span>Service level</span><b>{{ record.service }}</b></div>
+      <div><span>Submission type</span><b>{{ record.grading_type }}</b></div>
+      <div><span>Return shipping</span><b>{{ record.return_shipping or '—' }}</b></div>
+    </div>
+  </section>
+
+  <section class="ff-doc-section">
+    <h2>Cards to grade</h2>
+    <table class="ff-doc-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Year</th>
+          <th>Set / brand</th>
+          <th>Card #</th>
+          <th>Player / character</th>
+          <th>Qty</th>
+          {% if record.grader == 'BGS' %}<th>Min grade</th>{% endif %}
+          <th>Declared value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for card in record.cards %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ card.year }}</td>
+          <td>{{ card.set }}</td>
+          <td>{{ card.number }}</td>
+          <td>{{ card.player }}</td>
+          <td>{{ card.qty }}</td>
+          {% if record.grader == 'BGS' %}<td>{{ card.min_grade or '—' }}</td>{% endif %}
+          <td class="ff-doc-value">{{ card.value_text }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="ff-doc-total">Cards: {{ record.totals.quantity }} &nbsp; | &nbsp; Total declared value: <b>{{ record.totals.declared_text }}</b></p>
+    <p class="ff-doc-small">Declared values are the submitter's estimate.</p>
+  </section>
+
+  <div class="ff-doc-sign">
+    <p><span>Signature:</span><i></i></p>
+    <p><span>Date:</span><i></i></p>
+  </div>
+  <p class="ff-doc-small">Keep a copy for your records. Sign this form before you mail your cards.</p>
+
+  <footer class="ff-doc-foot">
+    <span>Prepared by thecg.net — not an official PSA or BGS form.</span>
+    <span>Ref {{ record.reference }}</span>
+  </footer>
+</article>
+
+<script>
+  window.addEventListener("load", function () {
+    window.setTimeout(function () { window.print(); }, 350);
+  });
+</script>
+</body>
+</html>

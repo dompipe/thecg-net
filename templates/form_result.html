@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{{ record.grader }} submission form ready — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='forms.css') }}?v={{ build }}">
+</head>
+<body class="daily-page ff-page">
+{% include "_nav.html" %}
+
+<main class="daily-main ff-main">
+  <section class="ff-hero ff-hero-done">
+    <div class="ff-hero-copy">
+      <span class="hero-eyebrow">Payment received</span>
+      <h1>Your {{ record.grader }} submission form is ready</h1>
+      <p>Download the filled PDF or print it. You can come back to this page and download it again at any time.</p>
+    </div>
+    <span class="pill green ff-paid-pill">Paid $2.00</span>
+  </section>
+
+  <div class="ff-actions">
+    <a class="btn primary" id="ff-download" href="/forms/{{ record.token }}/pdf">Download the filled PDF</a>
+    <a class="btn" id="ff-print" href="/forms/{{ record.token }}/print" target="_blank" rel="noopener">Print the form</a>
+    <a class="btn subtle" href="/forms">Make another form</a>
+  </div>
+
+  <section class="ff-panel ff-summary">
+    <h2>Form summary</h2>
+    <dl class="ff-summary-grid">
+      <div><dt>Grader</dt><dd>{{ record.grader_label }}</dd></div>
+      <div><dt>Service level</dt><dd>{{ record.service }}</dd></div>
+      <div><dt>Submission type</dt><dd>{{ record.grading_type }}</dd></div>
+      <div><dt>Return shipping</dt><dd>{{ record.return_shipping or '—' }}</dd></div>
+      <div><dt>Name</dt><dd>{{ record.contact.name }}</dd></div>
+      <div><dt>Email</dt><dd>{{ record.contact.email }}</dd></div>
+      <div><dt>Phone</dt><dd>{{ record.contact.phone }}</dd></div>
+      <div><dt>Account #</dt><dd>{{ record.contact.account or 'New account' }}</dd></div>
+      <div class="ff-full"><dt>Address</dt><dd>{{ record.contact.address }}, {{ record.contact.city }}, {{ record.contact.state }} {{ record.contact.zip }}, {{ record.contact.country }}</dd></div>
+      <div><dt>Prepared</dt><dd>{{ record.created_text }}</dd></div>
+      <div><dt>Reference</dt><dd>{{ record.reference }}</dd></div>
+    </dl>
+
+    <div class="ff-cards-wrap">
+      <table class="ff-cards ff-summary-table" aria-label="Cards on this form">
+        <thead>
+          <tr>
+            <th class="ff-col-num">#</th>
+            <th>Year</th>
+            <th>Set / brand</th>
+            <th>Card #</th>
+            <th>Player / character</th>
+            <th>Qty</th>
+            {% if record.grader == 'BGS' %}<th>Min grade</th>{% endif %}
+            <th>Declared value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for card in record.cards %}
+          <tr>
+            <td class="ff-row-num">{{ loop.index }}</td>
+            <td>{{ card.year }}</td>
+            <td>{{ card.set }}</td>
+            <td>{{ card.number }}</td>
+            <td>{{ card.player }}</td>
+            <td>{{ card.qty }}</td>
+            {% if record.grader == 'BGS' %}<td>{{ card.min_grade or '—' }}</td>{% endif %}
+            <td>{{ card.value_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="ff-summary-total"><span>Cards: {{ record.totals.quantity }}</span><span>Total declared value: <b>{{ record.totals.declared_text }}</b></span></div>
+  </section>
+
+  <p class="tiny ff-note">This is a prepared submission worksheet from thecg.net, not an official PSA or BGS form. Check the grader's current form, fees, service levels and mailing address before you send cards. Read the <a href="/terms">terms of use</a>.</p>
+</main>
+
+{% include "_footer.html" %}
+</body>
+</html>

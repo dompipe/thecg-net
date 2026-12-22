@@ -8,7 +8,8 @@ Piece and sports cards, with BGS-style or PSA-style reports.
 The app also includes optional CardSight card identification and market data,
 sign-in with Google or a passkey, daily free grading time and a paid month pass,
 store banners, trade listings and chat, card search, a Shopify-style card shop
-with a cart, PSA slab lookup, and PayPal pass and card-sale payments.
+with a cart, PSA slab lookup, PayPal pass and card-sale payments, and a $2
+grading form fill that makes a filled PSA or BGS submission PDF.
 
 ## Requirements
 
@@ -122,6 +123,7 @@ Pages return HTML. API routes return JSON unless noted:
   `GET /paypal/cancel`.
 - Pages: `/`, `/card`, `/trade`, `/search`, `/shopify` (alias `/shop`),
   `/shopify/card/<owner key>/<card id>`, `/shopify/checkout?item=<owner key>:<card id>`,
+  `/forms`, `/forms/<token>`, `/forms/<token>/pdf`, `/forms/<token>/print`,
   `/slab-lookup`, `/store`,
   `/banner/<token>`, `/join`, `/login`, `/dashboard`, `/list`, `/pay`,
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
@@ -133,6 +135,13 @@ Pages return HTML. API routes return JSON unless noted:
   month-pass user sees the seller's PayPal email, link and QR code for a direct
   PayPal Goods and Services payment. The storefront hero has an "Our Shopify
   store" link to the public Shopify shop at https://thecardgrader.myshopify.com/.
+- The `/forms` page fills out a PSA or BGS submission form for $2. A signed-in
+  user enters contact details, the service level and up to 25 card lines. PayPal
+  takes the one-time $2 payment (order purpose `form_fill`). After capture,
+  `/forms/<token>` offers the filled PDF to download and a print view. The PDF is
+  a prepared worksheet from thecg.net, not an official PSA or BGS form, and says
+  to check the grader's current form, fees and mailing address. Unpaid drafts
+  older than two days are removed automatically.
 - Auth: `/auth/google`, `/auth/google/callback`, `/logout`, and
   `/api/passkey/{register,login}/{options,finish}`, `/api/passkey/remove`.
 
@@ -167,7 +176,7 @@ without real keys.
 
 Data is stored as small files under `CARDER_DATA` (default `data/`):
 accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
-chat, analytics and presence. Each signed-in account gets 45 free grading
+chat, analytics, presence and paid or pending form fills. Each signed-in account gets 45 free grading
 minutes per UTC day, then a $15 pass gives 30 days of unlimited grading and
 selling (one active pass per account; buying again extends it). Accounts in
 `UNLIMITED_EMAILS` in `grader/usage.py` have no limit.

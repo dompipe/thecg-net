@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Grading form fill — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='forms.css') }}?v={{ build }}">
+</head>
+<body class="daily-page ff-page">
+{% include "_nav.html" %}
+
+{% macro card_row(r, number='') %}
+<tr class="ff-card-row">
+  <td class="ff-row-num">{{ number }}</td>
+  <td><input name="year" type="text" maxlength="12" value="{{ r.year }}" placeholder="1999" inputmode="numeric" aria-label="Year"></td>
+  <td><input name="set_name" type="text" maxlength="80" value="{{ r.set_name }}" placeholder="Base Set" aria-label="Set or brand"></td>
+  <td><input name="number" type="text" maxlength="30" value="{{ r.number }}" placeholder="4" aria-label="Card number"></td>
+  <td><input name="player" type="text" maxlength="80" value="{{ r.player }}" placeholder="Charizard" aria-label="Player or character"></td>
+  <td><input name="qty" type="text" maxlength="2" value="{{ r.qty }}" placeholder="1" inputmode="numeric" aria-label="Quantity"></td>
+  <td data-bgs-only{% if shown_grader != 'BGS' %} hidden{% endif %}><input name="min_grade" type="text" maxlength="24" value="{{ r.min_grade }}" placeholder="9.5 or none" aria-label="Minimum grade (BGS)"></td>
+  <td><input name="value" type="text" maxlength="14" value="{{ r.value }}" placeholder="0.00" inputmode="decimal" aria-label="Declared value in dollars"></td>
+  <td><button type="button" class="ff-row-remove" data-ff-remove aria-label="Remove this card" title="Remove this card">&times;</button></td>
+</tr>
+{% endmacro %}
+
+<main class="daily-main ff-main">
+  <section class="ff-hero">
+    <div class="ff-hero-copy">
+      <span class="hero-eyebrow">Grading forms</span>
+      <h1>We fill out your PSA or BGS form for $2</h1>
+      <p>Type your details and card list once. Pay $2 with PayPal. Then download the filled PDF and print it.</p>
+    </div>
+    <div class="ff-price" aria-label="Price: $2 per form">
+      <b>$2</b>
+      <span>one form</span>
+    </div>
+  </section>
+
+  <ol class="ff-steps">
+    <li><b>1. Type the details.</b> Contact info, service level and each card.</li>
+    <li><b>2. Pay $2.</b> PayPal handles the payment. The site never sees your card or bank details.</li>
+    <li><b>3. Download and print.</b> You get a filled PDF and a print view.</li>
+  </ol>
+
+  {% if notice %}<p class="alert-box warn ff-notice" role="status">{{ notice }}</p>{% endif %}
+  {% if errors %}
+  <div class="alert-box error ff-errors" role="alert">
+    <b>Check these fields:</b>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  {% if not user %}
+  <section class="ff-panel ff-signin">
+    <h2>Sign in to start</h2>
+    <p>Sign in first so the form stays on your account. After you pay, you can open it again and download the PDF at any time.</p>
+    <p><a class="btn primary" href="/login?next=/forms">Sign in and fill out a form</a></p>
+    <p class="tiny">The form costs ${{ form_price }} each. PayPal handles the payment. Read the <a href="/terms">terms of use</a>.</p>
+  </section>
+  {% else %}
+
+  {% if paid_forms %}
+  <section class="ff-panel ff-past">
+    <h2>Your finished forms</h2>
+    <ul class="ff-past-list">
+      {% for f in paid_forms %}
+      <li>
+        <span><b>{{ f.grader }}</b> submission · {{ f.created_text }} · {{ f.totals.lines }} card line{{ '' if f.totals.lines == 1 else 's' }} · Ref {{ f.reference }}</span>
+        <span class="ff-past-links"><a href="/forms/{{ f.token }}">Open</a> · <a href="/forms/{{ f.token }}/pdf">Download PDF</a></span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <form class="ff-form" id="grading-form" method="post" action="/forms">
+    <section class="ff-panel">
+      <h2>1. Choose the grader</h2>
+      <div class="ff-grader-pick">
+        <label class="ff-grader-option">
+          <input type="radio" name="grader" value="PSA"{% if shown_grader == 'PSA' %} checked{% endif %}>
+          <span><b>PSA</b><small>Professional Sports Authenticator. Choose a PSA service level.</small></span>
+        </label>
+        <label class="ff-grader-option">
+          <input type="radio" name="grader" value="BGS"{% if shown_grader == 'BGS' %} checked{% endif %}>
+          <span><b>BGS</b><small>Beckett Grading Services. Includes return shipping and minimum grade.</small></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="ff-panel">
+      <h2>2. Your contact details</h2>
+      <div class="ff-grid">
+        <label class="ff-field"><span>Your name</span>
+          <input name="name" type="text" maxlength="80" value="{{ v.contact.name }}" autocomplete="name" required>
+        </label>
+        <label class="ff-field"><span>Email</span>
+          <input name="email" type="email" maxlength="120" value="{{ v.contact.email }}" autocomplete="email" required>
+        </label>
+        <label class="ff-field"><span>Phone</span>
+          <input name="phone" type="text" maxlength="30" value="{{ v.contact.phone }}" autocomplete="tel" required>
+        </label>
+        <label class="ff-field"><span>Account # <em>(optional)</em></span>
+          <input name="account" type="text" maxlength="40" value="{{ v.contact.account }}" placeholder="Leave empty if you are new">
+        </label>
+        <label class="ff-field ff-full"><span>Street address</span>
+          <input name="address" type="text" maxlength="120" value="{{ v.contact.address }}" autocomplete="street-address" required>
+        </label>
+        <label class="ff-field"><span>City</span>
+          <input name="city" type="text" maxlength="60" value="{{ v.contact.city }}" autocomplete="address-level2" required>
+        </label>
+        <label class="ff-field"><span>State / province</span>
+          <input name="state" type="text" maxlength="40" value="{{ v.contact.state }}" autocomplete="address-level1" required>
+        </label>
+        <label class="ff-field"><span>ZIP / postal code</span>
+          <input name="zip" type="text" maxlength="20" value="{{ v.contact.zip }}" autocomplete="postal-code" required>
+        </label>
+        <label class="ff-field"><span>Country</span>
+          <input name="country" type="text" maxlength="60" value="{{ v.contact.country }}" autocomplete="country-name" required>
+        </label>
+      </div>
+    </section>
+
+    <section class="ff-panel">
+      <h2>3. Service and shipping</h2>
+      <div class="ff-grid">
+        <label class="ff-field"><span>Service level</span>
+          <select name="service" id="ff-service">
+            {% for option in service_options %}
+            <option value="{{ option }}"{% if v.service == option %} selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="ff-bgs-only" data-bgs-only{% if shown_grader != 'BGS' %} hidden{% endif %}>
+          <label class="ff-field"><span>BGS submission type</span>
+            <select name="grading_type" id="ff-grading-type">
+              {% for option in grader_options.grading_types.BGS %}
+              <option value="{{ option }}"{% if v.grading_type == option %} selected{% endif %}>{{ option }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="ff-bgs-only" data-bgs-only{% if shown_grader != 'BGS' %} hidden{% endif %}>
+          <label class="ff-field"><span>Return shipping (BGS)</span>
+            <select name="return_shipping" id="ff-return-shipping">
+              {% for option in grader_options.return_shipping.BGS %}
+              <option value="{{ option }}"{% if v.return_shipping == option %} selected{% endif %}>{{ option }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+      </div>
+      <p class="tiny">Use one service level for all cards on this form. Service names, prices and rules change. Check the grader's site before you mail your cards.</p>
+    </section>
+
+    <section class="ff-panel">
+      <h2>4. Cards to grade</h2>
+      <p class="tiny">List each card once. Quantity is how many copies of that card you send. Declared value is your estimate of the graded value in dollars, per card. Up to 25 card lines on one form.</p>
+      <div class="ff-cards-wrap">
+        <table class="ff-cards" aria-label="Cards to grade">
+          <thead>
+            <tr>
+              <th class="ff-col-num">#</th>
+              <th>Year</th>
+              <th>Set / brand</th>
+              <th>Card #</th>
+              <th>Player / character</th>
+              <th>Qty</th>
+              <th data-bgs-only{% if shown_grader != 'BGS' %} hidden{% endif %}>Min grade</th>
+              <th>Declared value ($)</th>
+              <th><span class="sr-only">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="ff-card-rows">
+            {% for card in v.cards %}
+            {{ card_row(card, loop.index) }}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="ff-cards-foot">
+        <button class="btn btn-sm" type="button" id="ff-add-row">Add another card</button>
+        <p class="ff-total">Cards: <b data-ff-count>0</b> · Declared value total: <b data-ff-total>$0.00</b></p>
+      </div>
+    </section>
+
+    <div class="ff-submit">
+      <button class="btn primary" type="submit" id="ff-pay">Pay ${{ form_price }} and make my PDF</button>
+      <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your filled form to download and print. Each form is ${{ form_price }} and you can download it again later.</p>
+    </div>
+    {% if not paypal_ready %}
+    <p class="alert-box warn">PayPal checkout is not set up on this server yet. You can still fill in the form, but the pay button will not open PayPal until it is ready.</p>
+    {% endif %}
+  </form>
+
+  <template id="ff-row-template">
+    {{ card_row({'year': '', 'set_name': '', 'number': '', 'player': '', 'qty': '', 'min_grade': '', 'value': ''}) }}
+  </template>
+  <script type="application/json" id="ff-grader-options">{{ grader_options|tojson }}</script>
+  <script src="{{ url_for('static', filename='forms.js') }}?v={{ build }}"></script>
+  {% endif %}
+
+  <p class="tiny ff-note">This site makes a prepared submission worksheet with your details. It is not an official PSA or BGS form. Check the grader's current rules before you submit. Read the <a href="/terms">terms of use</a>.</p>
+</main>
+
+{% include "_footer.html" %}
+</body>
+</html>
