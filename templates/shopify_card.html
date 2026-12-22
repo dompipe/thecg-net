@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='shop.css') }}?v={{ build }}">
 </head>
 <body class="daily-page shop-page">
-{% from "_shop_cart.html" import cart_button, cart_drawer with context %}
+{% from "_shop_cart.html" import cart_button, cart_drawer, paypal_wallet_text with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-card-main">
@@ -81,16 +81,12 @@
                   data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
                   data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
                   data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
-          {% if marketplace_ready %}
-          <a class="btn" href="{{ item.buy_url }}">Buy now with PayPal</a>
-          {% else %}
-          <a class="btn" href="{{ item.card_url }}">Pay the seller directly</a>
-          {% endif %}
+          <a class="paypal-wallet-btn" href="/shopify/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
         </div>
         {% if marketplace_ready %}
-        <p class="tiny">PayPal handles the payment to the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
+        <p class="tiny">PayPal Wallet opens PayPal to pay the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
         {% else %}
-        <p class="tiny">Card payments are not active yet. Open the card page to sign in and pay the seller directly with PayPal Goods and Services.</p>
+        <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
         {% endif %}
         {% else %}
         <p class="tiny">The seller has not set a price for this card yet. <a href="{{ item.card_url }}">Open the card page</a> to chat with the seller.</p>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>PayPal Wallet checkout — Shopify store — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='shop.css') }}?v={{ build }}">
+</head>
+<body class="daily-page shop-page">
+{% from "_shop_cart.html" import paypal_wallet_text with context %}
+{% include "_nav.html" %}
+
+<main class="daily-main shop-main shop-checkout-main">
+  <p class="tiny detail-back"><a href="/shopify">← Back to the shop</a></p>
+
+  <section class="shop-hero shop-checkout-hero">
+    <div class="shop-hero-copy">
+      <span class="hero-eyebrow">Shopify checkout</span>
+      <h1>Pay with PayPal Wallet</h1>
+      <p>Pay for your cards with your PayPal account. Each card goes to its seller's PayPal.</p>
+    </div>
+    <div class="shop-hero-side">
+      <span class="shop-wallet-chip">{{ paypal_wallet_text() }}</span>
+    </div>
+  </section>
+
+  {% if skipped %}
+  <p class="alert-box warn">Some cards are no longer for sale and were left out of this checkout.</p>
+  {% endif %}
+
+  {% if items %}
+  <div class="shop-checkout-grid">
+    <section class="shop-checkout-items" aria-label="Cards in this checkout">
+      <h2>Your cards</h2>
+      <ul class="shop-checkout-list">
+        {% for item in items %}
+        <li class="shop-checkout-item">
+          {% if item.photo_url %}
+          <a class="shop-checkout-thumb" href="{{ item.detail_url }}"><img src="{{ item.photo_url }}" alt="{{ item.title|e }} card picture" loading="lazy"></a>
+          {% endif %}
+          <div class="shop-checkout-info">
+            <a class="shop-checkout-title" href="{{ item.detail_url }}">{{ item.title }}</a>
+            <span class="tiny">Seller: {{ item.owner_name }}{% if item.grade is not none %} · Grade {{ item.grade }} {{ (item.scale or 'bgs')|upper }} (estimate){% endif %}</span>
+            {% if item.price is not none %}
+            <span class="shop-price">{{ item.price_text }}</span>
+            {% else %}
+            <span class="shop-price shop-price-none">No price yet</span>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="shop-checkout-total"><span>Total</span><b>{{ total_text }}</b></div>
+      <p class="tiny">Cards with no price are not included in the total.</p>
+    </section>
+
+    <section class="shop-checkout-pay" aria-label="PayPal Wallet payment">
+      <div class="shop-wallet-head">
+        <span class="shop-wallet-word">{{ paypal_wallet_text() }}</span>
+        <span class="tiny">PayPal Wallet</span>
+      </div>
+      {% if not user %}
+      <p><b>Sign in to pay with PayPal Wallet.</b> Your cart stays in this browser.</p>
+      <p><a class="paypal-wallet-btn" href="/login?next=/shopify">Sign in and pay with {{ paypal_wallet_text() }}</a></p>
+      {% else %}
+      <ul class="shop-checkout-pay-list">
+        {% for item in items %}
+        <li class="shop-checkout-pay-row">
+          <div class="shop-checkout-pay-title">
+            <b>{{ item.title }}</b>
+            {% if item.price is not none %}<span class="shop-price">{{ item.price_text }}</span>{% endif %}
+          </div>
+          {% if item.pay_hint == 'own' %}
+          <p class="tiny">This is your own card. <a href="{{ item.card_url }}">Open the card page</a>.</p>
+          {% elif item.pay_hint == 'noprice' %}
+          <p class="tiny">The seller has not set a price for this card yet. <a href="{{ item.card_url }}">Open the card page</a>.</p>
+          {% elif item.pay_hint == 'marketplace' %}
+          <a class="paypal-wallet-btn" href="{{ item.pay_url }}">{{ paypal_wallet_text() }} · {{ item.price_text }}</a>
+          <p class="tiny">PayPal handles the payment to the seller. The card is marked sold after PayPal confirms the payment.</p>
+          {% elif item.pay_hint == 'direct' %}
+          <a class="paypal-wallet-btn" href="{{ item.pay_url }}" target="_blank" rel="noopener">{{ paypal_wallet_text() }} · {{ item.price_text }}</a>
+          <p class="tiny">Card payments are not active yet. Pay the seller's PayPal email <b>{{ item.seller_paypal_email }}</b> with Goods and Services, not Friends and Family. The card is not marked sold automatically. Tell the seller after you pay.</p>
+          {% if item.seller_paypal_qr and items|length == 1 %}
+          <div class="paypal-qr-wrap">
+            <div class="paypal-qr">{{ item.seller_paypal_qr|safe }}</div>
+            <p class="tiny">Scan with PayPal to pay {{ item.price_text }}.</p>
+          </div>
+          {% endif %}
+          {% elif item.pay_hint == 'noseller' %}
+          <p class="tiny">The seller has not added a PayPal email yet. <a href="{{ item.card_url }}">Open the card page</a> to chat with the seller.</p>
+          {% elif item.pay_hint == 'pass' %}
+          <p class="tiny">Get the ${{ grading_pass_price }} month pass to see the seller's PayPal email and pay with PayPal Wallet.</p>
+          <p><a class="btn btn-sm" href="/pay">Get the month pass</a></p>
+          {% else %}
+          <p class="tiny">This card cannot be paid right now. <a href="{{ item.card_url }}">Open the card page</a>.</p>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="tiny">Every card goes to its seller's PayPal account. Read <a href="/buyer-protection">buyer protection</a> and <a href="/seller-protection">seller protection</a>.</p>
+      {% endif %}
+    </section>
+  </div>
+  {% else %}
+  <div class="shop-empty"><p>No cards to pay for. <a href="/shopify">Back to the shop</a>.</p></div>
+  {% endif %}
+</main>
+
+{% include "_footer.html" %}
+</body>
+</html>

@@ -121,13 +121,17 @@ Pages return HTML. API routes return JSON unless noted:
   `GET /paypal/seat/<key>`, `GET /pay/<owner_key>/<id>`, `GET /paypal/return`,
   `GET /paypal/cancel`.
 - Pages: `/`, `/card`, `/trade`, `/search`, `/shopify` (alias `/shop`),
-  `/shopify/card/<owner key>/<card id>`, `/slab-lookup`, `/store`,
+  `/shopify/card/<owner key>/<card id>`, `/shopify/checkout?item=<owner key>:<card id>`,
+  `/slab-lookup`, `/store`,
   `/banner/<token>`, `/join`, `/login`, `/dashboard`, `/list`, `/pay`,
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
   `/buyer-protection`, `/seller-protection`.
 - The Shopify section shows cards for sale with search, game filter, sort, product
-  pages with front and back pictures, and a browser cart. Each cart card is paid
-  to its seller with PayPal through `/pay/card/<owner key>/<card id>`.
+  pages with front and back pictures, and a browser cart. The cart's PayPal Wallet
+  button opens the checkout page. With card payments active, PayPal Wallet pays
+  through `/pay/card/<owner key>/<card id>`. While card payments are off, a paid
+  month-pass user sees the seller's PayPal email, link and QR code for a direct
+  PayPal Goods and Services payment.
 - Auth: `/auth/google`, `/auth/google/callback`, `/logout`, and
   `/api/passkey/{register,login}/{options,finish}`, `/api/passkey/remove`.
 

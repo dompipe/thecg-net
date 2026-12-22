@@ -10,7 +10,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import accounts, agreements, pictures, profiles  # noqa: E402
+from grader import accounts, agreements, pictures, profiles, sellers  # noqa: E402
 
 
 def small_png(color) -> bytes:
@@ -83,7 +83,8 @@ class ShopTest(unittest.TestCase):
                      "/shopify/card/%s/%s" % (self.alice_key, jordan["id"]),
                      "/shopify/card/%s/%s" % (self.bob_key, pika["id"]),
                      "Add to cart", "data-add-cart", 'data-price="125.50"',
-                     'id="shop-cart"', "shop.js", "shop.css",
+                     'id="shop-cart"', "PayPal Wallet", "data-shop-checkout",
+                     "shop.js", "shop.css",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo)):
             self.assertIn(text, html)
         self.assertNotIn("alice@example.com", html)
@@ -116,7 +117,8 @@ class ShopTest(unittest.TestCase):
         for text in ("Michael Jordan", "$125.50",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo),
                      "/trade/photo/%s/%s" % (self.alice_key, back_photo),
-                     "Add to cart", "Buy now with PayPal",
+                     "Add to cart", "PayPal Wallet",
+                     "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
                      "/pay/card/%s/%s" % (self.alice_key, jordan["id"]),
                      "shop-gallery-prev", "shop-gallery-next", "shop-gallery-thumb"):
             self.assertIn(text, html)
@@ -125,7 +127,7 @@ class ShopTest(unittest.TestCase):
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
             html = anon.get(url).get_data(as_text=True)
         self.assertIn("Card payments are not active yet", html)
-        self.assertIn("Pay the seller directly", html)
+        self.assertIn("PayPal Wallet opens checkout", html)
 
         # The owner sees their own card marked, with no add-to-cart button.
         alice = self.client_for(self.alice)
@@ -158,6 +160,63 @@ class ShopTest(unittest.TestCase):
 
         html = anon.get("/shopify?q=zzzz").get_data(as_text=True)
         self.assertIn("No cards match these filters", html)
+
+    def test_paypal_wallet_checkout_flow(self):
+        jordan, _front_photo, _back_photo = self.add_card(
+            self.alice, "Michael Jordan", "57", "sports", "125.50")
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        item = "%s:%s" % (self.alice_key, jordan["id"])
+        url = "/shopify/checkout?item=" + item
+        anon = self.client_for()
+        bob = self.client_for(self.bob)
+        alice = self.client_for(self.alice)
+
+        # Signed out: the checkout asks for sign-in and keeps the cart.
+        res = anon.get(url)
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        for text in ("Pay with PayPal Wallet", "Michael Jordan", "$125.50",
+                     "Sign in to pay with PayPal Wallet", '/login?next=/shopify',
+                     "PayPal Wallet"):
+            self.assertIn(text, html)
+        self.assertNotIn("alice-pay@example.com", html)
+
+        # With card payments active, PayPal Wallet opens the card's PayPal checkout.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
+            html = bob.get(url).get_data(as_text=True)
+        self.assertIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
+        self.assertIn("PayPal handles the payment to the seller", html)
+        self.assertIn("PayPal Wallet", html)
+
+        # While card payments are off, an unpaid user is asked for the month pass.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            html = bob.get(url).get_data(as_text=True)
+        self.assertIn("month pass", html)
+        self.assertIn('href="/pay"', html)
+        self.assertNotIn("alice-pay@example.com", html)
+
+        # A paid user sees the seller's PayPal email, link and QR code.
+        sellers.mark_paid_key(self.bob_key)
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            html = bob.get(url).get_data(as_text=True)
+        for text in ("alice-pay@example.com", "business=alice-pay%40example.com",
+                     "amount=125.50", "qr-svg", "PayPal Wallet",
+                     "Goods and Services"):
+            self.assertIn(text, html)
+
+        # The owner sees their own card marked, with no PayPal payment link.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            html = alice.get(url).get_data(as_text=True)
+        self.assertIn("This is your own card", html)
+        self.assertNotIn("business=alice-pay", html)
+
+        # Unknown cards are skipped, and an empty checkout still loads.
+        res = anon.get("/shopify/checkout?item=%s:nope" % self.alice_key)
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("left out of this checkout", html)
+        self.assertIn("No cards to pay for", html)
+        self.assertEqual(anon.get("/shop/checkout?item=" + item).status_code, 200)
 
 
 if __name__ == "__main__":

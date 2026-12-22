@@ -126,6 +126,9 @@
     $all("[data-shop-cart-count]").forEach(function (badge) {
       badge.textContent = String(cart.length);
     });
+    $all("[data-shop-checkout]").forEach(function (btn) {
+      btn.disabled = cart.length === 0;
+    });
   }
 
   function syncButtons() {
@@ -211,6 +214,17 @@
     if (openBtn) {
       ev.preventDefault();
       openDrawer(openBtn);
+      return;
+    }
+    var checkoutBtn = target.closest("[data-shop-checkout]");
+    if (checkoutBtn) {
+      ev.preventDefault();
+      if (!cart.length) return;
+      var params = [];
+      cart.forEach(function (entry) {
+        params.push("item=" + encodeURIComponent(entry.key + ":" + entry.id));
+      });
+      window.location.href = "/shopify/checkout?" + params.join("&");
       return;
     }
     var closeBtn = target.closest("[data-shop-cart-close]");

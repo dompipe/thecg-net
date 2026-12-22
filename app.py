@@ -605,7 +605,7 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store")
+LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store", "/shopify")
 
 
 def _login_next(value) -> str:
@@ -2273,6 +2273,97 @@ def shopify_card_page(owner_key, item_id):
     item["cert_number"] = card.get("cert_number") or ""
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
                            marketplace_ready=paypal.marketplace_ready())
+
+
+SHOP_CHECKOUT_MAX = 20
+
+
+def _shop_checkout_items(values) -> tuple[list, int]:
+    """(items, skipped) for 'owner:card' checkout values that are still for sale."""
+    rows = []
+    seen = set()
+    skipped = 0
+    for value in values or []:
+        text = str(value or "").strip()
+        owner_key, sep, item_id = text.partition(":")
+        owner_key = owner_key.strip()
+        item_id = item_id.strip()
+        if not sep or not owner_key or not item_id:
+            skipped += 1
+            continue
+        cart_id = "%s:%s" % (owner_key, item_id)
+        if cart_id in seen:
+            continue
+        if len(rows) >= SHOP_CHECKOUT_MAX:
+            skipped += 1
+            continue
+        seen.add(cart_id)
+        try:
+            profile, card, _my_key, _is_self = _card_for_detail_page(None, owner_key, item_id)
+        except NotFound:
+            skipped += 1
+            continue
+        item = _shop_item(card, owner_key, profile.get("name") or "User", False)
+        item["title"] = _shop_title(card)
+        item["sides"] = _shop_card_sides(card, owner_key, False, "")
+        item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
+        item["price"] = _shop_price(card.get("price"))
+        item["price_text"] = ("$%.2f" % item["price"]) if item["price"] is not None else ""
+        item["buy_url"] = (("/pay/card/%s/%s" % (owner_key, item["id"]))
+                           if item["price"] is not None else "")
+        rows.append({"owner_key": owner_key, "item": item, "card": card, "profile": profile})
+    return rows, skipped
+
+
+@app.get("/shopify/checkout")
+@app.get("/shop/checkout")
+def shopify_checkout_page():
+    """Shopify checkout: pay the cart cards with PayPal Wallet or the seller's PayPal."""
+    user = _page_user()
+    rows, skipped = _shop_checkout_items(request.args.getlist("item"))
+    my_key = profiles.key(user["id"]) if user else ""
+    paid = sellers.is_paid(user) if user else False
+    marketplace_ready = paypal.marketplace_ready()
+    items = []
+    total = 0.0
+    for row in rows:
+        item = row["item"]
+        card = row["card"]
+        profile = row["profile"]
+        is_self = bool(my_key) and row["owner_key"] == my_key
+        item["is_self"] = is_self
+        item["pay_url"] = ""
+        item["seller_paypal_email"] = ""
+        item["seller_paypal_qr"] = ""
+        if item["price"] is not None:
+            total += item["price"]
+        if is_self:
+            hint = "own"
+        elif item["price"] is None:
+            hint = "noprice"
+        elif not user:
+            hint = "signin"
+        elif marketplace_ready:
+            hint = "marketplace"
+            item["pay_url"] = item["buy_url"]
+        else:
+            fields = _seller_paypal_fields(profile, card, paid, marketplace_ready, is_self)
+            if fields["seller_paypal_url"]:
+                hint = "direct"
+                item["pay_url"] = fields["seller_paypal_url"]
+                item["seller_paypal_email"] = fields["seller_paypal_email"]
+                item["seller_paypal_qr"] = fields["seller_paypal_qr"]
+            elif paid:
+                hint = "noseller"
+            else:
+                hint = "pass"
+        item["pay_hint"] = hint
+        items.append(item)
+    if items:
+        analytics.record_event("shop_checkout")
+    return render_template("shopify_checkout.html", user=user, items=items, total=total,
+                           total_text="$%.2f" % total, skipped=skipped,
+                           marketplace_ready=marketplace_ready, paid=paid, build=BUILD)
 
 
 @app.post("/api/card/details/<item_id>")
