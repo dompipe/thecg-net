@@ -2399,7 +2399,7 @@ def _forms_render(user, values, errors=None, notice="", error_notice=False, stat
 
 @app.get("/forms")
 def forms_page():
-    """The $2 grading form fill: type card details, pay, download a filled PDF."""
+    """The $2 submission worksheet: type details, pay, download a worksheet PDF."""
     user = _page_user()
     notice = ""
     error_notice = False
@@ -2435,7 +2435,7 @@ def forms_submit():
     my_key = profiles.key(user["id"])
     record = grading_forms.create(my_key, submission)
     return_url, cancel_url = _paypal_urls()
-    title = "%s submission form PDF" % submission["grader"]
+    title = "%s submission worksheet PDF" % submission["grader"]
     try:
         order = paypal.create_order(
             grading_forms.PRICE_USD, title[:PAYPAL_TITLE_MAX],
@@ -2466,6 +2466,22 @@ def _owned_paid_form(token):
     return record
 
 
+@app.get("/forms/sample.pdf")
+def form_sample_pdf():
+    """Free sample worksheet PDF, open to everyone before payment."""
+    grader = str(request.args.get("grader") or "PSA").strip().upper()
+    if grader not in grading_forms.GRADERS:
+        abort(404)
+    record = grading_forms.sample_record(grader)
+    pdf_bytes = formpdf.build(record, sample=True)
+    filename = "sample-%s-submission-worksheet.pdf" % grader.lower()
+    return Response(pdf_bytes, mimetype="application/pdf", headers={
+        "Content-Disposition": "inline; filename=\"%s\"" % filename,
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
 @app.get("/forms/<token>")
 def form_result_page(token):
     """The paid form page: download the PDF and open the print view."""
@@ -2483,7 +2499,7 @@ def form_result_page(token):
 
 @app.get("/forms/<token>/pdf")
 def form_pdf_download(token):
-    """Send the filled submission form PDF of a paid form."""
+    """Send the filled submission worksheet PDF of a paid form."""
     user = _page_user()
     if not user:
         return redirect("/login?next=/forms")

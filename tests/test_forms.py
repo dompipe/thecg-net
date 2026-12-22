@@ -1,4 +1,4 @@
-"""Tests for the $2 grading form fill: form page, PayPal, PDF and print view."""
+"""Tests for the $2 submission worksheet: page, sample, PayPal, PDF and print view."""
 
 import os
 import re
@@ -81,9 +81,15 @@ class FormsTest(unittest.TestCase):
         res = anon.get("/forms")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
-        for text in ("$2", "We fill out your PSA or BGS form for $2", "Sign in to start",
-                     "Sign in and fill out a form", "/login?next=/forms",
-                     "PayPal handles the payment", "site-footer", "/forms"):
+        for text in ("$2", "We make your PSA or BGS submission worksheet for $2",
+                     "Sign in to start", "Sign in and make a worksheet",
+                     "/login?next=/forms", "PayPal handles the payment",
+                     "site-footer", "/forms", "Worksheet, not the official form",
+                     "BGS accepts only its own official submission form. PSA card submissions are made online.",
+                     "/forms/sample.pdf?grader=PSA", "/forms/sample.pdf?grader=BGS",
+                     "PSA sample PDF", "BGS sample PDF",
+                     "https://www.psacard.com/submissions",
+                     "https://www.beckett.com/grading/submit"):
             self.assertIn(text, html)
         self.assertNotIn('id="grading-form"', html)
         self.assertEqual(web._login_next("/forms"), "/forms")
@@ -95,9 +101,11 @@ class FormsTest(unittest.TestCase):
         for text in ('id="grading-form"', 'action="/forms"', 'name="grader"',
                      'value="PSA"', 'value="BGS"', 'name="service"', "Value", "Regular",
                      "Super Express", "Priority", "Add another card",
-                     "Pay $2.00 and make my PDF", 'value="Alice"',
+                     "Pay $2.00 and make my worksheet PDF", 'value="Alice"',
                      'value="alice@example.com"', "forms.js", "forms.css",
                      "not an official PSA or BGS form", "site-footer",
+                     "Worksheet, not the official form",
+                     "This is a worksheet, not the official form.",
                      'data-ff-progress="1"', 'data-ff-progress="5"',
                      "Review &amp; pay", 'data-ff-step="1"', 'data-ff-step="5"',
                      "data-ff-next", "data-ff-back", "Next: your details",
@@ -105,7 +113,35 @@ class FormsTest(unittest.TestCase):
                      'id="ff-review"', 'data-errors="0"'):
             self.assertIn(text, html)
         self.assertEqual(html.count('data-ff-step="'), 5)
+        # The sample links and the worksheet notice show before payment, in the
+        # notice box and again in the review step beside the Pay button.
+        self.assertGreaterEqual(html.count("/forms/sample.pdf?grader=PSA"), 2)
+        self.assertGreaterEqual(html.count("/forms/sample.pdf?grader=BGS"), 2)
         self.assertIn('href="/forms"', anon.get("/guide").get_data(as_text=True))
+
+    def test_sample_pdf_before_payment_is_free_and_marked_sample(self):
+        anon = self.client_for()
+        for grader in ("PSA", "BGS"):
+            res = anon.get("/forms/sample.pdf?grader=" + grader)
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.mimetype, "application/pdf")
+            pdf = res.data
+            self.assertTrue(pdf.startswith(b"%PDF-1.4"))
+            self.assertIn(("%s SUBMISSION WORKSHEET" % grader).encode("ascii"), pdf)
+            self.assertIn(b"SAMPLE", pdf)
+            self.assertIn(b"Sample Collector", pdf)
+            self.assertIn(b"sample@example.com", pdf)
+            self.assertIn(b"BGS accepts only its official form", pdf)
+            self.assertIn(b"PSA card submissions are made online", pdf)
+            self.assertNotIn(b"alice@example.com", pdf)
+            self.assertTrue(res.headers["Content-Disposition"].startswith("inline;"))
+            self.assertIn("sample-%s-submission-worksheet.pdf" % grader.lower(),
+                          res.headers["Content-Disposition"])
+        html = anon.get("/forms").get_data(as_text=True)
+        self.assertIn("/forms/sample.pdf?grader=PSA", html)
+        self.assertIn("/forms/sample.pdf?grader=BGS", html)
+        self.assertIn(b"PSA SUBMISSION WORKSHEET", anon.get("/forms/sample.pdf").data)
+        self.assertEqual(anon.get("/forms/sample.pdf?grader=NOPE").status_code, 404)
 
     def test_payment_flow_makes_pdf_and_print_view(self):
         alice = self.client_for(self.alice)
@@ -121,7 +157,7 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(res.headers["Location"], "https://paypal.test/form")
         args = create.call_args[0]
         self.assertEqual(args[0], "2.00")
-        self.assertEqual(args[1], "PSA submission form PDF")
+        self.assertEqual(args[1], "PSA submission worksheet PDF")
         self.assertTrue(args[2].startswith("form-"))
         self.assertTrue(args[3].endswith("/paypal/return"))
         self.assertTrue(args[4].endswith("/paypal/cancel"))
@@ -166,8 +202,10 @@ class FormsTest(unittest.TestCase):
         res = alice.get("/forms/" + token + "?pay=success")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
-        for text in ("Payment received", "Your PSA submission form is ready",
-                     "Download the filled PDF", "Print the form",
+        for text in ("Payment received", "Your PSA submission worksheet is ready",
+                     "Download the worksheet PDF", "Print the worksheet",
+                     "This is a worksheet, not the official form.",
+                     "BGS accepts only its official form. PSA card submissions are made online.",
                      "/forms/%s/pdf" % token, "/forms/%s/print" % token,
                      "Charizard", "Base Set", "$150.00", "Paid $2.00", "site-footer"):
             self.assertIn(text, html)
@@ -178,9 +216,11 @@ class FormsTest(unittest.TestCase):
         pdf = res.data
         self.assertTrue(pdf.startswith(b"%PDF-1.4"))
         self.assertTrue(pdf.rstrip().endswith(b"%%EOF"))
-        for text in (b"PSA SUBMISSION FORM", b"Charizard", b"Base Set", b"$150.00",
-                     b"Prepared with thecg.net", b"not an official PSA or BGS form"):
+        for text in (b"PSA SUBMISSION WORKSHEET", b"Charizard", b"Base Set", b"$150.00",
+                     b"Prepared worksheet from thecg.net", b"not an official PSA or BGS form",
+                     b"BGS accepts only its official form", b"PSA card submissions are made online"):
             self.assertIn(text, pdf)
+        self.assertNotIn(b"SAMPLE", pdf)
         self.assertIn("attachment;", res.headers["Content-Disposition"])
         self.assertIn("PSA-submission-form-%s.pdf" % token[:8].upper(),
                       res.headers["Content-Disposition"])
@@ -190,9 +230,10 @@ class FormsTest(unittest.TestCase):
         res = alice.get("/forms/" + token + "/print")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
-        for text in ("PSA SUBMISSION FORM", "Charizard", "window.print()",
+        for text in ("PSA SUBMISSION WORKSHEET", "Charizard", "window.print()",
                      "Print / Save as PDF", "Total declared value",
-                     "not an official PSA or BGS form"):
+                     "not an official PSA or BGS form",
+                     "BGS accepts only its official form. PSA card submissions are made online."):
             self.assertIn(text, html)
 
         # Other accounts and signed-out visitors cannot open the paid form.
@@ -207,7 +248,7 @@ class FormsTest(unittest.TestCase):
 
         # The paid form is listed on the forms page and can be downloaded again.
         html = alice.get("/forms").get_data(as_text=True)
-        self.assertIn("Your finished forms", html)
+        self.assertIn("Your finished worksheets", html)
         self.assertIn("/forms/%s/pdf" % token, html)
         self.assertEqual(alice.get("/forms/" + token + "/pdf").status_code, 200)
 
@@ -222,7 +263,7 @@ class FormsTest(unittest.TestCase):
         self.assertIn("Add at least one card.", html)
         self.assertIn('value="Alice"', html)
         self.assertIn('data-errors="1"', html)
-        self.assertIn("Pay $2.00 and make my PDF", html)
+        self.assertIn("Pay $2.00 and make my worksheet PDF", html)
         # BGS needs a submission type and a return shipping method.
         res = alice.post("/forms", data=self.base_form(
             grader="BGS", service="Priority", grading_type="", return_shipping=""))
@@ -270,7 +311,7 @@ class FormsTest(unittest.TestCase):
             res = alice.post("/forms", data=data)
             self.assertEqual(res.status_code, 302)
             self.assertEqual(create.call_args[0][0], "2.00")
-            self.assertEqual(create.call_args[0][1], "BGS submission form PDF")
+            self.assertEqual(create.call_args[0][1], "BGS submission worksheet PDF")
             token = sellers.read_order("FORMORDERBGS1")["form_token"]
             res = alice.get("/paypal/return?token=FORMORDERBGS1")
             self.assertEqual(res.status_code, 302)
@@ -288,13 +329,14 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(view["totals"]["declared"], 200.5)
         self.assertEqual(view["totals"]["declared_text"], "$200.50")
         pdf = alice.get("/forms/%s/pdf" % token).data
-        for text in (b"BGS SUBMISSION FORM", b"BGS \\(Beckett Grading Services\\)",
+        for text in (b"BGS SUBMISSION WORKSHEET", b"BGS \\(Beckett Grading Services\\)",
                      b"Authentic Only", b"Expedited Domestic", b"BGS-7788",
                      b"9.5", b"No Minimum Grade", b"$200.50", b"Cards: 3",
                      b"Min grade", b"Charizard VMAX"):
             self.assertIn(text, pdf)
+        self.assertNotIn(b"SAMPLE", pdf)
         html = alice.get("/forms/%s/print" % token).get_data(as_text=True)
-        for text in ("BGS SUBMISSION FORM", "Authentic Only", "Expedited Domestic",
+        for text in ("BGS SUBMISSION WORKSHEET", "Authentic Only", "Expedited Domestic",
                      "BGS-7788", "9.5", "$200.50", "Charizard VMAX"):
             self.assertIn(text, html)
 
@@ -358,7 +400,7 @@ class FormsTest(unittest.TestCase):
         self.assertIn(b"Pikachu 12", pdf)
         self.assertIn(b"Page 1 of 2", pdf)
         self.assertIn(b"Page 2 of 2", pdf)
-        self.assertIn(b"PSA SUBMISSION FORM \\(continued\\)", pdf)
+        self.assertIn(b"PSA SUBMISSION WORKSHEET \\(continued\\)", pdf)
         match = re.search(rb"startxref\n(\d+)\n%%EOF", pdf)
         self.assertIsNotNone(match)
         offset = int(match.group(1))

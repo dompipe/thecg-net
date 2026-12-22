@@ -1,7 +1,8 @@
-"""A small pure-Python PDF writer and the filled PSA/BGS submission form.
+"""A small pure-Python PDF writer and the PSA/BGS submission worksheet.
 
-No extra package is needed. The form is a prepared worksheet from thecg.net,
-not an official PSA or BGS form.
+No extra package is needed. The PDF is a prepared worksheet from thecg.net,
+not an official PSA or BGS form. BGS accepts only its official form and PSA
+card submissions are made online.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ AMBER_BG = (1.0, 0.965, 0.89)
 AMBER_LINE = (0.93, 0.78, 0.45)
 HEAD_BG = (0.93, 0.945, 0.965)
 GREEN = (0.05, 0.45, 0.28)
+RED = (0.72, 0.12, 0.12)
 WHITE = (1.0, 1.0, 1.0)
 
 FONT_REG = "F1"
@@ -36,9 +38,11 @@ COLUMNS_BGS = (("#", 18), ("Year", 32), ("Set / brand", 134), ("Card #", 50),
                ("Player / character", 140), ("Qty", 24), ("Min grade", 78),
                ("Declared value", 64))
 
-DISCLAIMER_LINE_1 = "Prepared with thecg.net ($2 form fill). This is not an official PSA or BGS form."
-DISCLAIMER_LINE_2 = "Check the grader's current form, fees, service levels and mailing address before you send cards."
-FOOTER_NOTE = "Prepared by thecg.net - not an official PSA or BGS form."
+DISCLAIMER_LINE_1 = "Prepared worksheet from thecg.net ($2). This is not an official PSA or BGS form."
+DISCLAIMER_LINE_2 = "BGS accepts only its official form. PSA card submissions are made online. Check the grader's current rules first."
+SAMPLE_LINE_1 = "SAMPLE worksheet with example data. This is not an official PSA or BGS form."
+FOOTER_NOTE = "Prepared by thecg.net - worksheet, not an official PSA or BGS form."
+SAMPLE_FOOTER_NOTE = "SAMPLE - example data - prepared by thecg.net - not an official PSA or BGS form."
 
 
 def _latin(text) -> str:
@@ -242,8 +246,8 @@ def _table_outline(pdf: PdfBuilder, top: float, bottom: float):
              stroke=LIGHT, line_width=0.7)
 
 
-def build(record: dict) -> bytes:
-    """Bytes of the filled PSA or BGS submission form PDF."""
+def build(record: dict, sample: bool = False) -> bytes:
+    """Bytes of the filled PSA or BGS submission worksheet PDF."""
     data = grading_forms.view(record)
     grader = data["grader"]
     contact = data["contact"]
@@ -253,18 +257,23 @@ def build(record: dict) -> bytes:
     pdf.new_page()
 
     # ---- header ----
-    pdf.text(MARGIN, 36.0, "TCG CARD GRADER  /  GRADING FORMS", size=7.4, bold=True, color=MUTED)
-    title = "%s SUBMISSION FORM" % grader
+    eyebrow = ("SAMPLE - EXAMPLE DATA ONLY" if sample else
+               "TCG CARD GRADER  /  SUBMISSION WORKSHEET")
+    pdf.text(MARGIN, 36.0, eyebrow, size=7.4, bold=True,
+             color=RED if sample else MUTED)
+    title = "%s SUBMISSION WORKSHEET" % grader
     pdf.text(MARGIN, 58.0, title, size=18.0, bold=True, color=INK)
     pdf.text(MARGIN, 72.0, "Prepared for %s on %s" % (contact.get("name") or "-", data["created_text"]),
              size=8.2, color=MUTED, max_width=300)
-    pdf.text(PAGE_W - MARGIN, 72.0, "Paid $2.00  |  Ref %s" % data["reference"],
-             size=8.2, bold=True, color=GREEN, align="right")
+    right_text = "Not for submission" if sample else ("Paid $2.00  |  Ref %s" % data["reference"])
+    pdf.text(PAGE_W - MARGIN, 72.0, right_text, size=8.2, bold=True,
+             color=RED if sample else GREEN, align="right")
     pdf.line(MARGIN, 80.0, PAGE_W - MARGIN, 80.0, width=1.4, color=AMBER)
 
     # ---- disclaimer box ----
+    first_line = SAMPLE_LINE_1 if sample else DISCLAIMER_LINE_1
     pdf.rect(MARGIN, 88.0, CONTENT_W, 36.0, fill=AMBER_BG, stroke=AMBER_LINE, line_width=0.7)
-    pdf.text(MARGIN + 8.0, 102.0, DISCLAIMER_LINE_1, size=7.8, bold=True, color=INK, max_width=CONTENT_W - 16.0)
+    pdf.text(MARGIN + 8.0, 102.0, first_line, size=7.8, bold=True, color=INK, max_width=CONTENT_W - 16.0)
     pdf.text(MARGIN + 8.0, 114.5, DISCLAIMER_LINE_2, size=7.6, color=MUTED, max_width=CONTENT_W - 16.0)
 
     # ---- submitter ----
@@ -343,14 +352,15 @@ def build(record: dict) -> bytes:
     pdf.text(MARGIN + 278.0, sig_top, "Date:", size=7.6, bold=True, color=INK)
     pdf.line(MARGIN + 314.0, sig_top + 2.0, PAGE_W - MARGIN, sig_top + 2.0, width=0.7, color=INK)
     pdf.text(MARGIN, sig_top + 14.0,
-             "Keep a copy for your records. Sign this form before you mail your cards.",
+             "Keep a copy for your records. Do not mail this worksheet in place of the official form.",
              size=7.2, color=MUTED)
 
     # ---- page footers ----
     total_pages = len(pdf.pages)
+    footer_note = SAMPLE_FOOTER_NOTE if sample else FOOTER_NOTE
     for number, page in enumerate(pdf.pages, start=1):
         page.append("%.3f %.3f %.3f rg BT /F1 7.0 Tf 1 0 0 1 %.2f %.2f Tm (%s) Tj ET"
-                    % (MUTED[0], MUTED[1], MUTED[2], MARGIN, PAGE_H - 768.0, _pdf_string(FOOTER_NOTE)))
+                    % (MUTED[0], MUTED[1], MUTED[2], MARGIN, PAGE_H - 768.0, _pdf_string(footer_note)))
         right = "Page %d of %d" % (number, total_pages)
         right_x = PAGE_W - MARGIN - _text_width(right, 7.0)
         page.append("%.3f %.3f %.3f rg BT /F1 7.0 Tf 1 0 0 1 %.2f %.2f Tm (%s) Tj ET"

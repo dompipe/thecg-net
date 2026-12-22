@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Grading form fill — TCG Card Grader</title>
+<title>Submission worksheet — TCG Card Grader</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -30,14 +30,21 @@
 <main class="daily-main ff-main">
   <section class="ff-hero">
     <div class="ff-hero-copy">
-      <span class="hero-eyebrow">Grading forms</span>
-      <h1>We fill out your PSA or BGS form for $2</h1>
-      <p>Type your details and card list once. Pay $2 with PayPal. Then download the filled PDF and print it.</p>
+      <span class="hero-eyebrow">Submission worksheet</span>
+      <h1>We make your PSA or BGS submission worksheet for $2</h1>
+      <p>Type your details and card list once. Pay $2 with PayPal. Then download the worksheet PDF and print it. It is a helper worksheet, not the official form.</p>
     </div>
     <div class="ff-price" aria-label="Price: $2 per form">
       <b>$2</b>
       <span>one form</span>
     </div>
+  </section>
+
+  <section class="ff-caveat" aria-label="Important: this is a worksheet">
+    <p class="ff-caveat-title">Worksheet, not the official form</p>
+    <p><b>BGS accepts only its own official submission form. PSA card submissions are made online.</b> The PDF from this site is a prepared worksheet with your details and card list. Use it to copy your details into the official BGS form or the PSA online submission. The $2 does not pay any PSA or BGS fee.</p>
+    <p class="ff-sample-links">Look at a sample PDF before you pay: <a href="/forms/sample.pdf?grader=PSA" target="_blank" rel="noopener">PSA sample PDF</a> <span aria-hidden="true">·</span> <a href="/forms/sample.pdf?grader=BGS" target="_blank" rel="noopener">BGS sample PDF</a></p>
+    <p class="tiny ff-official">Official routes: <a href="https://www.psacard.com/submissions" target="_blank" rel="noopener">PSA Submissions</a> <span aria-hidden="true">·</span> <a href="https://www.beckett.com/grading/submit" target="_blank" rel="noopener">BGS Submissions</a>. Check the current form, fees and rules there.</p>
   </section>
 
   {% if notice %}<p class="alert-box warn ff-notice" role="status">{{ notice }}</p>{% endif %}
@@ -52,23 +59,23 @@
   <ol class="ff-steps">
     <li><b>1. Type the details.</b> Contact info, service level and each card.</li>
     <li><b>2. Pay $2.</b> PayPal handles the payment. The site never sees your card or bank details.</li>
-    <li><b>3. Download and print.</b> You get a filled PDF and a print view.</li>
+    <li><b>3. Download and print.</b> You get a worksheet PDF and a print view.</li>
   </ol>
   <section class="ff-panel ff-signin">
     <h2>Sign in to start</h2>
-    <p>Sign in first so the form stays on your account. After you pay, you can open it again and download the PDF at any time.</p>
-    <p><a class="btn primary" href="/login?next=/forms">Sign in and fill out a form</a></p>
-    <p class="tiny">The form costs ${{ form_price }} each. PayPal handles the payment. Read the <a href="/terms">terms of use</a>.</p>
+    <p>Sign in first so your worksheet stays on your account. After you pay, you can open it again and download the PDF at any time.</p>
+    <p><a class="btn primary" href="/login?next=/forms">Sign in and make a worksheet</a></p>
+    <p class="tiny">The worksheet costs ${{ form_price }} each. It is not an official PSA or BGS form. PayPal handles the payment. Read the <a href="/terms">terms of use</a>.</p>
   </section>
   {% else %}
 
   {% if paid_forms %}
   <section class="ff-panel ff-past">
-    <h2>Your finished forms</h2>
+    <h2>Your finished worksheets</h2>
     <ul class="ff-past-list">
       {% for f in paid_forms %}
       <li>
-        <span><b>{{ f.grader }}</b> submission · {{ f.created_text }} · {{ f.totals.lines }} card line{{ '' if f.totals.lines == 1 else 's' }} · Ref {{ f.reference }}</span>
+        <span><b>{{ f.grader }}</b> worksheet · {{ f.created_text }} · {{ f.totals.lines }} card line{{ '' if f.totals.lines == 1 else 's' }} · Ref {{ f.reference }}</span>
         <span class="ff-past-links"><a href="/forms/{{ f.token }}">Open</a> · <a href="/forms/{{ f.token }}/pdf">Download PDF</a></span>
       </li>
       {% endfor %}
@@ -219,13 +226,14 @@
       <h2>5. Review and pay</h2>
       <div class="ff-review" id="ff-review" data-ff-review></div>
       <p class="tiny ff-review-hint">Check your details above. Use Back to change anything. When it looks right, press Pay and PayPal opens.</p>
+      <p class="ff-pay-warning" role="note"><b>This is a worksheet, not the official form.</b> BGS accepts only its official form. PSA card submissions are made online. View a sample: <a href="/forms/sample.pdf?grader=PSA" target="_blank" rel="noopener">PSA sample PDF</a> <span aria-hidden="true">·</span> <a href="/forms/sample.pdf?grader=BGS" target="_blank" rel="noopener">BGS sample PDF</a>.</p>
       <p class="ff-step-error" data-ff-step-error hidden></p>
       <div class="ff-submit">
         <div class="ff-submit-actions">
           <button class="btn subtle" type="button" data-ff-back>Back</button>
-          <button class="btn primary" type="submit" id="ff-pay">Pay ${{ form_price }} and make my PDF</button>
+          <button class="btn primary" type="submit" id="ff-pay">Pay ${{ form_price }} and make my worksheet PDF</button>
         </div>
-        <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your filled form to download and print. Each form is ${{ form_price }} and you can download it again later.</p>
+        <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your worksheet to download and print. Each worksheet is ${{ form_price }} and you can download it again later.</p>
       </div>
       {% if not paypal_ready %}
       <p class="alert-box warn">PayPal checkout is not set up on this server yet. You can still fill in the form, but the pay button will not open PayPal until it is ready.</p>
@@ -240,7 +248,7 @@
   <script src="{{ url_for('static', filename='forms.js') }}?v={{ build }}"></script>
   {% endif %}
 
-  <p class="tiny ff-note">This site makes a prepared submission worksheet with your details. It is not an official PSA or BGS form. Check the grader's current rules before you submit. Read the <a href="/terms">terms of use</a>.</p>
+  <p class="tiny ff-note">This site makes a prepared submission worksheet with your details. It is not an official PSA or BGS form. BGS accepts only its own official form and PSA card submissions are made online. Check the grader's current rules before you submit. Read the <a href="/terms">terms of use</a>.</p>
 </main>
 
 {% include "_footer.html" %}

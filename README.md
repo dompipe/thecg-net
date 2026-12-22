@@ -9,7 +9,8 @@ The app also includes optional CardSight card identification and market data,
 sign-in with Google or a passkey, daily free grading time and a paid month pass,
 store banners, trade listings and chat, card search, a Shopify-style card shop
 with a cart, PSA slab lookup, PayPal pass and card-sale payments, and a $2
-grading form fill that makes a filled PSA or BGS submission PDF.
+submission worksheet that makes a filled PSA or BGS PDF (clearly labelled as a
+worksheet, not the official form).
 
 ## Requirements
 
@@ -123,7 +124,8 @@ Pages return HTML. API routes return JSON unless noted:
   `GET /paypal/cancel`.
 - Pages: `/`, `/card`, `/trade`, `/search`, `/shopify` (alias `/shop`),
   `/shopify/card/<owner key>/<card id>`, `/shopify/checkout?item=<owner key>:<card id>`,
-  `/forms`, `/forms/<token>`, `/forms/<token>/pdf`, `/forms/<token>/print`,
+  `/forms`, `/forms/sample.pdf?grader=PSA` (or `BGS`), `/forms/<token>`,
+  `/forms/<token>/pdf`, `/forms/<token>/print`,
   `/slab-lookup`, `/store`,
   `/banner/<token>`, `/join`, `/login`, `/dashboard`, `/list`, `/pay`,
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
@@ -136,13 +138,16 @@ Pages return HTML. API routes return JSON unless noted:
   PayPal Goods and Services payment. The storefront hero has an "Our Shopify
   store" link to the public Shopify shop at https://thecardgrader.myshopify.com/.
 - The `/forms` page is a five-step wizard (grader, details, service, cards,
-  review and pay) that fills out a PSA or BGS submission form for $2. A signed-in
-  user enters contact details, the service level and up to 25 card lines. PayPal
-  takes the one-time $2 payment (order purpose `form_fill`). After capture,
-  `/forms/<token>` offers the filled PDF to download and a print view. The PDF is
-  a prepared worksheet from thecg.net, not an official PSA or BGS form, and says
-  to check the grader's current form, fees and mailing address. Unpaid drafts
-  older than two days are removed automatically.
+  review and pay) that makes a PSA or BGS submission worksheet for $2. Before
+  payment, the page states that it is not an official PSA or BGS form: BGS
+  accepts only its official form, and PSA card submissions are made online. It
+  also links to free sample PDFs (`/forms/sample.pdf?grader=PSA` and `?grader=BGS`)
+  that are marked SAMPLE and open without sign-in or payment. A signed-in user
+  enters contact details, the service level and up to 25 card lines. PayPal takes
+  the one-time $2 payment (order purpose `form_fill`). After capture,
+  `/forms/<token>` offers the filled worksheet PDF to download and a print view.
+  The PDF is a prepared worksheet from thecg.net, not an official PSA or BGS form.
+  Unpaid drafts older than two days are removed automatically.
 - Auth: `/auth/google`, `/auth/google/callback`, `/logout`, and
   `/api/passkey/{register,login}/{options,finish}`, `/api/passkey/remove`.
 

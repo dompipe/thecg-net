@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>{{ record.grader }} submission form ready — TCG Card Grader</title>
+<title>{{ record.grader }} submission worksheet ready — TCG Card Grader</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -17,20 +17,22 @@
   <section class="ff-hero ff-hero-done">
     <div class="ff-hero-copy">
       <span class="hero-eyebrow">Payment received</span>
-      <h1>Your {{ record.grader }} submission form is ready</h1>
-      <p>Download the filled PDF or print it. You can come back to this page and download it again at any time.</p>
+      <h1>Your {{ record.grader }} submission worksheet is ready</h1>
+      <p>Download the worksheet PDF or print it. This is a prepared worksheet, not the official form. You can come back to this page and download it again at any time.</p>
     </div>
     <span class="pill green ff-paid-pill">Paid $2.00</span>
   </section>
 
   <div class="ff-actions">
-    <a class="btn primary" id="ff-download" href="/forms/{{ record.token }}/pdf">Download the filled PDF</a>
-    <a class="btn" id="ff-print" href="/forms/{{ record.token }}/print" target="_blank" rel="noopener">Print the form</a>
-    <a class="btn subtle" href="/forms">Make another form</a>
+    <a class="btn primary" id="ff-download" href="/forms/{{ record.token }}/pdf">Download the worksheet PDF</a>
+    <a class="btn" id="ff-print" href="/forms/{{ record.token }}/print" target="_blank" rel="noopener">Print the worksheet</a>
+    <a class="btn subtle" href="/forms">Make another worksheet</a>
   </div>
 
+  <p class="ff-pay-warning" role="note"><b>This is a worksheet, not the official form.</b> BGS accepts only its official form. PSA card submissions are made online. Use this worksheet to copy your details into the official BGS form or the PSA online submission. Official routes: <a href="https://www.psacard.com/submissions" target="_blank" rel="noopener">PSA Submissions</a> <span aria-hidden="true">·</span> <a href="https://www.beckett.com/grading/submit" target="_blank" rel="noopener">BGS Submissions</a>.</p>
+
   <section class="ff-panel ff-summary">
-    <h2>Form summary</h2>
+    <h2>Worksheet summary</h2>
     <dl class="ff-summary-grid">
       <div><dt>Grader</dt><dd>{{ record.grader_label }}</dd></div>
       <div><dt>Service level</dt><dd>{{ record.service }}</dd></div>
@@ -46,7 +48,7 @@
     </dl>
 
     <div class="ff-cards-wrap">
-      <table class="ff-cards ff-summary-table" aria-label="Cards on this form">
+      <table class="ff-cards ff-summary-table" aria-label="Cards on this worksheet">
         <thead>
           <tr>
             <th class="ff-col-num">#</th>
@@ -78,7 +80,7 @@
     <div class="ff-summary-total"><span>Cards: {{ record.totals.quantity }}</span><span>Total declared value: <b>{{ record.totals.declared_text }}</b></span></div>
   </section>
 
-  <p class="tiny ff-note">This is a prepared submission worksheet from thecg.net, not an official PSA or BGS form. Check the grader's current form, fees, service levels and mailing address before you send cards. Read the <a href="/terms">terms of use</a>.</p>
+  <p class="tiny ff-note">This is a prepared submission worksheet from thecg.net, not an official PSA or BGS form. BGS accepts only its official form and PSA card submissions are made online. Check the grader's current form, fees, service levels and mailing address before you send cards. Read the <a href="/terms">terms of use</a>.</p>
 </main>
 
 {% include "_footer.html" %}

@@ -41,6 +41,43 @@
 .ff-price span { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
 .ff-paid-pill { align-self: center; font-size: 13px; padding: 7px 13px; }
 
+/* ---- Worksheet notice and sample links ---- */
+.ff-caveat {
+  margin: 0 0 14px;
+  padding: 15px 18px;
+  border: 1px solid var(--amber-dim);
+  border-left: 4px solid var(--amber);
+  border-radius: 12px;
+  background: var(--amber-bg);
+}
+.ff-caveat p { margin: 0 0 8px; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.ff-caveat p:last-child { margin-bottom: 0; }
+.ff-caveat b { color: var(--ink); }
+.ff-caveat .ff-caveat-title {
+  margin: 0 0 6px;
+  color: var(--amber-bright);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.ff-caveat a { color: var(--amber-bright); font-weight: 600; }
+.ff-caveat .ff-sample-links { margin: 0 0 8px; color: var(--ink); }
+.ff-caveat .ff-official { margin: 0; color: var(--ink-3); line-height: 1.55; }
+.ff-caveat .ff-official a { font-weight: 500; }
+.ff-pay-warning {
+  margin: 0 0 12px !important;
+  padding: 11px 13px;
+  border: 1px solid var(--amber-dim);
+  border-radius: 9px;
+  background: var(--amber-bg);
+  color: var(--ink-2) !important;
+  font-size: 12.5px !important;
+  line-height: 1.6;
+}
+.ff-pay-warning b { color: var(--ink); }
+.ff-pay-warning a { color: var(--amber-bright); font-weight: 600; }
+
 /* ---- Steps ---- */
 .ff-steps {
   display: grid;

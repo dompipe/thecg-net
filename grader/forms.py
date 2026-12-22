@@ -1,8 +1,9 @@
-"""The $2 grading form fill: keep the details and build a filled form.
+"""The $2 grading submission worksheet: keep the details and build the PDF.
 
 A signed-in person types their contact details and card list for a PSA or BGS
 submission. After PayPal confirms the $2 payment, the site gives them a filled
-PDF to download and print. Records live in ``data/forms/<token>.json``.
+worksheet PDF to download and print. It is not an official PSA or BGS form.
+Records live in ``data/forms/<token>.json``.
 """
 
 from __future__ import annotations
@@ -202,6 +203,44 @@ def default_values(prefill: dict | None = None) -> dict:
         "contact": contact,
         "cards": [empty_card(), empty_card(), empty_card()],
     }
+
+
+def sample_record(grader: str = "PSA") -> dict:
+    """A made-up example record for the free sample worksheet PDF."""
+    grader = str(grader or "").strip().upper()
+    if grader not in GRADERS:
+        raise ValueError("grader must be PSA or BGS")
+    bgs = grader == "BGS"
+    values = {
+        "grader": grader,
+        "service": "Standard" if bgs else "Regular",
+        "grading_type": "Grading",
+        "return_shipping": RETURN_SHIPPING[grader][0],
+        "contact": {
+            "name": "Sample Collector", "email": "sample@example.com",
+            "phone": "555-0100", "account": "",
+            "address": "123 Sample Street", "city": "Sample City",
+            "state": "TX", "zip": "75001", "country": "United States",
+        },
+        "cards": [
+            {"year": "1999", "set_name": "Pok\u00e9mon Base Set", "number": "4",
+             "player": "Charizard Holo", "qty": "1", "min_grade": "9.5" if bgs else "",
+             "value": "1250.00"},
+            {"year": "2020", "set_name": "Pok\u00e9mon Sword & Shield", "number": "SV107",
+             "player": "Charizard VMAX", "qty": "1",
+             "min_grade": "No Minimum Grade" if bgs else "", "value": "50.50"},
+        ],
+    }
+    submission, errors = validate(values)
+    if errors:
+        raise ValueError("; ".join(errors))
+    record = dict(submission)
+    record.update({
+        "token": "sample", "user_key": "", "created": time.time(),
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "paid": False, "paid_at": "", "order_id": "", "capture_id": "",
+    })
+    return record
 
 
 def _text(value, limit: int = 300) -> str:
