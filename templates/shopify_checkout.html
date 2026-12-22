@@ -30,6 +30,7 @@
 
   {% if user and not paid %}
   <p class="alert-box warn shop-pass-gate"><b>The ${{ grading_pass_price }} a month membership is needed to check out.</b>
+     It is the same pass that covers selling on Trade and grading.
      Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days, then come back to pay for your cards.
      <a class="btn primary btn-sm" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a></p>
   {% endif %}
@@ -99,7 +100,7 @@
           {% elif item.pay_hint == 'noseller' %}
           <p class="tiny">The seller has not added a PayPal email yet. <a href="{{ item.card_url }}">Open the card page</a> to chat with the seller.</p>
           {% elif item.pay_hint == 'pass' %}
-          <p class="tiny">The ${{ grading_pass_price }} a month membership is needed to check out. Pay for {{ grading_pass_days }} days, then come back to pay for your cards.</p>
+          <p class="tiny">The ${{ grading_pass_price }} a month membership is needed to check out. It is the same pass that covers selling on Trade. Pay for {{ grading_pass_days }} days, then come back to pay for your cards.</p>
           <p><a class="btn btn-sm" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a></p>
           {% else %}
           <p class="tiny">This card cannot be paid right now. <a href="{{ item.card_url }}">Open the card page</a>.</p>

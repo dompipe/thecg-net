@@ -134,7 +134,7 @@ Pages return HTML. API routes return JSON unless noted:
   pages with front and back pictures, and a browser cart. Every visitor can see
   the cards, pictures and prices. Only signed-in site members (accounts that
   agreed to the Terms) with an active $15 a month pass can buy from the Shopify
-  section. Visitors see "Sign in to buy" and "Join to buy" links in place of Add
+  section. It is the same pass that covers selling on Trade and grading. Visitors see "Sign in to buy" and "Join to buy" links in place of Add
   to cart and PayPal Wallet controls. Signed-in members without the pass see a
   pass note and a "Pay $15 for 30 days" link in place of the buy controls. The
   checkout page sends signed-out people to sign-in, so a purchase needs a site
@@ -155,7 +155,9 @@ Pages return HTML. API routes return JSON unless noted:
   visitors see the cards and prices and a sign-in link, but contact details stay
   hidden. `/pay/card/<owner key>/<card id>` needs only a signed-in joined member.
   Trade and search buy buttons show only to members. The $15 pass is still for
-  grading and selling (it skips the pass popup when listing a card).
+  grading and selling, and the same pass lets a member buy in the Shopify shop
+  (there is no separate selling pass; without it, a pass popup asks to pay when
+  a card is listed).
 - The `/forms` page is a five-step wizard (grader, details, service, cards,
   review and pay) that makes a PSA or BGS submission worksheet for $2. Before
   payment, the page states that it is not an official PSA or BGS form: BGS

@@ -15,14 +15,16 @@
 <main class="daily-main page-shell">
   <div class="page-hero">
     <span class="hero-eyebrow">Payments</span>
-    <h1>Pay ${{ grading_pass_price }} for one month of grading and selling</h1>
+    <h1>Pay ${{ grading_pass_price }} for one month of grading, selling and the shop</h1>
     {% if seller and seller.owner %}
     <p>Your owner account has unlimited grading and selling. You do not need the month
        pass.</p>
     {% else %}
     <p>One payment of ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
-       grading and selling. PayPal handles the payment. Press the button to open PayPal's
-       payment page. The site never sees your card or bank details.</p>
+       grading, selling on Trade and buying in the Shopify shop on this site. It is one
+       pass for all of them, not separate fees. PayPal handles the payment. Press the
+       button to open PayPal's payment page. The site never sees your card or bank
+       details.</p>
     {% endif %}
   </div>
 
@@ -49,11 +51,12 @@
         <span class="tag amber">${{ grading_pass_price }} · {{ grading_pass_days }} days</span>
       </div>
       <div class="stat-value amber">${{ grading_pass_price }}</div>
-      <div class="stat-label">One month of grading and selling</div>
+      <div class="stat-label">One month of grading, selling and the shop</div>
       <p>{{ grading_pass_days }} days of unlimited grading and selling from the time the pass
-         is added. Selling includes no pass popup when you list a card. Buying on Trade is
-         free for signed-in members. The <a href="/shopify">Shopify shop</a> needs the pass
-         to buy. Buying again while the pass is active adds
+         is added. The same pass lets you buy cards in the <a href="/shopify">Shopify
+         shop</a> on this site. There is one ${{ grading_pass_price }} pass, not a
+         separate fee for selling and the shop. Buying on Trade is free for signed-in
+         members. Buying again while the pass is active adds
          {{ grading_pass_days }} days to the end. Each account also gets
          {{ free_grading_minutes }} free minutes of grading each day.</p>
       {% if seller and seller.owner %}
@@ -88,9 +91,10 @@
       <ul style="margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.7;">
         <li><b>Grading.</b> {{ grading_pass_days }} days of unlimited grading. Each account
             also gets {{ free_grading_minutes }} free minutes of grading each day.</li>
-        <li><b>Selling.</b> Put cards up for sale on <a href="/trade">Trade</a> without the
-            pass popup.</li>
-        <li><b>Shopify shop.</b> Buy cards in the <a href="/shopify">Shopify shop</a>.</li>
+        <li><b>Selling.</b> Put cards up for sale on <a href="/trade">Trade</a>. Without
+            the pass, a pass popup asks you to pay when you list a card.</li>
+        <li><b>Shopify shop.</b> Buy cards in the <a href="/shopify">Shopify shop</a> with
+            the same pass.</li>
       </ul>
       <p class="tiny">Read about <a href="/trade#seller-fee">selling on Trade</a>,
          <a href="/seller-protection">seller protection</a> and

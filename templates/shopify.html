@@ -29,7 +29,8 @@
       <h1>Card shop on thecg.net</h1>
       <p>Cards that sellers put up for sale, in one storefront. Everyone can look at
          the cards and prices. To buy a card, sign in and pay the ${{ grading_pass_price }}
-         a month membership. Every grade is an estimate from photos.</p>
+         a month membership. The same pass covers selling on Trade and grading. Every
+         grade is an estimate from photos.</p>
     </div>
     <div class="shop-hero-side">
       {{ cart_button() }}
@@ -74,6 +75,7 @@
   {% endif %}
   {% if member and not paid %}
   <p class="tiny shop-pay-note shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to buy cards.
+     The same pass covers selling on Trade.
      <a href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>.</p>
   {% endif %}
   {% if member and paid and not marketplace_ready %}

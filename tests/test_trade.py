@@ -626,8 +626,9 @@ class TradeTest(unittest.TestCase):
             self.assertEqual(res.status_code, 200)
             html = res.get_data(as_text=True)
             plain = " ".join(html.split())
-            for text in ("Pay $15 for one month of grading and selling",
-                         "30 days of grading and selling",
+            for text in ("Pay $15 for one month of grading, selling and the shop",
+                         "30 days of grading, selling on Trade and buying in the Shopify shop",
+                         "one pass for all of them, not separate fees",
                          "No tokens. For $15 you get unlimited time on the site, every day, for 30 days.",
                          "Included in the month pass",
                          "site-footer", "/login?next=/paypal/pass",

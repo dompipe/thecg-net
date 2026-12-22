@@ -1359,7 +1359,7 @@ def _legal() -> dict:
 
 @app.get("/pay")
 def pay_page():
-    """The public $15 month pass page: 30 days of grading and selling."""
+    """The public $15 month pass page: 30 days of grading, selling and the shop."""
     user = _page_user()
     seller = sellers.status(user) if user else None
     return render_template("pay.html", user=user,

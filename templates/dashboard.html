@@ -151,7 +151,7 @@
              skipped, and you can grade without a limit.</p>
         {% elif seller.plan_active %}
           <p><b>Grading and selling are unlocked with your month pass until {{ seller.until[:10] }} (UTC).</b>
-             The pass popup is skipped when you list a card.</p>
+             The pass popup is skipped when you list a card. The same pass lets you buy cards in the Shopify shop.</p>
           <p class="tiny">The month pass runs for {{ quota.pass_days }} days from the time it is added. Buying again adds {{ quota.pass_days }} days to the end.</p>
         {% elif seller.paid %}
           <p><b>Your seller month is paid for {{ month_label }}.</b> The fee popup is
@@ -159,8 +159,9 @@
           <p class="tiny">Paid at {{ (seller.paid_at or '')[:16]|replace('T', ' ') }}. The fee covers this calendar month and does not carry over.</p>
         {% else %}
           <p>The <b>${{ seller.fee_usd }} month pass</b> gives you {{ quota.pass_days }} days of
-             unlimited grading and selling. You can list cards before you pay. With the
-             pass you skip the popup when you list a card and grade without a limit.</p>
+             unlimited grading and selling. Selling on Trade uses this pass, and the same
+             pass lets you buy cards in the Shopify shop. Without the pass, a pass popup
+             asks you to pay when you list a card.</p>
           <p><a class="btn primary btn-sm" href="/pay">Get the month pass</a>
              <a class="btn subtle btn-sm" href="/trade#seller-fee">Seller details</a></p>
           {% if not paypal_ready %}<p class="tiny">PayPal is not set up yet. Open the <a href="/pay">Pay page</a> to see how to pay.</p>{% endif %}
