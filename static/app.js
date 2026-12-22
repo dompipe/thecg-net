@@ -5585,12 +5585,14 @@
     return guide.quad || guide.frame ? guide : null;
   }
 
-  // Put a saved card back in the grader. The card fields come from the list;
-  // the saved photo, when there is one, goes through the normal photo path with
-  // the guide it was saved with.
+  // Put a saved card back in the grader, with every side it has saved. The
+  // card fields come from the list or the public card endpoint; each saved
+  // photo goes through the normal photo path with the guide it was saved with.
+  // The side that was clicked is loaded last, so it stays on screen.
   async function loadSavedCard(itemId, ownerKey) {
     try {
       let card = null;
+      let activeSide = "front";
       const publicCard = !!ownerKey;
       if (publicCard) {
         // A seller card: the card details come from its public card endpoint.
@@ -5610,22 +5612,45 @@
         }
         const data = await res.json();
         const rows = data.cards || [];
-        card = rows.find((row) => row.id === itemId);
-        if (!card) {
+        let row = rows.find((item) => item.id === itemId) || null;
+        if (row) {
+          activeSide = row.side === "back" ? "back" : "front";
+        } else {
           // Front and back are merged in one card; find the requested side inside it.
-          for (const row of rows) {
-            const sides = row.sides || {};
-            const match = [sides.front, sides.back].find((side) => side && side.id === itemId);
-            if (match) {
-              card = match;
+          for (const item of rows) {
+            const sides = item.sides || {};
+            const name = ["front", "back"].find((key) => sides[key] && sides[key].id === itemId);
+            if (name) {
+              row = item;
+              activeSide = name;
               break;
             }
           }
         }
+        card = row;
       }
       if (!card) {
         toast(publicCard ? "The card was not found." : "The saved card was not found.");
         return;
+      }
+      if (publicCard && (card.side === "front" || card.side === "back")) activeSide = card.side;
+      // One entry per saved side: the clicked side and, when saved, the other side.
+      const sides = {};
+      const given = card.sides && typeof card.sides === "object" ? card.sides : {};
+      for (const name of ["front", "back"]) {
+        const sideCard = given[name];
+        if (!sideCard || typeof sideCard !== "object") continue;
+        sides[name] = publicCard ? sideCard : Object.assign({}, sideCard, {
+          side: name,
+          reuse_photo: sideCard.photo_url ? (sideCard.photo || "") : "",
+        });
+      }
+      if (!sides.front && !sides.back) {
+        sides[activeSide] = Object.assign({}, card, {
+          side: activeSide,
+          reuse_photo: publicCard ? (card.reuse_photo || "")
+            : (card.photo_url ? (card.photo || "") : ""),
+        });
       }
       // Whatever the page held before goes: the card fields, the CardSight read
       // and the market. A photo already in the grader is replaced without
@@ -5657,28 +5682,32 @@
       if (yearField) yearField.value = card.year || "";
       const makerField = $("#card-maker");
       if (makerField && card.maker) makerField.value = card.maker;
-      if (card.side === "front" || card.side === "back") {
-        state.side = card.side;
-        updateTabs();
-      }
       syncSportField();
       syncCategoryField();
-      // The saved card replaces the photo on its own side before loadFile
-      // runs, so loadFile does not clear the fields just filled in.
-      if (state.photos[state.side]) {
-        state.photos[state.side] = null;
-        state.results[state.side] = null;
+      // The saved photos replace any photo on their sides before loadFile runs,
+      // so loadFile does not clear the fields just filled in.
+      for (const name of ["front", "back"]) {
+        if (sides[name]) {
+          state.photos[name] = null;
+          state.results[name] = null;
+        }
       }
-      const photoSrc = card.photo_url
-        || (!publicCard && card.photo ? API + "/my-photo/" + encodeURIComponent(card.photo) : "");
-      if (photoSrc) {
-        // Fetch the saved photo back, then load it with the guide the card was
-        // saved with. A seller card photo is copied into this account when it is
-        // graded; only the owner's own photo keeps its stored file name.
-        const photoRes = await fetch(photoSrc);
-        if (photoRes.ok) {
+      let loaded = 0;
+      const order = ["front", "back"].filter((name) => sides[name] && name !== activeSide);
+      if (sides[activeSide]) order.push(activeSide);
+      for (const name of order) {
+        const sideCard = sides[name];
+        const photoSrc = sideCard.photo_url
+          || (!publicCard && sideCard.photo ? API + "/my-photo/" + encodeURIComponent(sideCard.photo) : "");
+        if (!photoSrc) continue;
+        try {
+          // Fetch the saved photo back, then load it with the guide the card was
+          // saved with. A seller card photo is copied into this account when it
+          // is graded; only the owner's own photo keeps its stored file name.
+          const photoRes = await fetch(photoSrc);
+          if (!photoRes.ok) continue;
           const blob = await photoRes.blob();
-          const photoName = card.photo || card.reuse_photo
+          const photoName = sideCard.photo || sideCard.reuse_photo
             || decodeURIComponent(photoSrc.split("/").pop() || "") || "saved-card.jpg";
           // A stored photo in an unknown format can come back as a generic
           // download; its extension still names the image type.
@@ -5687,12 +5716,22 @@
             : /\.png$/i.test(photoName) ? "image/png"
               : /\.webp$/i.test(photoName) ? "image/webp" : "image/jpeg";
           const file = new File([blob], photoName, { type });
-          const savedName = publicCard ? (card.reuse_photo || "") : (card.photo || "");
-          await loadFile(file, savedGuide(card), savedName);
-          return;
-        }
+          const savedName = publicCard ? (sideCard.reuse_photo || "") : (sideCard.photo || "");
+          state.side = name;
+          updateTabs();
+          await loadFile(file, savedGuide(sideCard), savedName);
+          loaded += 1;
+        } catch (_) { /* the other side still loads */ }
       }
-      toast("Saved card loaded. Add its photo to grade it again.", "info");
+      state.side = activeSide;
+      updateTabs();
+      syncEmpty();
+      syncChrome();
+      draw();
+      renderPanel();
+      if (!loaded) {
+        toast("Saved card loaded. Add its photo to grade it again.", "info");
+      }
     } catch (_) {
       toast("The saved card could not be loaded.");
     }

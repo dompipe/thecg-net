@@ -2069,22 +2069,39 @@ def card_detail_page(owner_key, item_id):
                            **paypal_fields)
 
 
-@app.get("/api/trade/card/<owner_key>/<item_id>")
-def trade_card_json(owner_key, item_id):
-    """Grader fields of one visible card, so a seller card can go back in the grader."""
-    user = _page_user()
-    try:
-        _profile, card, _my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
-    except NotFound:
-        return jsonify({"error": "card not found"}), 404
+GRADER_CARD_FIELDS = ("id", "name", "number", "year", "maker", "set", "release",
+                      "scale", "game", "side", "guide", "breakdown")
+
+
+def _grader_card_fields(card: dict, owner_key: str, is_self: bool) -> dict:
+    """Grader fields and photo URL of one saved card side."""
+    out = {key: card.get(key) for key in GRADER_CARD_FIELDS}
     photo_url = _card_photo_url(card, owner_key, is_self)
-    out = {key: card.get(key) for key in (
-        "id", "name", "number", "year", "maker", "set", "release", "scale", "game",
-        "side", "guide")}
     out["photo_url"] = photo_url
     # Only the owner's own stored photo can keep its file name; a seller photo
     # is copied into this account when the card is graded.
     out["reuse_photo"] = str(card.get("photo") or "") if (is_self and photo_url) else ""
+    return out
+
+
+@app.get("/api/trade/card/<owner_key>/<item_id>")
+def trade_card_json(owner_key, item_id):
+    """Grader fields of one visible card and its other saved side."""
+    user = _page_user()
+    try:
+        _profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    except NotFound:
+        return jsonify({"error": "card not found"}), 404
+    out = _grader_card_fields(card, owner_key, is_self)
+    side = str(card.get("side") or "front")
+    side = side if side in ("front", "back") else "front"
+    sides = {side: dict(out)}
+    other = _other_side_card(card, owner_key, is_self, my_key)
+    if other is not None:
+        other_side = "back" if side == "front" else "front"
+        if str(other.get("side") or other_side) == other_side and other_side not in sides:
+            sides[other_side] = _grader_card_fields(other, owner_key, is_self)
+    out["sides"] = sides
     return jsonify({"ok": True, "card": out})
 
 

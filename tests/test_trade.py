@@ -233,6 +233,7 @@ class TradeTest(unittest.TestCase):
     def test_seller_card_can_go_back_to_grader_from_trade_search_and_detail(self):
         raw = small_png()
         saved = pictures.save(self.alice["id"], raw, "front")
+        back_saved = pictures.save(self.alice["id"], raw, "back")
         payload = {
             "game": "sports", "set": "1986-87 Fleer", "number": "57",
             "name": "Michael Jordan", "year": "1986-87", "scale": "psa",
@@ -241,9 +242,13 @@ class TradeTest(unittest.TestCase):
             "guide": {"frame": {"left": 10, "right": 20, "top": 30, "bottom": 40}},
             "breakdown": {},
         }
-        accounts.add(self.alice["id"], dict(payload, side="back"), side="back")
+        back_guide = {"frame": {"left": 11, "right": 21, "top": 31, "bottom": 41}}
+        accounts.add(self.alice["id"],
+                     dict(payload, side="back", photo=back_saved.name, guide=back_guide),
+                     side="back")
         accounts.add(self.alice["id"], payload, side="front")
         card = next(row for row in accounts.read(self.alice["id"]) if row["side"] == "front")
+        back_card = next(row for row in accounts.read(self.alice["id"]) if row["side"] == "back")
         accounts.set_for_sale(self.alice["id"], card["id"], True)
         link = "/?card=%s&amp;owner=%s" % (card["id"], self.alice_key)
         anon = self.client_for()
@@ -271,7 +276,28 @@ class TradeTest(unittest.TestCase):
                          {"frame": {"left": 10.0, "right": 20.0, "top": 30.0, "bottom": 40.0}})
         self.assertEqual(out["photo_url"],
                          "/trade/photo/%s/%s" % (self.alice_key, saved.name))
+        # Both saved sides come back, so the back side also goes in the grader.
+        self.assertEqual(sorted(out["sides"]), ["back", "front"])
+        self.assertEqual(out["sides"]["front"]["photo_url"], out["photo_url"])
+        self.assertEqual(out["sides"]["back"]["id"], back_card["id"])
+        self.assertNotEqual(back_card["id"], card["id"])
+        self.assertEqual(out["sides"]["back"]["side"], "back")
+        self.assertEqual(out["sides"]["back"]["photo_url"],
+                         "/trade/photo/%s/%s" % (self.alice_key, back_saved.name))
+        self.assertEqual(out["sides"]["back"]["guide"]["frame"],
+                         {"left": 11.0, "right": 21.0, "top": 31.0, "bottom": 41.0})
+        self.assertNotEqual(out["sides"]["back"]["guide"], out["guide"])
+        self.assertNotIn("photo", out["sides"]["back"])
         self.assertNotIn("alice@example.com", res.get_data(as_text=True))
+        # Opening the back side returns both sides with the back side on top.
+        back_res = anon.get("/api/trade/card/%s/%s" % (self.alice_key, back_card["id"]))
+        self.assertEqual(back_res.status_code, 200)
+        back_out = back_res.get_json()["card"]
+        self.assertEqual(back_out["id"], back_card["id"])
+        self.assertEqual(back_out["side"], "back")
+        self.assertEqual(sorted(back_out["sides"]), ["back", "front"])
+        self.assertEqual(back_out["sides"]["front"]["guide"], out["guide"])
+        self.assertEqual(back_out["sides"]["front"]["photo_url"], out["photo_url"])
 
         # A card off sale is private, and the owner link stays on My list.
         accounts.set_for_sale(self.alice["id"], card["id"], False)
@@ -285,6 +311,10 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(own.status_code, 200)
         self.assertEqual(own.get_json()["card"]["reuse_photo"], saved.name)
         self.assertEqual(own.get_json()["card"]["photo_url"], "/my-photo/" + saved.name)
+        own_sides = own.get_json()["card"]["sides"]
+        self.assertEqual(own_sides["front"]["reuse_photo"], saved.name)
+        self.assertEqual(own_sides["back"]["reuse_photo"], back_saved.name)
+        self.assertEqual(own_sides["back"]["photo_url"], "/my-photo/" + back_saved.name)
         list_html = alice.get("/list").get_data(as_text=True)
         self.assertIn("/?card=%s" % card["id"], list_html)
         self.assertNotIn("/?card=%s&amp;owner=" % card["id"], list_html)
