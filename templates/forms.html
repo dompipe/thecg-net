@@ -40,12 +40,6 @@
     </div>
   </section>
 
-  <ol class="ff-steps">
-    <li><b>1. Type the details.</b> Contact info, service level and each card.</li>
-    <li><b>2. Pay $2.</b> PayPal handles the payment. The site never sees your card or bank details.</li>
-    <li><b>3. Download and print.</b> You get a filled PDF and a print view.</li>
-  </ol>
-
   {% if notice %}<p class="alert-box warn ff-notice" role="status">{{ notice }}</p>{% endif %}
   {% if errors %}
   <div class="alert-box error ff-errors" role="alert">
@@ -55,6 +49,11 @@
   {% endif %}
 
   {% if not user %}
+  <ol class="ff-steps">
+    <li><b>1. Type the details.</b> Contact info, service level and each card.</li>
+    <li><b>2. Pay $2.</b> PayPal handles the payment. The site never sees your card or bank details.</li>
+    <li><b>3. Download and print.</b> You get a filled PDF and a print view.</li>
+  </ol>
   <section class="ff-panel ff-signin">
     <h2>Sign in to start</h2>
     <p>Sign in first so the form stays on your account. After you pay, you can open it again and download the PDF at any time.</p>
@@ -77,22 +76,35 @@
   </section>
   {% endif %}
 
-  <form class="ff-form" id="grading-form" method="post" action="/forms">
-    <section class="ff-panel">
+  <form class="ff-form" id="grading-form" method="post" action="/forms" data-errors="{{ '1' if errors else '0' }}">
+    <ol class="ff-progress" id="ff-progress" aria-label="Form steps">
+      <li data-ff-progress="1" class="active" aria-current="step"><span>1</span>Grader</li>
+      <li data-ff-progress="2"><span>2</span>Your details</li>
+      <li data-ff-progress="3"><span>3</span>Service</li>
+      <li data-ff-progress="4"><span>4</span>Cards</li>
+      <li data-ff-progress="5"><span>5</span>Review &amp; pay</li>
+    </ol>
+
+    <section class="ff-panel ff-step" data-ff-step="1" aria-label="Step 1: Choose the grader">
       <h2>1. Choose the grader</h2>
       <div class="ff-grader-pick">
         <label class="ff-grader-option">
-          <input type="radio" name="grader" value="PSA"{% if shown_grader == 'PSA' %} checked{% endif %}>
+          <input type="radio" name="grader" value="PSA" required{% if shown_grader == 'PSA' %} checked{% endif %}>
           <span><b>PSA</b><small>Professional Sports Authenticator. Choose a PSA service level.</small></span>
         </label>
         <label class="ff-grader-option">
-          <input type="radio" name="grader" value="BGS"{% if shown_grader == 'BGS' %} checked{% endif %}>
+          <input type="radio" name="grader" value="BGS" required{% if shown_grader == 'BGS' %} checked{% endif %}>
           <span><b>BGS</b><small>Beckett Grading Services. Includes return shipping and minimum grade.</small></span>
         </label>
       </div>
+      <p class="ff-step-error" data-ff-step-error hidden></p>
+      <div class="ff-wizard-nav">
+        <button class="btn subtle" type="button" data-ff-back hidden>Back</button>
+        <button class="btn primary" type="button" data-ff-next>Next: your details</button>
+      </div>
     </section>
 
-    <section class="ff-panel">
+    <section class="ff-panel ff-step" data-ff-step="2" aria-label="Step 2: Your contact details">
       <h2>2. Your contact details</h2>
       <div class="ff-grid">
         <label class="ff-field"><span>Your name</span>
@@ -123,9 +135,14 @@
           <input name="country" type="text" maxlength="60" value="{{ v.contact.country }}" autocomplete="country-name" required>
         </label>
       </div>
+      <p class="ff-step-error" data-ff-step-error hidden></p>
+      <div class="ff-wizard-nav">
+        <button class="btn subtle" type="button" data-ff-back>Back</button>
+        <button class="btn primary" type="button" data-ff-next>Next: service</button>
+      </div>
     </section>
 
-    <section class="ff-panel">
+    <section class="ff-panel ff-step" data-ff-step="3" aria-label="Step 3: Service and shipping">
       <h2>3. Service and shipping</h2>
       <div class="ff-grid">
         <label class="ff-field"><span>Service level</span>
@@ -155,11 +172,16 @@
         </div>
       </div>
       <p class="tiny">Use one service level for all cards on this form. Service names, prices and rules change. Check the grader's site before you mail your cards.</p>
+      <p class="ff-step-error" data-ff-step-error hidden></p>
+      <div class="ff-wizard-nav">
+        <button class="btn subtle" type="button" data-ff-back>Back</button>
+        <button class="btn primary" type="button" data-ff-next>Next: cards</button>
+      </div>
     </section>
 
-    <section class="ff-panel">
+    <section class="ff-panel ff-step" data-ff-step="4" aria-label="Step 4: Cards to grade">
       <h2>4. Cards to grade</h2>
-      <p class="tiny">List each card once. Quantity is how many copies of that card you send. Declared value is your estimate of the graded value in dollars, per card. Up to 25 card lines on one form.</p>
+      <p class="tiny">List each card once. Quantity is how many copies of that card you send. Declared value is your estimate of the graded value in dollars, per card. Up to 25 card lines on one form. Leave a blank row empty and it is ignored.</p>
       <div class="ff-cards-wrap">
         <table class="ff-cards" aria-label="Cards to grade">
           <thead>
@@ -186,15 +208,29 @@
         <button class="btn btn-sm" type="button" id="ff-add-row">Add another card</button>
         <p class="ff-total">Cards: <b data-ff-count>0</b> · Declared value total: <b data-ff-total>$0.00</b></p>
       </div>
+      <p class="ff-step-error" data-ff-step-error hidden></p>
+      <div class="ff-wizard-nav">
+        <button class="btn subtle" type="button" data-ff-back>Back</button>
+        <button class="btn primary" type="button" data-ff-next>Next: review</button>
+      </div>
     </section>
 
-    <div class="ff-submit">
-      <button class="btn primary" type="submit" id="ff-pay">Pay ${{ form_price }} and make my PDF</button>
-      <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your filled form to download and print. Each form is ${{ form_price }} and you can download it again later.</p>
-    </div>
-    {% if not paypal_ready %}
-    <p class="alert-box warn">PayPal checkout is not set up on this server yet. You can still fill in the form, but the pay button will not open PayPal until it is ready.</p>
-    {% endif %}
+    <section class="ff-panel ff-step ff-review-step" data-ff-step="5" aria-label="Step 5: Review and pay">
+      <h2>5. Review and pay</h2>
+      <div class="ff-review" id="ff-review" data-ff-review></div>
+      <p class="tiny ff-review-hint">Check your details above. Use Back to change anything. When it looks right, press Pay and PayPal opens.</p>
+      <p class="ff-step-error" data-ff-step-error hidden></p>
+      <div class="ff-submit">
+        <div class="ff-submit-actions">
+          <button class="btn subtle" type="button" data-ff-back>Back</button>
+          <button class="btn primary" type="submit" id="ff-pay">Pay ${{ form_price }} and make my PDF</button>
+        </div>
+        <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your filled form to download and print. Each form is ${{ form_price }} and you can download it again later.</p>
+      </div>
+      {% if not paypal_ready %}
+      <p class="alert-box warn">PayPal checkout is not set up on this server yet. You can still fill in the form, but the pay button will not open PayPal until it is ready.</p>
+      {% endif %}
+    </section>
   </form>
 
   <template id="ff-row-template">

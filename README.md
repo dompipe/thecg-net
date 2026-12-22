@@ -135,7 +135,8 @@ Pages return HTML. API routes return JSON unless noted:
   month-pass user sees the seller's PayPal email, link and QR code for a direct
   PayPal Goods and Services payment. The storefront hero has an "Our Shopify
   store" link to the public Shopify shop at https://thecardgrader.myshopify.com/.
-- The `/forms` page fills out a PSA or BGS submission form for $2. A signed-in
+- The `/forms` page is a five-step wizard (grader, details, service, cards,
+  review and pay) that fills out a PSA or BGS submission form for $2. A signed-in
   user enters contact details, the service level and up to 25 card lines. PayPal
   takes the one-time $2 payment (order purpose `form_fill`). After capture,
   `/forms/<token>` offers the filled PDF to download and a print view. The PDF is

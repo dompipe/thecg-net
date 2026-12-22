@@ -97,8 +97,14 @@ class FormsTest(unittest.TestCase):
                      "Super Express", "Priority", "Add another card",
                      "Pay $2.00 and make my PDF", 'value="Alice"',
                      'value="alice@example.com"', "forms.js", "forms.css",
-                     "not an official PSA or BGS form", "site-footer"):
+                     "not an official PSA or BGS form", "site-footer",
+                     'data-ff-progress="1"', 'data-ff-progress="5"',
+                     "Review &amp; pay", 'data-ff-step="1"', 'data-ff-step="5"',
+                     "data-ff-next", "data-ff-back", "Next: your details",
+                     "Next: service", "Next: cards", "Next: review",
+                     'id="ff-review"', 'data-errors="0"'):
             self.assertIn(text, html)
+        self.assertEqual(html.count('data-ff-step="'), 5)
         self.assertIn('href="/forms"', anon.get("/guide").get_data(as_text=True))
 
     def test_payment_flow_makes_pdf_and_print_view(self):
@@ -215,6 +221,8 @@ class FormsTest(unittest.TestCase):
         self.assertIn("Check these fields", html)
         self.assertIn("Add at least one card.", html)
         self.assertIn('value="Alice"', html)
+        self.assertIn('data-errors="1"', html)
+        self.assertIn("Pay $2.00 and make my PDF", html)
         # BGS needs a submission type and a return shipping method.
         res = alice.post("/forms", data=self.base_form(
             grader="BGS", service="Priority", grading_type="", return_shipping=""))

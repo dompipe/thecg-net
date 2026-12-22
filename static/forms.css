@@ -375,6 +375,125 @@
   font-size: 8px;
 }
 
+/* ---- Wizard ---- */
+.ff-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.ff-progress li {
+  flex: 1 1 120px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ff-progress li span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--bg-control);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.ff-progress li.active { border-color: var(--amber); background: var(--amber-bg); color: var(--ink); }
+.ff-progress li.active span { background: var(--amber); color: #14110a; }
+.ff-progress li.done { border-color: var(--emerald-border); color: var(--ink-2); }
+.ff-progress li.done span { background: var(--emerald-bg); color: var(--emerald); }
+
+.ff-step { margin-bottom: 14px; }
+.ff-step-error {
+  margin: 11px 0 0;
+  padding: 8px 11px;
+  border: 1px solid var(--coral-border);
+  border-radius: 8px;
+  background: var(--coral-bg);
+  color: var(--coral);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.ff-wizard-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.ff-wizard-nav .btn:only-child,
+.ff-wizard-nav [data-ff-back][hidden] + .btn { margin-left: auto; }
+.ff-submit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.ff-review {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+.ff-review-item { min-width: 0; }
+.ff-review-item > span {
+  display: block;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.ff-review-item > b {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ff-review-list {
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.ff-review-list li {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-control);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ff-review-list li b { color: var(--ink); }
+.ff-review-step .ff-review { margin-bottom: 12px; }
+.ff-review-hint { margin: 0 0 14px; }
+
+/* Server-side errors show every step on one page, without the wizard buttons. */
+.ff-form.ff-fallback .ff-progress,
+.ff-form.ff-fallback .ff-wizard-nav,
+.ff-form.ff-fallback [data-ff-back] { display: none !important; }
+
+@media (max-width: 760px) {
+  .ff-progress li { flex: 1 1 100px; font-size: 11px; padding: 7px 8px; gap: 6px; }
+  .ff-review { grid-template-columns: 1fr; }
+}
+
 /* ---- Small screens ---- */
 @media (max-width: 760px) {
   .ff-hero { padding: 22px 18px; }
