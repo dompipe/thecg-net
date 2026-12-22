@@ -270,16 +270,17 @@ class ShopTest(unittest.TestCase):
             self.assertNotIn("alice-pay@example.com", html)
             self.assertNotIn("business=alice-pay", html)
 
-        # The /pay/card route also sends an unpaid member to the pass note.
+        # Thecg.net card buying is free for a signed-in member: /pay/card starts
+        # a PayPal sale order with no pass. Only the Shopify shop needs the pass.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True), \
-                unittest.mock.patch.object(web.paypal, "create_order") as create:
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                           return_value={"id": "CGNETSALE1",
+                                                         "approve_url": "https://paypal.test/cg"}) as create:
             res = bob.get("/pay/card/%s/%s" % (self.alice_key, jordan["id"]))
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"],
-                         "/trade/card/%s/%s?pay=pass" % (self.alice_key, jordan["id"]))
-        create.assert_not_called()
-        card_html = bob.get(res.headers["Location"]).get_data(as_text=True)
-        self.assertIn("a month membership is needed to buy cards", card_html)
+        self.assertEqual(res.headers["Location"], "https://paypal.test/cg")
+        create.assert_called_once()
+        self.assertFalse(sellers.is_paid(self.bob))
 
         # After the $15 pass is paid, PayPal Wallet opens the card's checkout.
         sellers.mark_paid_key(self.bob_key)

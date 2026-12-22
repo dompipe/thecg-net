@@ -133,23 +133,29 @@ Pages return HTML. API routes return JSON unless noted:
 - The Shopify section shows cards for sale with search, game filter, sort, product
   pages with front and back pictures, and a browser cart. Every visitor can see
   the cards, pictures and prices. Only signed-in site members (accounts that
-  agreed to the Terms) with an active $15 a month pass can buy. Visitors see
-  "Sign in to buy" and "Join to buy" links in place of Add to cart and PayPal
-  Wallet controls. Signed-in members without the pass see a pass note and a
-  "Pay $15 for 30 days" link in place of the buy controls. The checkout page and
-  `/pay/card/...` send signed-out people to sign-in, so a purchase needs a site
-  account. Trade and search buy buttons also show only to members.
-- Checkout needs an active $15 a month membership pass (30 days). Signed-in
-  members without the pass can open the checkout, but it shows a pass gate and no
-  pay links. The gate starts `/paypal/pass?next=shopify`, and a paid pass returns
-  to `/shopify?pay=pass`. `/pay/card/<owner key>/<card id>` also sends unpaid
-  members back to the card with `?pay=pass`. The cart's PayPal Wallet button
-  opens the checkout page. With card payments active, PayPal Wallet pays through
+  agreed to the Terms) with an active $15 a month pass can buy from the Shopify
+  section. Visitors see "Sign in to buy" and "Join to buy" links in place of Add
+  to cart and PayPal Wallet controls. Signed-in members without the pass see a
+  pass note and a "Pay $15 for 30 days" link in place of the buy controls. The
+  checkout page sends signed-out people to sign-in, so a purchase needs a site
+  account.
+- The Shopify checkout needs an active $15 a month membership pass (30 days).
+  Signed-in members without the pass can open the checkout, but it shows a pass
+  gate and no pay links. The gate starts `/paypal/pass?next=shopify`, and a paid
+  pass returns to `/shopify?pay=pass`. The cart's PayPal Wallet button opens the
+  checkout page. With card payments active, PayPal Wallet pays through
   `/pay/card/<owner key>/<card id>`. While card payments are off, a paid member
   sees the seller's PayPal email, link and QR code for a direct PayPal Goods and
   Services payment. Paid members see the "Our Shopify store" link to the
   external Shopify shop at https://thecardgrader.myshopify.com/; that external
   shop needs its own access settings to block non-members.
+- Buying on thecg.net Trade and card pages is free for signed-in members: no
+  $15 pass is needed. They see the seller's email, other contact info and, while
+  card payments are off, the seller's PayPal email and payment QR code. Signed-out
+  visitors see the cards and prices and a sign-in link, but contact details stay
+  hidden. `/pay/card/<owner key>/<card id>` needs only a signed-in joined member.
+  Trade and search buy buttons show only to members. The $15 pass is still for
+  grading and selling (it skips the pass popup when listing a card).
 - The `/forms` page is a five-step wizard (grader, details, service, cards,
   review and pay) that makes a PSA or BGS submission worksheet for $2. Before
   payment, the page states that it is not an official PSA or BGS form: BGS

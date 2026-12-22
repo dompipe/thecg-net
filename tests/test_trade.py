@@ -202,12 +202,12 @@ class TradeTest(unittest.TestCase):
         res.close()
         self.assertEqual(anon.get("/trade/photo/%s/other.png" % self.alice_key).status_code, 404)
 
-        # Bob signed in but unpaid sees the card and hidden contact details.
+        # Bob signed in sees the card and Alice's contact details with no pass.
         bob_html = bob.get("/trade").get_data(as_text=True)
         self.assertIn("Michael Jordan", bob_html)
         self.assertIn("bob@example.com", bob_html)       # own address is always visible
-        self.assertNotIn("alice@example.com", bob_html)   # Alice's address stays hidden
-        self.assertIn("Contact details are hidden", bob_html)
+        self.assertIn("alice@example.com", bob_html)      # members see seller contact
+        self.assertNotIn("Contact details are hidden", bob_html)
 
         # Alice sees her own listing with owner tools.
         alice_html = alice.get("/trade").get_data(as_text=True)
@@ -333,7 +333,7 @@ class TradeTest(unittest.TestCase):
         self.assertIn("/?card=%s" % card["id"], list_html)
         self.assertNotIn("/?card=%s&amp;owner=" % card["id"], list_html)
 
-    def test_contact_info_is_hidden_until_seller_fee_is_paid(self):
+    def test_contact_info_shows_to_signed_in_members_only(self):
         bob = self.client_for(self.bob)
         alice = self.client_for(self.alice)
         anon = self.client_for()
@@ -343,35 +343,39 @@ class TradeTest(unittest.TestCase):
         self.assertIn("Telegram: bobcard", profiles.read(self.bob["id"])["contact"])
         profiles.set_paypal_email(self.bob, "bob-pay@example.com")
 
+        # A signed-in member sees the contact details with no pass.
         html = alice.get("/trade").get_data(as_text=True)
         self.assertIn("Bob", html)
-        self.assertNotIn("bob@example.com", html)
-        self.assertNotIn("Telegram: bobcard", html)
-        self.assertNotIn("bob-pay@example.com", html)
+        self.assertIn("bob@example.com", html)
+        self.assertIn("Telegram: bobcard", html)
+        self.assertIn("bob-pay@example.com", html)
+        self.assertIn("<b>PayPal:</b>", html)
+        self.assertFalse(sellers.is_paid(self.alice))
+        # Visitors who are not signed in do not see contact details.
         anon_html = anon.get("/trade").get_data(as_text=True)
         self.assertIn("Michael Jordan", anon_html)
         self.assertNotIn("bob@example.com", anon_html)
         self.assertNotIn("Telegram: bobcard", anon_html)
         self.assertNotIn("bob-pay@example.com", anon_html)
+        self.assertIn("Contact details are hidden", anon_html)
+        # The owner always sees their own contact info.
+        html = bob.get("/trade").get_data(as_text=True)
+        self.assertIn("Telegram: bobcard", html)
+        # Paying the pass changes nothing for contact details.
         sellers.mark_paid(self.alice, "ORDER12345")
         html = alice.get("/trade").get_data(as_text=True)
         self.assertIn("bob@example.com", html)
         self.assertIn("Telegram: bobcard", html)
         self.assertIn("bob-pay@example.com", html)
-        self.assertIn("<b>PayPal:</b>", html)
-        html = bob.get("/trade").get_data(as_text=True)
-        self.assertIn("Telegram: bobcard", html)
 
-    def test_paid_user_chat_shows_paypal_email_until_card_payments_open(self):
+    def test_member_chat_shows_paypal_email_until_card_payments_open(self):
         card = self.add_card(self.alice, for_sale=True)
         accounts.set_details(self.alice["id"], card["id"], price="125.50")
         profiles.set_paypal_email(self.alice, "alice-pay@example.com")
         bob = self.client_for(self.bob)
         anon = self.client_for()
-        html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
-        self.assertNotIn("alice-pay@example.com", html)
-
-        sellers.mark_paid_key(self.bob_key)
+        # A signed-in member sees the other person's PayPal email with no pass.
+        self.assertFalse(sellers.is_paid(self.bob))
         html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
         self.assertIn("alice-pay@example.com", html)
         html = bob.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True)
@@ -380,10 +384,12 @@ class TradeTest(unittest.TestCase):
         self.assertIn("business=alice-pay%40example.com", html)
         self.assertIn("amount=125.50", html)
         self.assertIn("qr-svg", html)
+        # Visitors who are not signed in do not see it.
         self.assertNotIn("alice-pay@example.com", anon.get("/trade").get_data(as_text=True))
         self.assertNotIn("alice-pay@example.com",
                          anon.get("/trade/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True))
 
+        # When card payments are active, the PayPal email is hidden in chat.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
         self.assertNotIn("alice-pay@example.com", html)
@@ -811,7 +817,7 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("put the card up for sale", res.get_json()["error"])
 
-    def test_trade_information_email_button_needs_paid_seller_fee(self):
+    def test_trade_information_email_button_shows_to_signed_in_members(self):
         card = self.add_card(self.alice, for_sale=True)
         profiles.set_paypal_email(self.alice, "alice-pay@example.com")
         bob = self.client_for(self.bob)
@@ -821,23 +827,24 @@ class TradeTest(unittest.TestCase):
         chat_url = "/chat?with=%s" % self.alice_key
         mail_link = 'href="mailto:alice@example.com"'
 
-        # Unpaid Bob sees Trade information, but it is locked: no email, no button.
+        # A signed-in member sees Trade information with the email button, with
+        # or without the $15 month pass.
+        self.assertFalse(sellers.is_paid(self.bob))
         for path in ("/trade", card_url, chat_url):
             html = bob.get(path).get_data(as_text=True)
             self.assertIn("Trade information", html, path)
-            self.assertIn("The $15 month pass includes Trade information: 30 days of unlimited grading and selling.", html, path)
-            self.assertIn('href="/pay"', html, path)
-            if path == card_url:
-                self.assertNotIn("pay-seller-btn", html)
             self.assertIn("trade-info-box", html, path)
-            self.assertNotIn(mail_link, html, path)
-            self.assertNotIn("trade-email-btn", html, path)
-            self.assertNotIn("Email Alice", html, path)
+            self.assertIn(mail_link, html, path)
+            self.assertIn("trade-email-btn", html, path)
+            self.assertIn("Email Alice", html, path)
+            self.assertNotIn("The $15 month pass includes Trade information", html, path)
+            self.assertNotIn("Contact details are hidden", html, path)
 
         # Visitors who are not signed in cannot see the email or the button.
         for path in ("/trade", card_url):
             html = anon.get(path).get_data(as_text=True)
             self.assertIn("Trade information", html, path)
+            self.assertIn("Contact details are hidden", html, path)
             self.assertNotIn(mail_link, html, path)
             self.assertNotIn("trade-email-btn", html, path)
         self.assertEqual(anon.get(chat_url).status_code, 302)
@@ -849,38 +856,16 @@ class TradeTest(unittest.TestCase):
         html = alice.get("/trade").get_data(as_text=True)
         self.assertNotIn("trade-email-btn", html)
 
-        # A seller fee paid for an earlier month does not unlock Trade information.
+        # A seller fee paid for an earlier month still shows the member details.
         last_month = datetime.now(timezone.utc).replace(day=1) - timedelta(days=1)
         sellers.mark_paid_key(self.bob_key, "OLDORDER", now=last_month)
         for path in ("/trade", card_url, chat_url):
             html = bob.get(path).get_data(as_text=True)
-            self.assertNotIn(mail_link, html, path)
-            self.assertNotIn("trade-email-btn", html, path)
-            self.assertIn("The $15 month pass includes Trade information: 30 days of unlimited grading and selling.", html, path)
-
-        # After Bob pays the $15 seller fee for this month, Trade information
-        # opens on Trade, the card page and the chat with email buttons.
-        sellers.mark_paid_key(self.bob_key)
-        html = bob.get("/trade").get_data(as_text=True)
-        self.assertIn("Trade information", html)
-        self.assertIn(mail_link, html)
-        self.assertIn("trade-email-btn", html)
-        self.assertIn(">Email Alice</a>", html)
-        self.assertIn("alice@example.com", html)
-        html = bob.get(card_url).get_data(as_text=True)
-        self.assertIn("Trade information", html)
-        self.assertIn(mail_link, html)
-        self.assertIn("trade-email-btn", html)
-        self.assertIn(">Email Alice</a>", html)
-        html = bob.get(chat_url).get_data(as_text=True)
-        self.assertIn("Trade information", html)
-        self.assertIn(mail_link, html)
-        self.assertIn("trade-email-btn", html)
-        self.assertIn(">Email Alice</a>", html)
-        self.assertNotIn("The $15 month pass includes Trade information", html)
+            self.assertIn(mail_link, html, path)
+            self.assertIn("trade-email-btn", html, path)
 
         # The email button stays when card payments go live, but the seller's
-        # PayPal email is hidden again on all three pages.
+        # PayPal email is hidden on all three pages.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             for path in ("/trade", card_url, chat_url):
                 html = bob.get(path).get_data(as_text=True)
@@ -889,7 +874,7 @@ class TradeTest(unittest.TestCase):
                 self.assertIn("trade-email-btn", html, path)
                 self.assertNotIn("alice-pay@example.com", html, path)
 
-        # Visitors still get nothing after Bob pays.
+        # Visitors still get nothing.
         for path in ("/trade", card_url):
             html = anon.get(path).get_data(as_text=True)
             self.assertNotIn(mail_link, html, path)
@@ -947,7 +932,12 @@ class TradeTest(unittest.TestCase):
         card = self.add_card(self.alice, for_sale=True)
         profiles.set_paypal_email(self.alice, "alice-pay@example.com")
         bob = self.client_for(self.bob)
-        self.assertNotIn("alice@example.com", bob.get("/trade").get_data(as_text=True))
+        # Contact details are free for a signed-in member, with no pass.
+        html = bob.get("/trade").get_data(as_text=True)
+        self.assertIn("alice@example.com", html)
+        self.assertIn("trade-email-btn", html)
+        self.assertFalse(sellers.is_paid(self.bob))
+        # The pass skips the popup when Bob lists a card.
         usage.credit_pass(self.bob)
         html = bob.get("/trade").get_data(as_text=True)
         self.assertIn("alice@example.com", html)
@@ -991,14 +981,9 @@ class TradeTest(unittest.TestCase):
             self.assertIsNotNone(match)
             return match.group(1).replace("&amp;", "&")
 
-        # Before Bob pays, no PayPal button on Trade, chat or the card page.
-        for path in ("/trade", chat_url, card_url):
-            html = bob.get(path).get_data(as_text=True)
-            self.assertNotIn("trade-paypal-btn", html, path)
-            self.assertNotIn("Pay with PayPal", html, path)
-            self.assertNotIn("business=alice-pay", html, path)
-
-        sellers.mark_paid_key(self.bob_key)
+        # A signed-in member sees the PayPal button on Trade and in chat with no
+        # pass. It uses the seller's PayPal email and lets the buyer enter the amount.
+        self.assertFalse(sellers.is_paid(self.bob))
         for path in ("/trade", chat_url):
             html = bob.get(path).get_data(as_text=True)
             self.assertIn("Trade information", html, path)

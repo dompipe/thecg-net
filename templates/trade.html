@@ -21,9 +21,9 @@
     <b>Show More</b> for the score breakdown, <b>Show graded version</b> to see the
     graded card, and <b>Chat</b> to talk. Sign in to chat or to put your own cards
     up for sale. Chat blocks email, phone numbers, links and other contact details.
-    With the $15 month pass, each seller shows a <b>Trade information</b> box
-    with an <b>Email</b> button. While card payments are not active, it also has a
-    PayPal button that uses the seller's PayPal email.
+    Buying here is free for signed-in members. Signed-in members see each seller's
+    <b>Trade information</b> box with an <b>Email</b> button. While card payments are
+    not active, it also has a PayPal button that uses the seller's PayPal email.
   </p>
   <p><a class="btn primary btn-sm" href="/search">Search cards with filters, order and views</a></p>
 
@@ -46,19 +46,17 @@
     {% elif seller.plan_active %}
       <p><span class="pill green">Active</span>
          Your ${{ seller.fee_usd }} month pass is active until {{ seller.until[:10] }} (UTC).
-         You can see contact details, the pass popup is skipped when you list a card,
-         and grading is included.</p>
+         The pass popup is skipped when you list a card, and grading is included.</p>
     {% elif seller.paid %}
       <p><span class="pill green">Paid this month</span>
-         Your ${{ seller.fee_usd }} seller month is paid for {{ month_label }}. You can
-         see contact details, the fee popup is skipped, and grading is included
-         until next month.</p>
+         Your ${{ seller.fee_usd }} seller month is paid for {{ month_label }}. The fee
+         popup is skipped, and grading is included until next month.</p>
     {% else %}
       <p><span class="pill amber">Not active</span>
          The ${{ seller.fee_usd }} month pass gives you {{ grading_pass_days }} days of
          unlimited grading and selling. You can put cards up for sale before you pay.
-         Get the pass to see email addresses and other contact details, to skip the
-         popup when you list a card, and to grade without a limit.</p>
+         Get the pass to skip the popup when you list a card and to grade without a
+         limit. Buying and seller contact details are free for signed-in members.</p>
       <p><button class="btn primary pay-seller-btn" type="button">Get the ${{ seller.fee_usd }} month pass</button>
          <a class="btn subtle" href="/pay">Pay page</a>
          {% if not paypal_ready %}<span class="tiny">PayPal is not set up yet.</span>{% endif %}</p>
@@ -80,7 +78,7 @@
 
   <section class="trade-panel" id="seller-payout">
     <h2>PayPal for card sale payments</h2>
-    <p class="tiny">Eligible card payments can have <a href="/buyer-protection">PayPal Purchase Protection</a> for the buyer. Buyers pay with PayPal. When card payments are active, PayPal sends the payment to your PayPal account under PayPal's rules. Enter the PayPal email for your account. It is not shown to the public or on your public cards.{% if not marketplace_ready %} Until card payments are active, users with the month pass can see it to pay you directly with PayPal Goods and Services.{% endif %}</p>
+    <p class="tiny">Eligible card payments can have <a href="/buyer-protection">PayPal Purchase Protection</a> for the buyer. Buyers pay with PayPal. When card payments are active, PayPal sends the payment to your PayPal account under PayPal's rules. Enter the PayPal email for your account. It is not shown to the public or on your public cards.{% if not marketplace_ready %} Until card payments are active, signed-in members can see it to pay you directly with PayPal Goods and Services.{% endif %}</p>
     <form class="contact-form" id="paypal-form">
       <label for="paypal-email">PayPal email for payouts</label>
       <input id="paypal-email" name="paypal_email" type="email" maxlength="120" value="{{ my_profile.paypal_email or '' }}" placeholder="you@example.com" autocomplete="email">
@@ -95,8 +93,8 @@
 
   <section class="trade-panel">
     <h2>Your contact info</h2>
-    <p class="tiny">Your Google email is <b>{{ user.email }}</b>. Only you and people with the
-       month pass can see this. Add other contact info if you want to share it with them.</p>
+    <p class="tiny">Your Google email is <b>{{ user.email }}</b>. Only you and signed-in
+       members can see this. Add other contact info if you want to share it with them.</p>
     <form class="contact-form" id="contact-form">
       <label for="contact-text">Other contact info (phone, social, etc.)</label>
       <textarea id="contact-text" rows="2" maxlength="300" placeholder="Optional">{{ my_profile.contact or '' }}</textarea>
@@ -107,8 +105,8 @@
   {% else %}
   <section class="trade-panel">
     <h2>Browse and trade</h2>
-    <p>Sign in to chat with a seller, see contact details with the $15 month pass, or
-       put your own saved cards up for sale.</p>
+    <p>Sign in to chat with a seller, see contact details, or put your own saved
+       cards up for sale.</p>
     <p><a class="btn primary btn-sm" href="/login">Sign in with Google</a></p>
   </section>
   {% endif %}
@@ -131,7 +129,7 @@
     {% if section.is_self %}
     <div class="contact-box">
       <p><b>Email:</b> {{ section.email }}{% if section.contact %}<br><b>Other contact:</b> {{ section.contact }}{% endif %}{% if section.paypal_email %}<br><b>PayPal:</b> {{ section.paypal_email }}{% endif %}</p>
-      <p class="tiny">Only you and people with the month pass see this.</p>
+      <p class="tiny">Only you and signed-in members see this.</p>
     </div>
     {% else %}
     {% set info_id = "trade-info-" ~ section.key %}

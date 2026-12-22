@@ -4,10 +4,10 @@
   <p><b>{{ role }}:</b> {{ name }}</p>
   {% if locked %}
     {% if signed_in %}
-      <p class="locked-contact">Contact details are hidden. The ${{ grading_pass_price }} month pass includes Trade information: {{ grading_pass_days }} days of unlimited grading and selling. Get the month pass{% if trade_link %} on the <a href="/trade#seller-fee">Trade page</a>{% endif %} or on the <a href="/pay">Pay page</a> to see emails, the seller's PayPal email and a payment QR code.</p>
-      <a class="btn btn-sm" href="/pay">Get the ${{ grading_pass_price }} month pass</a>
+      <p class="locked-contact">Contact details are hidden. Join the site to see the seller's email, other contact info and payment details.</p>
+      <a class="btn btn-sm" href="/join">Join</a>
     {% else %}
-      <p class="locked-contact">Contact details are hidden. Sign in and get the ${{ grading_pass_price }} month pass to see emails, the seller's PayPal email and a payment QR code.</p>
+      <p class="locked-contact">Contact details are hidden. Sign in to see the seller's email, other contact info and payment details.</p>
       <a class="btn btn-sm" href="/login">Sign in</a>
     {% endif %}
   {% else %}
@@ -20,7 +20,7 @@
         {% if paypal_url %}<a class="btn btn-sm paypal-btn trade-paypal-btn" href="{{ paypal_url }}" target="_blank" rel="noopener" aria-label="Pay {{ name }} with PayPal">Pay with PayPal</a>{% endif %}
       </p>
     {% endif %}
-    <p class="tiny">Selling is unlocked for your account, so contact details are visible. Trade information is available.</p>
+    <p class="tiny">Signed-in members can see this contact info.</p>
     {% if paypal_url %}<p class="tiny">Card payments are not active yet. Press Pay with PayPal and enter the amount. Use PayPal Goods and Services, not Friends and Family.</p>{% endif %}
     {% if note %}<p class="tiny">{{ note }}</p>{% endif %}
   {% endif %}

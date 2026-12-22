@@ -132,15 +132,13 @@
           {% elif card.price is none %}
             <p class="detail-note">The seller has not set a price for this card yet.</p>
           {% elif marketplace_ready %}
-            {% if user and paid %}
+            {% if member %}
               <p><a class="btn primary buy-btn" href="{{ buy_url }}">Pay ${{ '%.2f'|format(card.price) }} with PayPal</a></p>
               {% if not seller_paypal_set %}
                 <p class="detail-note">This seller cannot take PayPal payments yet.</p>
               {% else %}
                 <p class="tiny">PayPal handles the payment to the seller under PayPal's rules. The card is marked sold after PayPal confirms the payment.</p>
               {% endif %}
-            {% elif user %}
-              <p class="detail-note">The ${{ grading_pass_price }} a month membership is needed to buy cards. Get the month pass on the <a href="/pay">Pay page</a>, then come back to buy this card.</p>
             {% else %}
               <p><a class="btn primary" href="/login">Sign in to buy with PayPal</a></p>
               <p class="tiny">Sign in to pay the seller with PayPal.</p>
@@ -162,11 +160,9 @@
             {% else %}
               <p class="detail-note">The seller has not added a PayPal email yet. You can chat with the seller about this card.</p>
             {% endif %}
-          {% elif user %}
-            <p class="detail-note">Get the $15 month pass on the <a href="/trade#seller-fee">Trade page</a> or the <a href="/pay">Pay page</a> to see the seller's PayPal email and a payment QR code.</p>
           {% else %}
             <p><a class="btn primary" href="/login">Sign in to buy with PayPal</a></p>
-            <p class="tiny">Sign in and get the $15 month pass to see the seller's PayPal email and a payment QR code.</p>
+            <p class="tiny">Sign in to see the seller's PayPal email and a payment QR code.</p>
           {% endif %}
         {% endif %}
         {% if card.for_sale and not card.sold and not is_self %}
@@ -180,10 +176,10 @@
         {% if seller_email %}<p><b>Email:</b> {{ seller_email }}</p>{% endif %}
         {% if seller_contact %}<p><b>Other contact:</b> {{ seller_contact }}</p>{% endif %}
         {% if profile.get("paypal_email") %}<p><b>PayPal:</b> {{ profile.get("paypal_email") }}</p>{% endif %}
-        <p class="tiny">Only you and people with the month pass see this.</p>
+        <p class="tiny">Only you and signed-in members see this.</p>
       </div>
       {% else %}
-      {% set info_note = "Only you and users with the month pass see this. Pay with PayPal Goods and Services." if seller_paypal_email else "" %}
+      {% set info_note = "Signed-in members see this. Pay with PayPal Goods and Services." if seller_paypal_email else "" %}
       {{ trade_info(profile.name or "User", email=seller_email, contact=seller_contact, paypal_email=seller_paypal_email, locked=not contact_visible, signed_in=user, trade_link=true, box_id="trade-information", note=info_note) }}
       {% if user %}
       <p class="tiny"><a href="/chat?with={{ owner_key }}">Chat with the seller</a> · <a href="/trade#user-{{ owner_key }}">All cards from this seller</a> · <a href="/buyer-protection">Buyer protection</a></p>

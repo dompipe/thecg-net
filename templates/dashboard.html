@@ -80,15 +80,15 @@
         <table class="data-table">
           <tbody>
             <tr><th>{% if profile.passkey or user.passkey %}Email{% else %}Google email{% endif %}</th><td>{% if user.email %}{{ user.email }}{% else %}<span class="tiny">Not added yet</span>{% endif %}</td></tr>
-            <tr><th>Other contact info</th><td>{% if profile.contact %}Saved · visible to people with the month pass{% else %}<span class="tiny">Not added</span> · <a href="/trade">Add on Trade</a>{% endif %}</td></tr>
+            <tr><th>Other contact info</th><td>{% if profile.contact %}Saved · visible to signed-in members{% else %}<span class="tiny">Not added</span> · <a href="/trade">Add on Trade</a>{% endif %}</td></tr>
             <tr><th>PayPal payout email</th><td>{% if profile.paypal_email %}Saved for card payouts{% else %}<span class="tiny">Not added</span> · <a href="/trade#seller-payout">Add on Trade</a>{% endif %}</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="tiny">Your email and contact info are shown only to you and to users
-         with the month pass. Your PayPal payout email is not shown on your public
-         cards. Until card payments are active, users with the month pass can see it
-         to pay you directly.</p>
+      <p class="tiny">Your email and contact info are shown only to you and to
+         signed-in members. Your PayPal payout email is not shown on your public
+         cards. Until card payments are active, signed-in members can see it to pay
+         you directly.</p>
 
       {% if profile.passkey or user.passkey %}
       <div class="account-details" id="account" style="margin-top:14px;">
@@ -147,21 +147,20 @@
           <p><a class="btn primary btn-sm" href="{% if paypal_ready %}{{ quota.seat_pay_url }}{% else %}{{ pay_url }}{% endif %}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>
              <a class="btn subtle btn-sm" href="{{ quota.store_banner_url }}">Open store banner</a></p>
         {% elif seller.owner %}
-          <p><b>Your owner account has unlimited grading and selling.</b> Contact details
-             are unlocked, the pass popup is skipped, and you can grade without a limit.</p>
+          <p><b>Your owner account has unlimited grading and selling.</b> The pass popup is
+             skipped, and you can grade without a limit.</p>
         {% elif seller.plan_active %}
           <p><b>Grading and selling are unlocked with your month pass until {{ seller.until[:10] }} (UTC).</b>
-             Contact details are unlocked and the pass popup is skipped when you list a card.</p>
+             The pass popup is skipped when you list a card.</p>
           <p class="tiny">The month pass runs for {{ quota.pass_days }} days from the time it is added. Buying again adds {{ quota.pass_days }} days to the end.</p>
         {% elif seller.paid %}
-          <p><b>Your seller month is paid for {{ month_label }}.</b> Contact details
-             are unlocked, the fee popup is skipped, and <b>grading is included for
-             this month</b>.</p>
+          <p><b>Your seller month is paid for {{ month_label }}.</b> The fee popup is
+             skipped, and <b>grading is included for this month</b>.</p>
           <p class="tiny">Paid at {{ (seller.paid_at or '')[:16]|replace('T', ' ') }}. The fee covers this calendar month and does not carry over.</p>
         {% else %}
           <p>The <b>${{ seller.fee_usd }} month pass</b> gives you {{ quota.pass_days }} days of
              unlimited grading and selling. You can list cards before you pay. With the
-             pass you can see contact details, skip the pass popup, and grade without a limit.</p>
+             pass you skip the popup when you list a card and grade without a limit.</p>
           <p><a class="btn primary btn-sm" href="/pay">Get the month pass</a>
              <a class="btn subtle btn-sm" href="/trade#seller-fee">Seller details</a></p>
           {% if not paypal_ready %}<p class="tiny">PayPal is not set up yet. Open the <a href="/pay">Pay page</a> to see how to pay.</p>{% endif %}

@@ -282,11 +282,11 @@ def _decorate_trade_card(profile_key: str, card: dict, is_self: bool, member: bo
     return card
 
 
-def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool,
+def _trade_section(profile: dict, my_key: str, show_direct_pay: bool,
                    member: bool = False) -> dict | None:
     """One seller's for-sale section, or None when they have no cards for sale."""
     is_self = bool(my_key) and profile.get("key") == my_key
-    show_contact = paid or is_self
+    show_contact = member or is_self
     cards = accounts.active_for_sale(accounts.read_by_key(profile["key"]),
                                      accounts.sold_ledger_by_key(profile["key"]))
     if not cards:
@@ -312,14 +312,13 @@ def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool
 def _trade_sections(user=None) -> list:
     """Cards that users marked for sale. Contacts show only to paid viewers."""
     my_key = profiles.key(user["id"]) if user else ""
-    paid = sellers.is_paid(user) if user else False
     show_direct_pay = not paypal.marketplace_ready()
     if user:
         _remember_user(user)
     member = _shop_member(user)
     sections = []
     for profile in profiles.list_profiles():
-        section = _trade_section(profile, my_key, paid, show_direct_pay, member)
+        section = _trade_section(profile, my_key, show_direct_pay, member)
         if section:
             sections.append(section)
     sections.sort(key=lambda row: (not row["is_self"], (row["name"] or "").lower()))
@@ -1996,8 +1995,6 @@ def _sale_notice(code: str) -> str:
         "noprice": "The seller has not set a price for this card yet.",
         "noseller": "The seller has not added a PayPal email for payouts yet.",
         "own": "This is your own card.",
-        "pass": "The $%d a month membership is needed to buy cards. Get the month pass, then try again."
-                % usage.PASS_PRICE_USD,
     }.get(str(code or ""), "")
 
 
@@ -2050,8 +2047,8 @@ def card_detail_page(owner_key, item_id):
     other_photo_url = _card_photo_url(other_card, owner_key, is_self) if other_card else ""
     other_detail_url = (("/trade/card/%s/%s" % (owner_key, other_card.get("id") or ""))
                         if other_card else "")
-    paid = sellers.is_paid(user) if user else False
-    contact_visible = bool(is_self or paid)
+    member = _shop_member(user)
+    contact_visible = bool(is_self or member)
     marketplace_ready = paypal.marketplace_ready()
     paypal_fields = _seller_paypal_fields(profile, card, contact_visible,
                                           marketplace_ready, is_self)
@@ -2065,7 +2062,7 @@ def card_detail_page(owner_key, item_id):
                            other_photo_url=other_photo_url, other_detail_url=other_detail_url,
                            graded_slab=graded_slab, flaws=flaws,
                            notice=_sale_notice(code) if code else "",
-                           contact_visible=contact_visible, paid=paid,
+                           contact_visible=contact_visible, member=member,
                            seller_email=profile.get("email") if contact_visible else "",
                            seller_contact=profile.get("contact") if contact_visible else "",
                            can_buy=bool(card.get("for_sale") and not is_self),
@@ -2720,7 +2717,7 @@ def api_card_sold(item_id):
 
 @app.post("/api/profile/contact")
 def api_profile_contact():
-    """Save the optional contact info shown only to people with the month pass."""
+    """Save the optional contact info shown only to signed-in members."""
     user = _signed_in()
     if not user:
         return jsonify({"error": "sign in to change contact info", "signed_in": False}), 401
@@ -2919,8 +2916,6 @@ def pay_card(owner_key, item_id):
     profile, card, detail, error = _pay_card_target(user, owner_key, item_id)
     if error:
         return error
-    if not sellers.is_paid(user):
-        return redirect(detail + "?pay=pass")
     seller_email = str(profile.get("paypal_email") or "").strip()
     amount = "%.2f" % float(card["price"])
     escrow = paypal.escrow_enabled()
@@ -3291,17 +3286,17 @@ def chat_page():
     if not partner:
         abort(404)
     my_key = profiles.key(user["id"])
-    paid = sellers.is_paid(user)
+    member = _shop_member(user)
     partner_paypal = ((partner.get("paypal_email") or "")
-                      if (paid and not paypal.marketplace_ready()) else "")
+                      if (member and not paypal.marketplace_ready()) else "")
     partner_view = {
         "key": partner["key"],
         "name": partner.get("name") or "User",
-        "email": partner.get("email") if paid else "",
-        "contact": partner.get("contact") if paid else "",
+        "email": partner.get("email") if member else "",
+        "contact": partner.get("contact") if member else "",
         "paypal_email": partner_paypal,
         "paypal_url": _trade_pay_url(partner_paypal),
-        "locked": not paid,
+        "locked": not member,
     }
     return render_template("chat.html", user=user, partner=partner_view,
                            my_key=my_key, seller=sellers.status(user),
