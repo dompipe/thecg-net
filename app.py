@@ -259,7 +259,7 @@ def _saved_photo(user, name):
     return pictures.read(user["id"], name)
 
 
-def _decorate_trade_card(profile_key: str, card: dict, is_self: bool) -> dict:
+def _decorate_trade_card(profile_key: str, card: dict, is_self: bool, member: bool = False) -> dict:
     """Add the trade page URLs for one for-sale card and its merged sides."""
     owner = quote(str(profile_key))
     card_id = card.get("id") or ""
@@ -270,7 +270,7 @@ def _decorate_trade_card(profile_key: str, card: dict, is_self: bool) -> dict:
     card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(photo)) if photo else "")
     card["detail_url"] = "/trade/card/%s/%s" % (profile_key, card_id)
     card["buy_url"] = (("/pay/card/%s/%s" % (profile_key, card_id))
-                       if (not is_self and card.get("price") is not None) else "")
+                       if (member and not is_self and card.get("price") is not None) else "")
     for side_card in (card.get("sides") or {}).values():
         side_photo = str(side_card.get("photo") or "")
         if side_photo and not pictures.exists_by_key(profile_key, side_photo):
@@ -282,7 +282,8 @@ def _decorate_trade_card(profile_key: str, card: dict, is_self: bool) -> dict:
     return card
 
 
-def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool) -> dict | None:
+def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool,
+                   member: bool = False) -> dict | None:
     """One seller's for-sale section, or None when they have no cards for sale."""
     is_self = bool(my_key) and profile.get("key") == my_key
     show_contact = paid or is_self
@@ -291,7 +292,7 @@ def _trade_section(profile: dict, my_key: str, paid: bool, show_direct_pay: bool
     if not cards:
         return None
     for card in cards:
-        _decorate_trade_card(profile["key"], card, is_self)
+        _decorate_trade_card(profile["key"], card, is_self, member)
     paypal_email = ((profile.get("paypal_email") or "")
                     if (show_contact and show_direct_pay) else "")
     return {
@@ -315,9 +316,10 @@ def _trade_sections(user=None) -> list:
     show_direct_pay = not paypal.marketplace_ready()
     if user:
         _remember_user(user)
+    member = _shop_member(user)
     sections = []
     for profile in profiles.list_profiles():
-        section = _trade_section(profile, my_key, paid, show_direct_pay)
+        section = _trade_section(profile, my_key, paid, show_direct_pay, member)
         if section:
             sections.append(section)
     sections.sort(key=lambda row: (not row["is_self"], (row["name"] or "").lower()))
@@ -1929,11 +1931,13 @@ def search_page():
     rows = browse.listings()
     results = browse.filter_sort(rows, prefs)
     my_key = profiles.key(user["id"]) if user else ""
+    member = _shop_member(user)
     for row in results:
         card = row["card"]
         card["is_self"] = bool(my_key) and row["key"] == my_key
         card["buy_url"] = (("/pay/card/%s/%s" % (row["key"], card.get("id") or ""))
-                           if (card.get("price") is not None and not card["is_self"]) else "")
+                           if (member and card.get("price") is not None
+                               and not card["is_self"]) else "")
     if any(str(request.args.get(k) or "").strip() for k in ("q", "game", "slab", "seller")):
         analytics.record_event("search")
     return render_template("search.html", user=user, prefs=prefs, results=results,
@@ -2109,6 +2113,11 @@ def trade_card_json(owner_key, item_id):
 
 SHOPIFY_STORE_URL = "https://thecardgrader.myshopify.com/"
 
+
+def _shop_member(user) -> bool:
+    """True when the signed-in account joined the site (agreed to the Terms)."""
+    return bool(user and user.get("id") and _has_agreed(user))
+
 SHOP_SORTS = (("featured", "Featured"),
               ("price_low", "Price: low to high"),
               ("price_high", "Price: high to low"),
@@ -2134,7 +2143,8 @@ def _shop_title(card: dict) -> str:
     return text or "Card"
 
 
-def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool) -> dict:
+def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
+               member: bool = False) -> dict:
     """One shop product built from a public card (a merged listing or one side)."""
     price = _shop_price(card.get("price"))
     card_id = str(card.get("id") or "")
@@ -2176,18 +2186,19 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool) -> di
         "detail_url": "/shopify/card/%s/%s" % (owner_key, card_id),
         "card_url": "/trade/card/%s/%s" % (owner_key, card_id),
         "buy_url": (("/pay/card/%s/%s" % (owner_key, card_id))
-                    if (price is not None and not is_self) else ""),
+                    if (member and price is not None and not is_self) else ""),
     }
 
 
 def _shop_listing_items(user) -> list:
     """Every public shop product, with the viewer's own cards marked."""
     my_key = profiles.key(user["id"]) if user else ""
+    member = _shop_member(user)
     items = []
     for row in browse.listings():
         card = row["card"]
         is_self = bool(my_key) and row["key"] == my_key
-        items.append(_shop_item(card, row["key"], row.get("name") or "User", is_self))
+        items.append(_shop_item(card, row["key"], row.get("name") or "User", is_self, member))
     return items
 
 
@@ -2246,6 +2257,7 @@ def _shop_card_sides(card: dict, owner_key: str, is_self: bool, my_key: str) -> 
 def shop_page():
     """Public card shop: cards for sale with search, filters, sort and a cart."""
     user = _page_user()
+    member = _shop_member(user)
     all_items = _shop_listing_items(user)
     q = str(request.args.get("q") or "").strip()[:80]
     game = str(request.args.get("game") or "").strip().lower()[:40]
@@ -2256,7 +2268,8 @@ def shop_page():
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
-                           shopify_store_url=SHOPIFY_STORE_URL,
+                           shopify_store_url=SHOPIFY_STORE_URL if member else "",
+                           member=member,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
 
 
@@ -2265,8 +2278,9 @@ def shop_page():
 def shopify_card_page(owner_key, item_id):
     """One shop product page: pictures, grade, price and the cart button."""
     user = _page_user()
+    member = _shop_member(user)
     profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
-    item = _shop_item(card, owner_key, profile.get("name") or "User", is_self)
+    item = _shop_item(card, owner_key, profile.get("name") or "User", is_self, member)
     item["title"] = _shop_title(card)
     item["sides"] = _shop_card_sides(card, owner_key, is_self, my_key)
     item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
@@ -2277,6 +2291,7 @@ def shopify_card_page(owner_key, item_id):
     item["slab_company"] = card.get("slab_company") or ""
     item["cert_number"] = card.get("cert_number") or ""
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
+                           member=member,
                            marketplace_ready=paypal.marketplace_ready())
 
 
@@ -2308,7 +2323,7 @@ def _shop_checkout_items(values) -> tuple[list, int]:
         except NotFound:
             skipped += 1
             continue
-        item = _shop_item(card, owner_key, profile.get("name") or "User", False)
+        item = _shop_item(card, owner_key, profile.get("name") or "User", False, True)
         item["title"] = _shop_title(card)
         item["sides"] = _shop_card_sides(card, owner_key, False, "")
         item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
@@ -2325,6 +2340,8 @@ def _shop_checkout_items(values) -> tuple[list, int]:
 def shopify_checkout_page():
     """Shopify checkout: pay the cart cards with PayPal Wallet or the seller's PayPal."""
     user = _page_user()
+    if not _shop_member(user):
+        return redirect("/login?next=/shopify")
     rows, skipped = _shop_checkout_items(request.args.getlist("item"))
     my_key = profiles.key(user["id"]) if user else ""
     paid = sellers.is_paid(user) if user else False
@@ -2368,7 +2385,8 @@ def shopify_checkout_page():
         analytics.record_event("shop_checkout")
     return render_template("shopify_checkout.html", user=user, items=items, total=total,
                            total_text="$%.2f" % total, skipped=skipped,
-                           marketplace_ready=marketplace_ready, paid=paid, build=BUILD)
+                           member=True, marketplace_ready=marketplace_ready, paid=paid,
+                           build=BUILD)
 
 
 def _forms_prefill(user) -> dict:
@@ -2888,7 +2906,7 @@ def _pay_card_target(user, owner_key: str, item_id: str):
 def pay_card(owner_key, item_id):
     """Start a PayPal payment for one card, paid straight to the seller's PayPal."""
     user = _page_user()
-    if not user:
+    if not _shop_member(user):
         return redirect("/login")
     profile, card, detail, error = _pay_card_target(user, owner_key, item_id)
     if error:

@@ -131,12 +131,18 @@ Pages return HTML. API routes return JSON unless noted:
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
   `/buyer-protection`, `/seller-protection`.
 - The Shopify section shows cards for sale with search, game filter, sort, product
-  pages with front and back pictures, and a browser cart. The cart's PayPal Wallet
-  button opens the checkout page. With card payments active, PayPal Wallet pays
-  through `/pay/card/<owner key>/<card id>`. While card payments are off, a paid
+  pages with front and back pictures, and a browser cart. Only signed-in site
+  members (accounts that agreed to the Terms) can buy. Visitors can browse, but
+  they see "Sign in to buy" and "Join to buy" links in place of Add to cart and
+  PayPal Wallet controls. The checkout page and `/pay/card/...` send signed-out
+  people to sign-in, so a purchase needs a site account. Trade and search buy
+  buttons also show only to members. The cart's PayPal Wallet button opens the
+  checkout page. With card payments active, PayPal Wallet pays through
+  `/pay/card/<owner key>/<card id>`. While card payments are off, a paid
   month-pass user sees the seller's PayPal email, link and QR code for a direct
-  PayPal Goods and Services payment. The storefront hero has an "Our Shopify
-  store" link to the public Shopify shop at https://thecardgrader.myshopify.com/.
+  PayPal Goods and Services payment. Members see the "Our Shopify store" link to
+  the external Shopify shop at https://thecardgrader.myshopify.com/; that external
+  shop needs its own access settings to block non-members.
 - The `/forms` page is a five-step wizard (grader, details, service, cards,
   review and pay) that makes a PSA or BGS submission worksheet for $2. Before
   payment, the page states that it is not an official PSA or BGS form: BGS

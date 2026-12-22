@@ -82,13 +82,34 @@ class ShopTest(unittest.TestCase):
         for text in ("Shopify store", "Card shop on thecg.net", "Michael Jordan", "Pikachu",
                      "/shopify/card/%s/%s" % (self.alice_key, jordan["id"]),
                      "/shopify/card/%s/%s" % (self.bob_key, pika["id"]),
-                     "Add to cart", "data-add-cart", 'data-price="125.50"',
-                     'id="shop-cart"', "PayPal Wallet", "data-shop-checkout",
+                     "Only signed-in site members can buy cards", "shop-member-note",
+                     "Sign in to buy", "/login?next=/shopify", "href=\"/join\"",
+                     'id="shop-cart"', 'data-shop-member="0"',
                      "shop.js", "shop.css",
-                     "https://thecardgrader.myshopify.com/", "Our Shopify store",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo)):
             self.assertIn(text, html)
+        self.assertNotIn("data-add-cart", html)
+        self.assertNotIn('data-price="125.50"', html)
         self.assertNotIn("alice@example.com", html)
+        # The external Shopify shop link and buy controls are for members only.
+        self.assertNotIn("https://thecardgrader.myshopify.com/", html)
+        self.assertNotIn("Our Shopify store", html)
+
+        # A signed-in member sees the buy controls, cart and store link.
+        bob = self.client_for(self.bob)
+        bob_html = bob.get("/shopify").get_data(as_text=True)
+        for text in ("Add to cart", "data-add-cart", 'data-price="125.50"',
+                     "PayPal Wallet", "data-shop-checkout", 'data-shop-member="1"',
+                     "https://thecardgrader.myshopify.com/", "Our Shopify store"):
+            self.assertIn(text, bob_html)
+        self.assertNotIn("shop-member-note", bob_html)
+        self.assertNotIn("to add cards to your cart and pay", bob_html)
+
+        # Trade and search show Buy with PayPal only to members.
+        self.assertNotIn("Buy with PayPal", anon.get("/trade").get_data(as_text=True))
+        self.assertNotIn("Buy with PayPal", anon.get("/search").get_data(as_text=True))
+        self.assertIn("Buy with PayPal", bob.get("/trade").get_data(as_text=True))
+        self.assertIn("Buy with PayPal", bob.get("/search").get_data(as_text=True))
 
         # /shop is an alias of the same storefront.
         self.assertIn("Michael Jordan", anon.get("/shop").get_data(as_text=True))
@@ -110,7 +131,9 @@ class ShopTest(unittest.TestCase):
             self.alice, "Michael Jordan", "57", "sports", "125.50")
         anon = self.client_for()
         url = "/shopify/card/%s/%s" % (self.alice_key, jordan["id"])
+        bob = self.client_for(self.bob)
 
+        # A visitor can see the card, but gets only sign-in and join links.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             res = anon.get(url)
         self.assertEqual(res.status_code, 200)
@@ -118,15 +141,26 @@ class ShopTest(unittest.TestCase):
         for text in ("Michael Jordan", "$125.50",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo),
                      "/trade/photo/%s/%s" % (self.alice_key, back_photo),
-                     "Add to cart", "PayPal Wallet",
-                     "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
-                     "/pay/card/%s/%s" % (self.alice_key, jordan["id"]),
+                     "Only signed-in site members can buy cards",
+                     "Sign in to buy", "Join to buy", "/login?next=/shopify",
                      "shop-gallery-prev", "shop-gallery-next", "shop-gallery-thumb"):
             self.assertIn(text, html)
         self.assertEqual(html.count('data-gallery-src="/trade/photo/'), 2)
+        self.assertNotIn("data-add-cart", html)
+        self.assertNotIn("/shopify/checkout?item=", html)
+        self.assertNotIn("/pay/card/", html)
+
+        # A signed-in member sees the cart and checkout controls.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
+            html = bob.get(url).get_data(as_text=True)
+        for text in ("Add to cart", "data-add-cart", "PayPal Wallet",
+                     "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
+                     "/pay/card/%s/%s" % (self.alice_key, jordan["id"])):
+            self.assertIn(text, html)
+        self.assertNotIn("Only signed-in site members can buy cards", html)
 
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
-            html = anon.get(url).get_data(as_text=True)
+            html = bob.get(url).get_data(as_text=True)
         self.assertIn("Card payments are not active yet", html)
         self.assertIn("PayPal Wallet opens checkout", html)
 
@@ -172,15 +206,25 @@ class ShopTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         alice = self.client_for(self.alice)
 
-        # Signed out: the checkout asks for sign-in and keeps the cart.
-        res = anon.get(url)
-        self.assertEqual(res.status_code, 200)
-        html = res.get_data(as_text=True)
-        for text in ("Pay with PayPal Wallet", "Michael Jordan", "$125.50",
-                     "Sign in to pay with PayPal Wallet", '/login?next=/shopify',
-                     "PayPal Wallet"):
-            self.assertIn(text, html)
-        self.assertNotIn("alice-pay@example.com", html)
+        # Signed out: checkout sends the visitor to sign-in before any payment.
+        for path in (url, "/shop/checkout?item=" + item):
+            res = anon.get(path)
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/login?next=/shopify")
+        self.assertEqual(anon.get("/pay/card/%s/%s" % (self.alice_key, jordan["id"])).headers["Location"],
+                         "/login")
+
+        # A signed-in account that has not joined is sent to the join page.
+        carol = {"id": "carol-id", "email": "carol@example.com", "name": "Carol",
+                 "picture": "https://example.com/c.png"}
+        profiles.save_profile(carol)
+        legacy = web.app.test_client()
+        with legacy.session_transaction() as sess:
+            sess["user"] = carol
+        for path in ("/shopify", url, "/shop/checkout?item=" + item):
+            res = legacy.get(path)
+            self.assertEqual(res.status_code, 302, path)
+            self.assertEqual(res.headers["Location"], "/join", path)
 
         # With card payments active, PayPal Wallet opens the card's PayPal checkout.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
@@ -211,13 +255,13 @@ class ShopTest(unittest.TestCase):
         self.assertIn("This is your own card", html)
         self.assertNotIn("business=alice-pay", html)
 
-        # Unknown cards are skipped, and an empty checkout still loads.
-        res = anon.get("/shopify/checkout?item=%s:nope" % self.alice_key)
+        # Unknown cards are skipped, and an empty checkout still loads for members.
+        res = bob.get("/shopify/checkout?item=%s:nope" % self.alice_key)
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertIn("left out of this checkout", html)
         self.assertIn("No cards to pay for", html)
-        self.assertEqual(anon.get("/shop/checkout?item=" + item).status_code, 200)
+        self.assertEqual(bob.get("/shop/checkout?item=" + item).status_code, 200)
 
 
 if __name__ == "__main__":

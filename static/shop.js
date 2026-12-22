@@ -5,6 +5,7 @@
   var STORAGE_KEY = "cg_shop_cart_v1";
   var MARKET_NOTE_OFF = "Card payments are not active yet. Open a card to sign in and pay the seller directly with PayPal Goods and Services.";
   var MARKET_NOTE_ON = "Each card is paid to its seller with PayPal. You sign in at checkout.";
+  var MEMBER_NOTE = "Only signed-in site members can buy cards. Sign in or join to buy.";
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) {
@@ -61,6 +62,7 @@
     var subtotal = $("[data-shop-cart-subtotal]");
     var note = $("[data-shop-cart-note]");
     var market = !!(drawer && drawer.getAttribute("data-marketplace-ready") === "1");
+    var member = !!(drawer && drawer.getAttribute("data-shop-member") === "1");
 
     if (items) {
       items.textContent = "";
@@ -91,7 +93,7 @@
         var actions = document.createElement("div");
         actions.className = "shop-cart-actions";
         var pay;
-        if (entry.buy && market) {
+        if (entry.buy && market && member) {
           pay = document.createElement("a");
           pay.className = "btn primary btn-sm";
           pay.href = entry.buy;
@@ -121,7 +123,7 @@
       return sum + (Number(entry.price) || 0);
     }, 0);
     if (subtotal) subtotal.textContent = money(total);
-    if (note) note.textContent = market ? MARKET_NOTE_ON : MARKET_NOTE_OFF;
+    if (note) note.textContent = member ? (market ? MARKET_NOTE_ON : MARKET_NOTE_OFF) : MEMBER_NOTE;
 
     $all("[data-shop-cart-count]").forEach(function (badge) {
       badge.textContent = String(cart.length);
@@ -220,6 +222,11 @@
     if (checkoutBtn) {
       ev.preventDefault();
       if (!cart.length) return;
+      var drawer = drawerEl();
+      if (!drawer || drawer.getAttribute("data-shop-member") !== "1") {
+        window.location.href = "/login?next=/shopify";
+        return;
+      }
       var params = [];
       cart.forEach(function (entry) {
         params.push("item=" + encodeURIComponent(entry.key + ":" + entry.id));

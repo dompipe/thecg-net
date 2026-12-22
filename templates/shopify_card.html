@@ -76,22 +76,30 @@
         <p class="tiny">This is your card. Manage its price and sale state in <a href="/list">My list</a>.</p>
         <p><a class="btn btn-sm" href="{{ item.card_url }}">Open card page</a></p>
         {% elif item.price is not none %}
-        <div class="shop-buy-actions">
-          <button class="btn primary shop-add" type="button" data-add-cart
-                  data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
-                  data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
-                  data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
-          <a class="paypal-wallet-btn" href="/shopify/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
-        </div>
-        {% if marketplace_ready %}
-        <p class="tiny">PayPal Wallet opens PayPal to pay the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
-        {% else %}
-        <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
-        {% endif %}
+          {% if member %}
+          <div class="shop-buy-actions">
+            <button class="btn primary shop-add" type="button" data-add-cart
+                    data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
+                    data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
+                    data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+            <a class="paypal-wallet-btn" href="/shopify/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
+          </div>
+          {% if marketplace_ready %}
+          <p class="tiny">PayPal Wallet opens PayPal to pay the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
+          {% else %}
+          <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
+          {% endif %}
+          {% else %}
+          <div class="shop-buy-actions">
+            <a class="btn primary" href="/login?next=/shopify">Sign in to buy</a>
+            <a class="btn ghost" href="/join">Join to buy</a>
+          </div>
+          <p class="tiny">Only signed-in site members can buy cards. Sign in or join, then come back to add this card to your cart and pay.</p>
+          {% endif %}
         {% else %}
         <p class="tiny">The seller has not set a price for this card yet. <a href="{{ item.card_url }}">Open the card page</a> to chat with the seller.</p>
         {% endif %}
-        {% if not item.is_self %}<p class="shop-buy-cart">{{ cart_button() }}</p>{% endif %}
+        {% if member and not item.is_self %}<p class="shop-buy-cart">{{ cart_button() }}</p>{% endif %}
       </div>
 
       {% if item.subgrades %}
@@ -119,7 +127,7 @@
   </div>
 </main>
 
-{{ cart_drawer(marketplace_ready=marketplace_ready) }}
+{{ cart_drawer(marketplace_ready=marketplace_ready, member=member) }}
 <script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}
 </body>

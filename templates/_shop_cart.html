@@ -8,9 +8,9 @@
 </button>
 {% endmacro %}
 
-{% macro cart_drawer(marketplace_ready=false) %}
+{% macro cart_drawer(marketplace_ready=false, member=true) %}
 <div class="shop-cart-overlay" data-shop-cart-close hidden></div>
-<aside class="shop-cart-drawer" id="shop-cart" role="dialog" aria-modal="true" aria-labelledby="shop-cart-title" hidden data-marketplace-ready="{{ '1' if marketplace_ready else '0' }}">
+<aside class="shop-cart-drawer" id="shop-cart" role="dialog" aria-modal="true" aria-labelledby="shop-cart-title" hidden data-marketplace-ready="{{ '1' if marketplace_ready else '0' }}" data-shop-member="{{ '1' if member else '0' }}">
   <div class="shop-cart-head">
     <h2 id="shop-cart-title">Your cart</h2>
     <button class="shop-cart-close" type="button" data-shop-cart-close aria-label="Close cart">&times;</button>
@@ -21,8 +21,8 @@
   </div>
   <div class="shop-cart-foot">
     <div class="shop-cart-total"><span>Total</span><b data-shop-cart-subtotal>$0.00</b></div>
-    <button class="paypal-wallet-btn" type="button" data-shop-checkout disabled>{{ paypal_wallet_text() }}</button>
-    <p class="tiny" data-shop-cart-note>Each card is paid to its seller with PayPal. You sign in at checkout.</p>
+    <button class="paypal-wallet-btn" type="button" data-shop-checkout disabled>{% if member %}{{ paypal_wallet_text() }}{% else %}Sign in to buy{% endif %}</button>
+    <p class="tiny" data-shop-cart-note>{% if member %}Each card is paid to its seller with PayPal. You sign in at checkout.{% else %}Only signed-in site members can buy cards. Sign in or join to buy.{% endif %}</p>
     <a class="btn subtle btn-sm" href="/shopify">Keep shopping</a>
   </div>
 </aside>

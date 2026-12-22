@@ -20,11 +20,14 @@
       <span class="hero-eyebrow">Shopify store</span>
       <h1>Card shop on thecg.net</h1>
       <p>Cards that sellers put up for sale, in one storefront. Add cards to your cart,
-         then pay with PayPal Wallet. Every grade is an estimate from photos.</p>
+         then pay with PayPal Wallet. Only signed-in site members can buy cards.
+         Every grade is an estimate from photos.</p>
     </div>
     <div class="shop-hero-side">
       {{ cart_button() }}
+      {% if member %}
       <a class="btn ghost shop-store-link" href="{{ shopify_store_url }}" target="_blank" rel="noopener">Our Shopify store &#8599;</a>
+      {% endif %}
     </div>
   </section>
 
@@ -57,7 +60,11 @@
   </form>
 
   <p class="shop-summary">Showing <b>{{ count }}</b> of <b>{{ total }}</b> card{{ '' if total == 1 else 's' }} for sale{% if q or game %} with these filters{% endif %}.</p>
-  {% if not marketplace_ready %}
+  {% if not member %}
+  <p class="tiny shop-pay-note shop-member-note">Only signed-in site members can buy cards.
+     <a href="/login?next=/shopify">Sign in</a> or <a href="/join">Join</a> to add cards to your cart and pay.</p>
+  {% endif %}
+  {% if member and not marketplace_ready %}
   <p class="tiny shop-pay-note">Card payments are not active yet. Open a card to sign in and pay the seller directly with PayPal Goods and Services.</p>
   {% endif %}
 
@@ -87,10 +94,14 @@
           {% if item.is_self %}
           <span class="pill blue">Yours</span>
           {% elif item.price is not none %}
-          <button class="btn primary btn-sm shop-add" type="button" data-add-cart
-                  data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
-                  data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
-                  data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+            {% if member %}
+            <button class="btn primary btn-sm shop-add" type="button" data-add-cart
+                    data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
+                    data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
+                    data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+            {% else %}
+            <a class="btn primary btn-sm shop-signin-buy" href="/login?next=/shopify">Sign in to buy</a>
+            {% endif %}
           {% endif %}
         </div>
         <div class="shop-card-links">
@@ -108,7 +119,7 @@
   {% endif %}
 </main>
 
-{{ cart_drawer(marketplace_ready=marketplace_ready) }}
+{{ cart_drawer(marketplace_ready=marketplace_ready, member=member) }}
 <script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}
 </body>
