@@ -4344,6 +4344,66 @@
     scheduleGrade(0);
   }
 
+  // Thumbnail carousel of the loaded front and back pictures. Clicking a
+  // thumbnail or an arrow switches sides and loops front, back, front, back.
+  let sideCarouselPhotos = { front: null, back: null };
+
+  function renderSideCarousel() {
+    const box = $("#side-carousel");
+    const strip = $("#side-thumbs");
+    if (!box || !strip) return;
+    const sides = ["front", "back"].filter((side) => state.photos[side]);
+    box.hidden = !sides.length;
+    const samePhotos = sideCarouselPhotos.front === (state.photos.front || null)
+      && sideCarouselPhotos.back === (state.photos.back || null);
+    if (samePhotos && (strip.children.length || !sides.length)) {
+      // Only the active side changed: update the buttons in place so keyboard
+      // focus stays on the thumbnail that was pressed.
+      Array.prototype.forEach.call(strip.children, (btn) => {
+        const on = btn.dataset.side === state.side;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      return;
+    }
+    sideCarouselPhotos = { front: state.photos.front || null, back: state.photos.back || null };
+    strip.textContent = "";
+    const prev = $("#side-prev");
+    const next = $("#side-next");
+    if (prev) prev.disabled = sides.length < 2;
+    if (next) next.disabled = sides.length < 2;
+    sides.forEach((side) => {
+      const photo = state.photos[side];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "side-thumb" + (side === state.side ? " active" : "");
+      btn.dataset.side = side;
+      btn.title = `Show the ${side} picture`;
+      btn.setAttribute("aria-label", `Show the ${side} picture`);
+      btn.setAttribute("aria-pressed", side === state.side ? "true" : "false");
+      const img = document.createElement("img");
+      img.src = photo.url;
+      img.alt = `${side} side picture`;
+      img.draggable = false;
+      const label = document.createElement("span");
+      label.textContent = side.charAt(0).toUpperCase() + side.slice(1);
+      btn.appendChild(img);
+      btn.appendChild(label);
+      btn.addEventListener("click", () => {
+        if (side !== state.side) switchSide(side);
+      });
+      strip.appendChild(btn);
+    });
+  }
+
+  function stepSide(dir) {
+    const sides = ["front", "back"].filter((side) => state.photos[side]);
+    if (sides.length < 2) return;
+    const idx = sides.indexOf(state.side);
+    const nextSide = sides[(idx + (dir < 0 ? -1 : 1) + sides.length) % sides.length];
+    if (nextSide) switchSide(nextSide);
+  }
+
   function updateTabs() {
     document.querySelectorAll(".tab, .mtab").forEach((tab) => {
       const side = tab.dataset.side;
@@ -4359,6 +4419,7 @@
       flag.textContent = label + Math.round((res.detection.confidence || 0) * 100) + "%";
     }
     else flag.textContent = /surface/.test(res.detection.method || "") ? "surface edge" : "manual outline";
+    renderSideCarousel();
     syncMobileBar();
   }
 
@@ -6370,6 +6431,10 @@
 
     $("#btn-clear-side").addEventListener("click", clearSide);
     $("#btn-clear").addEventListener("click", clearAll);
+    const sidePrev = $("#side-prev");
+    if (sidePrev) sidePrev.addEventListener("click", () => stepSide(-1));
+    const sideNext = $("#side-next");
+    if (sideNext) sideNext.addEventListener("click", () => stepSide(1));
     bindViewControls();
     bindJumpsAndDrop();
     const ro = new ResizeObserver(() => draw());

@@ -259,6 +259,20 @@ class TradeTest(unittest.TestCase):
             self.assertIn(link, html, path)
             self.assertIn("Put in grader", html, path)
 
+        # The grader shows the front and back thumbnail carousel.
+        grader_html = anon.get("/").get_data(as_text=True)
+        self.assertIn("side-carousel", grader_html)
+        self.assertIn("side-prev", grader_html)
+        self.assertIn("side-next", grader_html)
+
+        # Show More keeps both real pictures, and each opens full page.
+        trade_html = anon.get("/trade").get_data(as_text=True)
+        self.assertIn("Card pictures", trade_html)
+        self.assertIn('class="breakdown-pic" type="button" data-card-photo="/trade/photo/%s/%s" data-side="front"'
+                      % (self.alice_key, saved.name), trade_html)
+        self.assertIn('class="breakdown-pic" type="button" data-card-photo="/trade/photo/%s/%s" data-side="back"'
+                      % (self.alice_key, back_saved.name), trade_html)
+
         # The public card endpoint gives the grader its fields, guide and photo.
         res = anon.get("/api/trade/card/%s/%s" % (self.alice_key, card["id"]))
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))

@@ -677,6 +677,105 @@
     });
   });
 
+  // Show More pictures: press a card picture and it opens full page. The arrows
+  // turn the card over, front, back, front, back.
+  (function setupPhotoViewer() {
+    const viewer = document.createElement("div");
+    viewer.className = "photo-viewer";
+    viewer.id = "photo-viewer";
+    viewer.hidden = true;
+    viewer.setAttribute("role", "dialog");
+    viewer.setAttribute("aria-modal", "true");
+    viewer.setAttribute("aria-label", "Card pictures full page");
+    viewer.innerHTML = '<button class="pv-close" type="button" aria-label="Close full page pictures">\u00d7</button>' +
+      '<button class="pv-nav pv-prev" type="button" aria-label="Previous picture">\u2039</button>' +
+      '<figure class="pv-figure"><img id="photo-viewer-img" src="" alt=""><figcaption class="pv-caption" id="photo-viewer-caption"></figcaption></figure>' +
+      '<button class="pv-nav pv-next" type="button" aria-label="Next picture">\u203a</button>';
+    document.body.appendChild(viewer);
+    const img = viewer.querySelector("#photo-viewer-img");
+    const caption = viewer.querySelector("#photo-viewer-caption");
+    let items = [];
+    let index = 0;
+    let lastFocus = null;
+    const prevBtn = viewer.querySelector(".pv-prev");
+    const nextBtn = viewer.querySelector(".pv-next");
+    const closeBtn = viewer.querySelector(".pv-close");
+
+    function show(next) {
+      if (!items.length) return;
+      index = (next + items.length) % items.length;
+      const item = items[index];
+      img.src = item.url;
+      img.alt = item.side + " side picture";
+      caption.textContent = item.side.charAt(0).toUpperCase() + item.side.slice(1) + " side" +
+        (items.length > 1 ? " \u00b7 " + (index + 1) + " of " + items.length : "");
+      const single = items.length < 2;
+      prevBtn.hidden = single;
+      nextBtn.hidden = single;
+    }
+    function open(button) {
+      const group = button.closest(".breakdown-pics") || document;
+      const buttons = $all(".breakdown-pic[data-card-photo]").filter(function (el) {
+        return group === document || group.contains(el);
+      });
+      const list = buttons.map(function (el) {
+        return { url: el.dataset.cardPhoto || "", side: el.dataset.side || "front", el: el };
+      }).filter(function (row) { return row.url; });
+      if (!list.length) return;
+      items = list;
+      const start = Math.max(0, list.findIndex(function (row) { return row.el === button; }));
+      lastFocus = document.activeElement;
+      show(start);
+      viewer.hidden = false;
+      document.body.classList.add("photo-viewer-open");
+      closeBtn.focus();
+    }
+    function close() {
+      viewer.hidden = true;
+      document.body.classList.remove("photo-viewer-open");
+      img.removeAttribute("src");
+      if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+      lastFocus = null;
+    }
+    document.addEventListener("click", function (ev) {
+      const button = ev.target && ev.target.closest ? ev.target.closest(".breakdown-pic[data-card-photo]") : null;
+      if (!button) return;
+      ev.preventDefault();
+      open(button);
+    });
+    viewer.addEventListener("click", function (ev) {
+      if (ev.target === viewer) close();
+    });
+    closeBtn.addEventListener("click", close);
+    prevBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      show(index - 1);
+    });
+    nextBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      show(index + 1);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (viewer.hidden) return;
+      if (ev.key === "Escape") close();
+      else if (ev.key === "ArrowLeft") show(index - 1);
+      else if (ev.key === "ArrowRight") show(index + 1);
+      else if (ev.key === "Tab") {
+        const stops = [closeBtn, prevBtn, nextBtn].filter(function (el) { return !el.hidden; });
+        if (!stops.length) return;
+        const first = stops[0];
+        const last = stops[stops.length - 1];
+        if (ev.shiftKey && document.activeElement === first) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  })();
+
   // Card detail page: photo zoom, drag to move the photo, and flaw outline toggle.
   const photoFrame = $("#detail-photo-frame");
   if (photoFrame) {

@@ -8,6 +8,7 @@
 {% set side_names = [] %}{% for side_name in ('front', 'back') %}{% if side_cards.get(side_name) %}{% set _ = side_names.append(side_name) %}{% endif %}{% endfor %}
 {% set has_side_photo = side_cards.values()|selectattr('photo')|list|length > 0 %}
 {% set photo_side_ids = [] %}{% for side_name in ('front', 'back') %}{% set _sc = side_cards.get(side_name) %}{% if _sc and _sc.photo %}{% set _ = photo_side_ids.append(_sc.id) %}{% endif %}{% endfor %}
+{% set pic_sides = [] %}{% for side_name in ('front', 'back') %}{% set _sc = side_cards.get(side_name) %}{% if _sc and _sc.photo_url %}{% set _ = pic_sides.append([side_name, _sc.photo_url]) %}{% endif %}{% endfor %}{% if not pic_sides and photo_url %}{% set _ = pic_sides.append([card.side or 'front', photo_url]) %}{% endif %}
 {% set search_text = [card.name, card.set, card.number, card.year, card.game, card.maker, card.release, card.slab_company, card.cert_number]|select|join(' ')|lower %}
 <li class="ebay-card trade-card view-{{ view }}" data-id="{{ card.id }}" data-owner="{{ owner_key }}" data-search="{{ search_text|e }}"{% if page_hidden %} hidden{% endif %}>
   <div class="trade-card-head">
@@ -183,6 +184,21 @@
       </div>
       {% endif %}
     </div>
+
+    {% if pic_sides %}
+    <div class="breakdown-box breakdown-pictures">
+      <h4>Card pictures</h4>
+      <div class="breakdown-pics">
+        {% for pic in pic_sides %}
+        <button class="breakdown-pic" type="button" data-card-photo="{{ pic[1]|e }}" data-side="{{ pic[0] }}" aria-label="Open the full page {{ pic[0] }} picture">
+          <img src="{{ pic[1] }}" alt="{{ card.name or 'The card' }} {{ pic[0] }} side picture" loading="lazy">
+          <span class="tiny">{{ pic[0]|capitalize }} side</span>
+        </button>
+        {% endfor %}
+      </div>
+      <p class="tiny">Press a picture to open it full page. The arrows turn the card over.</p>
+    </div>
+    {% endif %}
 
     <div class="breakdown-box breakdown-flaws">
       <h4>Flaw outlines</h4>

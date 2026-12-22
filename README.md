@@ -75,7 +75,10 @@ or Gold (Pristine) label tier sets the same pill, even if the photo estimate is
 lower. One save keeps both graded sides, so the back side shows in My list,
 trade, search, the dashboard and card details. The detail page also shows the
 saved other side photo while that side is visible. Every overall grade says
-estimate.
+estimate. The grader shows a small thumbnail carousel of the loaded front and
+back pictures; a click on a thumbnail or arrow turns the card over in a loop.
+Show More on My list, Trade and Search shows the real saved card pictures and a
+click opens them full page, with arrows that turn the card over.
 
 Wear severity (0 = pristine, 100 = severe) maps to subgrades with
 `SEVERITY_BANDS` in `grader/scales.py` (10 at 1.0, 9.5 at 2.0, 9 at 3.5, down to
