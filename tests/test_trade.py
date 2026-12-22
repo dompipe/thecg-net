@@ -188,10 +188,10 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         for text in ("Show More", "Show graded version", "Sign in to chat", "Michael Jordan",
-                     "1986-87 Fleer", "card for sale"):
+                     "1986-87 Fleer", "card for sale", "Put in grader",
+                     "/?card=%s&amp;owner=%s" % (card["id"], self.alice_key)):
             self.assertIn(text, html)
         self.assertNotIn("alice@example.com", html)
-        self.assertNotIn("Put in grader", html)
         self.assertNotIn("Remove from sale", html)
         self.assertIn("Contact details are hidden", html)
 
@@ -229,6 +229,65 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertFalse(res.get_json()["fee_due"])
         self.assertIn("Paid this month", alice.get("/trade").get_data(as_text=True))
+
+    def test_seller_card_can_go_back_to_grader_from_trade_search_and_detail(self):
+        raw = small_png()
+        saved = pictures.save(self.alice["id"], raw, "front")
+        payload = {
+            "game": "sports", "set": "1986-87 Fleer", "number": "57",
+            "name": "Michael Jordan", "year": "1986-87", "scale": "psa",
+            "grade": 9.0, "side": "front", "photo": saved.name,
+            "subgrades": {"centering": 9.5, "corners": 9.0, "edges": 9.0, "surface": 9.0},
+            "guide": {"frame": {"left": 10, "right": 20, "top": 30, "bottom": 40}},
+            "breakdown": {},
+        }
+        accounts.add(self.alice["id"], dict(payload, side="back"), side="back")
+        accounts.add(self.alice["id"], payload, side="front")
+        card = next(row for row in accounts.read(self.alice["id"]) if row["side"] == "front")
+        accounts.set_for_sale(self.alice["id"], card["id"], True)
+        link = "/?card=%s&amp;owner=%s" % (card["id"], self.alice_key)
+        anon = self.client_for()
+        bob = self.client_for(self.bob)
+        for client, path in ((anon, "/trade"), (anon, "/search"), (bob, "/trade"),
+                             (anon, "/trade/card/%s/%s" % (self.alice_key, card["id"]))):
+            html = client.get(path).get_data(as_text=True)
+            self.assertIn(link, html, path)
+            self.assertIn("Put in grader", html, path)
+
+        # The public card endpoint gives the grader its fields, guide and photo.
+        res = anon.get("/api/trade/card/%s/%s" % (self.alice_key, card["id"]))
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        body = res.get_json()
+        self.assertTrue(body["ok"])
+        out = body["card"]
+        self.assertEqual(out["id"], card["id"])
+        self.assertEqual(out["name"], "Michael Jordan")
+        self.assertEqual(out["number"], "57")
+        self.assertEqual(out["set"], "1986-87 Fleer")
+        self.assertEqual(out["side"], "front")
+        self.assertEqual(out["reuse_photo"], "")
+        self.assertNotIn("photo", out)
+        self.assertEqual(out["guide"],
+                         {"frame": {"left": 10.0, "right": 20.0, "top": 30.0, "bottom": 40.0}})
+        self.assertEqual(out["photo_url"],
+                         "/trade/photo/%s/%s" % (self.alice_key, saved.name))
+        self.assertNotIn("alice@example.com", res.get_data(as_text=True))
+
+        # A card off sale is private, and the owner link stays on My list.
+        accounts.set_for_sale(self.alice["id"], card["id"], False)
+        self.assertEqual(anon.get("/api/trade/card/%s/%s" % (self.alice_key, card["id"])).status_code, 404)
+        self.assertEqual(bob.get("/api/trade/card/%s/%s" % (self.alice_key, card["id"])).status_code, 404)
+        self.assertEqual(anon.get("/api/trade/card/%s/%s" % (self.bob_key, card["id"])).status_code, 404)
+        self.assertEqual(anon.get("/api/trade/card/not-a-key/%s" % card["id"]).status_code, 404)
+        # An owner using the same endpoint keeps the stored photo name.
+        alice = self.client_for(self.alice)
+        own = alice.get("/api/trade/card/%s/%s" % (self.alice_key, card["id"]))
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(own.get_json()["card"]["reuse_photo"], saved.name)
+        self.assertEqual(own.get_json()["card"]["photo_url"], "/my-photo/" + saved.name)
+        list_html = alice.get("/list").get_data(as_text=True)
+        self.assertIn("/?card=%s" % card["id"], list_html)
+        self.assertNotIn("/?card=%s&amp;owner=" % card["id"], list_html)
 
     def test_contact_info_is_hidden_until_seller_fee_is_paid(self):
         bob = self.client_for(self.bob)

@@ -74,12 +74,12 @@
     {% endif %}
     {% if owner_key and card.id %}
       <a class="btn subtle btn-sm inspect-link" href="/trade/card/{{ owner_key }}/{{ card.id }}">Complete scrutiny</a>
+      <a class="btn subtle btn-sm" href="/?card={{ card.id }}{% if not is_self %}&amp;owner={{ owner_key }}{% endif %}">Put in grader</a>
     {% endif %}
     {% if buy_url %}
       <a class="btn primary btn-sm buy-btn" href="{{ buy_url }}">Buy with PayPal{% if card.price is not none %} · ${{ '%.2f'|format(card.price) }}{% endif %}</a>
     {% endif %}
     {% if is_self %}
-      <a class="btn subtle btn-sm" href="/?card={{ card.id }}">Put in grader</a>
       {% if trade %}
         <button class="btn btn-sm sell-btn" type="button" data-id="{{ card.id }}" data-for-sale="{{ '0' if card.for_sale else '1' }}">{{ "Remove from sale" if card.for_sale else "Sell this card" }}</button>
         {% if card.for_sale and not card.sold %}

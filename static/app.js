@@ -5588,29 +5588,43 @@
   // Put a saved card back in the grader. The card fields come from the list;
   // the saved photo, when there is one, goes through the normal photo path with
   // the guide it was saved with.
-  async function loadSavedCard(itemId) {
+  async function loadSavedCard(itemId, ownerKey) {
     try {
-      const res = await fetch(API + "/api/list");
-      if (res.status === 401) {
-        window.location.assign("/login");
-        return;
-      }
-      const data = await res.json();
-      const rows = data.cards || [];
-      let card = rows.find((row) => row.id === itemId);
-      if (!card) {
-        // Front and back are merged in one card; find the requested side inside it.
-        for (const row of rows) {
-          const sides = row.sides || {};
-          const match = [sides.front, sides.back].find((side) => side && side.id === itemId);
-          if (match) {
-            card = match;
-            break;
+      let card = null;
+      const publicCard = !!ownerKey;
+      if (publicCard) {
+        // A seller card: the card details come from its public card endpoint.
+        const res = await fetch(API + "/api/trade/card/" + encodeURIComponent(ownerKey)
+          + "/" + encodeURIComponent(itemId), { cache: "no-store" });
+        if (!res.ok) {
+          toast("The card was not found.");
+          return;
+        }
+        const data = await res.json();
+        card = data.card || null;
+      } else {
+        const res = await fetch(API + "/api/list");
+        if (res.status === 401) {
+          window.location.assign("/login");
+          return;
+        }
+        const data = await res.json();
+        const rows = data.cards || [];
+        card = rows.find((row) => row.id === itemId);
+        if (!card) {
+          // Front and back are merged in one card; find the requested side inside it.
+          for (const row of rows) {
+            const sides = row.sides || {};
+            const match = [sides.front, sides.back].find((side) => side && side.id === itemId);
+            if (match) {
+              card = match;
+              break;
+            }
           }
         }
       }
       if (!card) {
-        toast("The saved card was not found.");
+        toast(publicCard ? "The card was not found." : "The saved card was not found.");
         return;
       }
       // Whatever the page held before goes: the card fields, the CardSight read
@@ -5655,20 +5669,26 @@
         state.photos[state.side] = null;
         state.results[state.side] = null;
       }
-      if (card.photo) {
-        // A saved photo is served at /my-photo/<name>: fetch it back, then load
-        // it with the guide the card was saved with.
-        const photoRes = await fetch(API + "/my-photo/" + encodeURIComponent(card.photo));
+      const photoSrc = card.photo_url
+        || (!publicCard && card.photo ? API + "/my-photo/" + encodeURIComponent(card.photo) : "");
+      if (photoSrc) {
+        // Fetch the saved photo back, then load it with the guide the card was
+        // saved with. A seller card photo is copied into this account when it is
+        // graded; only the owner's own photo keeps its stored file name.
+        const photoRes = await fetch(photoSrc);
         if (photoRes.ok) {
           const blob = await photoRes.blob();
+          const photoName = card.photo || card.reuse_photo
+            || decodeURIComponent(photoSrc.split("/").pop() || "") || "saved-card.jpg";
           // A stored photo in an unknown format can come back as a generic
           // download; its extension still names the image type.
           const type = blob.type && blob.type.startsWith("image/")
             ? blob.type
-            : /\.png$/i.test(card.photo) ? "image/png"
-              : /\.webp$/i.test(card.photo) ? "image/webp" : "image/jpeg";
-          const file = new File([blob], card.photo, { type });
-          await loadFile(file, savedGuide(card), card.photo);
+            : /\.png$/i.test(photoName) ? "image/png"
+              : /\.webp$/i.test(photoName) ? "image/webp" : "image/jpeg";
+          const file = new File([blob], photoName, { type });
+          const savedName = publicCard ? (card.reuse_photo || "") : (card.photo || "");
+          await loadFile(file, savedGuide(card), savedName);
           return;
         }
       }
@@ -6537,6 +6557,8 @@
   });
   draw();
   renderPanel();
-  const savedCard = new URLSearchParams(window.location.search).get("card");
-  if (savedCard) loadSavedCard(savedCard);
+  const query = new URLSearchParams(window.location.search);
+  const savedCard = query.get("card");
+  const savedOwner = query.get("owner") || "";
+  if (savedCard) loadSavedCard(savedCard, savedOwner);
 })();

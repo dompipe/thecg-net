@@ -105,6 +105,8 @@ Pages return HTML. API routes return JSON unless noted:
 - `POST /api/grade` - grade from measured sides using a scale and profile.
 - `GET /api/quota`, `POST /api/usage/time` - daily grading time and pass status.
 - `GET /api/photos`, `GET /my-photo/<filename>`, `GET /trade/photo/...` - photos.
+- `GET /api/trade/card/<owner key>/<card id>` - grader fields, guide and photo URL of one
+  visible for-sale card, for the **Put in grader** button on Trade, Search and the card page.
 - `GET/POST /api/list`, `DELETE /api/list/<id>`, `DELETE /api/card/photo/<id>`,
   `DELETE /api/photo/<filename>`, `GET /api/slab-lookup`, `GET /api/users`, `GET /api/chat/<key>`.
   My list has card check boxes with action buttons to put cards for sale or take them

@@ -17,7 +17,8 @@
 {% include "_nav.html" %}
 
 <main class="daily-main trade-main card-detail-main">
-  <p class="tiny"><a href="/search">← Back to card search</a></p>
+  <p class="tiny detail-back"><a href="/search">← Back to card search</a>
+    <a class="btn subtle btn-sm" href="/?card={{ card.id }}{% if not is_self %}&amp;owner={{ owner_key }}{% endif %}">Put in grader</a></p>
   {% if notice %}<p class="alert-box warn trade-notice">{{ notice }}</p>{% endif %}
 
   <div class="detail-head">

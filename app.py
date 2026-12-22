@@ -17,6 +17,7 @@ from urllib.parse import quote, urlencode
 
 from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
                    send_from_directory, session)
+from werkzeug.exceptions import NotFound
 
 def _load_env_file() -> str:
     """Load ``site.env`` (beside app.py or in deploy/) without overriding env vars."""
@@ -2066,6 +2067,25 @@ def card_detail_page(owner_key, item_id):
                            buy_url="/pay/card/%s/%s" % (owner_key, card.get("id") or ""),
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
                            **paypal_fields)
+
+
+@app.get("/api/trade/card/<owner_key>/<item_id>")
+def trade_card_json(owner_key, item_id):
+    """Grader fields of one visible card, so a seller card can go back in the grader."""
+    user = _page_user()
+    try:
+        _profile, card, _my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    except NotFound:
+        return jsonify({"error": "card not found"}), 404
+    photo_url = _card_photo_url(card, owner_key, is_self)
+    out = {key: card.get(key) for key in (
+        "id", "name", "number", "year", "maker", "set", "release", "scale", "game",
+        "side", "guide")}
+    out["photo_url"] = photo_url
+    # Only the owner's own stored photo can keep its file name; a seller photo
+    # is copied into this account when the card is graded.
+    out["reuse_photo"] = str(card.get("photo") or "") if (is_self and photo_url) else ""
+    return jsonify({"ok": True, "card": out})
 
 
 @app.post("/api/card/details/<item_id>")
