@@ -203,10 +203,11 @@ without real keys.
 
 Data is stored as small files under `CARDER_DATA` (default `data/`):
 accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
-chat, analytics, presence and paid or pending form fills. Each signed-in account gets 45 free grading
-minutes per UTC day, then a $15 pass gives 30 days of unlimited grading and
-selling (one active pass per account; buying again extends it). Accounts in
-`UNLIMITED_EMAILS` in `grader/usage.py` have no limit.
+chat, analytics, presence and paid or pending form fills. Each signed-in account
+and each visitor gets 5 free cards per UTC day (one card is one photo; the same
+photo sent again does not use another free card), then a $15 pass gives 30 days
+of unlimited grading and selling (one active pass per account; buying again
+extends it). Accounts in `UNLIMITED_EMAILS` in `grader/usage.py` have no limit.
 
 ## Tools
 

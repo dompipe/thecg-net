@@ -118,22 +118,21 @@
 
     <article class="step-card">
       <span class="step-num">8</span>
-      <h3>Grading time and price</h3>
-      <p>Each account and each visitor gets <b>{{ free_grading_minutes }} free minutes each day</b> (UTC). A live
-         counter in the top bar shows the time left today. It runs down while the
-         camera is open, while you use the centering tool, and while a grade loads.
-         The server also counts the time it spends grading a photo, reading a card or
-         building a grade. It works like an alarm clock and rings when the time is
-         used. After that, grading stops until the next day unless you
-         have a pass. A visitor's cards and photos are kept in the visitor archive
-         until they sign in and pay; the pass then moves them into the account.
+      <h3>Free cards and price</h3>
+      <p>Each account and each visitor gets <b>{{ free_cards }} free cards each day</b>
+         (UTC). A live counter in the top bar shows the cards left today. Each new
+         photo you grade uses one free card. If you send the same photo again, it
+         does not use another free card. When the {{ free_cards }} free cards for that
+         day are used, grading stops until the next day unless you have a pass. A
+         visitor's cards and photos are kept in the visitor archive until they sign in
+         and pay; the pass then moves them into the account.
          <b>${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
          unlimited grading and selling</b>, and buying again while a pass is active adds
          {{ grading_pass_days }} days to its end. The pass also includes selling: no
          pass popup when you list a card. The same pass lets you buy in the Shopify
          shop on this site. Buying on the Trade page is free for signed-in members.
-         No tokens. For ${{ grading_pass_price }} you get unlimited time on the
-         site, every day, for {{ grading_pass_days }} days.</p>
+         No tokens. For ${{ grading_pass_price }} you get unlimited cards every day,
+         for {{ grading_pass_days }} days.</p>
     </article>
 
     <article class="step-card">

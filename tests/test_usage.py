@@ -1,4 +1,4 @@
-"""Tests for daily grading minutes, 30-day month passes, seller grading, and photos."""
+"""Tests for daily free cards, 30-day month passes, seller grading, and photos."""
 
 import io
 import os
@@ -28,28 +28,37 @@ class UsageTest(unittest.TestCase):
         else:
             os.environ["CARDER_DATA"] = old
 
-    def test_free_minutes_are_45_a_day_and_reset_the_next_day(self):
+    def test_free_cards_are_5_a_day_and_reset_the_next_day(self):
         user = {"id": "u1", "email": "u1@example.com"}
         dec = datetime(2026, 12, 10, 23, 50, tzinfo=timezone.utc)
-        self.assertEqual(usage.FREE_SECONDS, 45 * 60)
+        self.assertEqual(usage.FREE_CARDS, 5)
         self.assertTrue(usage.allowed(user, now=dec))
-        usage.charge(user, usage.FREE_SECONDS, now=dec)
+        self.assertEqual(usage.status(user, now=dec)["remaining_cards"], 5)
+        for n in range(5):
+            usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
-        self.assertEqual(usage.status(user, now=dec)["remaining_seconds"], 0.0)
+        self.assertEqual(usage.status(user, now=dec)["remaining_cards"], 0)
+        self.assertEqual(usage.status(user, now=dec)["cards_used"], 5)
+        # A sixth new photo is refused; the same photo again is free.
+        self.assertFalse(usage.photo_allowed(user, "photo-new", now=dec))
+        self.assertTrue(usage.photo_allowed(user, "photo3", now=dec))
+        usage.charge_card(user, "photo3", now=dec)
+        self.assertEqual(usage.status(user, now=dec)["cards_used"], 5)
 
         next_day = dec + timedelta(minutes=20)
         self.assertTrue(usage.allowed(user, now=next_day))
         status = usage.status(user, now=next_day)
-        self.assertEqual(status["used_seconds"], 0.0)
-        self.assertEqual(status["free_left_seconds"], usage.FREE_SECONDS)
+        self.assertEqual(status["cards_used"], 0)
+        self.assertEqual(status["remaining_cards"], usage.FREE_CARDS)
         self.assertNotEqual(status["day"], dec.strftime("%Y-%m-%d"))
 
-    def test_15_dollars_gives_30_days_of_grading_and_selling(self):
+    def test_15_dollars_gives_30_days_of_unlimited_grading_and_selling(self):
         from grader import sellers
 
         user = {"id": "u1", "email": "u1@example.com"}
         dec = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
-        usage.charge(user, usage.FREE_SECONDS, now=dec)
+        for n in range(5):
+            usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
         self.assertFalse(sellers.is_paid(user, now=dec))
         self.assertEqual(usage.PASS_PRICE_USD, 15)
@@ -60,13 +69,12 @@ class UsageTest(unittest.TestCase):
         self.assertTrue(status["pass_active"])
         self.assertEqual(status["unlimited_reason"], "pass")
         self.assertEqual(status["pass_days_left"], 30)
-        self.assertIsNone(status["remaining_seconds"])
+        self.assertIsNone(status["remaining_cards"])
         # The same pass includes selling.
         self.assertTrue(sellers.is_paid(user, now=dec))
         self.assertTrue(sellers.status(user, now=dec)["plan_active"])
         self.assertTrue(usage.allowed(user, now=dec + timedelta(days=29, hours=23)))
-        usage.charge(user, 5000, now=dec + timedelta(days=1))
-        self.assertEqual(usage.status(user, now=dec + timedelta(days=2))["used_seconds"], 0.0)
+        self.assertTrue(usage.photo_allowed(user, "new-photo", now=dec + timedelta(days=1)))
 
         after = dec + timedelta(days=30, minutes=1)
         status = usage.status(user, now=after)
@@ -74,7 +82,7 @@ class UsageTest(unittest.TestCase):
         self.assertFalse(status["pass_active"])
         self.assertFalse(sellers.is_paid(user, now=after))
         self.assertEqual(status["unlimited_reason"], "")
-        self.assertEqual(status["free_left_seconds"], usage.FREE_SECONDS)
+        self.assertEqual(status["free_cards"], usage.FREE_CARDS)
         self.assertTrue(usage.allowed(user, now=after))
 
     def test_buying_again_while_a_pass_is_active_adds_30_days(self):
@@ -94,28 +102,27 @@ class UsageTest(unittest.TestCase):
         usage.credit_pass(user, now=expired)
         self.assertEqual(usage.status(user, now=expired)["pass_until"], "2027-03-12T12:00:00Z")
 
-    def test_legacy_paid_minutes_stay_after_a_new_day(self):
+    def test_legacy_paid_minutes_stay_without_a_card_limit_change(self):
         user = {"id": "u3", "email": "u3@example.com"}
         dec = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
         usage.credit_user(user, 120)
-        usage.charge(user, usage.FREE_SECONDS, now=dec)
         self.assertEqual(usage.status(user, now=dec)["paid_seconds"], 120.0)
-        usage.charge(user, 60, now=dec)
-        self.assertEqual(usage.status(user, now=dec)["paid_seconds"], 60.0)
         jan = datetime(2027, 1, 2, 12, 0, tzinfo=timezone.utc)
         status = usage.status(user, now=jan)
-        self.assertEqual(status["used_seconds"], 0.0)
-        self.assertEqual(status["free_left_seconds"], usage.FREE_SECONDS)
-        self.assertEqual(status["paid_seconds"], 60.0)
+        self.assertEqual(status["cards_used"], 0)
+        self.assertEqual(status["remaining_cards"], usage.FREE_CARDS)
+        self.assertEqual(status["paid_seconds"], 120.0)
 
     def test_owner_is_unlimited(self):
         from grader import sellers
 
         user = {"id": "owner", "email": "baboonxiv@gmail.com"}
         self.assertTrue(usage.status(user)["unlimited"])
-        usage.charge(user, 1e9)
+        for n in range(20):
+            usage.charge_card(user, "photo%d" % n)
         self.assertTrue(usage.allowed(user))
-        self.assertIsNone(usage.status(user)["remaining_seconds"])
+        self.assertTrue(usage.photo_allowed(user, "another-photo"))
+        self.assertIsNone(usage.status(user)["remaining_cards"])
         self.assertTrue(sellers.is_paid(user))
         owner_status = sellers.status(user)
         self.assertTrue(owner_status["owner"])
@@ -127,7 +134,8 @@ class UsageTest(unittest.TestCase):
 
         user = {"id": "seller1", "email": "seller1@example.com"}
         dec = datetime(2026, 12, 10, tzinfo=timezone.utc)
-        usage.charge(user, usage.FREE_SECONDS, now=dec)
+        for n in range(5):
+            usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
         status = usage.status(user, now=dec)
         self.assertFalse(status["seller_paid"])
@@ -139,22 +147,21 @@ class UsageTest(unittest.TestCase):
         self.assertTrue(status["seller_paid"])
         self.assertTrue(status["seller_included"])
         self.assertEqual(status["unlimited_reason"], "seller")
-        self.assertIsNone(status["remaining_seconds"])
+        self.assertIsNone(status["remaining_cards"])
         self.assertTrue(usage.allowed(user, now=dec))
-        usage.charge(user, 5000, now=dec)
-        self.assertEqual(usage.status(user, now=dec)["paid_seconds"], 0.0)
+        self.assertTrue(usage.photo_allowed(user, "extra-photo", now=dec))
 
         jan = datetime(2027, 1, 2, tzinfo=timezone.utc)
         status = usage.status(user, now=jan)
         self.assertFalse(status["unlimited"])
         self.assertFalse(status["seller_paid"])
         self.assertEqual(status["unlimited_reason"], "")
-        self.assertEqual(status["free_left_seconds"], usage.FREE_SECONDS)
+        self.assertEqual(status["remaining_cards"], usage.FREE_CARDS)
         self.assertTrue(usage.allowed(user, now=jan))
 
     def test_add_pass_tool_adds_days_to_the_account(self):
         user = {"id": "tool-user", "email": "tool@example.com"}
-        usage.charge(user, 60)
+        usage.charge_card(user, "photo1")
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         result = subprocess.run(
             [sys.executable, os.path.join(root, "tools", "add_pass.py"),

@@ -593,7 +593,7 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(status["unlimited_reason"], "pass")
         self.assertEqual(status["pass_days_left"], usage.PASS_DAYS)
         self.assertEqual(usage.PASS_DAYS, 30)
-        self.assertIsNone(status["remaining_seconds"])
+        self.assertIsNone(status["remaining_cards"])
         # The same payment unlocks selling.
         self.assertTrue(sellers.is_paid(self.bob))
         self.assertTrue(sellers.status(self.bob)["plan_active"])
@@ -629,7 +629,7 @@ class TradeTest(unittest.TestCase):
             for text in ("Pay $15 for one month of grading, selling and the shop",
                          "30 days of grading, selling on Trade and buying in the Shopify shop",
                          "one pass for all of them, not separate fees",
-                         "No tokens. For $15 you get unlimited time on the site, every day, for 30 days.",
+                         "No tokens. For $15 you get unlimited cards every day, for 30 days.",
                          "Included in the month pass",
                          "site-footer", "/login?next=/paypal/pass",
                          "Sign in with Google first"):
@@ -1034,13 +1034,13 @@ class TradeTest(unittest.TestCase):
         anon = self.client_for()
         terms = " ".join(anon.get("/terms").get_data(as_text=True).split())
         self.assertIn('id="photo-permission"', terms)
-        self.assertIn("45 free minutes", terms)
+        self.assertIn("5 free cards", terms)
         self.assertIn("$15 and gives 30 days of unlimited grading and selling", terms)
         self.assertIn('href="/pay"', terms)
         self.assertIn("opens a PayPal payment page", terms)
-        self.assertIn("A live counter in the top bar shows the time left today", terms)
-        self.assertIn("while the camera is open, while you use the centering tool", terms)
-        self.assertIn("works like an alarm clock and rings when the free time is used", terms)
+        self.assertIn("A live counter in the top bar shows the cards left today", terms)
+        self.assertIn("Each new photo you grade uses one free card", terms)
+        self.assertIn("If you send the same photo again, it does not use another free card", terms)
         for text in ("Your photo permission", "You keep whatever ownership and copyright you have",
                      "does not transfer ownership of your photo",
                      "limited, non-exclusive, royalty-free, worldwide license",
@@ -1067,10 +1067,10 @@ class TradeTest(unittest.TestCase):
             self.assertIn(text, terms)
 
         privacy = " ".join(anon.get("/privacy").get_data(as_text=True).split())
-        self.assertIn("45 free minutes each day", privacy)
+        self.assertIn("5 free cards each day", privacy)
         self.assertIn("$15 for 30 days of grading and selling", privacy)
         self.assertIn("Month pass and payment records", privacy)
-        self.assertIn("camera time, centering-tool time and grading load time", privacy)
+        self.assertIn("content hashes of the photos you graded that day", privacy)
         self.assertIn("you go to PayPal's payment page", privacy)
         self.assertIn('id="photo-permission"', privacy)
         for text in ("Your photo and permission",

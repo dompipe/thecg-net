@@ -82,28 +82,26 @@ def _merge_usage(source_id: str, target_id: str, email: str) -> None:
     source_day = str(source.get("day") or "")
     target_day = str(target.get("day") or "")
 
-    def _used(data: dict, day: str) -> float:
-        if day != today:
-            return 0.0
-        try:
-            return max(0.0, float(data.get("used_seconds") or 0.0))
-        except (TypeError, ValueError):
-            return 0.0
+    def _cards(data: dict, day: str) -> list:
+        if day != today or not isinstance(data.get("cards"), list):
+            return []
+        return [str(item) for item in data["cards"] if isinstance(item, str) and item]
 
-    def _paid(data: dict) -> float:
-        try:
-            return max(0.0, float(data.get("paid_seconds") or 0.0))
-        except (TypeError, ValueError):
-            return 0.0
-
-    used = min(float(usage.FREE_SECONDS), _used(source, source_day) + _used(target, target_day))
-    paid = _paid(source) + _paid(target)
+    cards = []
+    for item in _cards(source, source_day) + _cards(target, target_day):
+        if item not in cards and len(cards) < usage.FREE_CARDS:
+            cards.append(item)
+    try:
+        paid = max(0.0, float(source.get("paid_seconds") or 0.0)) + max(
+            0.0, float(target.get("paid_seconds") or 0.0))
+    except (TypeError, ValueError):
+        paid = 0.0
     ends = [value for value in (usage._parse_until(source.get("pass_until")),
                                 usage._parse_until(target.get("pass_until"))) if value]
     pass_until = usage._until_text(max(ends)) if ends else ""
     data = {
         "day": today,
-        "used_seconds": used,
+        "cards": cards,
         "paid_seconds": paid,
         "pass_until": pass_until,
         "email": email or str(target.get("email") or source.get("email") or ""),

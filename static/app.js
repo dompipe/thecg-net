@@ -493,28 +493,41 @@
   }
 
   function renderTimedQuota(q, el, camEl, force) {
-    const left = Math.max(0, quotaClock.remaining);
+    const free = Number(q.free_cards) || 5;
+    const left = q.cards_left != null ? Math.max(0, Number(q.cards_left) || 0)
+      : Math.max(0, Number(q.remaining_cards) || 0);
     const { price, days } = quotaPassTerms(q);
-    const freeMins = Math.round((Number(q.free_seconds) || 2700) / 60);
-    const running = quotaTickActive() && left > 0;
-    const low = left > 0 && left <= 60;
-    const ringing = left <= 0 && quotaRinging();
-    const key = `l|${quotaClockText(left)}|${left <= 0 ? 1 : 0}|${running ? 1 : 0}|${low ? 1 : 0}|${ringing ? 1 : 0}|${price}|${days}|${freeMins}`;
+    const key = `c|${left}|${free}|${price}|${days}`;
     if (!force && key === quotaClock.renderKey) return;
     quotaClock.renderKey = key;
     el.classList.remove("quota-empty", "running", "low", "ringing");
-    const tip = `${freeMins} free minutes each day (UTC). $${price} gives you ${days} days of grading and selling. `
-      + "The counter runs down while the camera is open, while you use the centering tool, and while a grade loads.";
-    paintTimedCam(camEl, left, tip, running, low);
-    if (left <= 0) {
-      renderOutOfTime(el, q, ringing, price, days, freeMins, tip);
-      return;
-    }
+    const tip = `${left} of ${free} free cards left today (UTC). `
+      + `$${price} gives you ${days} days of unlimited grading and selling. `
+      + "The same photo sent again does not use another free card.";
     el.textContent = "";
-    el.appendChild(alarmFace(quotaClockText(left), "left today"));
+    el.appendChild(document.createTextNode(`${left} of ${free} cards left today`));
+    if (left <= 0) {
+      el.classList.add("quota-empty");
+      const paypal = !!window.PAYPAL_READY;
+      const pay = paypal ? "/paypal/pass" : (q.pay_url || window.PAY_URL || "");
+      if (pay) {
+        el.appendChild(document.createTextNode(" · "));
+        const a = document.createElement("a");
+        a.href = pay;
+        if (!paypal) { a.target = "_blank"; a.rel = "noopener"; }
+        a.textContent = (q.guest && paypal)
+          ? `Sign in and pay $${price} for ${days} days`
+          : `Get ${days} days for $${price}`;
+        el.appendChild(a);
+      }
+    }
     el.title = tip;
-    if (running) el.classList.add("running");
-    if (low) el.classList.add("low");
+    if (camEl) {
+      camEl.textContent = `${left} of ${free} cards left today`;
+      camEl.title = tip;
+      camEl.classList.remove("quota-empty", "running", "low", "ringing");
+      if (left <= 0) camEl.classList.add("quota-empty");
+    }
   }
 
   function renderQuota(force = false) {
@@ -536,87 +549,56 @@
       toast(`Your store seat has no paid month. Pay $${price} for ${days} days to grade and sell again.`);
       return;
     }
-    const freeMins = Math.round((Number(q.free_seconds) || 2700) / 60);
+    const free = Number(q.free_cards) || 5;
     const price = q.pass_price != null ? q.pass_price : 15;
     const days = Math.round(Number(q.pass_days) || 30);
     if (q.guest) {
-      toast(`Your ${freeMins} free minutes today are used. Sign in and pay $${price} for ${days} days of grading and selling. `
+      toast(`You used your ${free} free cards today. Sign in and pay $${price} for ${days} days of grading and selling. `
         + "Your cards and photos are kept for you.");
       return;
     }
-    toast(`Your ${freeMins} free minutes today are used. $${price} gives you ${days} days of grading and selling. `
-      + "Free time starts again tomorrow (UTC).");
+    toast(`You used your ${free} free cards today. $${price} gives you ${days} days of grading and selling. `
+      + "Free cards start again tomorrow (UTC).");
   }
 
   function handleQuotaEmpty() {
     const q = window.QUOTA;
-    if (!q || q.unlimited || quotaClock.remaining > 0) return;
-    if (q.seat_blocked) { renderQuota(true); return; }
+    if (!q || q.unlimited || q.seat_blocked) { renderQuota(true); return; }
+    if ((Number(q.cards_left != null ? q.cards_left : q.remaining_cards) || 0) > 0) return;
     const first = !quotaClock.emptyAnnounced;
     quotaClock.emptyAnnounced = true;
-    quotaClock.wasPositive = false;
     if (quotaClock.nativeStop) quotaClock.nativeStop();
     if (quotaClock.cameraActive) closeCamera();
     quotaClock.centeringUntil = 0;
     renderQuota(true);
-    flushUsage(true);
-    if (first) {
-      startAlarmRing();
-      announceQuotaOut();
-    }
+    if (first) announceQuotaOut();
   }
 
   function syncQuota(q) {
     if (!q) return;
-    const previous = quotaClock.quota;
-    const dayChanged = !!(previous && previous.day && q.day && previous.day !== q.day);
     quotaClock.quota = q;
     window.QUOTA = q;
     quotaClock.lastSync = Date.now();
-    if (dayChanged) {
-      // Yesterday's unsent seconds are not charged to the new UTC day.
-      silenceAlarm();
-      quotaClock.owed = 0;
-      quotaClock.retryAt = 0;
-      quotaClock.wasPositive = false;
-      quotaClock.emptyAnnounced = false;
-    }
     if (q.seat_blocked) {
-      silenceAlarm();
       if (quotaClock.cameraActive) closeCamera();
-      quotaClock.centeringUntil = 0;
-      quotaClock.remaining = 0;
-      quotaClock.owed = 0;
       quotaClock.wasPositive = false;
       quotaClock.emptyAnnounced = true;
       renderQuota(true);
       return;
     }
-    const wasPositive = quotaClock.wasPositive;
     if (q.unlimited) {
-      silenceAlarm();
-      quotaClock.remaining = 0;
-      quotaClock.owed = 0;
       quotaClock.wasPositive = true;
       quotaClock.emptyAnnounced = false;
       renderQuota(true);
       return;
     }
-    const serverLeft = Math.max(0, Number(q.remaining_seconds) || 0);
-    const target = Math.max(0, serverLeft - quotaClock.owed);
-    quotaClock.remaining = (quotaClock.gradingInflight > 0 && wasPositive)
-      ? Math.min(quotaClock.remaining, target)
-      : target;
-    const positive = quotaClock.remaining > 0;
+    const left = Number(q.cards_left != null ? q.cards_left : q.remaining_cards) || 0;
+    const positive = left > 0;
+    const wasPositive = quotaClock.wasPositive;
     quotaClock.wasPositive = positive;
-    if (positive) {
-      silenceAlarm();
-      quotaClock.emptyAnnounced = false;
-    }
+    if (positive) quotaClock.emptyAnnounced = false;
     renderQuota(true);
-    if (!positive && wasPositive && !quotaClock.emptyAnnounced) {
-      handleQuotaEmpty();
-    }
+    if (!positive && wasPositive) handleQuotaEmpty();
   }
 
   async function refreshQuota() {
@@ -661,6 +643,8 @@
   }
 
   function flushUsage(force = false, useBeacon = false) {
+    quotaClock.owed = 0;
+    return;
     if (quotaClock.owed < 0.05) return;
     if (!window.QUOTA || window.QUOTA.unlimited || window.QUOTA.seat_blocked) {
       quotaClock.owed = 0;
@@ -731,42 +715,7 @@
   }
 
   function quotaTick() {
-    const now = performance.now();
-    const last = quotaClock.lastTickAt;
-    quotaClock.lastTickAt = now;
-    const dt = last ? Math.min(QUOTA_TICK_CAP_SECONDS, Math.max(0, (now - last) / 1000)) : 0;
-    if (!window.QUOTA || window.QUOTA.unlimited || window.QUOTA.seat_blocked) return;
-    const camera = quotaClock.cameraActive;
-    const centering = now < quotaClock.centeringUntil;
-    const requestLoading = quotaClock.gradingInflight > 0;
-    const prepLoading = !requestLoading && state.busy > 0;
-    const grading = requestLoading || prepLoading;
-    const clientActive = camera || centering;
-    const active = clientActive || grading;
-    if (active && quotaClock.remaining > 0 && dt > 0) {
-      quotaClock.remaining = Math.max(0, quotaClock.remaining - dt);
-      if (requestLoading) {
-        // Wall time for the load is added once when the last request finishes.
-      } else if (clientActive) {
-        quotaClock.owed += dt;
-        quotaClock.source = camera ? "camera" : "centering";
-      } else if (prepLoading) {
-        quotaClock.owed += dt;
-        quotaClock.source = "load";
-      }
-    }
-    if (quotaClock.remaining <= 0 && quotaClock.wasPositive) {
-      if (clientActive || (!grading && !quotaClock.emptyAnnounced)) {
-        handleQuotaEmpty();
-        return;
-      }
-    }
     renderQuota(false);
-    if (quotaClock.owed >= QUOTA_FLUSH_SECONDS) {
-      flushUsage(false);
-    } else if (!active && quotaClock.owed >= 0.1) {
-      flushUsage(false);
-    }
   }
 
   function quotaAllowsUse() {
@@ -776,7 +725,8 @@
       announceQuotaOut();
       return false;
     }
-    if (quotaClock.remaining > 0) return true;
+    const left = Number(q.cards_left != null ? q.cards_left : q.remaining_cards) || 0;
+    if (left > 0) return true;
     announceQuotaOut();
     return false;
   }
@@ -4174,7 +4124,7 @@
     state.drag = null;
     canvas.classList.remove("panning");
     if (wasFrame) {
-      if (quotaClock.remaining > 0 || !window.QUOTA || window.QUOTA.unlimited) {
+      if (!window.QUOTA || window.QUOTA.unlimited || (Number(window.QUOTA.cards_left) || 0) > 0) {
         quotaClock.centeringUntil = performance.now() + CENTERING_IDLE_MS;
       }
       scheduleGrade(0);

@@ -233,10 +233,9 @@ def _month_label(month: str) -> str:
 
 @app.context_processor
 def _grading_pricing():
-    """Shared price and free-time values for every template."""
-    free_minutes = usage.FREE_SECONDS // 60
+    """Shared price and free-card values for every template."""
     return {
-        "free_grading_minutes": free_minutes,
+        "free_cards": usage.FREE_CARDS,
         "grading_pass_days": usage.PASS_DAYS,
         "grading_pass_price": usage.PASS_PRICE_USD,
     }
@@ -375,8 +374,8 @@ def _quota(user) -> dict:
     data["seat_pay_url"] = ("/paypal/seat/" + seat["key"]) if seat else ""
     data["store_banner_url"] = ("/banner/" + store["invite"]) if store else ""
     if seat:
-        data["remaining_seconds"] = 0.0
-        data["free_left_seconds"] = 0.0
+        data["cards_left"] = 0
+        data["remaining_cards"] = 0
     return data
 
 
@@ -394,12 +393,12 @@ def _seat_block_reply(quota: dict, error: str):
     }), 402
 
 
-def _minutes_used_reply(user, quota: dict):
-    """402 answer when the day's free grading minutes are gone."""
-    values = (usage.FREE_SECONDS // 60, usage.PASS_PRICE_USD, usage.PASS_DAYS)
+def _cards_used_reply(user, quota: dict):
+    """402 answer when the day's free cards are used."""
+    values = (usage.FREE_CARDS, usage.PASS_PRICE_USD, usage.PASS_DAYS)
     if visitors.is_guest(user):
         return jsonify({
-            "error": "Your %d free minutes today are used. Sign in and pay $%d for %d days of grading "
+            "error": "You used your %d free cards today. Sign in and pay $%d for %d days of grading "
                      "and selling. Your cards and photos are kept for you until then." % values,
             "guest": True,
             "quota": quota,
@@ -407,8 +406,8 @@ def _minutes_used_reply(user, quota: dict):
             "pay_url": quota["pay_url"],
         }), 402
     return jsonify({
-        "error": "Your %d free minutes today are used. $%d gives you %d days of grading and selling. "
-                 "Free time starts again tomorrow (UTC)." % values,
+        "error": "You used your %d free cards today. $%d gives you %d days of grading and selling. "
+                 "Free cards start again tomorrow (UTC)." % values,
         "signed_in": True,
         "quota": quota,
         "pay_url": quota["pay_url"],
@@ -421,9 +420,9 @@ def _quota_block(user):
     blocked = _seat_block_reply(quota, SEAT_BLOCK_GRADE)
     if blocked:
         return blocked
-    if quota["unlimited"] or (quota["remaining_seconds"] or 0) > 0:
+    if quota["unlimited"] or (quota["remaining_cards"] or 0) > 0:
         return None
-    return _minutes_used_reply(user, quota)
+    return _cards_used_reply(user, quota)
 
 
 def _grading_refusal():
@@ -1547,11 +1546,11 @@ def quota_status():
 
 @app.post("/api/usage/time")
 def usage_time():
-    """Add the seconds the page spent in the camera or the centering tool."""
+    """Old time counter endpoint: time is not limited now, so no card is used."""
     user, refused = _grading_refusal()
     if refused:
         return refused
-    blocked = _quota_block(user)
+    blocked = _seat_block_reply(_quota(user), SEAT_BLOCK_GRADE)
     if blocked:
         return blocked
 
@@ -1567,7 +1566,7 @@ def usage_time():
     source = str(payload.get("source") or "")
     if source not in ("camera", "centering", "load"):
         return jsonify({"error": "source must be camera, centering or load"}), 400
-    return jsonify({"ok": True, "quota": usage.charge(user, seconds)})
+    return jsonify({"ok": True, "quota": _quota(user)})
 
 
 def _json_payload() -> dict | None:
@@ -1709,11 +1708,12 @@ def _analyse_result(inputs: dict):
 
 @app.post("/api/analyze")
 def analyze():
-    """Grade one photo and charge the time spent."""
+    """Grade one photo. A new photo uses one free card; a repeated photo is free."""
     user, refused = _grading_refusal()
     if refused:
         return refused
-    blocked = _quota_block(user)
+    quota = _quota(user)
+    blocked = _seat_block_reply(quota, SEAT_BLOCK_GRADE)
     if blocked:
         return blocked
     started = time.monotonic()
@@ -1723,9 +1723,13 @@ def analyze():
     inputs, error = _analyze_inputs(user, payload)
     if error:
         return error
+    photo_hash = pictures.digest(inputs["raw"])
+    if not usage.photo_allowed(user, photo_hash):
+        return _cards_used_reply(user, quota)
     status, body = _analyse_result(inputs)
     elapsed = max(0.0, time.monotonic() - started)
-    usage.charge(user, elapsed)
+    if status == 200:
+        usage.charge_card(user, photo_hash)
     body["quota"] = _quota(user)
     body["charged_seconds"] = round(elapsed, 3)
     if status == 200:
@@ -1773,7 +1777,7 @@ def identify_card():
     user, refused = _grading_refusal()
     if refused:
         return refused
-    blocked = _quota_block(user)
+    blocked = _seat_block_reply(_quota(user), SEAT_BLOCK_GRADE)
     if blocked:
         return blocked
     started = time.monotonic()
@@ -1791,7 +1795,6 @@ def identify_card():
     except identify.IdentifyError as exc:
         status, found = 422, {"error": _source_error_text(exc)}
     elapsed = max(0.0, time.monotonic() - started)
-    usage.charge(user, elapsed)
     found["quota"] = _quota(user)
     found["charged_seconds"] = round(elapsed, 3)
     return jsonify(found), status
@@ -1819,7 +1822,7 @@ def grade():
     user, refused = _grading_refusal()
     if refused:
         return refused
-    blocked = _quota_block(user)
+    blocked = _seat_block_reply(_quota(user), SEAT_BLOCK_GRADE)
     if blocked:
         return blocked
 
@@ -1834,7 +1837,6 @@ def grade():
     except ValueError as exc:
         status, result = 422, {"error": str(exc)}
     elapsed = max(0.0, time.monotonic() - started)
-    usage.charge(user, elapsed)
     result["quota"] = _quota(user)
     result["charged_seconds"] = round(elapsed, 3)
     return jsonify(result), status

@@ -199,13 +199,13 @@ class MakeoverTest(unittest.TestCase):
     def test_guide_page_explains_the_site_and_grading_price(self):
         html = self.client_for().get("/guide").get_data(as_text=True)
         plain = " ".join(html.split())
-        for text in ("How to use TCG Card Grader", "45 free minutes each day",
+        for text in ("How to use TCG Card Grader", "5 free cards each day",
                      "$15 gives you 30 days of unlimited grading and selling",
                      "$15 month pass", "gives you 30 days of unlimited grading and selling",
-                     "A live counter in the top bar shows the time left today",
-                     "while the camera is open, while you use the centering tool, and while a grade loads",
-                     "works like an alarm clock and rings when the time is used",
-                     "No tokens. For $15 you get unlimited time on the site, every day, for 30 days.",
+                     "A live counter in the top bar shows the cards left today",
+                     "Each new photo you grade uses one free card",
+                     "If you send the same photo again, it does not use another free card",
+                     "No tokens. For $15 you get unlimited cards every day, for 30 days.",
                      "PayPal Purchase Protection"):
             self.assertIn(text, plain, text)
         for text in ("not exact", "site-footer", "site-nav"):
@@ -220,11 +220,11 @@ class MakeoverTest(unittest.TestCase):
         alice = self.client_for(self.alice)
         html = alice.get("/dashboard").get_data(as_text=True)
         for text in ("Welcome back, Alice", "Dashboard Card", "Saved cards", "For sale now",
-                     "Your account", "Seller account", "Grading time", "Saved search settings",
+                     "Your account", "Seller account", "Free cards today", "Saved search settings",
                      "Your recent cards", "Your recent sales", "Your recent purchases",
-                     "Not active", "45 free minutes each day",
+                     "Not active", "5 free cards each day",
                      "$15 gives you 30 days of unlimited grading and selling", "Get 30 days for $15",
-                     "No tokens. For $15 you get unlimited time on the site, every day, for 30 days.",
+                     "No tokens. For $15 you get unlimited cards every day, for 30 days.",
                      "site-footer"):
             self.assertIn(text, html)
         sellers.mark_paid_key(self.alice_key, "PAIDORDER")

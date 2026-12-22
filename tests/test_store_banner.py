@@ -531,7 +531,7 @@ class StoreBannerTest(unittest.TestCase):
             self.assertTrue(body["seat_blocked"], path)
             self.assertEqual(body["pay_url"], "/paypal/seat/" + self.bob_key, path)
             self.assertIn("Pay $15 for 30 days", body["error"], path)
-        # No free minutes and no open listing for an unpaid seat.
+        # No free cards and no open listing for an unpaid seat.
         card = self.add_card(self.bob)
         res = bob.post("/api/sell/%s" % card["id"], json={"for_sale": True})
         self.assertEqual(res.status_code, 402)
@@ -604,7 +604,7 @@ class StoreBannerTest(unittest.TestCase):
         target.write_text(json.dumps(data), encoding="utf-8")
         quota = bob.get("/api/quota").get_json()["quota"]
         self.assertTrue(quota["seat_blocked"])
-        self.assertEqual(quota["remaining_seconds"], 0.0)
+        self.assertEqual(quota["remaining_cards"], 0)
         self.assertEqual(bob.post("/api/analyze", json={}).status_code, 402)
         res = bob.post("/api/card/details/%s" % card["id"], json={"price": "1.00"})
         self.assertEqual(res.status_code, 402)

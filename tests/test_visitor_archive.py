@@ -1,6 +1,6 @@
 """Visitors who are not signed in keep a card and photo archive in their browser.
 
-A visitor gets the same free minutes as an account. Their cookie holds a random
+A visitor gets the same free cards as an account. Their cookie holds a random
 hash that names the archive. When they sign in with Google and pay, the photos
 and cards of the archive move into the account.
 """
@@ -54,12 +54,12 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         return raw, saved
 
-    def test_a_visitor_gets_free_minutes_and_keeps_cards_and_photos(self):
+    def test_a_visitor_gets_free_cards_and_keeps_cards_and_photos(self):
         res = self.client.get("/api/quota")
         self.assertEqual(res.status_code, 200)
         quota = res.get_json()["quota"]
         self.assertTrue(quota["guest"])
-        self.assertAlmostEqual(quota["remaining_seconds"], usage.FREE_SECONDS, delta=0.5)
+        self.assertEqual(quota["remaining_cards"], usage.FREE_CARDS)
 
         raw, saved = self.add_guest_card()
         self.assertTrue(visitors.has_archive(self.hash))
@@ -84,12 +84,12 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertEqual(other.get("/api/list").get_json()["cards"], [])
         self.assertEqual(other.get("/my-photo/" + saved.name).status_code, 404)
 
-    def test_when_the_free_minutes_are_up_the_archive_stays_until_payment(self):
+    def test_when_the_free_cards_are_up_the_archive_stays_until_payment(self):
         self.add_guest_card()
-        usage.charge(self.guest, usage.FREE_SECONDS + 1)
-        res = self.client.get("/api/analyze")
-        self.assertEqual(res.status_code, 405)
-        res = self.client.post("/api/grade", json={})
+        for n in range(usage.FREE_CARDS):
+            usage.charge_card(self.guest, "guest-photo-%d" % n)
+        image = "data:image/png;base64," + base64.b64encode(small_png()).decode("ascii")
+        res = self.client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 402)
         body = res.get_json()
         self.assertTrue(body["guest"])

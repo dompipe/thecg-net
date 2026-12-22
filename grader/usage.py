@@ -1,4 +1,10 @@
-"""Each signed-in user's daily grading time and $15 month pass."""
+"""Each signed-in user's daily free cards and $15 month pass.
+
+A signed-in account or a visitor archive may grade a limited number of cards
+each UTC day. One card is one photo. The same photo sent again does not use
+another free card. The $15 month pass makes grading unlimited for 30 days and
+also covers selling on Trade and buying in the Shopify shop on this site.
+"""
 
 from __future__ import annotations
 
@@ -12,12 +18,14 @@ from pathlib import Path
 
 from . import accounts, sellers
 
-FREE_SECONDS = 45 * 60
+FREE_CARDS = 5
 PASS_DAYS = sellers.PLAN_DAYS
 PASS_PRICE_USD = int(float(sellers.PLAN_PRICE_USD))
 UNLIMITED_EMAILS = ("baboonxiv@gmail.com",)
 DAY_SECONDS = 86400
 HEX_KEY_CHARS = 32       # characters in a usage-file hash key
+MAX_CARDS_KEPT = 2000    # photo hashes kept per day
+MAX_HASH_CHARS = 64
 _LOCK = threading.Lock()
 
 
@@ -65,24 +73,35 @@ def path(user_id: str) -> Path:
     return folder() / (key(user_id) + ".json")
 
 
+def _clean_seconds(value) -> float:
+    try:
+        return max(0.0, float(value or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _clean_hash(value) -> str:
+    text = str(value or "").strip().lower()
+    if not text or len(text) > MAX_HASH_CHARS:
+        return ""
+    return text
+
+
 def _clean(data, day: str) -> dict:
     if not isinstance(data, dict):
         data = {}
-    try:
-        paid = max(0.0, float(data.get("paid_seconds") or 0.0))
-    except (TypeError, ValueError):
-        paid = 0.0
-    try:
-        used = max(0.0, float(data.get("used_seconds") or 0.0))
-    except (TypeError, ValueError):
-        used = 0.0
-    if str(data.get("day") or "") != day:
-        used = 0.0
+    same_day = str(data.get("day") or "") == day
+    cards = []
+    if same_day and isinstance(data.get("cards"), list):
+        for item in data["cards"]:
+            text = _clean_hash(item)
+            if text and text not in cards and len(cards) < MAX_CARDS_KEPT:
+                cards.append(text)
     pass_until = _parse_until(data.get("pass_until"))
     return {
         "day": day,
-        "used_seconds": used,
-        "paid_seconds": paid,
+        "cards": cards,
+        "paid_seconds": _clean_seconds(data.get("paid_seconds")),
         "pass_until": _until_text(pass_until) if pass_until else "",
         "email": str(data.get("email") or ""),
     }
@@ -218,7 +237,7 @@ def credit_pass_by_key(user_key: str, days: float | None = None, now=None) -> st
 
 
 def status(user, now=None) -> dict:
-    """Grading-time status of one account."""
+    """Free-card and pass status of one account."""
     now = _as_utc(now)
     day = _day(now)
     owner = is_unlimited(user)
@@ -236,8 +255,8 @@ def status(user, now=None) -> dict:
         reason = "pass"
     else:
         reason = ""
-    free_left = max(0.0, FREE_SECONDS - data["used_seconds"])
-    remaining = free_left + data["paid_seconds"]
+    used = len(data["cards"])
+    left = max(0, FREE_CARDS - used)
     return {
         "unlimited": unlimited,
         "unlimited_reason": reason,
@@ -249,11 +268,11 @@ def status(user, now=None) -> dict:
         "pass_days": PASS_DAYS,
         "pass_price": PASS_PRICE_USD,
         "day": day,
-        "free_seconds": FREE_SECONDS,
-        "used_seconds": round(min(data["used_seconds"], FREE_SECONDS), 1),
-        "free_left_seconds": round(free_left, 1),
+        "free_cards": FREE_CARDS,
+        "cards_used": used,
+        "cards_left": left,
+        "remaining_cards": None if unlimited else left,
         "paid_seconds": round(data["paid_seconds"], 1),
-        "remaining_seconds": None if unlimited else round(remaining, 1),
     }
 
 
@@ -261,34 +280,43 @@ def allowed(user, now=None) -> bool:
     data = status(user, now)
     if data["unlimited"]:
         return True
-    return float(data["remaining_seconds"] or 0.0) > 0.0
+    return int(data["cards_left"] or 0) > 0
 
 
-def _clean_seconds(seconds) -> float:
-    try:
-        return max(0.0, float(seconds or 0.0))
-    except (TypeError, ValueError):
-        return 0.0
+def photo_allowed(user, photo_hash, now=None) -> bool:
+    """True when this photo may be graded now (a repeated photo is always free)."""
+    now = _as_utc(now)
+    digest = _clean_hash(photo_hash)
+    current = status(user, now)
+    if current["unlimited"]:
+        return True
+    if not digest:
+        return int(current["cards_left"] or 0) > 0
+    user_id = str((user or {}).get("id") or "")
+    with _LOCK:
+        data = _read(user_id, _day(now))
+    if digest in data["cards"]:
+        return True
+    return len(data["cards"]) < FREE_CARDS
 
 
-def charge(user, seconds, now=None) -> dict:
-    """Add grading seconds to this account's day and return its status."""
+def charge_card(user, photo_hash, now=None) -> dict:
+    """Use one free card for a new photo. A repeat of the same photo is free."""
     now = _as_utc(now)
     current = status(user, now)
     if current["unlimited"]:
         return current
-    seconds = _clean_seconds(seconds)
+    digest = _clean_hash(photo_hash)
+    if not digest:
+        return current
     day = _day(now)
     user_id = str((user or {}).get("id") or "")
     with _LOCK:
         data = _read(user_id, day)
         _stamp_email(data, user)
-        data["used_seconds"] += seconds
-        if data["used_seconds"] > FREE_SECONDS:
-            overflow = data["used_seconds"] - FREE_SECONDS
-            data["paid_seconds"] = max(0.0, data["paid_seconds"] - overflow)
-            data["used_seconds"] = FREE_SECONDS
-        _write(user_id, data)
+        if digest not in data["cards"] and len(data["cards"]) < FREE_CARDS:
+            data["cards"].append(digest)
+            _write(user_id, data)
     return status(user, now)
 
 
@@ -307,7 +335,7 @@ def credit_pass(user, days: float | None = None, now=None) -> dict:
 
 
 def credit_user(user, seconds: float) -> dict:
-    """Add legacy paid seconds to one account (old $5 minute blocks)."""
+    """Keep legacy paid seconds from an old $5 minute order (not used for the limit)."""
     seconds = _clean_seconds(seconds)
     day = _day()
     user_id = str((user or {}).get("id") or "")
@@ -332,7 +360,7 @@ def _account_row(target: Path, now: datetime) -> dict | None:
         "file": target.name,
         "email": clean["email"],
         "day": clean["day"],
-        "used_seconds": round(clean["used_seconds"], 1),
+        "cards_used": len(clean["cards"]),
         "paid_seconds": round(clean["paid_seconds"], 1),
         "pass_until": clean["pass_until"],
         "pass_days_left": _pass_days_left(end, now),

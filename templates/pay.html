@@ -29,7 +29,7 @@
   </div>
 
   {% if not (seller and seller.owner) %}
-  <div class="callout good" id="no-tokens">No tokens. For ${{ grading_pass_price }} you get unlimited time on the site, every day, for {{ grading_pass_days }} days. There is no token or credit to buy.</div>
+  <div class="callout good" id="no-tokens">No tokens. For ${{ grading_pass_price }} you get unlimited cards every day, for {{ grading_pass_days }} days. There is no token or credit to buy.</div>
   {% endif %}
 
   {% if quota and quota.seat_blocked %}
@@ -58,7 +58,8 @@
          separate fee for selling and the shop. Buying on Trade is free for signed-in
          members. Buying again while the pass is active adds
          {{ grading_pass_days }} days to the end. Each account also gets
-         {{ free_grading_minutes }} free minutes of grading each day.</p>
+         {{ free_cards }} free cards of grading each day. The same photo sent again does not
+         use another free card.</p>
       {% if seller and seller.owner %}
       <p><span class="pill green">Owner</span> Your owner account has unlimited grading
          and selling. You do not need the month pass.</p>
@@ -90,7 +91,8 @@
       </div>
       <ul style="margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.7;">
         <li><b>Grading.</b> {{ grading_pass_days }} days of unlimited grading. Each account
-            also gets {{ free_grading_minutes }} free minutes of grading each day.</li>
+            also gets {{ free_cards }} free cards of grading each day. The same photo sent
+            again does not use another free card.</li>
         <li><b>Selling.</b> Put cards up for sale on <a href="/trade">Trade</a>. Without
             the pass, a pass popup asks you to pay when you list a card.</li>
         <li><b>Shopify shop.</b> Buy cards in the <a href="/shopify">Shopify shop</a> with

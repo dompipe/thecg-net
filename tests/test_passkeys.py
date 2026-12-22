@@ -137,12 +137,12 @@ class PasskeyTest(unittest.TestCase):
         self.assertEqual(len(listed), 1)
         self.assertEqual(listed[0]["label"], "Windows Hello")
         self.assertEqual(passkeys.find(cred_key("CRED-ONE"))["sign_count"], 0)
-        # A passkey account is not the owner address and gets the free minutes.
+        # A passkey account is not the owner address and gets the free cards.
         self.assertFalse(usage.status(user)["unlimited"])
         quota = self.client.get("/api/quota").get_json()["quota"]
         self.assertFalse(quota["unlimited"])
         self.assertFalse(quota["guest"])
-        self.assertAlmostEqual(quota["remaining_seconds"], usage.FREE_SECONDS, delta=1.0)
+        self.assertEqual(quota["remaining_cards"], usage.FREE_CARDS)
 
     def test_a_passkey_account_adds_name_and_email_and_pays_then_finishes(self):
         self.register_new()

@@ -33,9 +33,9 @@ def main() -> int:
             return 0
         for row in rows:
             pass_text = row["pass_until"][:10] if row.get("pass_days_left") else "-"
-            print("%s | %s | used %s s | pass until %s (%s days left)" % (
+            print("%s | %s | used %s cards | pass until %s (%s days left)" % (
                 row["email"] or "(no email)", row["day"],
-                row["used_seconds"], pass_text, row.get("pass_days_left") or 0))
+                row["cards_used"], pass_text, row.get("pass_days_left") or 0))
         return 0
 
     if not args.email:

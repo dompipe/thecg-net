@@ -18,7 +18,7 @@
     <p class="alert-box error">{{ error }}</p>
   {% endif %}
 
-  <p class="daily-sub">Sign in to grade cards, keep your own list and open your photos. Each account and each visitor gets {{ free_grading_minutes }} free minutes each day; ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
+  <p class="daily-sub">Sign in to grade cards, keep your own list and open your photos. Each account and each visitor gets {{ free_cards }} free cards each day; ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
 
   {% if ready %}
     <p><a class="btn google-btn google-wide" href="/auth/google">
@@ -39,7 +39,7 @@
     <p class="tiny" id="passkey-login-status" role="status">On Windows, a passkey uses Windows Hello (face, fingerprint or PIN). On Android or iPhone it uses the screen lock or passkey manager. No password is needed.</p>
   {% endif %}
 
-  <p class="tiny">New here? <a href="/join">Join</a> to create an account with a passkey or with Google. You can also grade with no account for the free minutes; your cards and photos stay in a visitor archive until you sign in and pay.</p>
+  <p class="tiny">New here? <a href="/join">Join</a> to create an account with a passkey or with Google. You can also grade with no account for the {{ free_cards }} free cards each day; your cards and photos stay in a visitor archive until you sign in and pay.</p>
 </main>
 {% include "_footer.html" %}
 {% if passkeys_ready %}<script src="{{ url_for('static', filename='passkeys.js') }}?v={{ build }}"></script>{% endif %}

@@ -1747,6 +1747,7 @@ class TestApi(unittest.TestCase):
         app_module.app.config.update(TESTING=True)
         cls.client = app_module.app.test_client()
         cls.user = {"id": "test-user", "email": "test@example.com", "name": "Test User"}
+        usage.credit_pass(cls.user)
         with cls.client.session_transaction() as sess:
             sess["user"] = cls.user
             sess["agreed"] = agreements.JOIN_VERSION
@@ -1844,7 +1845,8 @@ class TestApi(unittest.TestCase):
         self.assertTrue(data["colour_map"]["overlay"].startswith("data:image/png;base64,"))
         self.assertEqual(len(data["quad"]), 4)
         self.assertIn("quota", data)
-        self.assertGreater(data["quota"]["remaining_seconds"], 0)
+        self.assertTrue(data["quota"]["unlimited"])
+        self.assertIsNone(data["quota"]["remaining_cards"])
         self.assertIn("charged_seconds", data)
         self.assertGreaterEqual(data["charged_seconds"], 0)
 
@@ -1954,7 +1956,7 @@ class TestApi(unittest.TestCase):
         res = self.client.post("/api/analyze", json={"side": "front", "image": "data:image/png;base64,AAAA"})
         self.assertEqual(res.status_code, 400)
 
-    def test_a_visitor_gets_the_free_minutes_without_sign_in(self):
+    def test_a_visitor_gets_the_free_cards_without_sign_in(self):
         import app as app_module
 
         anon = app_module.app.test_client()
@@ -1962,7 +1964,7 @@ class TestApi(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         quota = res.get_json()["quota"]
         self.assertTrue(quota["guest"])
-        self.assertAlmostEqual(quota["remaining_seconds"], usage.FREE_SECONDS, delta=0.5)
+        self.assertEqual(quota["remaining_cards"], usage.FREE_CARDS)
         # The browser gets a visitor cookie that holds a random 32 hex hash.
         cookie = res.headers.get("Set-Cookie", "")
         self.assertIn("carder_visitor=", cookie)
@@ -1974,9 +1976,10 @@ class TestApi(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
         res = anon.post("/api/grade", json={})
         self.assertNotIn(res.status_code, (401, 402))
+        # The old time counter no longer uses a card.
         res = anon.post("/api/usage/time", json={"seconds": 1, "source": "camera"})
         self.assertEqual(res.status_code, 200)
-        self.assertLess(res.get_json()["quota"]["remaining_seconds"], usage.FREE_SECONDS)
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], usage.FREE_CARDS)
 
     def test_graded_photo_is_kept_once_in_the_user_folder(self):
         import app as app_module
@@ -1999,6 +2002,9 @@ class TestApi(unittest.TestCase):
         res = client.post("/api/analyze", json={"side": "back", "image": image})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
         self.assertEqual(len(list(pictures.folder(user["id"]).glob("*"))), 1)
+        # The same exact photo again uses no second free card.
+        self.assertEqual(res.get_json()["quota"]["cards_used"], 1)
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], usage.FREE_CARDS - 1)
 
     def test_stored_photo_is_used_without_uploading_again(self):
         import app as app_module
@@ -2028,7 +2034,7 @@ class TestApi(unittest.TestCase):
             res = client.post("/api/analyze", json={"side": "front", "photo": name})
             self.assertEqual(res.status_code, 400, name)
 
-    def test_live_usage_timer_camera_centering_and_quota_refresh(self):
+    def test_live_quota_shows_free_cards_and_the_old_timer_does_not_use_them(self):
         import app as app_module
 
         client = app_module.app.test_client()
@@ -2040,25 +2046,15 @@ class TestApi(unittest.TestCase):
         res = client.get("/api/quota")
         self.assertEqual(res.status_code, 200)
         quota = res.get_json()["quota"]
-        self.assertEqual(quota["free_seconds"], 2700)
-        self.assertAlmostEqual(quota["remaining_seconds"], 2700.0, delta=0.06)
+        self.assertEqual(quota["free_cards"], 5)
+        self.assertEqual(quota["remaining_cards"], 5)
         self.assertFalse(quota["unlimited"])
 
         res = client.post("/api/usage/time", json={"seconds": 5.25, "source": "camera"})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         body = res.get_json()
         self.assertTrue(body["ok"])
-        self.assertAlmostEqual(body["quota"]["remaining_seconds"], 2694.75, delta=0.06)
-        self.assertAlmostEqual(body["quota"]["used_seconds"], 5.25, delta=0.06)
-
-        res = client.post("/api/usage/time", json={"seconds": 2.5, "source": "centering"})
-        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
-        self.assertAlmostEqual(res.get_json()["quota"]["remaining_seconds"], 2692.25, delta=0.06)
-        self.assertAlmostEqual(res.get_json()["quota"]["used_seconds"], 7.75, delta=0.06)
-
-        res = client.post("/api/usage/time", json={"seconds": 1.25, "source": "load"})
-        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
-        self.assertAlmostEqual(res.get_json()["quota"]["used_seconds"], 9.0, delta=0.06)
+        self.assertEqual(body["quota"]["remaining_cards"], usage.FREE_CARDS)
 
         for bad in ({"seconds": -1, "source": "camera"},
                     {"seconds": 31, "source": "camera"},
@@ -2068,11 +2064,11 @@ class TestApi(unittest.TestCase):
             res = client.post("/api/usage/time", json=bad)
             self.assertEqual(res.status_code, 400, bad)
 
-        usage.charge(user, usage.FREE_SECONDS)
+        for n in range(5):
+            usage.charge_card(user, "photo%d" % n)
         res = client.post("/api/usage/time", json={"seconds": 1, "source": "centering"})
-        self.assertEqual(res.status_code, 402)
-        self.assertEqual(res.get_json()["quota"]["remaining_seconds"], 0.0)
-        self.assertTrue(res.get_json()["pay_url"])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], 0)
 
         usage.credit_pass(user)
         res = client.post("/api/usage/time", json={"seconds": 30, "source": "camera"})
@@ -2081,7 +2077,7 @@ class TestApi(unittest.TestCase):
         self.assertTrue(quota["unlimited"])
         self.assertEqual(quota["unlimited_reason"], "pass")
 
-    def test_grading_stops_when_the_daily_minutes_are_used(self):
+    def test_grading_stops_when_the_daily_free_cards_are_used(self):
         import app as app_module
 
         client = app_module.app.test_client()
@@ -2089,19 +2085,40 @@ class TestApi(unittest.TestCase):
         with client.session_transaction() as sess:
             sess["user"] = user
             sess["agreed"] = agreements.JOIN_VERSION
-        usage.charge(user, usage.FREE_SECONDS)
         card, _ = synth.make_card()
         photo, _ = make_photo(card)
         image = synth.data_url(photo, "PNG")
+        # The first 5 different photos work and use the 5 free cards.
+        for _n in range(5):
+            res = client.post("/api/analyze", json={"side": "front", "image": image})
+            self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
+        self.assertEqual(res.get_json()["quota"]["cards_used"], 1)
+        # Repeating that same exact photo stays free, even with no card left.
+        res = client.post("/api/analyze", json={"side": "front", "image": image})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
+        self.assertEqual(res.get_json()["quota"]["cards_used"], 1)
+        # Fill the day with 5 different photos, then a 6th new photo is refused.
+        for n in range(1, 5):
+            usage.charge_card(user, "other-photo-%d" % n)
+        res = client.post("/api/analyze", json={"side": "front", "image": image})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], 0)
+
+        user2 = {"id": "quota-user2", "email": "quota2@example.com", "name": "Quota Two"}
+        with client.session_transaction() as sess:
+            sess["user"] = user2
+            sess["agreed"] = agreements.JOIN_VERSION
+        for n in range(5):
+            usage.charge_card(user2, "used-photo-%d" % n)
         res = client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 402)
         body = res.get_json()
-        self.assertIn("45 free minutes", body["error"])
+        self.assertIn("5 free cards", body["error"])
         self.assertIn("$15 gives you 30 days of grading and selling", body["error"])
-        self.assertEqual(body["quota"]["remaining_seconds"], 0.0)
+        self.assertEqual(body["quota"]["remaining_cards"], 0)
         self.assertTrue(body["pay_url"])
 
-        usage.credit_pass(user)
+        usage.credit_pass(user2)
         res = client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
         pass_quota = res.get_json()["quota"]
@@ -2114,7 +2131,8 @@ class TestApi(unittest.TestCase):
         with owner_client.session_transaction() as sess:
             sess["user"] = owner
             sess["agreed"] = agreements.JOIN_VERSION
-        usage.charge(owner, usage.FREE_SECONDS * 10)
+        for n in range(20):
+            usage.charge_card(owner, "owner-photo-%d" % n)
         res = owner_client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
         self.assertTrue(res.get_json()["quota"]["unlimited"])

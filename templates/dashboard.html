@@ -53,9 +53,9 @@
         <div class="stat-label">Grading</div>
         <div class="stat-note">{% if quota.unlimited_reason == 'seller' %}Included with your paid month{% elif quota.unlimited_reason == 'pass' %}Month pass · {{ quota.pass_days_left }} days left{% else %}Owner account{% endif %}</div>
       {% else %}
-        <div class="stat-value">{{ ((quota.remaining_seconds or 0) / 60)|round(0, 'ceil')|int }} min</div>
-        <div class="stat-label">Grading left today</div>
-        <div class="stat-note">{{ free_grading_minutes }} free minutes each day</div>
+        <div class="stat-value">{{ quota.cards_left }} cards</div>
+        <div class="stat-label">Free cards left today</div>
+        <div class="stat-note">{{ free_cards }} free cards each day</div>
       {% endif %}
     </div>
   </div>
@@ -171,7 +171,7 @@
 
       <section class="panel">
         <div class="panel-head">
-          <h2>Grading time</h2>
+          <h2>Free cards today</h2>
           <span class="tag">{% if quota.seat_blocked %}Not paid{% elif quota.unlimited %}Included{% else %}Today{% endif %}</span>
         </div>
         {% if quota.seat_blocked %}
@@ -191,17 +191,15 @@
             <p><b>Unlimited grading and selling for the owner account.</b></p>
           {% endif %}
         {% else %}
-          <p><b>{{ ((quota.remaining_seconds or 0) / 60)|round(0, 'ceil')|int }} minutes left today.</b></p>
-          {% set free_used = quota.used_seconds or 0 %}
-          {% set free_pct = ([free_used / quota.free_seconds * 100, 100]|min)|round(1) %}
-          <div class="progress" title="Free minutes used today"><div class="progress-fill" style="width: {{ free_pct }}%;"></div></div>
-          <p class="tiny">Free minutes used today: {{ (free_used / 60)|round(1) }} of {{ (quota.free_seconds / 60)|int }} minutes.
-             Free time starts again at 00:00 UTC.</p>
-          {% if (quota.paid_seconds or 0) > 0.05 %}
-            <p class="tiny">Old paid minutes left: {{ (quota.paid_seconds / 60)|round(1) }} minutes.</p>
-          {% endif %}
-          <p class="tiny">Each account gets {{ (quota.free_seconds / 60)|int }} free minutes each day. ${{ quota.pass_price }} gives you {{ quota.pass_days }} days of unlimited grading and selling.</p>
-          <p class="tiny">No tokens. For ${{ quota.pass_price }} you get unlimited time on the site, every day, for {{ quota.pass_days }} days.</p>
+          <p><b>{{ quota.cards_left }} free cards left today.</b></p>
+          {% set cards_used = quota.cards_used or 0 %}
+          {% set free_pct = ([cards_used / quota.free_cards * 100, 100]|min)|round(1) %}
+          <div class="progress" title="Free cards used today"><div class="progress-fill" style="width: {{ free_pct }}%;"></div></div>
+          <p class="tiny">Free cards used today: {{ cards_used }} of {{ quota.free_cards }}. The same
+             photo sent again does not use another free card. Free cards start again at
+             00:00 UTC.</p>
+          <p class="tiny">Each account gets {{ quota.free_cards }} free cards each day. ${{ quota.pass_price }} gives you {{ quota.pass_days }} days of unlimited grading and selling.</p>
+          <p class="tiny">No tokens. For ${{ quota.pass_price }} you get unlimited cards every day, for {{ quota.pass_days }} days.</p>
           <p><a class="btn primary btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Get {{ quota.pass_days }} days for ${{ quota.pass_price }}</a></p>
         {% endif %}
       </section>
