@@ -121,6 +121,22 @@ class MakeoverTest(unittest.TestCase):
             self.assertNotIn(secret, raw)
         self.assertEqual(len(list((analytics.folder()).glob("*.json"))), 1)
 
+    def test_top_pages_add_up_to_the_period_total(self):
+        day = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+        for n in range(15):
+            analytics.record_page("/page-%d" % n, now=day)
+        data = analytics.summary(7, now=day)
+        self.assertEqual(data["total_views"], 15)
+        rows = data["top_pages"]
+        self.assertEqual(len(rows), 13)
+        self.assertEqual(sum(row["views"] for row in rows), data["total_views"])
+        self.assertEqual(round(sum(row["share"] for row in rows), 1), 100.0)
+        self.assertEqual(rows[-1], {"path": "All other pages", "views": 3,
+                                   "share": 20.0, "other": True})
+        html = self.client_for().get("/analytics").get_data(as_text=True)
+        self.assertIn("All other pages", html)
+        self.assertIn("so the views add up to the period total", html)
+
     def test_owner_page_views_are_not_counted(self):
         owner = {"id": "owner-google-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
         profiles.save_profile(owner)

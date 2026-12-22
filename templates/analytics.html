@@ -80,7 +80,7 @@
           <tbody>
             {% for row in stats.top_pages %}
             <tr>
-              <td><a href="{{ row.path if not row.path.startswith('/trade/card (') else '/' }}">{{ row.path }}</a></td>
+              <td>{% if row.other %}{{ row.path }}{% else %}<a href="{{ row.path if not row.path.startswith('/trade/card (') else '/' }}">{{ row.path }}</a>{% endif %}</td>
               <td class="num">{{ row.views }}</td>
               <td class="num">{{ row.share }}%</td>
             </tr>
@@ -88,6 +88,10 @@
           </tbody>
         </table>
       </div>
+      <p class="tiny">The table shows the {{ 12 }} busiest pages and lumps the rest into
+         <b>All other pages</b>, so the views add up to the period total.</p>
+      <p class="tiny">The table shows the busiest pages and puts the rest in <b>All other
+         pages</b>, so the views add up to the period total.</p>
       {% else %}
       <div class="empty-state">No page views recorded in this period yet.</div>
       {% endif %}

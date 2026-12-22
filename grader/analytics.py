@@ -168,16 +168,35 @@ def _add_bars(rows: list) -> None:
         row["bar"] = round((row["views"] / peak * PERCENT) if peak else 0.0, PERCENT_DIGITS)
 
 
+def _shares(counts: list, total_views: int) -> list:
+    """Shares in tenths of a percent that add up to 100.0 (largest remainder)."""
+    if not counts or not total_views:
+        return [0.0 for _count in counts]
+    exact = [count * 10 ** PERCENT_DIGITS * 100 / total_views for count in counts]
+    tenths = [int(value) for value in exact]
+    left = int(round(PERCENT * 10 ** PERCENT_DIGITS)) - sum(tenths)
+    order = sorted(range(len(counts)), key=lambda index: (-(exact[index] - tenths[index]), index))
+    for index in order[:max(0, left)]:
+        tenths[index] += 1
+    return [round(value / 10 ** PERCENT_DIGITS, PERCENT_DIGITS) for value in tenths]
+
+
 def _top_pages(page_totals: dict, total_views: int) -> list:
     ordered = sorted(page_totals.items(), key=lambda item: (-item[1], item[0]))
-    return [
-        {
-            "path": key,
-            "views": count,
-            "share": round((count / total_views * PERCENT) if total_views else 0.0, PERCENT_DIGITS),
-        }
-        for key, count in ordered[:TOP_PAGES]
-    ]
+    shown = ordered[:TOP_PAGES]
+    counts = [count for _key, count in shown]
+    other = total_views - sum(counts)
+    if other > 0:
+        shown = list(shown) + [("All other pages", other)]
+        counts.append(other)
+    shares = _shares(counts, total_views)
+    rows = []
+    for index, (key, count) in enumerate(shown):
+        row = {"path": key, "views": count, "share": shares[index]}
+        if key == "All other pages" and other > 0:
+            row["other"] = True
+        rows.append(row)
+    return rows
 
 
 def _event_rows(event_totals: dict) -> list:
