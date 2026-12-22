@@ -140,8 +140,11 @@
       <span class="hero-eyebrow">Shopify store</span>
       <h2>More items from our Shopify store</h2>
       <p>These items come from our own Shopify store. Checkout opens on Shopify,
-         where you can pay with Shop Pay. The ${{ grading_pass_price }} a month pass
-         is needed to buy here, the same as the card shop above.</p>
+         where you can pay with Shop Pay. To buy here, sign in, join and pay the
+         ${{ grading_pass_price }} a month pass. Links stay off until the pass is active.</p>
+      {% if not (member and paid) %}
+      <p class="shop-store-locked">{% if member %}Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days to unlock the product links and Buy buttons.{% else %}Sign in and join, then pay ${{ grading_pass_price }} for {{ grading_pass_days }} days to unlock the product links and Buy buttons.{% endif %}</p>
+      {% endif %}
     </div>
     {% if request.args.get('store') == 'error' and not store_error %}
     <p class="alert-box warn">The Shopify checkout could not start. Try again.</p>
@@ -151,6 +154,7 @@
     <div class="shop-grid">
       {% for product in store_products %}
       <article class="shop-product-card shop-store-card">
+        {% if member and paid %}
         <a class="shop-thumb" href="{{ product.url }}" target="_blank" rel="noopener"
            aria-label="Open {{ product.title|e }} on Shopify">
           {% if product.image %}
@@ -160,9 +164,19 @@
           {% endif %}
           {% if not product.available %}<span class="pill">Sold out</span>{% endif %}
         </a>
+        {% else %}
+        <div class="shop-thumb">
+          {% if product.image %}
+          <img src="{{ product.image }}" alt="{{ product.title|e }}" loading="lazy">
+          {% else %}
+          <span class="shop-no-photo">No picture</span>
+          {% endif %}
+          {% if not product.available %}<span class="pill">Sold out</span>{% endif %}
+        </div>
+        {% endif %}
         <div class="shop-card-body">
           <span class="shop-game">Shopify store</span>
-          <h3 class="shop-card-title"><a href="{{ product.url }}" target="_blank" rel="noopener">{{ product.title }}</a></h3>
+          <h3 class="shop-card-title">{% if member and paid %}<a href="{{ product.url }}" target="_blank" rel="noopener">{{ product.title }}</a>{% else %}{{ product.title }}{% endif %}</h3>
           {% if product.description %}<p class="shop-store-desc">{{ product.description|truncate(120) }}</p>{% endif %}
           <div class="shop-store-variants">
             {% for variant in product.variants %}
@@ -174,10 +188,8 @@
               {% if variant.available %}
                 {% if member and paid %}
                 <a class="btn primary btn-sm shop-store-buy" href="/shopify/store/buy/{{ variant.number }}">Buy</a>
-                {% elif member %}
-                <a class="btn primary btn-sm shop-store-pass" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} to buy</a>
                 {% else %}
-                <a class="btn primary btn-sm shop-store-signin" href="/login?next=/shopify">Sign in to buy</a>
+                <span class="shop-store-locked">Locked until the pass is paid</span>
                 {% endif %}
               {% else %}
               <span class="pill">Sold out</span>

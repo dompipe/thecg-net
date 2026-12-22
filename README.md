@@ -151,10 +151,11 @@ Pages return HTML. API routes return JSON unless noted:
   shop needs its own access settings to block non-members. The same page also
   shows the products of that external Shopify store below the card shop, read
   with the Shopify Storefront API (`grader/shopify_store.py`) when
-  `SHOPIFY_STOREFRONT_TOKEN` is set. Every visitor sees the products, prices
-  and pictures. A paid member gets a Buy button that opens Shopify checkout
-  (where Shop Pay is available); an unpaid member gets the pass link, and a
-  signed-out visitor gets the sign-in link.
+  `SHOPIFY_STOREFRONT_TOKEN` is set.   Every visitor sees the products, prices
+  and pictures. All store links stay off until the account has joined and has
+  an active $15 pass: only then do the product links and the Buy button (which
+  opens Shopify checkout, where Shop Pay is available) show. Other viewers see
+  plain text instead of links.
 - Buying on thecg.net Trade and card pages is free for signed-in members: no
   $15 pass is needed. They see the seller's email, other contact info and, while
   card payments are off, the seller's PayPal email and payment QR code. Signed-out

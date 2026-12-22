@@ -437,20 +437,26 @@ class ShopTest(unittest.TestCase):
             self.assertIn("Framed Frank Thomas Jersey", html)
             self.assertIn("$305.00", html)
             self.assertIn("https://cdn.shopify.com/frank.jpg", html)
-            self.assertIn("shop-store-signin", html)
-            self.assertIn('href="/login?next=/shopify"', html)
-            self.assertNotIn("/shopify/store/buy/", html)
-            self.assertIn("Lot of 5", html)
-            self.assertIn("Sold out", html)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("Locked until the pass is paid", section)
+            self.assertIn("Sign in and join, then pay $15", section)
+            for text in ('href="/shopify/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
+                         'href="/login', 'href="/pay'):
+                self.assertNotIn(text, section)
+            self.assertIn("Lot of 5", section)
+            self.assertIn("Sold out", section)
             res = anon.get("/shopify/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/login?next=/shopify")
 
             bob = self.client_for(self.bob)
             html = bob.get("/shopify").get_data(as_text=True)
-            self.assertIn("shop-store-pass", html)
-            self.assertIn("Pay $15 to buy", html)
-            self.assertNotIn("/shopify/store/buy/", html)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("Locked until the pass is paid", section)
+            self.assertIn("Pay $15 for 30 days to unlock", section)
+            for text in ('href="/shopify/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
+                         '<a class="shop-thumb"', 'href="/pay'):
+                self.assertNotIn(text, section)
             pass_link = "/paypal/pass?next=shopify" if web.paypal.configured() else "/pay"
             res = bob.get("/shopify/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
@@ -458,9 +464,13 @@ class ShopTest(unittest.TestCase):
 
             sellers.mark_paid_key(self.bob_key)
             html = bob.get("/shopify").get_data(as_text=True)
-            self.assertIn("shop-store-buy", html)
-            self.assertIn('href="/shopify/store/buy/53682769297624"', html)
-            self.assertNotIn("shop-store-pass", html)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("shop-store-buy", section)
+            self.assertIn('href="/shopify/store/buy/53682769297624"', section)
+            self.assertIn('href="https://thecardgrader.myshopify.com/products/frank-thomas-jersey"',
+                          section)
+            self.assertNotIn("Locked until the pass is paid", section)
+            self.assertNotIn("unlock the product links", section)
             res = bob.get("/shopify/store/buy/nope")
             self.assertEqual(res.status_code, 404)
             with unittest.mock.patch.object(
