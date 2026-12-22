@@ -30,7 +30,7 @@
     <b>Take selected off sale</b> or <b>Delete selected pictures</b>. Press <b>Delete picture</b>
     on a card to delete only its stored picture. Deleting a picture takes that card and its
     saved other side off sale and cannot be undone. <b>Remove</b> takes the card off your list
-    but keeps its stored picture.
+    and deletes its stored pictures.
   </p>
   {% if quota and quota.seat_blocked %}
   <div class="callout warn"><b>Your store seat has no paid month.</b> Grading and selling wait
@@ -68,28 +68,6 @@
     </nav>
   {% else %}
     <p class="daily-empty">Nothing saved yet. Grade a card, then press <b>Save to my list</b> under its grade.</p>
-  {% endif %}
-  {% if unused_photos %}
-  <section class="list-orphans" id="unused-pictures">
-    <h2>Saved pictures not on a card</h2>
-    <p class="tiny">These stored pictures are not on any card in your list. Tick the ones you want to delete, then press <b>Delete selected pictures</b>, or press <b>Delete picture</b> on one picture. This cannot be undone.</p>
-    <div class="list-bulk" role="group" aria-label="Actions for selected saved pictures">
-      <label class="list-select-all"><input type="checkbox" id="orphan-select-all"> Select all</label>
-      <button class="btn btn-sm list-danger" type="button" id="orphan-delete-btn">Delete selected pictures</button>
-      <span class="tiny" id="orphan-status" role="status"></span>
-    </div>
-    <ul class="orphan-photo-list">
-      {% for photo in unused_photos %}
-      <li class="orphan-photo">
-        <label>
-          <input type="checkbox" class="orphan-select" value="{{ photo.name }}" aria-label="Select saved picture {{ loop.index }}">
-          <img src="{{ photo.url }}" alt="Saved picture not on a card, number {{ loop.index }}" loading="lazy">
-        </label>
-        <button class="btn btn-sm list-danger photo-file-delete" type="button" data-photo="{{ photo.name }}">Delete picture</button>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
   {% endif %}
 </main>
 {% include "_seller_fee.html" %}

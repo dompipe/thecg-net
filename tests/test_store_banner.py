@@ -542,7 +542,7 @@ class StoreBannerTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         # Saving a card cannot put it up for sale or mark it sold for a blocked seat.
         res = bob.post("/api/list", json={"card": {"name": "Bypass", "number": "99",
-                                                    "for_sale": True,
+                                                    "grade": 9.0, "for_sale": True,
                                                     "sold": {"buyer_key": "x"}}})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         bypass = next(row for row in res.get_json()["cards"] if row["name"] == "Bypass")

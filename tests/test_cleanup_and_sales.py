@@ -79,6 +79,7 @@ class CleanupAndSalesTest(unittest.TestCase):
         dry = cleanup.clean_all(apply=False)
         self.assertEqual(dry["duplicate_cards"], 2)
         self.assertEqual(dry["duplicate_photos"], 1)
+        self.assertEqual(dry["leftover_photos"], 1)
         self.assertEqual(dry["temp_files"], 1)
         self.assertEqual(dry["photo_refs_updated"], 1)
         self.assertTrue((folder / old_name).exists())
@@ -87,11 +88,12 @@ class CleanupAndSalesTest(unittest.TestCase):
         report = cleanup.clean_all(apply=True)
         self.assertEqual(report["duplicate_cards"], 2)
         self.assertEqual(report["duplicate_photos"], 1)
+        self.assertEqual(report["leftover_photos"], 1)
         self.assertEqual(report["temp_files"], 1)
         self.assertEqual(report["photo_refs_updated"], 1)
         self.assertFalse((folder / old_name).exists())
         self.assertTrue((folder / new_name).exists())
-        self.assertTrue((folder / unused_name).exists())
+        self.assertFalse((folder / unused_name).exists())
         self.assertFalse((folder / "leftover.png.tmp").exists())
         saved = json.loads(list_path.read_text(encoding="utf-8"))["cards"]
         self.assertEqual(len(saved), 2)
@@ -148,6 +150,55 @@ class CleanupAndSalesTest(unittest.TestCase):
         saved = json.loads(list_path.read_text(encoding="utf-8"))["cards"]
         self.assertEqual(len(saved), 2)
         self.assertEqual({row["game"] for row in saved}, {"pokemon"})
+
+    def test_cleanup_removes_ungraded_cards_and_leftover_photos(self):
+        key = accounts.key(self.user["id"])
+        folder = accounts.root() / "pictures" / key
+        folder.mkdir(parents=True, exist_ok=True)
+        used_name = "20261221-010000_front_eeeeeeeeeeeeeeee.png"
+        ungraded_photo = "20261221-020000_front_ffffffffffffffff.png"
+        orphan_name = "20261221-030000_front_1111111111111111.png"
+        (folder / used_name).write_bytes(small_png((200, 30, 30)))
+        (folder / ungraded_photo).write_bytes(small_png((30, 30, 200)))
+        (folder / orphan_name).write_bytes(small_png((20, 200, 30)))
+        graded_card = accounts.card_of(self.payload("front", photo=used_name), "front")
+        ungraded = accounts.card_of(
+            self.payload("front", number="9", grade=None, photo=ungraded_photo), "front")
+        list_path = accounts.folder() / (key + ".json")
+        list_path.write_text(json.dumps({"cards": [graded_card, ungraded]}), encoding="utf-8")
+
+        report = cleanup.clean_all(apply=True)
+        self.assertEqual(report["ungraded_cards"], 1)
+        self.assertEqual(report["leftover_photos"], 2)
+        saved = json.loads(list_path.read_text(encoding="utf-8"))["cards"]
+        self.assertEqual([row["id"] for row in saved], [graded_card["id"]])
+        self.assertTrue((folder / used_name).exists())
+        self.assertFalse((folder / ungraded_photo).exists())
+        self.assertFalse((folder / orphan_name).exists())
+
+    def test_cleanup_clears_missing_photo_references(self):
+        key = accounts.key(self.user["id"])
+        folder = accounts.root() / "pictures" / key
+        folder.mkdir(parents=True, exist_ok=True)
+        missing_name = "20261221-010000_front_2222222222222222.png"
+        card = accounts.card_of(self.payload("front", photo=missing_name), "front")
+        list_path = accounts.folder() / (key + ".json")
+        list_path.write_text(json.dumps({"cards": [card]}), encoding="utf-8")
+        report = cleanup.clean_all(apply=True)
+        self.assertEqual(report["missing_photo_refs"], 1)
+        saved = json.loads(list_path.read_text(encoding="utf-8"))["cards"]
+        self.assertEqual(saved[0]["photo"], "")
+
+    def test_cleanup_keeps_unsaved_visitor_photo_without_a_list(self):
+        guest_key = accounts.key("visitor:unsaved-probe")
+        folder = accounts.root() / "pictures" / guest_key
+        folder.mkdir(parents=True, exist_ok=True)
+        photo = folder / "20261221-040000_front_3333333333333333.png"
+        photo.write_bytes(small_png((70, 70, 70)))
+        report = cleanup.clean_all(apply=True)
+        self.assertEqual(report["leftover_photos"], 0)
+        self.assertTrue(photo.exists())
+        self.assertTrue(folder.is_dir())
 
     def test_cleanup_removes_guest_archive_that_duplicates_a_profile(self):
         profiles.save_profile(self.user)

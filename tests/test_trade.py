@@ -322,17 +322,17 @@ class TradeTest(unittest.TestCase):
     def test_saved_card_route_keeps_photo_and_breakdown(self):
         alice = self.client_for(self.alice)
         raw = small_png()
-        data_url = "data:image/png;base64," + base64.b64encode(raw).decode()
+        saved = pictures.save(self.alice["id"], raw, "front")
         res = alice.post("/api/list", json={"card": {
             "name": "Test Card", "number": "1", "set": "Base", "year": "1990",
             "game": "pokemon", "side": "front", "scale": "bgs", "grade": 9.5,
-            "subgrades": {"centering": 9.5}, "photo": "saved.png",
+            "subgrades": {"centering": 9.5}, "photo": saved.name,
             "breakdown": {"centering": {"left_pct": 50.0, "right_pct": 50.0}},
         }, "side": "front", "scale": "bgs", "grade": 9.5,
             "subgrades": {"centering": 9.5}})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         card = res.get_json()["cards"][0]
-        self.assertEqual(card["photo"], "saved.png")
+        self.assertEqual(card["photo"], saved.name)
         self.assertEqual(card["breakdown"]["centering"]["left_pct"], 50.0)
         self.assertFalse(card["for_sale"])
         # A visitor who is not signed in gets the archive of their own browser.
@@ -367,7 +367,8 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(again["guide"], card["guide"])
 
     def test_saved_guide_keeps_the_automatic_outline_and_drops_bad_values(self):
-        base = {"name": "Guide Card", "set": "Base", "game": "pokemon", "side": "front"}
+        base = {"name": "Guide Card", "set": "Base", "game": "pokemon",
+                "side": "front", "grade": 9.0}
         auto = accounts.add(self.alice["id"], dict(base, number="8", guide={
             "frame": {"left": 10, "right": 900, "top": 20, "bottom": 1400},
         }), side="front")[0]

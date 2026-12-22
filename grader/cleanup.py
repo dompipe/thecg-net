@@ -157,7 +157,10 @@ def _clean_user_locked(user_key: str, apply: bool) -> dict:
     data = accounts._read_data(list_path)
     cards_raw = data.get("cards") if isinstance(data.get("cards"), list) else []
     original_cards = copy.deepcopy(cards_raw)
-    new_cards, cards_removed = _dedupe_cards(cards_raw)
+    graded_raw = [card for card in cards_raw
+                  if isinstance(card, dict) and accounts.graded(card)]
+    ungraded_cards = len(cards_raw) - len(graded_raw)
+    new_cards, cards_removed = _dedupe_cards(graded_raw)
     new_cards, physical_removed = _dedupe_physical_cards(new_cards)
     cards_removed += physical_removed
     new_cards = copy.deepcopy(new_cards)
@@ -189,7 +192,10 @@ def _clean_user_locked(user_key: str, apply: bool) -> dict:
             aliases[path.name] = keeper.name
             drop_files.append(path)
 
+    existing_names = {path.name for path in files
+                      if not path.name.endswith(TMP_SUFFIX)}
     photo_refs_updated = 0
+    missing_photo_refs = 0
     for card in new_cards:
         if not isinstance(card, dict):
             continue
@@ -199,30 +205,49 @@ def _clean_user_locked(user_key: str, apply: bool) -> dict:
             if card.get("photo") != replacement:
                 card["photo"] = replacement
                 photo_refs_updated += 1
+        name = str(card.get("photo") or "")
+        if name and name not in existing_names:
+            card["photo"] = ""
+            missing_photo_refs += 1
+
+    refs_after = _photo_refs(new_cards)
+    drop_names = {path.name for path in drop_files}
+    has_owner = list_exists or user_key in _profile_keys()
+    leftover_files = [path for path in files
+                      if has_owner
+                      and not path.name.endswith(TMP_SUFFIX)
+                      and path.name not in drop_names
+                      and path.name not in refs_after]
 
     old_ledger = accounts._ledger_from(data)
     ledger = accounts._with_card_sales(old_ledger, new_cards)
     list_changed = new_cards != original_cards or ledger != old_ledger
 
-    photos_removed = 0
+    duplicates_removed = 0
+    leftover_removed = 0
     tmp_removed = 0
     if apply:
         if list_changed and (list_exists or new_cards or ledger):
             accounts._write_by_key(user_key, new_cards, ledger)
-        for path in drop_files + temp_files:
+        for path in drop_files + leftover_files + temp_files:
             try:
                 path.unlink()
             except OSError:
                 continue
             if path.name.endswith(TMP_SUFFIX):
                 tmp_removed += 1
+            elif path.name in drop_names:
+                duplicates_removed += 1
             else:
-                photos_removed += 1
+                leftover_removed += 1
 
     return {
         "user_key": user_key,
+        "ungraded_cards": ungraded_cards,
         "duplicate_cards": cards_removed,
-        "duplicate_photos": len(drop_files) if not apply else photos_removed,
+        "duplicate_photos": len(drop_files) if not apply else duplicates_removed,
+        "leftover_photos": len(leftover_files) if not apply else leftover_removed,
+        "missing_photo_refs": missing_photo_refs,
         "temp_files": len(temp_files) if not apply else tmp_removed,
         "photo_refs_updated": photo_refs_updated,
         "list_updated": bool(list_changed),
@@ -306,8 +331,11 @@ def _orphan_duplicate_archives(profile_keys: set) -> list:
         rows.append({
             "user_key": user_key,
             "duplicate_of": owner_key,
+            "ungraded_cards": 0,
             "duplicate_cards": len(cards),
             "duplicate_photos": len(files),
+            "leftover_photos": 0,
+            "missing_photo_refs": 0,
             "temp_files": 0,
             "photo_refs_updated": 0,
             "list_updated": True,
@@ -316,28 +344,64 @@ def _orphan_duplicate_archives(profile_keys: set) -> list:
     return rows
 
 
+def _clean_empty_picture_folders(apply: bool) -> int:
+    """Remove empty picture folders that have no profile or list file."""
+    profile_keys = _profile_keys()
+    list_keys = {path.stem for path in accounts.folder().glob("*.json")
+                 if accounts._valid_key(path.stem)}
+    pictures_root = accounts.root() / "pictures"
+    if not pictures_root.is_dir():
+        return 0
+    removed = 0
+    try:
+        folders = sorted(pictures_root.iterdir())
+    except OSError:
+        return 0
+    for folder in folders:
+        if (not folder.is_dir() or not accounts._valid_key(folder.name)
+                or folder.name in profile_keys or folder.name in list_keys):
+            continue
+        try:
+            if any(folder.iterdir()):
+                continue
+            if apply:
+                folder.rmdir()
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def clean_all(apply: bool = True) -> dict:
     """Clean every user folder and list file. Returns a report summary."""
     details = []
     totals = {
         "users_scanned": 0,
         "users_changed": 0,
+        "ungraded_cards": 0,
         "duplicate_cards": 0,
         "duplicate_photos": 0,
+        "leftover_photos": 0,
         "duplicate_archives": 0,
+        "missing_photo_refs": 0,
         "temp_files": 0,
         "photo_refs_updated": 0,
         "lists_updated": 0,
+        "empty_folders": 0,
     }
     for user_key in user_keys():
         row = clean_user(user_key, apply=apply)
         totals["users_scanned"] += 1
-        if (row["duplicate_cards"] or row["duplicate_photos"]
+        if (row["ungraded_cards"] or row["duplicate_cards"] or row["duplicate_photos"]
+                or row["leftover_photos"] or row["missing_photo_refs"]
                 or row["temp_files"] or row["photo_refs_updated"] or row["list_updated"]):
             totals["users_changed"] += 1
             details.append(row)
+            totals["ungraded_cards"] += row["ungraded_cards"]
             totals["duplicate_cards"] += row["duplicate_cards"]
             totals["duplicate_photos"] += row["duplicate_photos"]
+            totals["leftover_photos"] += row["leftover_photos"]
+            totals["missing_photo_refs"] += row["missing_photo_refs"]
             totals["temp_files"] += row["temp_files"]
             totals["photo_refs_updated"] += row["photo_refs_updated"]
             totals["lists_updated"] += 1 if row["list_updated"] else 0
@@ -357,6 +421,10 @@ def clean_all(apply: bool = True) -> dict:
         totals["duplicate_photos"] += row["duplicate_photos"]
         totals["lists_updated"] += 1
         details.append(row)
+    if apply:
+        totals["empty_folders"] = _clean_empty_picture_folders(apply=True)
+    else:
+        totals["empty_folders"] = _clean_empty_picture_folders(apply=False)
     totals["apply"] = bool(apply)
     totals["details"] = details
     return totals

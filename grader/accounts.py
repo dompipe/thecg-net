@@ -477,6 +477,17 @@ def _card_subgrades(payload: dict) -> dict:
     return out
 
 
+def graded(card: dict) -> bool:
+    """True when this card side has a saved grade."""
+    return isinstance(card, dict) and _card_grade(card) is not None
+
+
+def graded_cards(cards: list) -> list:
+    """Only the card records that were graded."""
+    return [card for card in cards or []
+            if isinstance(card, dict) and graded(card)]
+
+
 def card_of(payload: dict, side: str = "") -> dict:
     """A saved card, made from what the page sent. Numbers are kept as sent."""
     card = _card_base(payload, side)
@@ -510,6 +521,8 @@ def add(user_id: str, payload: dict, side: str = "") -> list:
     card = card_of(payload, side)
     if not card["number"] and not card["name"]:
         raise ValueError("a card needs a name or a number before it can be saved")
+    if not graded(card):
+        raise ValueError("grade the card before saving it to your list")
     with _user_lock(key(user_id)):
         existing = read(user_id)
         ledger = sold_ledger(user_id)
@@ -774,6 +787,8 @@ def active_for_sale(cards: list, ledger: dict | None = None) -> list:
             continue
         sides = [side for side in (card.get("sides") or {}).values()
                  if isinstance(side, dict)] or [card]
+        if not all(graded(side) for side in sides):
+            continue
         keys = set()
         sold = False
         for side in sides:
@@ -819,6 +834,8 @@ def set_for_sale(user_id: str, item_id: str, for_sale: bool) -> list:
         if for_sale:
             if other is None:
                 raise ValueError(BOTH_SIDES_ERROR)
+            if not graded(card) or not graded(other):
+                raise ValueError("grade the card before putting it up for sale")
             if is_sold(card, ledger) or is_sold(other, ledger):
                 raise ValueError("a sold card cannot be put up for sale")
             if _sale_conflict(cards, ledger, card):
@@ -861,6 +878,8 @@ def delete_photo(user_id: str, item_id: str) -> tuple[list, str]:
 def _sell_direct(card: dict) -> None:
     if card.get("sold"):
         raise ValueError("card is already marked sold")
+    if not graded(card):
+        raise ValueError("grade the card before marking it sold")
     if not card.get("for_sale"):
         raise ValueError("put the card up for sale before marking it sold")
     price = _clean_price(card.get("price"))
@@ -962,6 +981,8 @@ def mark_sold_by_key(owner_key: str, item_id: str, sale: dict) -> dict | None:
         other = _other_side(cards, card)
         if other is None or other.get("sold") or not other.get("for_sale"):
             return None
+        if not graded(other):
+            return None
         if _ledger_hit(ledger, other):
             return None
         card["for_sale"] = False
@@ -979,7 +1000,7 @@ def _merge_incoming(existing: list, incoming: list) -> int:
     known = {str(card.get("id") or "") for card in existing}
     added = 0
     for card in incoming or []:
-        if not isinstance(card, dict):
+        if not graded(card):
             continue
         cid = str(card.get("id") or "")
         if not cid or cid in known:

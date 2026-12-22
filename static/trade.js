@@ -339,15 +339,6 @@
     });
   });
 
-  // Delete one stored picture that is not on any card.
-  $all(".photo-file-delete").forEach(function (button) {
-    button.addEventListener("click", function () {
-      const name = button.dataset.photo || "";
-      if (!name || !confirm("Delete this saved picture? This cannot be undone.")) return;
-      deleteOnePhoto("/api/photo/" + encodeURIComponent(name), button);
-    });
-  });
-
   function checkedBoxes(selector) {
     return $all(selector).filter(function (box) { return box.checked; });
   }
@@ -376,7 +367,6 @@
     }
   }
   wireSelectAll("#list-select-all", ".card-select");
-  wireSelectAll("#orphan-select-all", ".orphan-select");
 
   // Put selected cards for sale, or take them off sale, one after another.
   function bulkSell(want, button) {
@@ -520,61 +510,6 @@
       }).catch(function () {
         bulkPhotoBtn.disabled = false;
         bulkPhotoBtn.textContent = oldText;
-        say("");
-        toast("The pictures could not be deleted.");
-      });
-    });
-  }
-
-  // Delete selected stored pictures that are not on any card.
-  const orphanDeleteBtn = $("#orphan-delete-btn");
-  if (orphanDeleteBtn) {
-    orphanDeleteBtn.addEventListener("click", function () {
-      const names = checkedBoxes(".orphan-select").map(function (box) { return box.value; }).filter(Boolean);
-      const status = $("#orphan-status");
-      function say(text) { if (status) status.textContent = text || ""; }
-      if (!names.length) {
-        toast("Select at least one picture first.");
-        say("Select at least one picture first.");
-        return;
-      }
-      if (!confirm("Delete the selected saved pictures? This cannot be undone.")) return;
-      const oldText = orphanDeleteBtn.textContent;
-      orphanDeleteBtn.disabled = true;
-      say("Deleting...");
-      let done = 0;
-      let failed = 0;
-      let lastError = "";
-      runInOrder(names, function (name) {
-        return requestJson("/api/photo/" + encodeURIComponent(name), { method: "DELETE" })
-          .then(function (out) {
-            if (out.status === 401) { location.assign("/login"); return false; }
-            if (out.status !== 200) {
-              failed += 1;
-              lastError = (out.body && out.body.error) || lastError;
-            } else {
-              done += 1;
-            }
-            return true;
-          });
-      }).then(function () {
-        orphanDeleteBtn.disabled = false;
-        orphanDeleteBtn.textContent = oldText;
-        if (!done) {
-          say("");
-          toast(lastError || "The pictures could not be deleted.");
-          return;
-        }
-        if (failed) {
-          const message = done + " deleted. " + failed + " could not be deleted.";
-          say(message);
-          toast(lastError ? message + " " + lastError : message);
-          return;
-        }
-        location.reload();
-      }).catch(function () {
-        orphanDeleteBtn.disabled = false;
-        orphanDeleteBtn.textContent = oldText;
         say("");
         toast("The pictures could not be deleted.");
       });

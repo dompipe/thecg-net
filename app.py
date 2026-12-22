@@ -260,14 +260,20 @@ def _decorate_trade_card(profile_key: str, card: dict, is_self: bool) -> dict:
     """Add the trade page URLs for one for-sale card and its merged sides."""
     owner = quote(str(profile_key))
     card_id = card.get("id") or ""
-    card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(str(card.get("photo"))))
-                         if card.get("photo") else "")
+    photo = str(card.get("photo") or "")
+    if photo and not pictures.exists_by_key(profile_key, photo):
+        card["photo"] = ""
+        photo = ""
+    card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(photo)) if photo else "")
     card["detail_url"] = "/trade/card/%s/%s" % (profile_key, card_id)
     card["buy_url"] = (("/pay/card/%s/%s" % (profile_key, card_id))
                        if (not is_self and card.get("price") is not None) else "")
     for side_card in (card.get("sides") or {}).values():
-        side_photo = side_card.get("photo")
-        side_card["photo_url"] = (("/trade/photo/%s/%s" % (owner, quote(str(side_photo))))
+        side_photo = str(side_card.get("photo") or "")
+        if side_photo and not pictures.exists_by_key(profile_key, side_photo):
+            side_card["photo"] = ""
+            side_photo = ""
+        side_card["photo_url"] = (("/trade/photo/%s/%s" % (owner, quote(side_photo)))
                                    if side_photo else "")
         side_card["detail_url"] = "/trade/card/%s/%s" % (profile_key, side_card.get("id") or "")
     return card
@@ -511,7 +517,8 @@ def index():
     grader = user or visitors.guest_user(_visitor_hash(create=True))
     return render_template("index.html", build=BUILD, user=user,
                            google_ready=googleauth.configured(),
-                           list_count=len(accounts.merged_cards(accounts.read(grader["id"]))),
+                           list_count=len(accounts.merged_cards(
+                               accounts.graded_cards(accounts.read(grader["id"])))),
                            quota=_quota(grader),
                            pay_url=_pay_url(), contact=_legal()["contact"],
                            paypal_ready=paypal.configured(), notice=notice)
@@ -1238,19 +1245,10 @@ def list_page():
     user = _page_user()
     if not user:
         return redirect("/login")
-    raw_cards = accounts.read(user["id"])
-    cards = accounts.merged_cards(raw_cards)
     my_key = profiles.key(user["id"])
-    _decorate_own_cards(cards, my_key)
-    linked = {str(card.get("photo")) for card in raw_cards if card.get("photo")}
-    unused_photos = [
-        {"name": name, "url": "/my-photo/" + quote(str(name))}
-        for name in sorted(pictures.known_hashes(user["id"]).values(), reverse=True)
-        if name not in linked
-    ]
+    cards = _own_cards(user)
     seller = sellers.status(user)
     return render_template("list.html", user=user, cards=cards, build=BUILD,
-                           unused_photos=unused_photos,
                            seller=seller, quota=_quota(user),
                            month_label=_month_label(seller["month"]),
                            paypal_ready=paypal.configured(), pay_url=_pay_url(),
@@ -1266,7 +1264,7 @@ def api_list():
     user = _grader_user()
     guest = visitors.is_guest(user)
     return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
-                    "cards": accounts.merged_cards(accounts.read(user["id"]))})
+                    "cards": _own_cards(user)})
 
 
 @app.post("/api/list")
@@ -1285,22 +1283,47 @@ def api_list_add():
     for field in ("grade", "subgrades", "scale", "side"):
         if payload.get(field) is not None and card.get(field) is None:
             card[field] = payload[field]
-    try:
-        cards = accounts.add(user["id"], card, side=str(card.get("side") or ""))
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    with accounts._user_lock(profiles.key(user["id"])):
+        old_cards = accounts.read(user["id"])
+        try:
+            cards = accounts.add(user["id"], card, side=str(card.get("side") or ""))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        saved = cards[0] if cards else {}
+        old = next((row for row in old_cards if row.get("id") == saved.get("id")), {})
+        old_photo = str(old.get("photo") or "")
+        if old_photo and old_photo != str(saved.get("photo") or ""):
+            if not any(row.get("photo") == old_photo for row in cards):
+                pictures.delete(user["id"], old_photo)
+        view_cards = _own_cards(user, cards)
     analytics.record_event("card_saved")
     return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
-                    "cards": accounts.merged_cards(cards)})
+                    "cards": view_cards})
 
 
 @app.delete("/api/list/<item_id>")
 def api_list_remove(item_id):
-    """Take one card off the person's list, or the visitor archive of this browser."""
+    """Take one card off the person's list and delete its stored pictures."""
     user = _grader_user()
     guest = visitors.is_guest(user)
+    with accounts._user_lock(profiles.key(user["id"])):
+        existing = accounts.read(user["id"])
+        card = next((row for row in existing if row.get("id") == str(item_id or "")), None)
+        photos = set()
+        if card is not None:
+            photos.add(str(card.get("photo") or ""))
+            other = accounts._other_side(existing, card)
+            if other is not None:
+                photos.add(str(other.get("photo") or ""))
+        cards = accounts.remove(user["id"], item_id)
+        kept = {str(row.get("photo") or "") for row in cards if row.get("photo")}
+        photos_deleted = 0
+        for name in photos:
+            if name and name not in kept and pictures.delete(user["id"], name):
+                photos_deleted += 1
+        view_cards = _own_cards(user, cards)
     return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
-                    "cards": accounts.merged_cards(accounts.remove(user["id"], item_id))})
+                    "photos_deleted": photos_deleted, "cards": view_cards})
 
 
 MONTHS = ("January", "February", "March", "April", "May", "June", "July",
@@ -1412,15 +1435,28 @@ def users_api():
 def _decorate_own_cards(cards: list, my_key: str) -> list:
     """Add photo and public detail URLs to the user's own cards and their sides."""
     for card in cards:
-        card["photo_url"] = (("/my-photo/" + quote(str(card.get("photo"))))
-                             if card.get("photo") else "")
+        photo = str(card.get("photo") or "")
+        if photo and not pictures.exists_by_key(my_key, photo):
+            card["photo"] = ""
+            photo = ""
+        card["photo_url"] = ("/my-photo/" + quote(photo)) if photo else ""
         card["detail_url"] = "/trade/card/%s/%s" % (my_key, card.get("id") or "")
         for side_card in (card.get("sides") or {}).values():
-            side_photo = side_card.get("photo")
-            side_card["photo_url"] = (("/my-photo/" + quote(str(side_photo)))
+            side_photo = str(side_card.get("photo") or "")
+            if side_photo and not pictures.exists_by_key(my_key, side_photo):
+                side_card["photo"] = ""
+                side_photo = ""
+            side_card["photo_url"] = (("/my-photo/" + quote(side_photo))
                                       if side_photo else "")
             side_card["detail_url"] = "/trade/card/%s/%s" % (my_key, side_card.get("id") or "")
     return cards
+
+
+def _own_cards(user, raw_cards=None) -> list:
+    """Graded own cards ready for My list, the dashboard and JSON responses."""
+    raw = accounts.read(user["id"]) if raw_cards is None else raw_cards
+    my_key = profiles.key(user["id"])
+    return _decorate_own_cards(accounts.merged_cards(accounts.graded_cards(raw)), my_key)
 
 
 def _decorate_sales(sales: list, purchases: list) -> None:
@@ -1452,7 +1488,7 @@ def dashboard_page():
     if not user:
         return redirect("/login")
     my_key = profiles.key(user["id"])
-    cards = _decorate_own_cards(accounts.merged_cards(accounts.read(user["id"])), my_key)
+    cards = _own_cards(user)
     seller = sellers.status(user)
     prefs = search_prefs.load_for(user, session)
     store, seat = stores.find_for_key(my_key)
@@ -1908,13 +1944,13 @@ def search_page():
 
 def _card_photo_url(card: dict, owner_key: str, is_self: bool) -> str:
     """Photo URL for a card page, or '' when there is no usable photo."""
-    name = card.get("photo")
-    if not name:
+    name = str(card.get("photo") or "")
+    if not name or not pictures.exists_by_key(owner_key, name):
         return ""
     if is_self:
-        return "/my-photo/" + quote(str(name))
+        return "/my-photo/" + quote(name)
     if card.get("for_sale"):
-        return "/trade/photo/%s/%s" % (owner_key, quote(str(name)))
+        return "/trade/photo/%s/%s" % (owner_key, quote(name))
     return ""
 
 

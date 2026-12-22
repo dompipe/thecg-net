@@ -334,7 +334,7 @@ class SearchSalesTest(unittest.TestCase):
         base = {
             "game": card["game"], "set": card["set"], "number": card["number"],
             "name": card["name"], "year": card["year"], "scale": "bgs", "side": "front",
-            "photo": "", "breakdown": {}, "flaws": [],
+            "grade": 9.0, "photo": "", "breakdown": {}, "flaws": [],
         }
         cards = accounts.add(self.alice["id"], base, side="front")
         saved = next(row for row in cards if row["id"] == card["id"])

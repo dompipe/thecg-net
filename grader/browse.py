@@ -5,7 +5,7 @@ from __future__ import annotations
 import unicodedata
 from urllib.parse import quote
 
-from . import accounts, games, profiles, search_prefs
+from . import accounts, games, pictures, profiles, search_prefs
 
 CORNER_WORDS = {"tl": "top left", "tr": "top right", "bl": "bottom left", "br": "bottom right"}
 WORD_PUNCT = ".,;:!?()[]{}'\""
@@ -26,6 +26,9 @@ def _display_card(raw: dict, key: str, owner_name: str) -> dict:
     card = dict(raw)
     owner = quote(str(key))
     photo = str(card.get("photo") or "")
+    if photo and not pictures.exists_by_key(key, photo):
+        card["photo"] = ""
+        photo = ""
     card["photo_url"] = "/trade/photo/%s/%s" % (owner, quote(photo)) if photo else ""
     card["detail_url"] = "/trade/card/%s/%s" % (key, card.get("id") or "")
     card["owner_key"] = key
@@ -38,6 +41,9 @@ def _display_card(raw: dict, key: str, owner_name: str) -> dict:
             continue
         side_card = dict(side_raw)
         side_photo = str(side_card.get("photo") or "")
+        if side_photo and not pictures.exists_by_key(key, side_photo):
+            side_card["photo"] = ""
+            side_photo = ""
         side_card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(side_photo))
                                   if side_photo else "")
         side_card["detail_url"] = "/trade/card/%s/%s" % (key, side_card.get("id") or "")

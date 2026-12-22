@@ -1,4 +1,4 @@
-"""Clean duplicate card records and duplicate photos in user data."""
+"""Clean duplicate or leftover cards and photos in user data."""
 
 from __future__ import annotations
 

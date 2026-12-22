@@ -68,6 +68,20 @@ def _name_hash(name: str) -> str:
     return tail
 
 
+def exists_by_key(user_key: str, name: str) -> bool:
+    """True when one kept photo file exists for this account hash."""
+    name = str(name or "")
+    if (not name or len(name) > NAME_MAX or name in (".", "..")
+            or name.endswith(TMP_SUFFIX)
+            or any(ch not in NAME_CHARS for ch in name)):
+        return False
+    path = accounts.root() / "pictures" / str(user_key) / name
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def known_hashes(user_id: str) -> dict[str, str]:
     """Every kept photo of one user as content hash -> file name."""
     found: dict[str, str] = {}

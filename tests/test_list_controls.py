@@ -97,10 +97,9 @@ class ListControlsTest(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "static", "trade.js"), encoding="utf-8") as fh:
             js = fh.read()
-        for token in ("/api/card/photo/", "/api/photo/", "bulk-sell-btn", "bulk-unsell-btn",
-                      "bulk-photo-delete-btn", "orphan-delete-btn", "photo-delete-btn",
-                      "photo-file-delete", "list-select-all", "orphan-select-all",
-                      "method: \"DELETE\"", "reloadAfterFee"):
+        for token in ("/api/card/photo/", "bulk-sell-btn", "bulk-unsell-btn",
+                      "bulk-photo-delete-btn", "photo-delete-btn",
+                      "list-select-all", "method: \"DELETE\"", "reloadAfterFee"):
             self.assertIn(token, js)
 
     def test_list_page_has_search_and_20_card_pagination(self):
@@ -196,21 +195,29 @@ class ListControlsTest(unittest.TestCase):
         self.assertTrue(second.get_json()["photo_deleted"])
         self.assertFalse(photo.is_file())
 
-    def test_unused_pictures_can_be_deleted_from_my_list(self):
-        photo = pictures.save(self.alice["id"], small_png((10, 150, 40)), "front")
-        card = self.add_card(self.alice, photo=photo.name)
+    def test_removing_a_card_deletes_its_pictures_and_unused_pictures_are_not_listed(self):
+        front_photo = pictures.save(self.alice["id"], small_png((10, 150, 40)), "front")
+        back_photo = pictures.save(self.alice["id"], small_png((40, 150, 10)), "back")
+        front = self.add_card(self.alice, side="front", photo=front_photo.name)
+        back = self.add_card(self.alice, side="back", photo=back_photo.name)
         alice = self.client_for(self.alice)
         bob = self.client_for(self.bob)
         anon = self.client_for()
-        # Removing the card from the list keeps the stored picture (existing rule).
-        res = alice.delete("/api/list/%s" % card["id"])
+        res = alice.delete("/api/list/%s" % back["id"])
         self.assertEqual(res.status_code, 200)
-        self.assertTrue(photo.is_file())
+        self.assertEqual(res.get_json()["photos_deleted"], 2)
+        self.assertFalse(front_photo.is_file())
+        self.assertFalse(back_photo.is_file())
+        self.assertEqual(accounts.read(self.alice["id"]), [])
         html = alice.get("/list").get_data(as_text=True)
-        for token in ('id="unused-pictures"', 'class="orphan-select"', 'id="orphan-delete-btn"',
-                      'id="orphan-select-all"', "Delete selected pictures", "Delete picture",
-                      'value="%s"' % photo.name, "/my-photo/" + photo.name):
-            self.assertIn(token, html)
+        self.assertNotIn("unused-pictures", html)
+        self.assertNotIn("Saved pictures not on a card", html)
+        self.assertNotIn(front_photo.name, html)
+        self.assertNotIn(back_photo.name, html)
+        # A legacy unused picture is not listed on the page either.
+        photo = pictures.save(self.alice["id"], small_png((150, 40, 10)), "front")
+        html = alice.get("/list").get_data(as_text=True)
+        self.assertNotIn("/my-photo/" + photo.name, html)
         self.assertNotIn("unused-pictures", anon.get("/trade").get_data(as_text=True))
         # Only the owner can delete the stored picture.
         self.assertEqual(anon.delete("/api/photo/" + photo.name).status_code, 401)
@@ -220,7 +227,6 @@ class ListControlsTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         self.assertTrue(res.get_json()["photo_deleted"])
         self.assertFalse(photo.is_file())
-        self.assertNotIn("unused-pictures", alice.get("/list").get_data(as_text=True))
         # A picture used by a card is not deleted through the unused-picture route.
         used = pictures.save(self.alice["id"], small_png((40, 10, 150)), "back")
         self.add_card(self.alice, side="back", photo=used.name)
@@ -230,6 +236,65 @@ class ListControlsTest(unittest.TestCase):
         # Missing and malformed names are refused.
         self.assertEqual(alice.delete("/api/photo/not-there.png").status_code, 404)
         self.assertEqual(alice.delete("/api/photo/bad%20name.png").status_code, 404)
+
+    def test_saving_a_new_photo_for_a_card_deletes_the_old_photo(self):
+        old_photo = pictures.save(self.alice["id"], small_png((12, 80, 120)), "front")
+        card = self.add_card(self.alice, photo=old_photo.name)
+        new_photo = pictures.save(self.alice["id"], small_png((120, 80, 12)), "front")
+        alice = self.client_for(self.alice)
+        res = alice.post("/api/list", json={"card": {
+            "game": "pokemon", "set": "Base Set", "number": "4", "name": "Charizard",
+            "year": "1999", "scale": "bgs", "grade": 9.0, "side": "front",
+            "subgrades": {"centering": 9.0, "corners": 9.0, "edges": 9.0, "surface": 9.0},
+            "photo": new_photo.name, "flaws": [], "breakdown": {},
+        }})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertFalse(old_photo.is_file())
+        self.assertTrue(new_photo.is_file())
+        saved = accounts.read(self.alice["id"])[0]
+        self.assertEqual(saved["id"], card["id"])
+        self.assertEqual(saved["photo"], new_photo.name)
+
+    def test_ungraded_cards_cannot_be_saved_or_shown_in_my_list(self):
+        alice = self.client_for(self.alice)
+        res = alice.post("/api/list", json={"card": {
+            "game": "pokemon", "set": "Base Set", "number": "4", "name": "Charizard",
+            "year": "1999", "scale": "bgs", "side": "front", "subgrades": {},
+        }})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("grade", res.get_json()["error"])
+        self.assertEqual(accounts.read(self.alice["id"]), [])
+        # An old ungraded record is hidden from My list and its JSON API.
+        raw = accounts.card_of({
+            "game": "pokemon", "set": "Base Set", "number": "4", "name": "Hidden Ungraded",
+            "year": "1999", "scale": "bgs", "side": "front",
+        }, "front")
+        list_path = accounts.folder() / (self.alice_key + ".json")
+        list_path.write_text(__import__("json").dumps({"cards": [raw]}), encoding="utf-8")
+        html = alice.get("/list").get_data(as_text=True)
+        self.assertNotIn("Hidden Ungraded", html)
+        self.assertEqual(alice.get("/api/list").get_json()["cards"], [])
+
+    def test_deleted_picture_file_is_not_rendered_on_list_or_public_pages(self):
+        photo = pictures.save(self.alice["id"], small_png((90, 20, 140)), "front")
+        front = self.add_card(self.alice, side="front", photo=photo.name)
+        self.add_card(self.alice, side="back", photo="")
+        accounts.set_for_sale(self.alice["id"], front["id"], True)
+        photo.unlink()
+        alice = self.client_for(self.alice)
+        anon = self.client_for()
+        listing = alice.get("/api/list").get_json()["cards"]
+        self.assertTrue(listing)
+        self.assertNotIn(photo.name, __import__("json").dumps(listing))
+        for card in listing:
+            self.assertEqual(card["photo"], "")
+            for side_card in (card.get("sides") or {}).values():
+                self.assertEqual(side_card["photo"], "")
+        for client, path in ((alice, "/list"), (anon, "/trade"), (anon, "/search")):
+            html = client.get(path).get_data(as_text=True)
+            self.assertNotIn(photo.name, html, path)
+            self.assertNotIn("/my-photo/" + photo.name, html, path)
+            self.assertNotIn("/trade/photo/", html, path)
 
     def test_picture_delete_refuses_paths_temporary_files_and_other_users(self):
         photo = pictures.save(self.alice["id"], small_png((1, 2, 3)), "front")
