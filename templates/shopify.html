@@ -133,6 +133,65 @@
     <p>{% if total %}No cards match these filters. <a href="/shopify">Reset the shop search</a>.{% else %}No cards are for sale yet. <a href="/trade">Go to Trade</a> to list your own.{% endif %}</p>
   </div>
   {% endif %}
+
+  {% if store_products or store_error %}
+  <section class="shop-store" id="shopify-store">
+    <div class="shop-store-head">
+      <span class="hero-eyebrow">Shopify store</span>
+      <h2>More items from our Shopify store</h2>
+      <p>These items come from our own Shopify store. Checkout opens on Shopify,
+         where you can pay with Shop Pay. The ${{ grading_pass_price }} a month pass
+         is needed to buy here, the same as the card shop above.</p>
+    </div>
+    {% if request.args.get('store') == 'error' and not store_error %}
+    <p class="alert-box warn">The Shopify checkout could not start. Try again.</p>
+    {% endif %}
+    {% if store_error %}<p class="alert-box warn">{{ store_error }}</p>{% endif %}
+    {% if store_products %}
+    <div class="shop-grid">
+      {% for product in store_products %}
+      <article class="shop-product-card shop-store-card">
+        <a class="shop-thumb" href="{{ product.url }}" target="_blank" rel="noopener"
+           aria-label="Open {{ product.title|e }} on Shopify">
+          {% if product.image %}
+          <img src="{{ product.image }}" alt="{{ product.title|e }}" loading="lazy">
+          {% else %}
+          <span class="shop-no-photo">No picture</span>
+          {% endif %}
+          {% if not product.available %}<span class="pill">Sold out</span>{% endif %}
+        </a>
+        <div class="shop-card-body">
+          <span class="shop-game">Shopify store</span>
+          <h3 class="shop-card-title"><a href="{{ product.url }}" target="_blank" rel="noopener">{{ product.title }}</a></h3>
+          {% if product.description %}<p class="shop-store-desc">{{ product.description|truncate(120) }}</p>{% endif %}
+          <div class="shop-store-variants">
+            {% for variant in product.variants %}
+            <div class="shop-store-variant">
+              {% if variant.title and variant.title != 'Default Title' %}
+              <span class="shop-store-variant-name">{{ variant.title }}</span>
+              {% endif %}
+              <span class="shop-store-variant-price">{{ variant.price_text }}</span>
+              {% if variant.available %}
+                {% if member and paid %}
+                <a class="btn primary btn-sm shop-store-buy" href="/shopify/store/buy/{{ variant.number }}">Buy</a>
+                {% elif member %}
+                <a class="btn primary btn-sm shop-store-pass" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} to buy</a>
+                {% else %}
+                <a class="btn primary btn-sm shop-store-signin" href="/login?next=/shopify">Sign in to buy</a>
+                {% endif %}
+              {% else %}
+              <span class="pill">Sold out</span>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
 </main>
 
 {{ cart_drawer(marketplace_ready=marketplace_ready, member=member) }}

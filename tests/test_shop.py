@@ -10,7 +10,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import accounts, agreements, pictures, profiles, sellers  # noqa: E402
+from grader import accounts, agreements, pictures, profiles, sellers, shopify_store  # noqa: E402
 
 
 def small_png(color) -> bytes:
@@ -355,6 +355,138 @@ class ShopTest(unittest.TestCase):
             html = bob.get(url).get_data(as_text=True)
         self.assertIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
         self.assertNotIn("a month membership is needed to check out", html)
+
+    def _store_product(self):
+        return {
+            "id": "gid://shopify/Product/1",
+            "title": "Framed Frank Thomas Jersey",
+            "handle": "frank-thomas-jersey",
+            "description": "Framed jersey with COA.",
+            "available": True,
+            "url": "https://thecardgrader.myshopify.com/products/frank-thomas-jersey",
+            "image": "https://cdn.shopify.com/frank.jpg",
+            "images": ["https://cdn.shopify.com/frank.jpg"],
+            "variants": [
+                {"id": "gid://shopify/ProductVariant/53682769297624",
+                 "number": "53682769297624", "title": "Default Title",
+                 "available": True, "price": 305.0, "price_text": "$305.00"},
+                {"id": "gid://shopify/ProductVariant/53682769297625",
+                 "number": "53682769297625", "title": "Lot of 5",
+                 "available": False, "price": 195.0, "price_text": "$195.00"},
+            ],
+            "price": 305.0,
+            "price_text": "From $305.00",
+        }
+
+    def test_shopify_store_products_shape_and_checkout_url(self):
+        node = {
+            "id": "gid://shopify/Product/1", "title": "Booster Pack",
+            "handle": "booster-pack", "description": "Ten cards.",
+            "availableForSale": True, "onlineStoreUrl": "",
+            "featuredImage": {"url": "https://cdn.shopify.com/pack.png"},
+            "images": {"nodes": [{"url": "https://cdn.shopify.com/pack.png"}]},
+            "priceRange": {"minVariantPrice": {"amount": "14.25", "currencyCode": "USD"}},
+            "variants": {"nodes": [
+                {"id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
+                 "availableForSale": True,
+                 "price": {"amount": "14.25", "currencyCode": "USD"}},
+                {"id": "gid://shopify/ProductVariant/222", "title": "Lot of 5",
+                 "availableForSale": False,
+                 "price": {"amount": "72.0", "currencyCode": "USD"}},
+                {"id": "not-a-variant", "title": "Bad", "availableForSale": True},
+            ]},
+        }
+        product = shopify_store._product(node)
+        self.assertEqual(product["title"], "Booster Pack")
+        self.assertEqual(product["url"],
+                         "https://thecardgrader.myshopify.com/products/booster-pack")
+        self.assertEqual(product["price_text"], "From $14.25")
+        self.assertTrue(product["available"])
+        self.assertEqual(len(product["variants"]), 2)
+        self.assertEqual(product["variants"][0]["number"], "111")
+        self.assertEqual(product["variants"][0]["price_text"], "$14.25")
+        self.assertFalse(product["variants"][1]["available"])
+
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value={"data": {"products": {"nodes": [node]}}}) as post:
+            rows = shopify_store.products()
+        self.assertEqual([row["title"] for row in rows], ["Booster Pack"])
+        self.assertEqual(post.call_args[0][0]["variables"], {"first": 48})
+
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post", return_value={"data": {"cartCreate": {
+                    "cart": {"checkoutUrl": "https://thecardgrader.myshopify.com/cart/c/abc"},
+                    "userErrors": []}}}) as post:
+            url = shopify_store.checkout_url("gid://shopify/ProductVariant/111")
+        self.assertEqual(url, "https://thecardgrader.myshopify.com/cart/c/abc")
+        self.assertEqual(post.call_args[0][0]["variables"]["lines"],
+                         [{"merchandiseId": "gid://shopify/ProductVariant/111", "quantity": 1}])
+        with self.assertRaises(shopify_store.ShopifyError):
+            shopify_store.checkout_url("gid://shopify/Product/1")
+
+    def test_shopify_store_section_and_buy_route(self):
+        anon = self.client_for()
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[self._store_product()]):
+            html = anon.get("/shopify").get_data(as_text=True)
+            self.assertIn("More items from our Shopify store", html)
+            self.assertIn("Framed Frank Thomas Jersey", html)
+            self.assertIn("$305.00", html)
+            self.assertIn("https://cdn.shopify.com/frank.jpg", html)
+            self.assertIn("shop-store-signin", html)
+            self.assertIn('href="/login?next=/shopify"', html)
+            self.assertNotIn("/shopify/store/buy/", html)
+            self.assertIn("Lot of 5", html)
+            self.assertIn("Sold out", html)
+            res = anon.get("/shopify/store/buy/53682769297624")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/login?next=/shopify")
+
+            bob = self.client_for(self.bob)
+            html = bob.get("/shopify").get_data(as_text=True)
+            self.assertIn("shop-store-pass", html)
+            self.assertIn("Pay $15 to buy", html)
+            self.assertNotIn("/shopify/store/buy/", html)
+            pass_link = "/paypal/pass?next=shopify" if web.paypal.configured() else "/pay"
+            res = bob.get("/shopify/store/buy/53682769297624")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], pass_link)
+
+            sellers.mark_paid_key(self.bob_key)
+            html = bob.get("/shopify").get_data(as_text=True)
+            self.assertIn("shop-store-buy", html)
+            self.assertIn('href="/shopify/store/buy/53682769297624"', html)
+            self.assertNotIn("shop-store-pass", html)
+            res = bob.get("/shopify/store/buy/nope")
+            self.assertEqual(res.status_code, 404)
+            with unittest.mock.patch.object(
+                    web.shopify_store, "checkout_url",
+                    return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
+                res = bob.get("/shopify/store/buy/53682769297624")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"],
+                             "https://thecardgrader.myshopify.com/cart/c/abc")
+            checkout.assert_called_once_with("gid://shopify/ProductVariant/53682769297624")
+            with unittest.mock.patch.object(
+                    web.shopify_store, "checkout_url",
+                    side_effect=shopify_store.ShopifyError("down")):
+                res = bob.get("/shopify/store/buy/53682769297624")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/shopify?store=error#shopify-store")
+            html = bob.get("/shopify?store=error").get_data(as_text=True)
+            self.assertIn("The Shopify checkout could not start", html)
+
+        # With no token the section stays hidden and no store call is made.
+        with unittest.mock.patch.dict(os.environ, {"SHOPIFY_STOREFRONT_TOKEN": ""}), \
+                unittest.mock.patch.object(web.shopify_store, "products") as products:
+            html = anon.get("/shopify").get_data(as_text=True)
+        products.assert_not_called()
+        self.assertNotIn("More items from our Shopify store", html)
+        self.assertNotIn("shop-store", html)
 
 
 if __name__ == "__main__":

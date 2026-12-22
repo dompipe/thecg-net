@@ -79,6 +79,7 @@ REQUIRED_MODULES = (
     "sdk",
     "search_prefs",
     "sellers",
+    "shopify_store",
     "slabs",
     "standards",
     "stores",
@@ -101,8 +102,9 @@ if _missing:
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
                     identify, imaging, linking, market, passkeys, paypal, pictures, pipeline,
-                    presence, profiles, qr, scales, search_prefs, sellers, slabs, stores, usage,
-                    visitors, forms as grading_forms, formpdf)  # noqa: E402
+                    presence, profiles, qr, scales, search_prefs, sellers, shopify_store,
+                    slabs, stores, usage, visitors, forms as grading_forms,
+                    formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
 
 # A 24 MP lossless photo is about 30 MB before base64; keep this in step with
@@ -2112,7 +2114,7 @@ def trade_card_json(owner_key, item_id):
     return jsonify({"ok": True, "card": out})
 
 
-SHOPIFY_STORE_URL = "https://thecardgrader.myshopify.com/"
+SHOPIFY_STORE_URL = shopify_store.STORE_URL
 
 
 def _shop_member(user) -> bool:
@@ -2270,12 +2272,51 @@ def shop_page():
         sort = "featured"
     items = _shop_filter(all_items, q, game, sort)
     pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
+    store_products, store_error = _shopify_store_products()
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
                            shopify_store_url=SHOPIFY_STORE_URL if (member and paid) else "",
+                           store_products=store_products, store_error=store_error,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
+
+
+def _shopify_store_products() -> tuple[list, str]:
+    """(products, error) for the external Shopify store section of /shopify."""
+    if not shopify_store.configured():
+        return [], ""
+    try:
+        return shopify_store.products(), ""
+    except shopify_store.ShopifyError as exc:
+        app.logger.warning("Shopify store products failed: %s", exc)
+        return [], "The Shopify store is not available right now. Try again soon."
+
+
+@app.get("/shopify/store/buy/<variant_number>")
+@app.get("/shop/store/buy/<variant_number>")
+def shopify_store_buy(variant_number):
+    """Start a Shopify checkout for one variant of an external store product."""
+    user = _page_user()
+    if not _shop_member(user):
+        return redirect("/login?next=/shopify")
+    if not sellers.is_paid(user):
+        return redirect("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
+    if not shopify_store.configured():
+        abort(404)
+    number = str(variant_number or "")
+    if not number.isdigit() or len(number) > 20:
+        abort(404)
+    try:
+        url = shopify_store.checkout_url("gid://shopify/ProductVariant/" + number)
+    except shopify_store.ShopifyError as exc:
+        app.logger.warning("Shopify checkout failed: %s", exc)
+        return redirect("/shopify?store=error#shopify-store")
+    try:
+        analytics.record_event("shopify_store_checkout")
+    except Exception as exc:
+        app.logger.debug("shopify checkout event skipped: %s", exc)
+    return redirect(url)
 
 
 @app.get("/shopify/card/<owner_key>/<item_id>")

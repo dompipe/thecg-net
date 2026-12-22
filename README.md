@@ -148,7 +148,13 @@ Pages return HTML. API routes return JSON unless noted:
   sees the seller's PayPal email, link and QR code for a direct PayPal Goods and
   Services payment. Paid members see the "Our Shopify store" link to the
   external Shopify shop at https://thecardgrader.myshopify.com/; that external
-  shop needs its own access settings to block non-members.
+  shop needs its own access settings to block non-members. The same page also
+  shows the products of that external Shopify store below the card shop, read
+  with the Shopify Storefront API (`grader/shopify_store.py`) when
+  `SHOPIFY_STOREFRONT_TOKEN` is set. Every visitor sees the products, prices
+  and pictures. A paid member gets a Buy button that opens Shopify checkout
+  (where Shop Pay is available); an unpaid member gets the pass link, and a
+  signed-out visitor gets the sign-in link.
 - Buying on thecg.net Trade and card pages is free for signed-in members: no
   $15 pass is needed. They see the seller's email, other contact info and, while
   card payments are off, the seller's PayPal email and payment QR code. Signed-out
@@ -189,6 +195,9 @@ Settings are read from the environment or `site.env`. Common names:
   `PAYPAL_PARTNER_BN_CODE`, `PAYPAL_ESCROW`, `PAYPAL_BUYER_PROTECTION_URL`,
   `PAYPAL_SELLER_PROTECTION_URL`.
 - PSA slab lookup: `PSA_API_TOKEN`, `PSA_API_BASE`.
+- Shopify Storefront API: `SHOPIFY_STOREFRONT_TOKEN` (server-only),
+  `SHOPIFY_STORE_DOMAIN` (default `thecardgrader.myshopify.com`),
+  `SHOPIFY_API_VERSION` (default `2026-07`).
 - eBay sheet tool: `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`.
 - Paths: `CARDER_DATA` (data root, default `data`), `CARDER_CACHE`,
   `CARDER_BORDERS`, `CARDER_CALIBRATION`, `CARDER_MARKET_CACHE`.
