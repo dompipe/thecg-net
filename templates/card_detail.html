@@ -132,13 +132,15 @@
           {% elif card.price is none %}
             <p class="detail-note">The seller has not set a price for this card yet.</p>
           {% elif marketplace_ready %}
-            {% if user %}
+            {% if user and paid %}
               <p><a class="btn primary buy-btn" href="{{ buy_url }}">Pay ${{ '%.2f'|format(card.price) }} with PayPal</a></p>
               {% if not seller_paypal_set %}
                 <p class="detail-note">This seller cannot take PayPal payments yet.</p>
               {% else %}
                 <p class="tiny">PayPal handles the payment to the seller under PayPal's rules. The card is marked sold after PayPal confirms the payment.</p>
               {% endif %}
+            {% elif user %}
+              <p class="detail-note">The ${{ grading_pass_price }} a month membership is needed to buy cards. Get the month pass on the <a href="/pay">Pay page</a>, then come back to buy this card.</p>
             {% else %}
               <p><a class="btn primary" href="/login">Sign in to buy with PayPal</a></p>
               <p class="tiny">Sign in to pay the seller with PayPal.</p>

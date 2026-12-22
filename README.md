@@ -136,12 +136,17 @@ Pages return HTML. API routes return JSON unless noted:
   they see "Sign in to buy" and "Join to buy" links in place of Add to cart and
   PayPal Wallet controls. The checkout page and `/pay/card/...` send signed-out
   people to sign-in, so a purchase needs a site account. Trade and search buy
-  buttons also show only to members. The cart's PayPal Wallet button opens the
-  checkout page. With card payments active, PayPal Wallet pays through
-  `/pay/card/<owner key>/<card id>`. While card payments are off, a paid
-  month-pass user sees the seller's PayPal email, link and QR code for a direct
-  PayPal Goods and Services payment. Members see the "Our Shopify store" link to
-  the external Shopify shop at https://thecardgrader.myshopify.com/; that external
+  buttons also show only to members.
+- Checkout needs an active $15 a month membership pass (30 days). Signed-in
+  members without the pass can open the checkout, but it shows a pass gate and no
+  pay links. The gate starts `/paypal/pass?next=shopify`, and a paid pass returns
+  to `/shopify?pay=pass`. `/pay/card/<owner key>/<card id>` also sends unpaid
+  members back to the card with `?pay=pass`. The cart's PayPal Wallet button
+  opens the checkout page. With card payments active, PayPal Wallet pays through
+  `/pay/card/<owner key>/<card id>`. While card payments are off, a paid member
+  sees the seller's PayPal email, link and QR code for a direct PayPal Goods and
+  Services payment. Paid members see the "Our Shopify store" link to the
+  external Shopify shop at https://thecardgrader.myshopify.com/; that external
   shop needs its own access settings to block non-members.
 - The `/forms` page is a five-step wizard (grader, details, service, cards,
   review and pay) that makes a PSA or BGS submission worksheet for $2. Before

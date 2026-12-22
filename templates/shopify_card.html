@@ -89,6 +89,10 @@
           {% else %}
           <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
           {% endif %}
+          {% if not paid %}
+          <p class="tiny shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to check out.
+             <a href="/pay">Get the month pass</a>.</p>
+          {% endif %}
           {% else %}
           <div class="shop-buy-actions">
             <a class="btn primary" href="/login?next=/shopify">Sign in to buy</a>

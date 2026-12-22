@@ -15,6 +15,14 @@
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main">
+  {% set pay_msg = request.args.get('pay') %}
+  {% if pay_msg == 'pass' %}
+  <p class="alert-box warn">Payment received. Your month pass is active. You can check out now.</p>
+  {% elif pay_msg == 'cancel' %}
+  <p class="alert-box warn">The PayPal payment was cancelled.</p>
+  {% elif pay_msg == 'error' %}
+  <p class="alert-box warn">The PayPal payment could not be completed. Try again.</p>
+  {% endif %}
   <section class="shop-hero">
     <div class="shop-hero-copy">
       <span class="hero-eyebrow">Shopify store</span>
@@ -25,7 +33,7 @@
     </div>
     <div class="shop-hero-side">
       {{ cart_button() }}
-      {% if member %}
+      {% if member and paid %}
       <a class="btn ghost shop-store-link" href="{{ shopify_store_url }}" target="_blank" rel="noopener">Our Shopify store &#8599;</a>
       {% endif %}
     </div>
@@ -64,7 +72,11 @@
   <p class="tiny shop-pay-note shop-member-note">Only signed-in site members can buy cards.
      <a href="/login?next=/shopify">Sign in</a> or <a href="/join">Join</a> to add cards to your cart and pay.</p>
   {% endif %}
-  {% if member and not marketplace_ready %}
+  {% if member and not paid %}
+  <p class="tiny shop-pay-note shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to check out.
+     <a href="/pay">Get the month pass</a>.</p>
+  {% endif %}
+  {% if member and paid and not marketplace_ready %}
   <p class="tiny shop-pay-note">Card payments are not active yet. Open a card to sign in and pay the seller directly with PayPal Goods and Services.</p>
   {% endif %}
 

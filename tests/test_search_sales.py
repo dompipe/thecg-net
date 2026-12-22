@@ -621,6 +621,19 @@ class SearchSalesTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         alice = self.client_for(self.alice)
         anon = self.client_for()
+        # An unpaid member cannot start a card payment; the card page says why.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order") as not_yet:
+            res = bob.get("/pay/card/%s/%s" % (self.alice_key, card["id"]))
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"],
+                         "/trade/card/%s/%s?pay=pass" % (self.alice_key, card["id"]))
+        not_yet.assert_not_called()
+        self.assertIn("$15 a month membership is needed to buy cards",
+                      bob.get(res.headers["Location"]).get_data(as_text=True))
+        self.assertFalse(sellers.is_paid(self.bob))
+        # The $15 month pass unlocks buying.
+        sellers.mark_paid_key(self.bob_key)
         captured = {
             "status": "COMPLETED",
             "purchase_units": [{"payments": {"captures": [{

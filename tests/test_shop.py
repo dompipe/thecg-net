@@ -95,15 +95,26 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("https://thecardgrader.myshopify.com/", html)
         self.assertNotIn("Our Shopify store", html)
 
-        # A signed-in member sees the buy controls, cart and store link.
+        # A signed-in member sees the buy controls and cart. Without the $15 pass
+        # there is a pass note and no external store link.
         bob = self.client_for(self.bob)
         bob_html = bob.get("/shopify").get_data(as_text=True)
         for text in ("Add to cart", "data-add-cart", 'data-price="125.50"',
                      "PayPal Wallet", "data-shop-checkout", 'data-shop-member="1"',
-                     "https://thecardgrader.myshopify.com/", "Our Shopify store"):
+                     "shop-pass-note", "membership is needed to check out",
+                     'href="/pay"'):
             self.assertIn(text, bob_html)
         self.assertNotIn("shop-member-note", bob_html)
         self.assertNotIn("to add cards to your cart and pay", bob_html)
+        self.assertNotIn("https://thecardgrader.myshopify.com/", bob_html)
+        self.assertNotIn("Our Shopify store", bob_html)
+
+        # After the $15 month pass is paid, the note goes and the store link shows.
+        sellers.mark_paid_key(self.bob_key)
+        bob_html = bob.get("/shopify").get_data(as_text=True)
+        self.assertNotIn("shop-pass-note", bob_html)
+        self.assertIn("https://thecardgrader.myshopify.com/", bob_html)
+        self.assertIn("Our Shopify store", bob_html)
 
         # Trade and search show Buy with PayPal only to members.
         self.assertNotIn("Buy with PayPal", anon.get("/trade").get_data(as_text=True))
@@ -150,12 +161,14 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("/shopify/checkout?item=", html)
         self.assertNotIn("/pay/card/", html)
 
-        # A signed-in member sees the cart and checkout controls.
+        # A signed-in member sees the cart and checkout controls, plus a note
+        # that the $15 a month membership is needed to check out.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
         for text in ("Add to cart", "data-add-cart", "PayPal Wallet",
                      "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
-                     "/pay/card/%s/%s" % (self.alice_key, jordan["id"])):
+                     "/pay/card/%s/%s" % (self.alice_key, jordan["id"]),
+                     "shop-pass-note", "membership is needed to check out"):
             self.assertIn(text, html)
         self.assertNotIn("Only signed-in site members can buy cards", html)
 
@@ -226,28 +239,49 @@ class ShopTest(unittest.TestCase):
             self.assertEqual(res.status_code, 302, path)
             self.assertEqual(res.headers["Location"], "/join", path)
 
-        # With card payments active, PayPal Wallet opens the card's PayPal checkout.
+        # An unpaid member cannot check out, even with card payments active.
+        pass_link = '/paypal/pass?next=shopify' if web.paypal.configured() else '/pay'
+        for ready in (True, False):
+            with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=ready):
+                html = bob.get(url).get_data(as_text=True)
+            self.assertIn("shop-pass-gate", html)
+            self.assertIn("a month membership is needed to check out", html)
+            self.assertIn("Pay $15 for 30 days", html)
+            self.assertIn('href="%s"' % pass_link, html)
+            self.assertNotIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
+            self.assertNotIn("PayPal handles the payment to the seller", html)
+            self.assertNotIn("alice-pay@example.com", html)
+            self.assertNotIn("business=alice-pay", html)
+
+        # The /pay/card route also sends an unpaid member to the pass note.
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order") as create:
+            res = bob.get("/pay/card/%s/%s" % (self.alice_key, jordan["id"]))
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"],
+                         "/trade/card/%s/%s?pay=pass" % (self.alice_key, jordan["id"]))
+        create.assert_not_called()
+        card_html = bob.get(res.headers["Location"]).get_data(as_text=True)
+        self.assertIn("a month membership is needed to buy cards", card_html)
+
+        # After the $15 pass is paid, PayPal Wallet opens the card's checkout.
+        sellers.mark_paid_key(self.bob_key)
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
         self.assertIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
         self.assertIn("PayPal handles the payment to the seller", html)
         self.assertIn("PayPal Wallet", html)
+        self.assertNotIn("shop-pass-gate", html)
+        self.assertNotIn("a month membership is needed to check out", html)
 
-        # While card payments are off, an unpaid user is asked for the month pass.
-        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
-            html = bob.get(url).get_data(as_text=True)
-        self.assertIn("month pass", html)
-        self.assertIn('href="/pay"', html)
-        self.assertNotIn("alice-pay@example.com", html)
-
-        # A paid user sees the seller's PayPal email, link and QR code.
-        sellers.mark_paid_key(self.bob_key)
+        # A paid member sees the seller's PayPal email, link and QR code.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
             html = bob.get(url).get_data(as_text=True)
         for text in ("alice-pay@example.com", "business=alice-pay%40example.com",
                      "amount=125.50", "qr-svg", "PayPal Wallet",
                      "Goods and Services"):
             self.assertIn(text, html)
+        self.assertNotIn("shop-pass-gate", html)
 
         # The owner sees their own card marked, with no PayPal payment link.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
@@ -262,6 +296,47 @@ class ShopTest(unittest.TestCase):
         self.assertIn("left out of this checkout", html)
         self.assertIn("No cards to pay for", html)
         self.assertEqual(bob.get("/shop/checkout?item=" + item).status_code, 200)
+
+    def test_shop_pass_payment_returns_to_shop_and_unlocks_checkout(self):
+        jordan, _front_photo, _back_photo = self.add_card(
+            self.alice, "Michael Jordan", "57", "sports", "125.50")
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        bob = self.client_for(self.bob)
+        url = "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"])
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                           return_value={"id": "SHOPCANCEL1",
+                                                         "approve_url": "https://paypal.test/c"}):
+            res = bob.get("/paypal/pass?next=shopify")
+            self.assertEqual(res.status_code, 302)
+        self.assertEqual(sellers.read_order("SHOPCANCEL1")["back"], "shopify")
+        res = bob.get("/paypal/cancel?token=SHOPCANCEL1")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/shopify?pay=cancel")
+        self.assertFalse(sellers.is_paid(self.bob))
+
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                           return_value={"id": "SHOPPASS123",
+                                                         "approve_url": "https://paypal.test/p"}) as create, \
+                unittest.mock.patch.object(web.paypal, "capture_order",
+                                           return_value={"status": "COMPLETED"}), \
+                unittest.mock.patch.object(web.paypal, "api_base",
+                                           return_value="https://api-m.paypal.com"):
+            res = bob.get("/paypal/pass?next=shopify")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://paypal.test/p")
+            self.assertEqual(create.call_args[0][0], "15.00")
+            res = bob.get("/paypal/return?token=SHOPPASS123")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/shopify?pay=pass")
+        self.assertTrue(sellers.is_paid(self.bob))
+        html = bob.get("/shopify?pay=pass").get_data(as_text=True)
+        self.assertIn("Your month pass is active", html)
+        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
+            html = bob.get(url).get_data(as_text=True)
+        self.assertIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
+        self.assertNotIn("a month membership is needed to check out", html)
 
 
 if __name__ == "__main__":

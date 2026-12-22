@@ -1996,6 +1996,8 @@ def _sale_notice(code: str) -> str:
         "noprice": "The seller has not set a price for this card yet.",
         "noseller": "The seller has not added a PayPal email for payouts yet.",
         "own": "This is your own card.",
+        "pass": "The $%d a month membership is needed to buy cards. Get the month pass, then try again."
+                % usage.PASS_PRICE_USD,
     }.get(str(code or ""), "")
 
 
@@ -2063,7 +2065,7 @@ def card_detail_page(owner_key, item_id):
                            other_photo_url=other_photo_url, other_detail_url=other_detail_url,
                            graded_slab=graded_slab, flaws=flaws,
                            notice=_sale_notice(code) if code else "",
-                           contact_visible=contact_visible,
+                           contact_visible=contact_visible, paid=paid,
                            seller_email=profile.get("email") if contact_visible else "",
                            seller_contact=profile.get("contact") if contact_visible else "",
                            can_buy=bool(card.get("for_sale") and not is_self),
@@ -2259,6 +2261,7 @@ def shop_page():
     user = _page_user()
     member = _shop_member(user)
     all_items = _shop_listing_items(user)
+    paid = sellers.is_paid(user) if user else False
     q = str(request.args.get("q") or "").strip()[:80]
     game = str(request.args.get("game") or "").strip().lower()[:40]
     sort = str(request.args.get("sort") or "featured").strip().lower()
@@ -2268,8 +2271,8 @@ def shop_page():
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
-                           shopify_store_url=SHOPIFY_STORE_URL if member else "",
-                           member=member,
+                           shopify_store_url=SHOPIFY_STORE_URL if (member and paid) else "",
+                           member=member, paid=paid,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
 
 
@@ -2292,6 +2295,7 @@ def shopify_card_page(owner_key, item_id):
     item["cert_number"] = card.get("cert_number") or ""
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
                            member=member,
+                           paid=sellers.is_paid(user) if user else False,
                            marketplace_ready=paypal.marketplace_ready())
 
 
@@ -2344,8 +2348,9 @@ def shopify_checkout_page():
         return redirect("/login?next=/shopify")
     rows, skipped = _shop_checkout_items(request.args.getlist("item"))
     my_key = profiles.key(user["id"]) if user else ""
-    paid = sellers.is_paid(user) if user else False
+    paid = sellers.is_paid(user)
     marketplace_ready = paypal.marketplace_ready()
+    pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
     items = []
     total = 0.0
     for row in rows:
@@ -2363,8 +2368,8 @@ def shopify_checkout_page():
             hint = "own"
         elif item["price"] is None:
             hint = "noprice"
-        elif not user:
-            hint = "signin"
+        elif not paid:
+            hint = "pass"
         elif marketplace_ready:
             hint = "marketplace"
             item["pay_url"] = item["buy_url"]
@@ -2375,10 +2380,8 @@ def shopify_checkout_page():
                 item["pay_url"] = fields["seller_paypal_url"]
                 item["seller_paypal_email"] = fields["seller_paypal_email"]
                 item["seller_paypal_qr"] = fields["seller_paypal_qr"]
-            elif paid:
-                hint = "noseller"
             else:
-                hint = "pass"
+                hint = "noseller"
         item["pay_hint"] = hint
         items.append(item)
     if items:
@@ -2386,7 +2389,7 @@ def shopify_checkout_page():
     return render_template("shopify_checkout.html", user=user, items=items, total=total,
                            total_text="$%.2f" % total, skipped=skipped,
                            member=True, marketplace_ready=marketplace_ready, paid=paid,
-                           build=BUILD)
+                           pass_pay_url=pass_pay_url, build=BUILD)
 
 
 def _forms_prefill(user) -> dict:
@@ -2777,11 +2780,12 @@ def paypal_pass():
         return redirect("/paypal/seat/" + seat["key"])
     if not paypal.configured():
         return redirect(_pay_url())
+    back = "shopify" if request.args.get("next") == "shopify" else "home"
     try:
-        order = _start_plan_order(user, "home")
+        order = _start_plan_order(user, back)
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the month pass payment: %s", exc)
-        return redirect("/?pay=error")
+        return redirect("/shopify?pay=error" if back == "shopify" else "/?pay=error")
     return redirect(order["approve_url"])
 
 
@@ -2911,6 +2915,8 @@ def pay_card(owner_key, item_id):
     profile, card, detail, error = _pay_card_target(user, owner_key, item_id)
     if error:
         return error
+    if not sellers.is_paid(user):
+        return redirect(detail + "?pay=pass")
     seller_email = str(profile.get("paypal_email") or "").strip()
     amount = "%.2f" % float(card["price"])
     escrow = paypal.escrow_enabled()
@@ -2954,6 +2960,8 @@ def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
         return "/forms?pay=error"
     if purpose == "seller" or (purpose == "pass" and order.get("back") == "trade"):
         return "/trade?pay=error"
+    if purpose == "pass" and order.get("back") == "shopify":
+        return "/shopify?pay=error"
     return "/?pay=error"
 
 
@@ -3048,6 +3056,8 @@ def _finish_pass_return(user, order: dict, order_id: str):
     analytics.record_event("pass_paid")
     if order.get("back") == "trade":
         return redirect("/trade?pay=success")
+    if order.get("back") == "shopify":
+        return redirect("/shopify?pay=pass")
     if not str(user.get("email") or "").strip():
         return redirect("/dashboard?pay=pass#account")
     return redirect("/?pay=pass")
@@ -3234,6 +3244,8 @@ def paypal_cancel():
         return redirect("/forms?pay=cancel")
     if purpose == "pass" and order and order.get("back") == "trade":
         return redirect("/trade?pay=cancel")
+    if purpose == "pass" and order and order.get("back") == "shopify":
+        return redirect("/shopify?pay=cancel")
     return redirect("/?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
 
 
