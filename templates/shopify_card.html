@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{{ item.title }} — Shopify store — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='shop.css') }}?v={{ build }}">
+</head>
+<body class="daily-page shop-page">
+{% from "_shop_cart.html" import cart_button, cart_drawer with context %}
+{% include "_nav.html" %}
+
+<main class="daily-main shop-main shop-card-main">
+  <p class="tiny detail-back"><a href="/shopify">← Back to the shop</a> · <a href="{{ item.card_url }}">Open the full scrutiny page</a></p>
+
+  {% set design = item.designation %}
+  {% set desig_ok = design == 'Black Label' or design == 'Pristine' %}
+  <div class="shop-product">
+    <section class="shop-gallery" data-shop-gallery aria-label="Card pictures">
+      {% if item.sides %}
+      <div class="shop-gallery-stage">
+        {% if item.sides|length > 1 %}
+        <button class="shop-gallery-arrow prev" id="shop-gallery-prev" type="button" aria-label="Previous picture">&#8249;</button>
+        {% endif %}
+        <img id="shop-gallery-img" data-gallery-img src="{{ item.sides[0].photo_url }}" alt="{{ item.title|e }} {{ item.sides[0].side }} side picture" data-gallery-alt="{{ item.title|e }} {{ item.sides[0].side }} side picture">
+        {% if item.sides|length > 1 %}
+        <button class="shop-gallery-arrow next" id="shop-gallery-next" type="button" aria-label="Next picture">&#8250;</button>
+        {% endif %}
+      </div>
+      <div class="shop-gallery-thumbs">
+        {% for side in item.sides %}
+        <button type="button" class="shop-gallery-thumb{% if loop.first %} active{% endif %}"
+                data-gallery-src="{{ side.photo_url }}"
+                data-gallery-alt="{{ item.title|e }} {{ side.side }} side picture"
+                aria-label="Show {{ side.side }} side picture"
+                aria-pressed="{{ 'true' if loop.first else 'false' }}">
+          <img src="{{ side.photo_url }}" alt="">
+          <span>{{ side.side|capitalize }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% if item.sides|length > 1 %}
+      <p class="tiny">Press a thumbnail or an arrow to turn the card over.</p>
+      {% endif %}
+      {% else %}
+      <div class="shop-gallery-empty">No saved picture for this card.</div>
+      {% endif %}
+    </section>
+
+    <section class="shop-product-info">
+      <span class="hero-eyebrow">{{ item.game_label }}</span>
+      <h1>{{ item.title }}</h1>
+      <p class="shop-product-seller">Sold by <b>{{ item.owner_name }}</b>{% if item.is_self %} <span class="pill blue">Yours</span>{% endif %}</p>
+      <div class="shop-product-tags">
+        {% if item.grade is not none %}
+        <span class="pill green">Overall {{ item.grade }} · {{ (item.scale or 'bgs')|upper }} (estimate)</span>
+        {% else %}
+        <span class="pill">No grade saved</span>
+        {% endif %}
+        {% if item.slab_company and item.cert_number %}<span class="pill slab">{{ item.slab_company }} #{{ item.cert_number }}</span>{% endif %}
+        {% if desig_ok %}<span class="pill {{ 'black-label' if design == 'Black Label' else 'pristine' }}">{{ design }}</span>{% endif %}
+        <span class="pill green">For sale</span>
+      </div>
+
+      <div class="shop-buy-box">
+        {% if item.price is not none %}
+        <span class="shop-price shop-price-lg">{{ item.price_text }}</span>
+        {% else %}
+        <span class="shop-price shop-price-lg muted">No price set</span>
+        {% endif %}
+        {% if item.is_self %}
+        <p class="tiny">This is your card. Manage its price and sale state in <a href="/list">My list</a>.</p>
+        <p><a class="btn btn-sm" href="{{ item.card_url }}">Open card page</a></p>
+        {% elif item.price is not none %}
+        <div class="shop-buy-actions">
+          <button class="btn primary shop-add" type="button" data-add-cart
+                  data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
+                  data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
+                  data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+          {% if marketplace_ready %}
+          <a class="btn" href="{{ item.buy_url }}">Buy now with PayPal</a>
+          {% else %}
+          <a class="btn" href="{{ item.card_url }}">Pay the seller directly</a>
+          {% endif %}
+        </div>
+        {% if marketplace_ready %}
+        <p class="tiny">PayPal handles the payment to the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
+        {% else %}
+        <p class="tiny">Card payments are not active yet. Open the card page to sign in and pay the seller directly with PayPal Goods and Services.</p>
+        {% endif %}
+        {% else %}
+        <p class="tiny">The seller has not set a price for this card yet. <a href="{{ item.card_url }}">Open the card page</a> to chat with the seller.</p>
+        {% endif %}
+        {% if not item.is_self %}<p class="shop-buy-cart">{{ cart_button() }}</p>{% endif %}
+      </div>
+
+      {% if item.subgrades %}
+      <div class="shop-subs">
+        {% for key, value in item.subgrades.items() %}
+        <span class="daily-pill{% if value < 10 %} short{% endif %}">{{ key }} {{ value }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <dl class="shop-meta">
+        <div><dt>Set</dt><dd>{{ item.set or '—' }}</dd></div>
+        <div><dt>Number</dt><dd>{{ item.number or '—' }}</dd></div>
+        <div><dt>Year</dt><dd>{{ item.year or '—' }}</dd></div>
+        <div><dt>Maker</dt><dd>{{ item.maker or '—' }}</dd></div>
+        <div><dt>Game</dt><dd>{{ item.game_label or '—' }}</dd></div>
+        <div><dt>Slab</dt><dd>{% if item.slab_company and item.cert_number %}{{ item.slab_company }} #{{ item.cert_number }}{% else %}Raw card{% endif %}</dd></div>
+      </dl>
+
+      <div class="shop-product-panels">
+        <p class="tiny">Every grade is an estimate from photos. <a href="{{ item.card_url }}">Open the complete scrutiny page</a> for the full breakdown, flaw outlines and slab tools.</p>
+        <p class="tiny">Read <a href="/buyer-protection">buyer protection</a> and <a href="/seller-protection">seller protection</a> before you pay.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+{{ cart_drawer(marketplace_ready=marketplace_ready) }}
+<script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>

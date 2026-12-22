@@ -2105,6 +2105,176 @@ def trade_card_json(owner_key, item_id):
     return jsonify({"ok": True, "card": out})
 
 
+SHOP_SORTS = (("featured", "Featured"),
+              ("price_low", "Price: low to high"),
+              ("price_high", "Price: high to low"),
+              ("grade_high", "Grade: high to low"))
+
+
+def _shop_price(value):
+    """A card price as a positive number, or None when there is no price."""
+    if value is None or value == "":
+        return None
+    try:
+        number = round(float(value), 2)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _shop_title(card: dict) -> str:
+    """Short product title: year, set, name and card number."""
+    text = " ".join(str(card.get(key) or "") for key in ("year", "set", "name")).strip()
+    if card.get("number"):
+        text += " #%s" % card.get("number")
+    return text or "Card"
+
+
+def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool) -> dict:
+    """One shop product built from a public card (a merged listing or one side)."""
+    price = _shop_price(card.get("price"))
+    card_id = str(card.get("id") or "")
+    game_key = str(card.get("game") or "")
+    sides = []
+    for side_name in ("front", "back"):
+        side_card = (card.get("sides") or {}).get(side_name)
+        if isinstance(side_card, dict) and side_card.get("photo_url"):
+            sides.append({"side": side_name, "photo_url": side_card["photo_url"],
+                          "grade": side_card.get("grade")})
+    if not sides and card.get("photo_url"):
+        side_name = str(card.get("side") or "front")
+        sides.append({"side": side_name if side_name in ("front", "back") else "front",
+                      "photo_url": card["photo_url"], "grade": card.get("grade")})
+    return {
+        "key": owner_key,
+        "id": card_id,
+        "cart_id": "%s:%s" % (owner_key, card_id),
+        "title": card.get("title") or _shop_title(card),
+        "name": card.get("name") or "",
+        "year": card.get("year") or "",
+        "set": card.get("set") or "",
+        "number": card.get("number") or "",
+        "maker": card.get("maker") or "",
+        "game": game_key,
+        "game_label": games.LABELS.get(game_key, game_key or "Card"),
+        "grade": card.get("grade"),
+        "scale": card.get("scale") or "bgs",
+        "subgrades": card.get("subgrades") or {},
+        "slab_company": card.get("slab_company") or "",
+        "cert_number": card.get("cert_number") or "",
+        "designation": card.get("designation") or "",
+        "price": price,
+        "price_text": ("$%.2f" % price) if price is not None else "",
+        "photo_url": sides[0]["photo_url"] if sides else "",
+        "sides": sides,
+        "owner_name": owner_name or "User",
+        "is_self": bool(is_self),
+        "detail_url": "/shopify/card/%s/%s" % (owner_key, card_id),
+        "card_url": "/trade/card/%s/%s" % (owner_key, card_id),
+        "buy_url": (("/pay/card/%s/%s" % (owner_key, card_id))
+                    if (price is not None and not is_self) else ""),
+    }
+
+
+def _shop_listing_items(user) -> list:
+    """Every public shop product, with the viewer's own cards marked."""
+    my_key = profiles.key(user["id"]) if user else ""
+    items = []
+    for row in browse.listings():
+        card = row["card"]
+        is_self = bool(my_key) and row["key"] == my_key
+        items.append(_shop_item(card, row["key"], row.get("name") or "User", is_self))
+    return items
+
+
+def _shop_game_options(items: list) -> list:
+    """(game key, label) pairs for the games in the shop, by label."""
+    labels = {}
+    for item in items:
+        if item["game"]:
+            labels.setdefault(item["game"], item["game_label"])
+    return sorted(labels.items(), key=lambda pair: pair[1].lower())
+
+
+def _shop_filter(items: list, q: str, game: str, sort: str) -> list:
+    """Filter and order shop products by words, game and sort order."""
+    if game:
+        items = [item for item in items if item["game"].lower() == game]
+    words = [word for word in str(q or "").lower().split() if word]
+    if words:
+        def matches(item):
+            hay = " ".join(str(part or "") for part in (
+                item["title"], item["name"], item["set"], item["year"], item["number"],
+                item["game"], item["game_label"], item["owner_name"],
+                item["slab_company"], item["cert_number"])).lower()
+            return all(word in hay for word in words)
+        items = [item for item in items if matches(item)]
+    if sort == "price_low":
+        items.sort(key=lambda item: (item["price"] is None, item["price"] or 0,
+                                     item["title"].lower()))
+    elif sort == "price_high":
+        items.sort(key=lambda item: (item["price"] is None, -(item["price"] or 0),
+                                     item["title"].lower()))
+    elif sort == "grade_high":
+        items.sort(key=lambda item: (item["grade"] is None, -(item["grade"] or 0),
+                                     item["title"].lower()))
+    return items
+
+
+def _shop_card_sides(card: dict, owner_key: str, is_self: bool, my_key: str) -> list:
+    """Saved front and back pictures of one visible card for its shop page."""
+    side = "back" if str(card.get("side") or "front") == "back" else "front"
+    entries = [(side, card)]
+    other = _other_side_card(card, owner_key, is_self, my_key)
+    if other is not None:
+        entries.append(("front" if side == "back" else "back", other))
+    entries.sort(key=lambda pair: 0 if pair[0] == "front" else 1)
+    sides = []
+    for name, side_card in entries:
+        url = _card_photo_url(side_card, owner_key, is_self)
+        if url:
+            sides.append({"side": name, "photo_url": url, "grade": side_card.get("grade")})
+    return sides
+
+
+@app.get("/shopify")
+@app.get("/shop")
+def shop_page():
+    """Public card shop: cards for sale with search, filters, sort and a cart."""
+    user = _page_user()
+    all_items = _shop_listing_items(user)
+    q = str(request.args.get("q") or "").strip()[:80]
+    game = str(request.args.get("game") or "").strip().lower()[:40]
+    sort = str(request.args.get("sort") or "featured").strip().lower()
+    if sort not in dict(SHOP_SORTS):
+        sort = "featured"
+    items = _shop_filter(all_items, q, game, sort)
+    return render_template("shopify.html", user=user, items=items, total=len(all_items),
+                           count=len(items), q=q, game=game, sort=sort,
+                           sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
+                           marketplace_ready=paypal.marketplace_ready(), build=BUILD)
+
+
+@app.get("/shopify/card/<owner_key>/<item_id>")
+@app.get("/shop/card/<owner_key>/<item_id>")
+def shopify_card_page(owner_key, item_id):
+    """One shop product page: pictures, grade, price and the cart button."""
+    user = _page_user()
+    profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    item = _shop_item(card, owner_key, profile.get("name") or "User", is_self)
+    item["title"] = _shop_title(card)
+    item["sides"] = _shop_card_sides(card, owner_key, is_self, my_key)
+    item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
+    item["subgrades"] = card.get("subgrades") or {}
+    item["grade"] = card.get("grade")
+    item["scale"] = card.get("scale") or "bgs"
+    item["designation"] = card.get("designation") or ""
+    item["slab_company"] = card.get("slab_company") or ""
+    item["cert_number"] = card.get("cert_number") or ""
+    return render_template("shopify_card.html", user=user, item=item, build=BUILD,
+                           marketplace_ready=paypal.marketplace_ready())
+
+
 @app.post("/api/card/details/<item_id>")
 def api_card_details(item_id):
     """Set the sale price and the slab grader and cert number of one own card."""

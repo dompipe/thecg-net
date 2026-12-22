@@ -7,8 +7,8 @@ Piece and sports cards, with BGS-style or PSA-style reports.
 
 The app also includes optional CardSight card identification and market data,
 sign-in with Google or a passkey, daily free grading time and a paid month pass,
-store banners, trade listings and chat, card search, PSA slab lookup, and PayPal
-pass and card-sale payments.
+store banners, trade listings and chat, card search, a Shopify-style card shop
+with a cart, PSA slab lookup, and PayPal pass and card-sale payments.
 
 ## Requirements
 
@@ -120,10 +120,14 @@ Pages return HTML. API routes return JSON unless noted:
 - PayPal: `GET /paypal/pass`, `GET /paypal/seller`, `GET /paypal/store/<token>`,
   `GET /paypal/seat/<key>`, `GET /pay/<owner_key>/<id>`, `GET /paypal/return`,
   `GET /paypal/cancel`.
-- Pages: `/`, `/card`, `/trade`, `/search`, `/slab-lookup`, `/store`,
+- Pages: `/`, `/card`, `/trade`, `/search`, `/shopify` (alias `/shop`),
+  `/shopify/card/<owner key>/<card id>`, `/slab-lookup`, `/store`,
   `/banner/<token>`, `/join`, `/login`, `/dashboard`, `/list`, `/pay`,
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
   `/buyer-protection`, `/seller-protection`.
+- The Shopify section shows cards for sale with search, game filter, sort, product
+  pages with front and back pictures, and a browser cart. Each cart card is paid
+  to its seller with PayPal through `/pay/card/<owner key>/<card id>`.
 - Auth: `/auth/google`, `/auth/google/callback`, `/logout`, and
   `/api/passkey/{register,login}/{options,finish}`, `/api/passkey/remove`.
 

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Shopify store — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='shop.css') }}?v={{ build }}">
+</head>
+<body class="daily-page shop-page">
+{% from "_shop_cart.html" import cart_button, cart_drawer with context %}
+{% include "_nav.html" %}
+
+<main class="daily-main shop-main">
+  <section class="shop-hero">
+    <div class="shop-hero-copy">
+      <span class="hero-eyebrow">Shopify store</span>
+      <h1>Card shop on thecg.net</h1>
+      <p>Cards that sellers put up for sale, in one storefront. Add cards to your cart,
+         then pay each seller with PayPal. Every grade is an estimate from photos.</p>
+    </div>
+    <div class="shop-hero-side">
+      {{ cart_button() }}
+    </div>
+  </section>
+
+  <form class="shop-filters" method="get" action="/shopify" role="search">
+    <label class="shop-filter shop-filter-q" for="shop-q">
+      <span>Search</span>
+      <input id="shop-q" name="q" type="search" maxlength="80" value="{{ q }}" placeholder="Name, set, number, game, seller...">
+    </label>
+    <label class="shop-filter" for="shop-game">
+      <span>Game</span>
+      <select id="shop-game" name="game">
+        <option value="">All games</option>
+        {% for key, label in game_options %}
+        <option value="{{ key }}"{% if game == key %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="shop-filter" for="shop-sort">
+      <span>Sort</span>
+      <select id="shop-sort" name="sort">
+        {% for value, label in sort_options %}
+        <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="shop-filter-buttons">
+      <button class="btn primary" type="submit">Search</button>
+      <a class="btn ghost" href="/shopify">Reset</a>
+    </div>
+  </form>
+
+  <p class="shop-summary">Showing <b>{{ count }}</b> of <b>{{ total }}</b> card{{ '' if total == 1 else 's' }} for sale{% if q or game %} with these filters{% endif %}.</p>
+  {% if not marketplace_ready %}
+  <p class="tiny shop-pay-note">Card payments are not active yet. Open a card to sign in and pay the seller directly with PayPal Goods and Services.</p>
+  {% endif %}
+
+  {% if items %}
+  <div class="shop-grid">
+    {% for item in items %}
+    <article class="shop-product-card">
+      <a class="shop-thumb" href="{{ item.detail_url }}" aria-label="Open {{ item.title|e }}">
+        {% if item.photo_url %}
+        <img src="{{ item.photo_url }}" alt="{{ item.title|e }} card picture" loading="lazy">
+        {% else %}
+        <span class="shop-no-photo">No saved picture</span>
+        {% endif %}
+        {% if item.grade is not none %}<span class="shop-grade">{{ item.grade }} <small>{{ (item.scale or 'bgs')|upper }}</small></span>{% endif %}
+        {% if item.designation == 'Black Label' or item.designation == 'Pristine' %}<span class="pill {{ 'black-label' if item.designation == 'Black Label' else 'pristine' }}">{{ item.designation }}</span>{% endif %}
+      </a>
+      <div class="shop-card-body">
+        <span class="shop-game">{{ item.game_label }}</span>
+        <h2 class="shop-card-title"><a href="{{ item.detail_url }}">{{ item.title }}</a></h2>
+        <p class="shop-seller">Seller: {{ item.owner_name }}{% if item.slab_company and item.cert_number %} · {{ item.slab_company }} #{{ item.cert_number }}{% endif %}</p>
+        <div class="shop-card-foot">
+          {% if item.price is not none %}
+          <span class="shop-price">{{ item.price_text }}</span>
+          {% else %}
+          <span class="shop-price shop-price-none">No price yet</span>
+          {% endif %}
+          {% if item.is_self %}
+          <span class="pill blue">Yours</span>
+          {% elif item.price is not none %}
+          <button class="btn primary btn-sm shop-add" type="button" data-add-cart
+                  data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
+                  data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
+                  data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+          {% endif %}
+        </div>
+        <div class="shop-card-links">
+          <a href="{{ item.detail_url }}">View card</a>
+          {% if not item.is_self %}<span aria-hidden="true">·</span><a href="{{ item.card_url }}">Full scrutiny</a>{% endif %}
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="shop-empty">
+    <p>{% if total %}No cards match these filters. <a href="/shopify">Reset the shop search</a>.{% else %}No cards are for sale yet. <a href="/trade">Go to Trade</a> to list your own.{% endif %}</p>
+  </div>
+  {% endif %}
+</main>
+
+{{ cart_drawer(marketplace_ready=marketplace_ready) }}
+<script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>
