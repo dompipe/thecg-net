@@ -2146,7 +2146,7 @@ def _shop_title(card: dict) -> str:
 
 
 def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
-               member: bool = False) -> dict:
+               member: bool = False, paid: bool = False) -> dict:
     """One shop product built from a public card (a merged listing or one side)."""
     price = _shop_price(card.get("price"))
     card_id = str(card.get("id") or "")
@@ -2188,7 +2188,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "detail_url": "/shopify/card/%s/%s" % (owner_key, card_id),
         "card_url": "/trade/card/%s/%s" % (owner_key, card_id),
         "buy_url": (("/pay/card/%s/%s" % (owner_key, card_id))
-                    if (member and price is not None and not is_self) else ""),
+                    if (member and paid and price is not None and not is_self) else ""),
     }
 
 
@@ -2196,11 +2196,13 @@ def _shop_listing_items(user) -> list:
     """Every public shop product, with the viewer's own cards marked."""
     my_key = profiles.key(user["id"]) if user else ""
     member = _shop_member(user)
+    paid = sellers.is_paid(user) if user else False
     items = []
     for row in browse.listings():
         card = row["card"]
         is_self = bool(my_key) and row["key"] == my_key
-        items.append(_shop_item(card, row["key"], row.get("name") or "User", is_self, member))
+        items.append(_shop_item(card, row["key"], row.get("name") or "User", is_self,
+                                member, paid))
     return items
 
 
@@ -2268,11 +2270,12 @@ def shop_page():
     if sort not in dict(SHOP_SORTS):
         sort = "featured"
     items = _shop_filter(all_items, q, game, sort)
+    pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
                            shopify_store_url=SHOPIFY_STORE_URL if (member and paid) else "",
-                           member=member, paid=paid,
+                           member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
 
 
@@ -2283,7 +2286,8 @@ def shopify_card_page(owner_key, item_id):
     user = _page_user()
     member = _shop_member(user)
     profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
-    item = _shop_item(card, owner_key, profile.get("name") or "User", is_self, member)
+    paid = sellers.is_paid(user) if user else False
+    item = _shop_item(card, owner_key, profile.get("name") or "User", is_self, member, paid)
     item["title"] = _shop_title(card)
     item["sides"] = _shop_card_sides(card, owner_key, is_self, my_key)
     item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
@@ -2293,9 +2297,9 @@ def shopify_card_page(owner_key, item_id):
     item["designation"] = card.get("designation") or ""
     item["slab_company"] = card.get("slab_company") or ""
     item["cert_number"] = card.get("cert_number") or ""
+    pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
-                           member=member,
-                           paid=sellers.is_paid(user) if user else False,
+                           member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready())
 
 
@@ -2327,7 +2331,7 @@ def _shop_checkout_items(values) -> tuple[list, int]:
         except NotFound:
             skipped += 1
             continue
-        item = _shop_item(card, owner_key, profile.get("name") or "User", False, True)
+        item = _shop_item(card, owner_key, profile.get("name") or "User", False, True, True)
         item["title"] = _shop_title(card)
         item["sides"] = _shop_card_sides(card, owner_key, False, "")
         item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""

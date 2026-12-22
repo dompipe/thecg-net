@@ -27,9 +27,9 @@
     <div class="shop-hero-copy">
       <span class="hero-eyebrow">Shopify store</span>
       <h1>Card shop on thecg.net</h1>
-      <p>Cards that sellers put up for sale, in one storefront. Add cards to your cart,
-         then pay with PayPal Wallet. Only signed-in site members can buy cards.
-         Every grade is an estimate from photos.</p>
+      <p>Cards that sellers put up for sale, in one storefront. Everyone can look at
+         the cards and prices. To buy a card, sign in and pay the ${{ grading_pass_price }}
+         a month membership. Every grade is an estimate from photos.</p>
     </div>
     <div class="shop-hero-side">
       {{ cart_button() }}
@@ -73,8 +73,8 @@
      <a href="/login?next=/shopify">Sign in</a> or <a href="/join">Join</a> to add cards to your cart and pay.</p>
   {% endif %}
   {% if member and not paid %}
-  <p class="tiny shop-pay-note shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to check out.
-     <a href="/pay">Get the month pass</a>.</p>
+  <p class="tiny shop-pay-note shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to buy cards.
+     <a href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a>.</p>
   {% endif %}
   {% if member and paid and not marketplace_ready %}
   <p class="tiny shop-pay-note">Card payments are not active yet. Open a card to sign in and pay the seller directly with PayPal Goods and Services.</p>
@@ -106,11 +106,13 @@
           {% if item.is_self %}
           <span class="pill blue">Yours</span>
           {% elif item.price is not none %}
-            {% if member %}
+            {% if member and paid %}
             <button class="btn primary btn-sm shop-add" type="button" data-add-cart
                     data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
                     data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
                     data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+            {% elif member %}
+            <a class="btn primary btn-sm shop-pass-buy" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} to buy</a>
             {% else %}
             <a class="btn primary btn-sm shop-signin-buy" href="/login?next=/shopify">Sign in to buy</a>
             {% endif %}

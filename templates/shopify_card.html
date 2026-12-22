@@ -76,7 +76,7 @@
         <p class="tiny">This is your card. Manage its price and sale state in <a href="/list">My list</a>.</p>
         <p><a class="btn btn-sm" href="{{ item.card_url }}">Open card page</a></p>
         {% elif item.price is not none %}
-          {% if member %}
+          {% if member and paid %}
           <div class="shop-buy-actions">
             <button class="btn primary shop-add" type="button" data-add-cart
                     data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
@@ -89,10 +89,10 @@
           {% else %}
           <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
           {% endif %}
-          {% if not paid %}
-          <p class="tiny shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to check out.
-             <a href="/pay">Get the month pass</a>.</p>
-          {% endif %}
+          {% elif member %}
+          <p class="tiny shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to buy cards.
+             Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days, then come back to buy this card.</p>
+          <p><a class="btn primary" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a></p>
           {% else %}
           <div class="shop-buy-actions">
             <a class="btn primary" href="/login?next=/shopify">Sign in to buy</a>

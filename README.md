@@ -131,12 +131,14 @@ Pages return HTML. API routes return JSON unless noted:
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
   `/buyer-protection`, `/seller-protection`.
 - The Shopify section shows cards for sale with search, game filter, sort, product
-  pages with front and back pictures, and a browser cart. Only signed-in site
-  members (accounts that agreed to the Terms) can buy. Visitors can browse, but
-  they see "Sign in to buy" and "Join to buy" links in place of Add to cart and
-  PayPal Wallet controls. The checkout page and `/pay/card/...` send signed-out
-  people to sign-in, so a purchase needs a site account. Trade and search buy
-  buttons also show only to members.
+  pages with front and back pictures, and a browser cart. Every visitor can see
+  the cards, pictures and prices. Only signed-in site members (accounts that
+  agreed to the Terms) with an active $15 a month pass can buy. Visitors see
+  "Sign in to buy" and "Join to buy" links in place of Add to cart and PayPal
+  Wallet controls. Signed-in members without the pass see a pass note and a
+  "Pay $15 for 30 days" link in place of the buy controls. The checkout page and
+  `/pay/card/...` send signed-out people to sign-in, so a purchase needs a site
+  account. Trade and search buy buttons also show only to members.
 - Checkout needs an active $15 a month membership pass (30 days). Signed-in
   members without the pass can open the checkout, but it shows a pass gate and no
   pay links. The gate starts `/paypal/pass?next=shopify`, and a paid pass returns
