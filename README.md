@@ -131,7 +131,8 @@ Pages return HTML. API routes return JSON unless noted:
   button opens the checkout page. With card payments active, PayPal Wallet pays
   through `/pay/card/<owner key>/<card id>`. While card payments are off, a paid
   month-pass user sees the seller's PayPal email, link and QR code for a direct
-  PayPal Goods and Services payment.
+  PayPal Goods and Services payment. The storefront hero has an "Our Shopify
+  store" link to the public Shopify shop at https://thecardgrader.myshopify.com/.
 - Auth: `/auth/google`, `/auth/google/callback`, `/logout`, and
   `/api/passkey/{register,login}/{options,finish}`, `/api/passkey/remove`.
 

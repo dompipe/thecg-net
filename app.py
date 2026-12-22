@@ -2105,6 +2105,8 @@ def trade_card_json(owner_key, item_id):
     return jsonify({"ok": True, "card": out})
 
 
+SHOPIFY_STORE_URL = "https://thecardgrader.myshopify.com/"
+
 SHOP_SORTS = (("featured", "Featured"),
               ("price_low", "Price: low to high"),
               ("price_high", "Price: high to low"),
@@ -2252,6 +2254,7 @@ def shop_page():
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
+                           shopify_store_url=SHOPIFY_STORE_URL,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
 
 

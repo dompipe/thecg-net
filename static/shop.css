@@ -27,7 +27,8 @@
   letter-spacing: -0.035em;
 }
 .shop-hero p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.65; }
-.shop-hero-side { display: flex; align-items: center; gap: 10px; }
+.shop-hero-side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.shop-store-link { white-space: nowrap; }
 .shop-cart-btn { display: inline-flex; align-items: center; gap: 7px; }
 .shop-cart-ico { width: 16px; height: 16px; flex: none; }
 .shop-cart-count {

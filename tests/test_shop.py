@@ -85,6 +85,7 @@ class ShopTest(unittest.TestCase):
                      "Add to cart", "data-add-cart", 'data-price="125.50"',
                      'id="shop-cart"', "PayPal Wallet", "data-shop-checkout",
                      "shop.js", "shop.css",
+                     "https://thecardgrader.myshopify.com/", "Our Shopify store",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo)):
             self.assertIn(text, html)
         self.assertNotIn("alice@example.com", html)
