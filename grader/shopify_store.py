@@ -6,12 +6,16 @@ The token stays on the server and never goes into a page or carder.zip.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
+
+from . import accounts
 
 ENV_TOKEN = "SHOPIFY_STOREFRONT_TOKEN"
 ENV_DOMAIN = "SHOPIFY_STORE_DOMAIN"
@@ -23,6 +27,13 @@ API_TIMEOUT = 12
 PRODUCT_LIMIT = 48
 VARIANT_ID_RE = re.compile(r"^gid://shopify/ProductVariant/\d{1,20}$")
 TOKEN_HEADERS = ("X-Shopify-Access-Token", "X-Shopify-Storefront-Access-Token")
+IMAGES_FOLDER = "shopify_images"
+IMAGE_ROUTE = "/shopify/img/"
+IMAGE_NAME_RE = re.compile(r"^[0-9a-f]{16}\.(jpg|jpeg|png|webp|gif)$")
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+IMAGE_MAX_BYTES = 20 * 1024 * 1024
+IMAGE_TIMEOUT = 25
+IMAGE_HOST = "cdn.shopify.com"
 
 
 class ShopifyError(Exception):
@@ -116,7 +127,7 @@ query StoreProducts($first: Int!) {
       availableForSale
       onlineStoreUrl
       featuredImage { url altText }
-      images(first: 6) { nodes { url altText } }
+      images(first: 20) { nodes { url altText } }
       priceRange { minVariantPrice { amount currencyCode } }
       variants(first: 10) {
         nodes {
@@ -190,7 +201,7 @@ def _product(node: dict) -> dict | None:
         "description": " ".join(str(node.get("description") or "").split()),
         "available": any(row["available"] for row in variants),
         "url": product_url,
-        "image": images[0] if images else "",
+        "image": image_url(images[0]) if images else "",
         "images": images,
         "variants": variants,
         "price": price,
@@ -210,6 +221,94 @@ def products(limit: int = PRODUCT_LIMIT) -> list:
         if product and product["variants"]:
             rows.append(product)
     return rows
+
+
+def images_folder() -> Path:
+    """The folder that keeps every Shopify product image on this server."""
+    path = accounts.root() / IMAGES_FOLDER
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def image_ok(url: str) -> bool:
+    """True for an https image address on Shopify's own image server."""
+    parts = urllib.parse.urlsplit(str(url or ""))
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and (host == IMAGE_HOST or host.endswith(".shopify.com"))
+
+
+def image_name(url: str) -> str:
+    """The saved file name for one image address (a short hash + its suffix)."""
+    path = urllib.parse.urlsplit(str(url or "")).path.lower()
+    ext = next((name for name in IMAGE_EXTS if path.endswith(name)), ".jpg")
+    digest = hashlib.sha256(str(url or "").encode("utf-8")).hexdigest()[:16]
+    return digest + ext
+
+
+def local_image_path(url: str) -> Path:
+    return images_folder() / image_name(url)
+
+
+def image_url(url: str) -> str:
+    """The local path when the image was pre-downloaded, else the original URL."""
+    if url and image_ok(url) and local_image_path(url).is_file():
+        return IMAGE_ROUTE + image_name(url)
+    return url
+
+
+def _fetch_image(url: str) -> bytes:
+    """Read one image from Shopify's image server."""
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (compatible; thecg.net image cache)"})
+    with urllib.request.urlopen(request, timeout=IMAGE_TIMEOUT) as answer:
+        kind = str(answer.headers.get("Content-Type") or "").lower()
+        if kind and not kind.startswith("image/"):
+            raise ShopifyError("The image answer was not a picture.")
+        data = answer.read(IMAGE_MAX_BYTES + 1)
+    if not data or len(data) > IMAGE_MAX_BYTES:
+        raise ShopifyError("The image was empty or too large.")
+    return data
+
+
+def download_image(url: str, force: bool = False) -> str:
+    """Save one image into the local folder. Returns 'downloaded', 'cached' or 'failed'."""
+    if not image_ok(url):
+        return "failed"
+    target = local_image_path(url)
+    try:
+        if target.is_file() and target.stat().st_size > 0 and not force:
+            return "cached"
+        data = _fetch_image(url)
+        temp = target.with_name(target.name + ".tmp")
+        temp.write_bytes(data)
+        os.replace(temp, target)
+        return "downloaded"
+    except (OSError, ShopifyError, ValueError, urllib.error.URLError,
+            urllib.error.HTTPError, TimeoutError):
+        temp = target.with_name(target.name + ".tmp")
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return "failed"
+
+
+def sync_images(products_list=None, force: bool = False) -> dict:
+    """Pre-download every image of every Shopify product into data/shopify_images."""
+    rows = products() if products_list is None else list(products_list)
+    urls = []
+    for product in rows:
+        if not isinstance(product, dict):
+            continue
+        for url in product.get("images") or []:
+            url = str(url or "")
+            if image_ok(url) and url not in urls:
+                urls.append(url)
+    result = {"products": len(rows), "images": len(urls),
+              "downloaded": 0, "cached": 0, "failed": 0}
+    for url in urls:
+        result[download_image(url, force=force)] += 1
+    return result
 
 
 def checkout_url(variant_id: str, quantity: int = 1) -> str:

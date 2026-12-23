@@ -499,5 +499,68 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("shop-store", html)
 
 
+    def test_shopify_store_images_are_downloaded_and_served_locally(self):
+        url = "https://cdn.shopify.com/frank.jpg"
+        other = "https://cdn.shopify.com/pack.png"
+        self.assertFalse(shopify_store.image_ok("http://cdn.shopify.com/frank.jpg"))
+        self.assertFalse(shopify_store.image_ok("https://example.com/frank.jpg"))
+        self.assertEqual(shopify_store.download_image("https://example.com/frank.jpg"), "failed")
+        with unittest.mock.patch.object(
+                shopify_store, "_fetch_image",
+                return_value=b"\xff\xd8\xff\xe0" + b"x" * 80) as fetch:
+            result = shopify_store.sync_images([{"images": [url, other, url]}])
+        self.assertEqual(result, {"products": 1, "images": 2,
+                                  "downloaded": 2, "cached": 0, "failed": 0})
+        self.assertEqual(fetch.call_count, 2)
+        name = shopify_store.image_name(url)
+        self.assertEqual(name[-4:], ".jpg")
+        self.assertTrue(shopify_store.local_image_path(url).is_file())
+        self.assertEqual(shopify_store.image_url(url), "/shopify/img/" + name)
+
+        # A saved image is not downloaded again unless --refresh is asked.
+        with unittest.mock.patch.object(shopify_store, "_fetch_image") as fetch:
+            result = shopify_store.sync_images([{"images": [url, other]}])
+        fetch.assert_not_called()
+        self.assertEqual(result["cached"], 2)
+        with unittest.mock.patch.object(
+                shopify_store, "_fetch_image", return_value=b"new-bytes"):
+            result = shopify_store.sync_images([{"images": [url]}], force=True)
+        self.assertEqual(result["downloaded"], 1)
+
+        # A product from the API uses the local picture when it was saved.
+        node = {
+            "id": "gid://shopify/Product/1", "title": "Framed Frank Thomas Jersey",
+            "handle": "frank-thomas-jersey", "description": "Framed jersey.",
+            "availableForSale": True,
+            "onlineStoreUrl": "https://thecardgrader.myshopify.com/products/frank-thomas-jersey",
+            "featuredImage": {"url": url},
+            "images": {"nodes": [{"url": url}]},
+            "priceRange": {"minVariantPrice": {"amount": "305.00", "currencyCode": "USD"}},
+            "variants": {"nodes": [
+                {"id": "gid://shopify/ProductVariant/53682769297624",
+                 "title": "Default Title", "availableForSale": True,
+                 "price": {"amount": "305.00", "currencyCode": "USD"}}]},
+        }
+        product = shopify_store._product(node)
+        self.assertEqual(product["image"], "/shopify/img/" + name)
+
+        # The image route serves the saved file, and nothing else.
+        anon = self.client_for()
+        res = anon.get("/shopify/img/" + name)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data, b"new-bytes")
+        res.close()
+        self.assertEqual(anon.get("/shopify/img/not-a-name.txt").status_code, 404)
+        self.assertEqual(anon.get("/shopify/img/" + "0" * 16 + ".jpg").status_code, 404)
+
+        # The shop page shows the local picture address, not the Shopify CDN one.
+        with unittest.mock.patch.dict(os.environ, {"SHOPIFY_STOREFRONT_TOKEN": "tok"}), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            html = anon.get("/shopify").get_data(as_text=True)
+        self.assertIn('src="/shopify/img/' + name + '"', html)
+        self.assertNotIn('src="' + url + '"', html)
+
+
 if __name__ == "__main__":
     unittest.main()

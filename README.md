@@ -155,7 +155,11 @@ Pages return HTML. API routes return JSON unless noted:
   and pictures. All store links stay off until the account has joined and has
   an active $15 pass: only then do the product links and the Buy button (which
   opens Shopify checkout, where Shop Pay is available) show. Other viewers see
-  plain text instead of links.
+  plain text instead of links. Every product image is pre-downloaded on the
+  server (`tools/shopify_images.py`, saved in `data/shopify_images`) and served
+  from `/shopify/img/<name>`; a picture that is not saved yet still uses the
+  Shopify CDN address. The tool keeps saved images and only fetches missing
+  ones, unless `--refresh` is given. Run it from cron to pick up new pictures.
 - Buying on thecg.net Trade and card pages is free for signed-in members: no
   $15 pass is needed. They see the seller's email, other contact info and, while
   card payments are off, the seller's PayPal email and payment QR code. Signed-out

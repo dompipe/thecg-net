@@ -2293,6 +2293,18 @@ def _shopify_store_products() -> tuple[list, str]:
         return [], "The Shopify store is not available right now. Try again soon."
 
 
+@app.get("/shopify/img/<filename>")
+@app.get("/shop/img/<filename>")
+def shopify_store_image(filename):
+    """A pre-downloaded Shopify product image, served from this site."""
+    name = str(filename or "")
+    if not shopify_store.IMAGE_NAME_RE.match(name):
+        abort(404)
+    if not (shopify_store.images_folder() / name).is_file():
+        abort(404)
+    return send_from_directory(shopify_store.images_folder(), name, max_age=30 * 86400)
+
+
 @app.get("/shopify/store/buy/<variant_number>")
 @app.get("/shop/store/buy/<variant_number>")
 def shopify_store_buy(variant_number):
