@@ -46,6 +46,7 @@
   var prevGrey = null;
   var frontGrey = null;     // small grey picture of the front photo
   var armed = true;         // the back waits for the picture to change
+  var scanSeq = 0;          // the front photo number; older scan answers are dropped
   var small = document.createElement("canvas");
   small.width = W;
   small.height = H;
@@ -133,7 +134,7 @@
     return count;
   }
 
-  function readFront(blob) {
+  function readFront(blob, seq) {
     if (!window.fetch || !window.FormData) return;
     var body = new FormData();
     body.append("license_front", blob, "license-front.jpg");
@@ -141,20 +142,37 @@
     fetch(scanUrl, { method: "POST", body: body, credentials: "same-origin" })
       .then(function (res) { return res.json(); })
       .then(function (data) {
-        if (stage !== "back") return;
+        if (seq !== scanSeq) return;
+        /* The answer can come back after the back photo is taken: fill the
+         * boxes at any point, as long as this is still the latest front. */
         var filled = data && data.ok ? fillFields(data.fields || {}) : 0;
+        var error = data && data.error ? data.error : "";
+        if (stage === "done") {
+          if (filled) {
+            say("Both license pictures are taken. " + filled + " boxes are filled from the license; " +
+                "check them, then press Send for review.");
+          } else if (error) {
+            say("Both license pictures are taken. " + error + " Then press Send for review.");
+          }
+          return;
+        }
+        if (stage !== "back") return;
         if (filled) {
           say("Front taken. " + filled + " boxes are filled from the license; check them below. " +
               "Now turn the license over and show the back inside the frame.");
-        } else if (data && data.error) {
-          say("Front taken. " + data.error + " Now turn the license over and show the back inside the frame.");
+        } else if (error) {
+          say("Front taken. " + error + " Now turn the license over and show the back inside the frame.");
         } else {
           say("Front taken. Type the name and address below. " +
               "Now turn the license over and show the back inside the frame.");
         }
       })
       .catch(function () {
-        if (stage === "back") {
+        if (seq !== scanSeq) return;
+        if (stage === "done") {
+          say("Both license pictures are taken. The text reader did not answer; " +
+              "type the name and address below, then press Send for review.");
+        } else if (stage === "back") {
           say("Front taken. The text reader did not answer; type the name and address below. " +
               "Now turn the license over and show the back inside the frame.");
         }
@@ -239,7 +257,8 @@
         stage = "back";
         armed = false;
         busy = false;
-        readFront(blob);
+        scanSeq += 1;
+        readFront(blob, scanSeq);
       } else {
         putFile(backInput, blob, "license-back.jpg");
         showShot(backFig, backPreview, blob);
@@ -344,6 +363,7 @@
       stage = "front";
       armed = true;
       frontGrey = null;
+      scanSeq += 1;
       clearShot(frontFig, frontPreview, frontInput);
       clearShot(backFig, backPreview, backInput);
     }
