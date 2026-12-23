@@ -52,7 +52,7 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual(request.get_header("Authorization"), "Bearer re_test_key")
         self.assertEqual(request.get_header("Content-type"), "application/json")
         body = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(body["to"], ["baboonxiv@gmail.com"])
+        self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
         self.assertEqual(body["from"], "CG Store <onboarding@resend.dev>")
         self.assertIn("Alice Smith", body["subject"])
         self.assertIn("Alice Smith", body["text"])
@@ -69,7 +69,7 @@ class NotifyTest(unittest.TestCase):
                 self.assertTrue(notify.send_change_request("Bob", "New address"))
         body = json.loads(urlopen.call_args[0][0].data.decode("utf-8"))
         self.assertEqual(body["from"], "CG Store <alerts@thecg.net>")
-        self.assertEqual(body["to"], ["baboonxiv@gmail.com"])
+        self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
 
     def test_mail_errors_never_raise(self):
         env = dict(os.environ, RESEND_API_KEY="re_key")

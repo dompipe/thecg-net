@@ -518,7 +518,8 @@ class IdCheckTest(BaseCase):
         self.assertEqual(mail.call_args[0][1], "My last name changed")
         check = idcheck.get(self.alice["id"])
         self.assertTrue(check["change_request"]["emailed"])
-        self.assertIn("Email sent to baboonxiv@gmail.com", owner.get("/id-checks").get_data(as_text=True))
+        listing_sent = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("Email sent to baboonxiv@gmail.com and inland14@live.com", listing_sent)
 
         # A mail failure keeps the request but marks the mail as not sent.
         owner.post("/id-checks/%s/change" % key, data={"decision": "deny"})

@@ -1,9 +1,9 @@
-"""Email the site owner when a member asks for a change to a verified check.
+"""Email the owners when a member asks for a change to a verified check.
 
-The mail goes out only when ``RESEND_API_KEY`` is set in the server env. It
-carries the member's account name and note, never license pictures or
-addresses. A mail failure never stops the change request: the owner still
-sees the request on /id-checks.
+The mail goes out to every address in ``OWNER_EMAILS`` when
+``RESEND_API_KEY`` is set in the server env. It carries the member's account
+name and note, never license pictures or addresses. A mail failure never
+stops the change request: the owner still sees the request on /id-checks.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import json
 import os
 import urllib.request
 
-OWNER_EMAIL = "baboonxiv@gmail.com"
+OWNER_EMAILS = ("baboonxiv@gmail.com", "inland14@live.com")
 RESEND_URL = "https://api.resend.com/emails"
 DEFAULT_FROM = "CG Store <onboarding@resend.dev>"
 NOTE_MAX = 400
@@ -49,7 +49,7 @@ def send_change_request(member, note, when="", timeout=15) -> bool:
     note = " ".join(str(note or "").split())[:NOTE_MAX]
     body = {
         "from": sender,
-        "to": [OWNER_EMAIL],
+        "to": list(OWNER_EMAILS),
         "subject": "License check change request: %s" % member,
         "text": _text(member, note, str(when or "").strip()),
     }
