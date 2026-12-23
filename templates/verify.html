@@ -18,6 +18,8 @@
     <h1>Verify your ID and address</h1>
     <p>Show your license to the camera. The camera takes the front and back photos
        by itself, and the site reads the name and address on the front for you.
+       Picture files cannot be uploaded: you need your license and a camera. To change
+       a saved name or address, you must verify with your license again.
        The site keeps license pictures private: only you and the site owner can see them.</p>
   </div>
 
@@ -61,6 +63,18 @@
 
     <section class="panel">
       <div class="panel-head"><h2>Send your license check</h2></div>
+      {% if has_check and not again %}
+      <p>Your license check is saved{% if check.submitted_at %} (sent {{ check.submitted_at[:10] }}){% endif %}.
+         You cannot edit the saved name and address. To change them, verify with your
+         license again: the camera takes the front and back photos again and fills the
+         boxes from your license.</p>
+      <p><a class="btn primary btn-sm" href="/verify?again=1" id="id-verify-again">Verify again with my ID</a></p>
+      <p class="tiny">A new check replaces the saved one and starts a new review.</p>
+      {% else %}
+      {% if has_check %}
+      <p class="tiny">Verify with your license again to change the saved name and address.
+         The old saved check stays until you send the new one.</p>
+      {% endif %}
       <div class="id-cam" id="id-cam" data-scan-url="/verify/scan">
         <div class="id-cam-stage">
           <video id="id-cam-video" playsinline muted autoplay></video>
@@ -71,6 +85,7 @@
           <button class="btn primary btn-sm" id="id-cam-start" type="button">Start camera</button>
           <button class="btn subtle btn-sm" id="id-cam-snap" type="button" hidden>Take photo now</button>
           <button class="btn subtle btn-sm" id="id-cam-stop" type="button" hidden>Stop camera</button>
+          {% if has_check %}<a class="btn subtle btn-sm" href="/verify">Cancel</a>{% endif %}
         </div>
         <div class="id-cam-previews">
           <figure id="id-cam-front-fig" hidden><img id="id-cam-front-preview" alt="License front taken by the camera"><figcaption>Front taken</figcaption></figure>
@@ -93,20 +108,16 @@
         <input id="v-zip" name="zip" type="text" maxlength="10" value="{{ values.zip }}" autocomplete="postal-code" placeholder="90210" required>
         <label for="v-license-state">License state (two letters)</label>
         <input id="v-license-state" name="license_state" type="text" maxlength="2" value="{{ values.license_state }}" placeholder="CA">
-        <details class="id-file-fallback" id="id-file-fallback">
-          <summary>No camera, or camera blocked? Send picture files instead</summary>
-          <label for="v-front">License front picture</label>
-          <input id="v-front" name="license_front" type="file" accept="image/jpeg,image/png,image/webp">
-          <label for="v-back">License back picture</label>
-          <input id="v-back" name="license_back" type="file" accept="image/jpeg,image/png,image/webp">
-        </details>
-        <p><button class="btn primary btn-sm" type="submit">Send for review</button></p>
+        <input id="v-front" name="license_front" type="file" accept="image/jpeg" hidden>
+        <input id="v-back" name="license_back" type="file" accept="image/jpeg" hidden>
+        <p><button class="btn primary btn-sm" type="submit" id="id-submit">Send for review</button></p>
       </form>
       <p class="tiny">The camera takes each photo by itself when the license is sharp and
          still. The site reads the front photo on this server to fill the name and
-         address boxes; check them before you send. Each picture can be up to 12 MB.
-         We keep a small copy without photo metadata. A new send replaces the earlier
-         one and starts a new review.</p>
+         address boxes; check them before you send. Both photos must come from the
+         camera; picture files cannot be uploaded. We keep a small copy without photo
+         metadata. A new send replaces the earlier one and starts a new review.</p>
+      {% endif %}
     </section>
   </div>
 </main>

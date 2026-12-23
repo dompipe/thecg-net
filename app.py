@@ -1481,15 +1481,40 @@ def api_review():
                     "skipped": stats["skipped"]})
 
 
-def _verify_render(user, *, sent=False, error="", values=None, code=200):
+ID_SCAN_MAX_AGE = 30 * 60  # seconds a camera scan stays valid for one send
+ID_CAMERA_ERROR = "Take the license photos with the camera. Picture files cannot be uploaded."
+
+
+def _verify_render(user, *, sent=False, error="", values=None, code=200, again=False):
     """Render the verify page with the manual license check."""
     check = idcheck.get(user["id"])
+    has_check = bool(check.get("status"))
+    if not has_check and check.get("submitted_at"):
+        has_check = True
     if values is None:
-        values = {field: check.get(field, "") for field in idcheck.FIELDS}
+        if has_check and not again:
+            values = {field: check.get(field, "") for field in idcheck.FIELDS}
+        else:
+            values = {field: "" for field in idcheck.FIELDS}
     html = render_template("verify.html", user=user, check=check, values=values,
-                           my_key=profiles.key(user["id"]),
-                           sent=sent, error=error, build=BUILD)
+                           my_key=profiles.key(user["id"]), has_check=has_check,
+                           again=bool(again), sent=sent, error=error, build=BUILD)
     return html, code
+
+
+def _camera_front_ok(front_raw) -> bool:
+    """True when the posted front picture is the one the camera just scanned."""
+    scan = session.get("id_scan")
+    if not isinstance(scan, dict):
+        return False
+    try:
+        digest = idcheck.image_digest(front_raw)
+        age = time.time() - float(scan.get("at") or 0)
+    except (TypeError, ValueError):
+        return False
+    if not (0 <= age <= ID_SCAN_MAX_AGE):
+        return False
+    return digest == str(scan.get("digest") or "")
 
 
 @app.get("/verify")
@@ -1498,7 +1523,8 @@ def verify_page():
     user = _page_user()
     if not user:
         return redirect("/login?next=/verify")
-    return _verify_render(user, sent=request.args.get("sent") == "1")
+    return _verify_render(user, sent=request.args.get("sent") == "1",
+                          again=request.args.get("again") == "1")
 
 
 @app.post("/verify")
@@ -1513,9 +1539,19 @@ def verify_submit():
     front_raw = front.read(idcheck.MAX_IMAGE_BYTES + 1) if front else b""
     back_raw = back.read(idcheck.MAX_IMAGE_BYTES + 1) if back else b""
     try:
+        idcheck.clean_fields(values)
+    except ValueError as exc:
+        return _verify_render(user, values=values, error=str(exc), code=400, again=True)
+    if not front_raw or not back_raw:
+        return _verify_render(user, values=values, code=400, again=True,
+                              error="send both the front and the back of the license")
+    if not _camera_front_ok(front_raw):
+        return _verify_render(user, values=values, error=ID_CAMERA_ERROR, code=400, again=True)
+    try:
         idcheck.submit(user["id"], values, front_raw, back_raw)
     except ValueError as exc:
-        return _verify_render(user, values=values, error=str(exc), code=400)
+        return _verify_render(user, values=values, error=str(exc), code=400, again=True)
+    session.pop("id_scan", None)
     _count_event("id_check_sent", user)
     return redirect("/verify?sent=1")
 
@@ -1529,12 +1565,13 @@ def verify_scan():
     front = request.files.get("license_front")
     front_raw = front.read(idcheck.MAX_IMAGE_BYTES + 1) if front else b""
     try:
-        fields = idcheck.scan_license(front_raw)
+        fields, digest = idcheck.scan_license_with_digest(front_raw)
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     except idcheck.OcrUnavailable:
         return jsonify({"ok": False,
                         "error": "The text reader is not ready. Type the fields by hand."}), 503
+    session["id_scan"] = {"digest": digest, "at": time.time()}
     return jsonify({"ok": True, "fields": fields})
 
 

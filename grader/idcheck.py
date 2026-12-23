@@ -8,6 +8,7 @@ pictures and marks the address check verified or rejected.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -451,14 +452,25 @@ def parse_license_text(text: str) -> dict:
     return {key: found[key] for key in OCR_FIELDS if found.get(key)}
 
 
-def scan_license(front_raw) -> dict:
-    """Read the printed name and address on a license front picture, kept in memory only."""
+def scan_license_with_digest(front_raw) -> tuple:
+    """(printed name and address, SHA-256 of the cleaned picture) for one front photo."""
     if not front_raw:
         raise ValueError("send the front picture of the license")
     if len(front_raw) > MAX_IMAGE_BYTES:
         raise ValueError("each license picture must be 12 MB or less")
     picture = prepare_image(front_raw)
-    return parse_license_text(_ocr_text(picture))
+    return parse_license_text(_ocr_text(picture)), hashlib.sha256(picture).hexdigest()
+
+
+def scan_license(front_raw) -> dict:
+    """Read the printed name and address on a license front picture, kept in memory only."""
+    fields, _digest = scan_license_with_digest(front_raw)
+    return fields
+
+
+def image_digest(raw) -> str:
+    """SHA-256 of the cleaned picture, the same value a camera scan returns."""
+    return hashlib.sha256(prepare_image(raw)).hexdigest()
 
 
 def list_records() -> list:

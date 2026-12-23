@@ -66,6 +66,15 @@ class BaseCase(unittest.TestCase):
                 sess["agreed"] = agreements.JOIN_VERSION
         return client
 
+    def scan_front(self, client, front_bytes):
+        """The camera scan step: /verify/scan reads the front picture and marks it scanned."""
+        with unittest.mock.patch.object(idcheck, "_ocr_text", return_value="12 MAIN ST"):
+            res = client.post("/verify/scan",
+                              data={"license_front": (io.BytesIO(front_bytes), "front.png")},
+                              content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 200)
+        return res
+
     def license_form(self, **overrides):
         data = {
             "first_name": "Alice", "last_name": "Smith", "address": "12 Main St",
@@ -144,14 +153,24 @@ class IdCheckTest(BaseCase):
         page = alice.get("/verify")
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
-        self.assertIn("License front picture", html)
-        self.assertIn("License back picture", html)
         self.assertIn("Send your license check", html)
         self.assertIn('id="id-cam"', html)
         self.assertIn("idcamera.js", html)
         self.assertIn("Start camera", html)
+        self.assertNotIn("Verify again with my ID", html)
+        self.assertNotIn("Send picture files instead", html)
+        self.assertNotIn("image/png", html)
 
+        # A posted picture file without the camera scan is refused.
         res = alice.post("/verify", data=self.license_form(), content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Take the license photos with the camera", res.get_data(as_text=True))
+        self.assertEqual(idcheck.get(self.alice["id"])["status"], "")
+
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
         self.assertEqual(res.status_code, 302)
         self.assertEqual(res.headers["Location"], "/verify?sent=1")
         key = profiles.key(self.alice["id"])
@@ -170,6 +189,14 @@ class IdCheckTest(BaseCase):
         page = alice.get("/verify?sent=1").get_data(as_text=True)
         self.assertIn("Waiting for review", page)
         self.assertIn("12 Main St", page)
+        # The saved check is read-only: a change needs a new camera check.
+        self.assertIn("Verify again with my ID", page)
+        self.assertIn("/verify?again=1", page)
+        self.assertNotIn("Start camera", page)
+        again_page = alice.get("/verify?again=1").get_data(as_text=True)
+        self.assertIn("Start camera", again_page)
+        self.assertNotIn('value="Alice"', again_page)
+        self.assertNotIn('value="12 Main St"', again_page)
         self.assertEqual(alice.get("/id-check/%s/front" % key).status_code, 200)
         self.assertEqual(alice.get("/id-check/%s/back" % key).status_code, 200)
 
@@ -276,9 +303,65 @@ class IdCheckTest(BaseCase):
         # Without a text reader the verify page still works by hand.
         self.assertTrue(alice.get("/verify").status_code == 200)
 
+    def test_edit_needs_a_new_camera_check(self):
+        alice = self.client_for(self.alice)
+        first = small_png()
+        self.scan_front(alice, first)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(first), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        key = profiles.key(self.alice["id"])
+        record_path = accounts.root() / "id_checks" / (key + ".json")
+        saved = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["address"], "12 Main St")
+
+        # The old scan is used up, so a changed address without a new scan is refused.
+        res = alice.post("/verify", data=self.license_form(
+            address="99 Oak Ave", zip="75201",
+            license_front=(io.BytesIO(first), "front.png")),
+            content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Take the license photos with the camera", res.get_data(as_text=True))
+        unchanged = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(unchanged["address"], "12 Main St")
+        self.assertEqual(unchanged["status"], "pending")
+
+        # A new camera scan of the new license photo allows the new information.
+        second = small_png((20, 90, 60))
+        with unittest.mock.patch.object(idcheck, "_ocr_text", return_value=SAMPLE_COMMA):
+            res = alice.post("/verify/scan",
+                             data={"license_front": (io.BytesIO(second), "front.jpeg")},
+                             content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 200)
+        fields = res.get_json()["fields"]
+        res = alice.post("/verify", data=self.license_form(
+            first_name=fields["first_name"], last_name=fields["last_name"],
+            address="99 OAK AVE", city="DALLAS", state=fields["state"],
+            zip="75201", license_state=fields["license_state"],
+            license_front=(io.BytesIO(second), "front.jpeg")),
+            content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        updated = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(updated["address"], "99 OAK AVE")
+        self.assertEqual(updated["city"], "DALLAS")
+        self.assertEqual(updated["status"], "pending")
+
+        # The page is read-only again, and the used scan cannot be sent twice.
+        html = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Verify again with my ID", html)
+        self.assertNotIn("Start camera", html)
+        res = alice.post("/verify", data=self.license_form(
+            license_front=(io.BytesIO(second), "front.jpeg")),
+            content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+
     def test_list_records_and_review_errors(self):
         alice = self.client_for(self.alice)
-        alice.post("/verify", data=self.license_form(), content_type="multipart/form-data")
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
         rows = idcheck.list_records()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["email"], "alice@example.com")

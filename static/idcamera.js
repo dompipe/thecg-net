@@ -297,7 +297,7 @@
 
   function start() {
     if (!cameraSupported()) {
-      say("This browser cannot open the camera here. Use the picture file boxes below instead.");
+      say("This browser cannot open the camera here. Open this page on a phone or a computer with a camera.");
       return;
     }
     if (stream) return;
@@ -334,11 +334,11 @@
     }).catch(function (err) {
       var name = err && err.name ? err.name : "";
       if (name === "NotAllowedError" || name === "SecurityError") {
-        say("The camera is blocked. Allow the camera in the browser, or use the picture file boxes below.");
+        say("The camera is blocked. Allow the camera in the browser, then press Start camera again.");
       } else if (name === "NotFoundError" || name === "OverconstrainedError") {
-        say("No camera was found. Use the picture file boxes below.");
+        say("No camera was found. Open this page on a phone or a computer with a camera.");
       } else {
-        say("The camera did not open. Use the picture file boxes below.");
+        say("The camera did not open. Press Start camera again.");
       }
     });
   }
