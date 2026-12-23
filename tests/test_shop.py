@@ -79,7 +79,7 @@ class ShopTest(unittest.TestCase):
         res = anon.get("/shopify")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
-        for text in ("Shopify store", "Card shop on thecg.net", "Michael Jordan", "Pikachu",
+        for text in ("The CG Store", "Card shop on thecg.net", "Michael Jordan", "Pikachu",
                      "/shopify/card/%s/%s" % (self.alice_key, jordan["id"]),
                      "/shopify/card/%s/%s" % (self.bob_key, pika["id"]),
                      "Only signed-in site members can buy cards", "shop-member-note",
@@ -91,7 +91,7 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("data-add-cart", html)
         self.assertNotIn('data-price="125.50"', html)
         self.assertNotIn("alice@example.com", html)
-        # The external Shopify shop link and buy controls are for members only.
+        # External store links and buy controls are for members only.
         self.assertNotIn("https://thecardgrader.myshopify.com/", html)
         self.assertNotIn("shop-store-link", html)
 
@@ -116,10 +116,13 @@ class ShopTest(unittest.TestCase):
         # the store link.
         sellers.mark_paid_key(self.bob_key)
         bob_html = bob.get("/shopify").get_data(as_text=True)
-        for text in ("Add to cart", "data-add-cart", 'data-price="125.50"',
-                     "https://thecardgrader.myshopify.com/", "CG Store &#8599;"):
+        for text in ("Add to cart", "data-add-cart", 'data-price="125.50"'):
             self.assertIn(text, bob_html)
         self.assertNotIn("shop-pass-note", bob_html)
+        # The page has no link to the external store site.
+        self.assertNotIn("https://thecardgrader.myshopify.com/", bob_html)
+        self.assertNotIn("CG Store &#8599;", bob_html)
+        self.assertNotIn("shop-store-link", bob_html)
 
         # Trade and search show Buy with PayPal only to members.
         self.assertNotIn("Buy with PayPal", anon.get("/trade").get_data(as_text=True))
@@ -129,10 +132,11 @@ class ShopTest(unittest.TestCase):
 
         # /shop is an alias of the same storefront.
         self.assertIn("Michael Jordan", anon.get("/shop").get_data(as_text=True))
-        # Every page has a Shopify nav link.
+        # Every page has a CG Store nav link.
         nav_html = anon.get("/guide").get_data(as_text=True)
         self.assertIn('href="/shopify"', nav_html)
-        self.assertIn(">Shopify</a>", nav_html)
+        self.assertIn(">CG Store</a>", nav_html)
+        self.assertNotIn(">Shopify</a>", nav_html)
 
         # A card taken off sale leaves the shop and its product page is gone.
         accounts.set_for_sale(self.alice["id"], jordan["id"], False)
@@ -467,8 +471,7 @@ class ShopTest(unittest.TestCase):
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("shop-store-buy", section)
             self.assertIn('href="/shopify/store/buy/53682769297624"', section)
-            self.assertIn('href="https://thecardgrader.myshopify.com/products/frank-thomas-jersey"',
-                          section)
+            self.assertNotIn('href="https://thecardgrader.myshopify.com/products/', section)
             self.assertNotIn("Locked until the pass is paid", section)
             self.assertNotIn("unlock the product links", section)
             res = bob.get("/shopify/store/buy/nope")
@@ -488,7 +491,7 @@ class ShopTest(unittest.TestCase):
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/shopify?store=error#shopify-store")
             html = bob.get("/shopify?store=error").get_data(as_text=True)
-            self.assertIn("The Shopify checkout could not start", html)
+            self.assertIn("The CG Store checkout could not start", html)
 
         # With no token the section stays hidden and no store call is made.
         with unittest.mock.patch.dict(os.environ, {"SHOPIFY_STOREFRONT_TOKEN": ""}), \

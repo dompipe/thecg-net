@@ -627,7 +627,7 @@ class TradeTest(unittest.TestCase):
             html = res.get_data(as_text=True)
             plain = " ".join(html.split())
             for text in ("Pay $15 for one month of grading, selling and the shop",
-                         "30 days of grading, selling on Trade and buying in the Shopify shop",
+                         "30 days of grading, selling on Trade and buying in The CG Store",
                          "one pass for all of them, not separate fees",
                          "No tokens. For $15 you get unlimited cards every day, for 30 days.",
                          "Included in the month pass",

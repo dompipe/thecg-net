@@ -7,7 +7,7 @@ Piece and sports cards, with BGS-style or PSA-style reports.
 
 The app also includes optional CardSight card identification and market data,
 sign-in with Google or a passkey, daily free grading time and a paid month pass,
-store banners, trade listings and chat, card search, a Shopify-style card shop
+store banners, trade listings and chat, card search, The CG Store (a card shop)
 with a cart, PSA slab lookup, PayPal pass and card-sale payments, and a $2
 submission worksheet that makes a filled PSA or BGS PDF (clearly labelled as a
 worksheet, not the official form).
@@ -133,7 +133,7 @@ Pages return HTML. API routes return JSON unless noted:
 - The Shopify section shows cards for sale with search, game filter, sort, product
   pages with front and back pictures, and a browser cart. Every visitor can see
   the cards, pictures and prices. Only signed-in site members (accounts that
-  agreed to the Terms) with an active $15 a month pass can buy from the Shopify
+  agreed to the Terms) with an active $15 a month pass can buy from The CG Store
   section. It is the same pass that covers selling on Trade and grading. Visitors see "Sign in to buy" and "Join to buy" links in place of Add
   to cart and PayPal Wallet controls. Signed-in members without the pass see a
   pass note and a "Pay $15 for 30 days" link in place of the buy controls. The
@@ -147,7 +147,7 @@ Pages return HTML. API routes return JSON unless noted:
   `/pay/card/<owner key>/<card id>`. While card payments are off, a paid member
   sees the seller's PayPal email, link and QR code for a direct PayPal Goods and
   Services payment. Paid members see the "CG Store" link to the
-  external Shopify shop at https://thecardgrader.myshopify.com/; that external
+  external CG Store shop at https://thecardgrader.myshopify.com/; that external
   shop needs its own access settings to block non-members. The same page also
   shows the products of the CG Store below the card shop, read
   with the Shopify Storefront API (`grader/shopify_store.py`) when

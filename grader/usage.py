@@ -3,7 +3,7 @@
 A signed-in account or a visitor archive may grade a limited number of cards
 each UTC day. One card is one photo. The same photo sent again does not use
 another free card. The $15 month pass makes grading unlimited for 30 days and
-also covers selling on Trade and buying in the Shopify shop on this site.
+also covers selling on Trade and buying in The CG Store on this site.
 """
 
 from __future__ import annotations

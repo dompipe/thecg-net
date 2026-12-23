@@ -22,7 +22,7 @@
     graded card, and <b>Chat</b> to talk. Sign in to chat or to put your own cards
     up for sale. Chat blocks email, phone numbers, links and other contact details.
     Buying here is free for signed-in members. Selling here uses the same
-    ${{ grading_pass_price }} month pass as the Shopify shop. Signed-in members see each seller's
+    ${{ grading_pass_price }} month pass as The CG Store. Signed-in members see each seller's
     <b>Trade information</b> box with an <b>Email</b> button. While card payments are
     not active, it also has a PayPal button that uses the seller's PayPal email.
   </p>
@@ -48,17 +48,17 @@
       <p><span class="pill green">Active</span>
          Your ${{ seller.fee_usd }} month pass is active until {{ seller.until[:10] }} (UTC).
          The pass popup is skipped when you list a card, and grading is included. The
-         same pass lets you buy cards in the Shopify shop.</p>
+         same pass lets you buy cards in The CG Store.</p>
     {% elif seller.paid %}
       <p><span class="pill green">Paid this month</span>
          Your ${{ seller.fee_usd }} seller month is paid for {{ month_label }}. The fee
          popup is skipped, and grading is included until next month. The same pass lets
-         you buy cards in the Shopify shop.</p>
+         you buy cards in The CG Store.</p>
     {% else %}
       <p><span class="pill amber">Not active</span>
          The ${{ seller.fee_usd }} month pass gives you {{ grading_pass_days }} days of
          unlimited grading and selling. Selling on Trade uses this pass, and the same
-         pass lets you buy cards in the Shopify shop. Without the pass, a pass popup
+         pass lets you buy cards in The CG Store. Without the pass, a pass popup
          asks you to pay when you list a card. Buying and seller contact details are
          free for signed-in members.</p>
       <p><button class="btn primary pay-seller-btn" type="button">Get the ${{ seller.fee_usd }} month pass</button>

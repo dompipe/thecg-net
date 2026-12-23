@@ -2114,9 +2114,6 @@ def trade_card_json(owner_key, item_id):
     return jsonify({"ok": True, "card": out})
 
 
-SHOPIFY_STORE_URL = shopify_store.STORE_URL
-
-
 def _shop_member(user) -> bool:
     """True when the signed-in account joined the site (agreed to the Terms)."""
     return bool(user and user.get("id") and _has_agreed(user))
@@ -2276,7 +2273,6 @@ def shop_page():
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
-                           shopify_store_url=SHOPIFY_STORE_URL if (member and paid) else "",
                            store_products=store_products, store_error=store_error,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
