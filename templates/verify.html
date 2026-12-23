@@ -33,7 +33,8 @@
     <section class="panel">
       <div class="panel-head"><h2>Your manual address check</h2></div>
       {% if check.status == 'verified' %}
-      <p><span class="tag green">Verified</span> Your address was verified{% if check.reviewed_at %} on {{ check.reviewed_at[:10] }}{% endif %}.</p>
+      <p><span class="tag green">Verified</span> Your address was verified{% if check.reviewed_at %} on {{ check.reviewed_at[:10] }}{% endif %}.
+         {% if check.name_check and check.name_check.matched %}<span class="tag green">Good standing</span> Your name fits the address record.{% endif %}</p>
       {% elif check.status == 'pending' %}
       <p><span class="tag">Waiting for review</span> Sent{% if check.submitted_at %} on {{ check.submitted_at[:10] }}{% endif %}.</p>
       {% elif check.status == 'rejected' %}
@@ -53,6 +54,12 @@
                 {% if check.postal.matched %}<span class="tag green">Matched</span> {{ check.postal.standardized }}{% if check.postal.source %} <span class="tiny">({{ check.postal.source }} address records)</span>{% endif %}
                 {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ check.postal.note or (check.postal.source ~ ' did not find this address.') }}</span>{% endif %}
               {% else %}<span class="tiny">Not checked yet{% if check.postal and check.postal.note %} ({{ check.postal.note }}){% endif %}</span>{% endif %}
+            </td></tr>
+            <tr><th>Name at address</th><td>
+              {% if check.name_check and check.name_check.checked %}
+                {% if check.name_check.matched %}<span class="tag green">Matched</span> {{ check.name_check.owner }}{% if check.name_check.kind == 'business' %} <span class="tiny">(business name at the address)</span>{% else %} <span class="tiny">(last name at the address)</span>{% endif %}
+                {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ check.name_check.note }}</span>{% endif %}
+              {% else %}<span class="tiny">{{ check.name_check.note if check.name_check and check.name_check.note else 'Not checked yet' }}</span>{% endif %}
             </td></tr>
             <tr><th>Pictures</th><td>{% if check.has_front %}Front saved{% else %}No front{% endif %} · {% if check.has_back %}Back saved{% else %}No back{% endif %}</td></tr>
           </tbody>

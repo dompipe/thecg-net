@@ -187,6 +187,9 @@
       {% endif %}
       {% endif %}
 
+      {% if seller_standing %}
+      <p class="tiny deal-rating-line"><span class="pill green">Good standing</span> The seller's license address check is verified and the name fits the address record.</p>
+      {% endif %}
       {% if seller_rating and seller_rating.count %}
       <p class="tiny deal-rating-line">Seller rating: <b>★ {{ '%.1f'|format(seller_rating.average) }}</b> from {{ seller_rating.count }} paid sale review{{ '' if seller_rating.count == 1 else 's' }}{% if seller_rating.as_seller.count %} ({{ '%.1f'|format(seller_rating.as_seller.average) }} as seller){% endif %}.</p>
       {% endif %}

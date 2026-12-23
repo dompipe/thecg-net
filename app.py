@@ -69,6 +69,7 @@ REQUIRED_MODULES = (
     "imaging",
     "linking",
     "market",
+    "namecheck",
     "passkeys",
     "paths",
     "paypal",
@@ -107,7 +108,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
-                    idcheck, identify, imaging, linking, market, passkeys, paypal,
+                    idcheck, identify, imaging, linking, market, namecheck, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, qr, reviews, scales,
                     search_prefs,
                     sellers, shopify_store, slabs, stores, usage, userreviews, visitors,
@@ -358,6 +359,7 @@ def _trade_sections(user=None) -> list:
         section["rating"] = board["summaries"].get(
             section["key"], {"count": 0, "average": 0.0})
         section["reviews"] = board["reviews"].get(section["key"], [])
+        section["good_standing"] = idcheck.good_standing(idcheck.get_by_key(section["key"]))
     return sections
 
 
@@ -1551,8 +1553,12 @@ def verify_submit():
         return _verify_render(user, values=values, error=ID_CAMERA_ERROR, code=400, again=True)
     address_record = postal.check_address(values.get("address"), values.get("city"),
                                            values.get("state"), values.get("zip"))
+    name_record = namecheck.check_name(values.get("address"), values.get("city"),
+                                       values.get("state"), values.get("zip"),
+                                       values.get("last_name"), values.get("first_name"))
     try:
-        idcheck.submit(user["id"], values, front_raw, back_raw, postal=address_record)
+        idcheck.submit(user["id"], values, front_raw, back_raw,
+                       postal=address_record, name_check=name_record)
     except ValueError as exc:
         return _verify_render(user, values=values, error=str(exc), code=400, again=True)
     session.pop("id_scan", None)
@@ -1630,7 +1636,10 @@ def id_check_postal(user_key):
         abort(404)
     result = postal.check_address(record.get("address"), record.get("city"),
                                   record.get("state"), record.get("zip"))
-    if idcheck.set_postal(user_key, result) is None:
+    name_result = namecheck.check_name(record.get("address"), record.get("city"),
+                                       record.get("state"), record.get("zip"),
+                                       record.get("last_name"), record.get("first_name"))
+    if idcheck.set_checks(user_key, postal=result, name_check=name_result) is None:
         abort(404)
     return redirect("/id-checks")
 
@@ -1731,7 +1740,9 @@ def dashboard_page():
                            paypal_ready=paypal.configured(),
                            marketplace_ready=paypal.marketplace_ready(),
                            escrow_enabled=paypal.escrow_enabled(), pay_url=_pay_url(),
-                           id_check=idcheck.get(user["id"]), owner=_private_owner(user),
+                           id_check=idcheck.get(user["id"]),
+                           good_standing=idcheck.good_standing(idcheck.get(user["id"])),
+                           owner=_private_owner(user),
                            build=BUILD)
 
 
@@ -2330,6 +2341,7 @@ def card_detail_page(owner_key, item_id):
                            graded_slab=graded_slab, flaws=flaws,
                            notice=notice,
                            seller_rating=userreviews.summary_for(owner_key),
+                           seller_standing=idcheck.good_standing(idcheck.get_by_key(owner_key)),
                            deal=_deal_view_for_card(owner_key, card, my_key),
                            contact_visible=contact_visible, member=member,
                            seller_email=profile.get("email") if contact_visible else "",

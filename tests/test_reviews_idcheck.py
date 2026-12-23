@@ -67,6 +67,15 @@ class BaseCase(unittest.TestCase):
             side_effect=lambda *args, **kwargs: dict(self.postal_result))
         self._postal.start()
         self.addCleanup(self._postal.stop)
+        self.name_result = {
+            "checked": True, "matched": True, "kind": "resident",
+            "owner": "SMITH JOHN", "note": "", "at": "2026-12-23T00:00:00Z",
+        }
+        self._name = unittest.mock.patch.object(
+            web.namecheck, "check_name",
+            side_effect=lambda *args, **kwargs: dict(self.name_result))
+        self._name.start()
+        self.addCleanup(self._name.stop)
 
     def client_for(self, user=None):
         client = web.app.test_client()
@@ -84,6 +93,18 @@ class BaseCase(unittest.TestCase):
                               content_type="multipart/form-data")
         self.assertEqual(res.status_code, 200)
         return res
+
+    def add_card_for_sale(self, user):
+        payload = {
+            "game": "sports", "set": "1986-87 Fleer", "number": "57",
+            "name": "Michael Jordan", "year": "1986-87", "scale": "psa",
+            "grade": 9.0, "side": "front",
+            "subgrades": {"centering": 9.5, "corners": 9.0, "edges": 9.0, "surface": 9.0},
+        }
+        accounts.add(user["id"], dict(payload, side="back"), side="back")
+        front = accounts.add(user["id"], payload, side="front")[0]
+        accounts.set_for_sale(user["id"], front["id"], True)
+        return front
 
     def license_form(self, **overrides):
         data = {
@@ -412,6 +433,74 @@ class IdCheckTest(BaseCase):
         self.assertIn("No match", listing)
         self.assertIn("DPV N", listing)
         self.assertEqual(owner.post("/id-checks/%s/postal" % ("0" * 32)).status_code, 404)
+
+    def test_name_at_address_and_good_standing(self):
+        alice = self.client_for(self.alice)
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertTrue(check["name_check"]["checked"])
+        self.assertTrue(check["name_check"]["matched"])
+        self.assertEqual(check["name_check"]["kind"], "resident")
+        self.assertEqual(check["name_check"]["owner"], "SMITH JOHN")
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Name at address", page)
+        self.assertIn("SMITH JOHN", page)
+        self.assertIn("last name at the address", page)
+        self.assertFalse(idcheck.good_standing(check))
+        self.assertNotIn("Good standing", page)
+
+        key = profiles.key(self.alice["id"])
+        owner = self.client_for(self.owner)
+        listing = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("Name at address", listing)
+        self.assertIn("SMITH JOHN", listing)
+        self.assertIn("Check address and name again", listing)
+
+        # Good standing starts only after the owner verifies the license check.
+        self.add_card_for_sale(self.alice)
+        res = owner.post("/id-checks/%s" % key, data={"decision": "verified", "note": "ok"})
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(idcheck.good_standing(idcheck.get(self.alice["id"])))
+        self.assertIn("Good standing", alice.get("/verify").get_data(as_text=True))
+        self.assertIn("Good standing", alice.get("/dashboard").get_data(as_text=True))
+        self.assertIn("Good standing", owner.get("/id-checks").get_data(as_text=True))
+        trade_html = self.client_for().get("/trade").get_data(as_text=True)
+        self.assertIn("Good standing", trade_html)
+        bob = self.client_for(self.bob)
+        cards = [row for row in accounts.read(self.alice["id"]) if row.get("for_sale")]
+        card_page = bob.get("/trade/card/%s/%s" % (key, cards[0]["id"]))
+        self.assertEqual(card_page.status_code, 200)
+        self.assertIn("Good standing", card_page.get_data(as_text=True))
+
+        # The owner checks again: a different owner name removes the match and the mark.
+        self.name_result = {
+            "checked": True, "matched": False, "kind": "", "owner": "JONES CARL",
+            "note": "Owner of record at the address: JONES CARL",
+            "at": "2026-12-23T02:00:00Z",
+        }
+        res = owner.post("/id-checks/%s/postal" % key)
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertFalse(check["name_check"]["matched"])
+        self.assertEqual(check["name_check"]["owner"], "JONES CARL")
+        self.assertFalse(idcheck.good_standing(check))
+        self.assertIn("No match", owner.get("/id-checks").get_data(as_text=True))
+        self.assertNotIn("Good standing", alice.get("/dashboard").get_data(as_text=True))
+        self.assertNotIn("Good standing", self.client_for().get("/trade").get_data(as_text=True))
+
+        # A business name at the address also counts.
+        self.name_result = {
+            "checked": True, "matched": True, "kind": "business",
+            "owner": "ACME HOLDINGS LLC", "note": "", "at": "2026-12-23T03:00:00Z",
+        }
+        owner.post("/id-checks/%s/postal" % key)
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["name_check"]["kind"], "business")
+        self.assertTrue(idcheck.good_standing(check))
 
     def test_list_records_and_review_errors(self):
         alice = self.client_for(self.alice)

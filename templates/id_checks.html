@@ -42,9 +42,15 @@
               {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ item.postal.note or (item.postal.source ~ ' did not find this address.') }}</span>{% endif %}
             {% else %}<span class="tag">Not checked</span>{% if item.postal and item.postal.note %} <span class="tiny">{{ item.postal.note }}</span>{% endif %}{% endif %}
             <form method="post" action="/id-checks/{{ item.key }}/postal" style="display:inline;margin-left:6px;">
-              <button class="btn subtle btn-sm" type="submit">Check address again</button>
+              <button class="btn subtle btn-sm" type="submit">Check address and name again</button>
             </form>
             {% if item.postal and item.postal.at %}<br><span class="tiny">Checked {{ item.postal.at[:16]|replace('T', ' ') }} UTC</span>{% endif %}
+          </td></tr>
+          <tr><th>Name at address</th><td>
+            {% if item.name_check and item.name_check.checked %}
+              {% if item.name_check.matched %}<span class="tag green">Matched</span> {{ item.name_check.owner }} <span class="tiny">({{ 'business name' if item.name_check.kind == 'business' else 'last name' }} at the address)</span>{% if item.status == 'verified' %} <span class="tag green">Good standing</span>{% endif %}
+              {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ item.name_check.note }}</span>{% endif %}
+            {% else %}<span class="tag">Not checked</span>{% if item.name_check and item.name_check.note %} <span class="tiny">{{ item.name_check.note }}</span>{% endif %}{% endif %}
           </td></tr>
           <tr><th>Sent</th><td>{{ item.submitted_at }}</td></tr>
           {% if item.reviewed_at %}<tr><th>Reviewed</th><td>{{ item.reviewed_at }}</td></tr>{% endif %}

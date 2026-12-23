@@ -96,6 +96,33 @@ def _postal_view(raw) -> dict:
     return out
 
 
+def _empty_name_check() -> dict:
+    return {"checked": False, "matched": False, "kind": "", "owner": "",
+            "note": "", "at": ""}
+
+
+def _name_check_view(raw) -> dict:
+    out = _empty_name_check()
+    if not isinstance(raw, dict):
+        return out
+    out["checked"] = bool(raw.get("checked"))
+    out["matched"] = bool(raw.get("matched"))
+    kind = _clean(raw.get("kind"), 20)
+    out["kind"] = kind if kind in ("resident", "business") else ""
+    out["owner"] = _clean(raw.get("owner"), 160)
+    out["note"] = _clean(raw.get("note"), 200)
+    out["at"] = _clean(raw.get("at"), 40)
+    return out
+
+
+def good_standing(check) -> bool:
+    """True when a verified check has a name that fits the owner record at the address."""
+    if not isinstance(check, dict) or check.get("status") != "verified":
+        return False
+    name_check = check.get("name_check")
+    return bool(isinstance(name_check, dict) and name_check.get("matched"))
+
+
 def _empty_view() -> dict:
     out = {field: "" for field in FIELDS}
     out.update({
@@ -104,6 +131,7 @@ def _empty_view() -> dict:
         "reviewed_at": "",
         "note": "",
         "postal": _empty_postal(),
+        "name_check": _empty_name_check(),
         "has_front": False,
         "has_back": False,
     })
@@ -120,6 +148,7 @@ def _view(key: str, raw: dict) -> dict:
     out["reviewed_at"] = _clean(raw.get("reviewed_at"), 40)
     out["note"] = _clean(raw.get("note"), NOTE_MAX)
     out["postal"] = _postal_view(raw.get("postal"))
+    out["name_check"] = _name_check_view(raw.get("name_check"))
     out["has_front"] = image_path(key, "front").is_file()
     out["has_back"] = image_path(key, "back").is_file()
     return out
@@ -183,7 +212,7 @@ def prepare_image(raw) -> bytes:
     return out.getvalue()
 
 
-def submit(user_id, data, front_raw, back_raw, postal=None) -> dict:
+def submit(user_id, data, front_raw, back_raw, postal=None, name_check=None) -> dict:
     """Save one address check from the license pictures and typed address."""
     fields = clean_fields(data)
     front = prepare_image(front_raw)
@@ -203,6 +232,7 @@ def submit(user_id, data, front_raw, back_raw, postal=None) -> dict:
             "reviewed_at": "",
             "note": "",
             "postal": _postal_view(postal),
+            "name_check": _name_check_view(name_check),
         }
         record.update(fields)
         target = _record_path(key)
@@ -494,8 +524,8 @@ def image_digest(raw) -> str:
     return hashlib.sha256(prepare_image(raw)).hexdigest()
 
 
-def set_postal(user_key: str, result: dict) -> dict | None:
-    """Save one new address record check result on a sent license check."""
+def set_checks(user_key: str, *, postal=None, name_check=None) -> dict | None:
+    """Save new address record and name check results on a sent license check."""
     key = str(user_key or "")
     if not _valid_key(key):
         return None
@@ -503,7 +533,10 @@ def set_postal(user_key: str, result: dict) -> dict | None:
         data = _raw(key)
         if not data or not data.get("submitted_at"):
             return None
-        data["postal"] = _postal_view(result)
+        if postal is not None:
+            data["postal"] = _postal_view(postal)
+        if name_check is not None:
+            data["name_check"] = _name_check_view(name_check)
         target = _record_path(key)
         temp = target.with_name(target.name + ".tmp")
         temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
