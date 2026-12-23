@@ -628,7 +628,8 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store", "/shopify", "/forms")
+LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store", "/cgstore",
+                    "/shopify", "/forms")
 
 
 def _login_next(value) -> str:
@@ -2202,7 +2203,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "sides": sides,
         "owner_name": owner_name or "User",
         "is_self": bool(is_self),
-        "detail_url": "/shopify/card/%s/%s" % (owner_key, card_id),
+        "detail_url": "/cgstore/card/%s/%s" % (owner_key, card_id),
         "card_url": "/trade/card/%s/%s" % (owner_key, card_id),
         "buy_url": (("/pay/card/%s/%s" % (owner_key, card_id))
                     if (member and paid and price is not None and not is_self) else ""),
@@ -2273,8 +2274,19 @@ def _shop_card_sides(card: dict, owner_key: str, is_self: bool, my_key: str) -> 
     return sides
 
 
+def _cgstore_old_path(path: str):
+    """Send an old /shopify or /shop address to the same /cgstore address."""
+    query = request.query_string.decode("utf-8", "ignore")
+    return redirect(path + (("?" + query) if query else ""), code=301)
+
+
 @app.get("/shopify")
 @app.get("/shop")
+def shop_old_page():
+    return _cgstore_old_path("/cgstore")
+
+
+@app.get("/cgstore")
 def shop_page():
     """Public card shop: cards for sale with search, filters, sort and a cart."""
     user = _page_user()
@@ -2287,7 +2299,7 @@ def shop_page():
     if sort not in dict(SHOP_SORTS):
         sort = "featured"
     items = _shop_filter(all_items, q, game, sort)
-    pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
+    pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
     store_products, store_error = _shopify_store_products()
     store_total = len(store_products)
     store_games = {_shopify_product_game(product) for product in store_products}
@@ -2358,7 +2370,7 @@ def _shopify_store_filter(store_products: list, q: str, game: str, sort: str) ->
 
 
 def _shopify_store_products() -> tuple[list, str]:
-    """(products, error) for the external Shopify store section of /shopify."""
+    """(products, error) for the external Shopify store section of /cgstore."""
     if not shopify_store.configured():
         return [], ""
     try:
@@ -2370,6 +2382,11 @@ def _shopify_store_products() -> tuple[list, str]:
 
 @app.get("/shopify/img/<filename>")
 @app.get("/shop/img/<filename>")
+def shopify_store_image_old(filename):
+    return _cgstore_old_path("/cgstore/img/" + str(filename or ""))
+
+
+@app.get("/cgstore/img/<filename>")
 def shopify_store_image(filename):
     """A pre-downloaded Shopify product image, served from this site."""
     name = str(filename or "")
@@ -2382,13 +2399,18 @@ def shopify_store_image(filename):
 
 @app.get("/shopify/store/buy/<variant_number>")
 @app.get("/shop/store/buy/<variant_number>")
+def shopify_store_buy_old(variant_number):
+    return _cgstore_old_path("/cgstore/store/buy/" + str(variant_number or ""))
+
+
+@app.get("/cgstore/store/buy/<variant_number>")
 def shopify_store_buy(variant_number):
     """Start a Shopify checkout for one variant of an external store product."""
     user = _page_user()
     if not _shop_member(user):
-        return redirect("/login?next=/shopify")
+        return redirect("/login?next=/cgstore")
     if not sellers.is_paid(user):
-        return redirect("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
+        return redirect("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
     if not shopify_store.configured():
         abort(404)
     number = str(variant_number or "")
@@ -2398,7 +2420,7 @@ def shopify_store_buy(variant_number):
         url = shopify_store.checkout_url("gid://shopify/ProductVariant/" + number)
     except shopify_store.ShopifyError as exc:
         app.logger.warning("Shopify checkout failed: %s", exc)
-        return redirect("/shopify?store=error#shopify-store")
+        return redirect("/cgstore?store=error#shopify-store")
     try:
         _count_event("shopify_store_checkout")
     except Exception as exc:
@@ -2408,6 +2430,11 @@ def shopify_store_buy(variant_number):
 
 @app.get("/shopify/card/<owner_key>/<item_id>")
 @app.get("/shop/card/<owner_key>/<item_id>")
+def shopify_card_page_old(owner_key, item_id):
+    return _cgstore_old_path("/cgstore/card/%s/%s" % (owner_key, item_id))
+
+
+@app.get("/cgstore/card/<owner_key>/<item_id>")
 def shopify_card_page(owner_key, item_id):
     """One shop product page: pictures, grade, price and the cart button."""
     user = _page_user()
@@ -2424,7 +2451,7 @@ def shopify_card_page(owner_key, item_id):
     item["designation"] = card.get("designation") or ""
     item["slab_company"] = card.get("slab_company") or ""
     item["cert_number"] = card.get("cert_number") or ""
-    pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
+    pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready())
@@ -2472,16 +2499,21 @@ def _shop_checkout_items(values) -> tuple[list, int]:
 
 @app.get("/shopify/checkout")
 @app.get("/shop/checkout")
+def shopify_checkout_page_old():
+    return _cgstore_old_path("/cgstore/checkout")
+
+
+@app.get("/cgstore/checkout")
 def shopify_checkout_page():
     """Shopify checkout: pay the cart cards with PayPal Wallet or the seller's PayPal."""
     user = _page_user()
     if not _shop_member(user):
-        return redirect("/login?next=/shopify")
+        return redirect("/login?next=/cgstore")
     rows, skipped = _shop_checkout_items(request.args.getlist("item"))
     my_key = profiles.key(user["id"]) if user else ""
     paid = sellers.is_paid(user)
     marketplace_ready = paypal.marketplace_ready()
-    pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
+    pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
     items = []
     total = 0.0
     for row in rows:
@@ -2920,12 +2952,12 @@ def paypal_pass():
         return redirect("/paypal/seat/" + seat["key"])
     if not paypal.configured():
         return redirect(_pay_url())
-    back = "shopify" if request.args.get("next") == "shopify" else "home"
+    back = "cgstore" if request.args.get("next") in ("cgstore", "shopify") else "home"
     try:
         order = _start_plan_order(user, back)
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the month pass payment: %s", exc)
-        return redirect("/shopify?pay=error" if back == "shopify" else "/?pay=error")
+        return redirect("/cgstore?pay=error" if back == "cgstore" else "/?pay=error")
     return redirect(order["approve_url"])
 
 
@@ -3098,8 +3130,8 @@ def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
         return "/forms?pay=error"
     if purpose == "seller" or (purpose == "pass" and order.get("back") == "trade"):
         return "/trade?pay=error"
-    if purpose == "pass" and order.get("back") == "shopify":
-        return "/shopify?pay=error"
+    if purpose == "pass" and order.get("back") in ("cgstore", "shopify"):
+        return "/cgstore?pay=error"
     return "/?pay=error"
 
 
@@ -3194,8 +3226,8 @@ def _finish_pass_return(user, order: dict, order_id: str):
     _count_event("pass_paid")
     if order.get("back") == "trade":
         return redirect("/trade?pay=success")
-    if order.get("back") == "shopify":
-        return redirect("/shopify?pay=pass")
+    if order.get("back") in ("cgstore", "shopify"):
+        return redirect("/cgstore?pay=pass")
     if not str(user.get("email") or "").strip():
         return redirect("/dashboard?pay=pass#account")
     return redirect("/?pay=pass")
@@ -3382,8 +3414,8 @@ def paypal_cancel():
         return redirect("/forms?pay=cancel")
     if purpose == "pass" and order and order.get("back") == "trade":
         return redirect("/trade?pay=cancel")
-    if purpose == "pass" and order and order.get("back") == "shopify":
-        return redirect("/shopify?pay=cancel")
+    if purpose == "pass" and order and order.get("back") in ("cgstore", "shopify"):
+        return redirect("/cgstore?pay=cancel")
     return redirect("/?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
 
 

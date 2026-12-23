@@ -15,7 +15,7 @@
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-checkout-main">
-  <p class="tiny detail-back"><a href="/shopify">← Back to the shop</a></p>
+  <p class="tiny detail-back"><a href="/cgstore">← Back to the shop</a></p>
 
   <section class="shop-hero shop-checkout-hero">
     <div class="shop-hero-copy">
@@ -72,7 +72,7 @@
       </div>
       {% if not user %}
       <p><b>Sign in to pay with PayPal Wallet.</b> Your cart stays in this browser.</p>
-      <p><a class="paypal-wallet-btn" href="/login?next=/shopify">Sign in and pay with {{ paypal_wallet_text() }}</a></p>
+      <p><a class="paypal-wallet-btn" href="/login?next=/cgstore">Sign in and pay with {{ paypal_wallet_text() }}</a></p>
       {% else %}
       <ul class="shop-checkout-pay-list">
         {% for item in items %}
@@ -113,7 +113,7 @@
     </section>
   </div>
   {% else %}
-  <div class="shop-empty"><p>No cards to pay for. <a href="/shopify">Back to the shop</a>.</p></div>
+  <div class="shop-empty"><p>No cards to pay for. <a href="/cgstore">Back to the shop</a>.</p></div>
   {% endif %}
 </main>
 

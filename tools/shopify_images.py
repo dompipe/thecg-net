@@ -5,7 +5,7 @@ Run this on the server (it reads site.env for the store token):
     /var/www/thecg.net/.venv/bin/python tools/shopify_images.py
     /var/www/thecg.net/.venv/bin/python tools/shopify_images.py --refresh
 
-The images are saved in data/shopify_images and served from /shopify/img/<name>.
+The images are saved in data/shopify_images and served from /cgstore/img/<name>.
 A missing image is downloaded; an image already saved is kept unless --refresh
 is given. Run it from the daily cron job to pick up new products and pictures.
 """

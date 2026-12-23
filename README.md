@@ -122,8 +122,9 @@ Pages return HTML. API routes return JSON unless noted:
 - PayPal: `GET /paypal/pass`, `GET /paypal/seller`, `GET /paypal/store/<token>`,
   `GET /paypal/seat/<key>`, `GET /pay/<owner_key>/<id>`, `GET /paypal/return`,
   `GET /paypal/cancel`.
-- Pages: `/`, `/card`, `/trade`, `/search`, `/shopify` (alias `/shop`),
-  `/shopify/card/<owner key>/<card id>`, `/shopify/checkout?item=<owner key>:<card id>`,
+- Pages: `/`, `/card`, `/trade`, `/search`, `/cgstore` (old `/shopify` and `/shop`
+  paths redirect to `/cgstore`), `/cgstore/card/<owner key>/<card id>`,
+  `/cgstore/checkout?item=<owner key>:<card id>`,
   `/forms`, `/forms/sample.pdf?grader=PSA` (or `BGS`), `/forms/<token>`,
   `/forms/<token>/pdf`, `/forms/<token>/print`,
   `/slab-lookup`, `/store`,
@@ -141,8 +142,8 @@ Pages return HTML. API routes return JSON unless noted:
   account.
 - The Shopify checkout needs an active $15 a month membership pass (30 days).
   Signed-in members without the pass can open the checkout, but it shows a pass
-  gate and no pay links. The gate starts `/paypal/pass?next=shopify`, and a paid
-  pass returns to `/shopify?pay=pass`. The cart's PayPal Wallet button opens the
+  gate and no pay links. The gate starts `/paypal/pass?next=cgstore`, and a paid
+  pass returns to `/cgstore?pay=pass`. The cart's PayPal Wallet button opens the
   checkout page. With card payments active, PayPal Wallet pays through
   `/pay/card/<owner key>/<card id>`. While card payments are off, a paid member
   sees the seller's PayPal email, link and QR code for a direct PayPal Goods and
@@ -157,7 +158,7 @@ Pages return HTML. API routes return JSON unless noted:
   opens Shopify checkout, where Shop Pay is available) show. Other viewers see
   plain text instead of links. Every product image is pre-downloaded on the
   server (`tools/shopify_images.py`, saved in `data/shopify_images`) and served
-  from `/shopify/img/<name>`; a picture that is not saved yet still uses the
+  from `/cgstore/img/<name>`; a picture that is not saved yet still uses the
   Shopify CDN address. The tool keeps saved images and only fetches missing
   ones, unless `--refresh` is given. Run it from cron to pick up new pictures.
 - Buying on thecg.net Trade and card pages is free for signed-in members: no

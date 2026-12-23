@@ -15,7 +15,7 @@
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-card-main">
-  <p class="tiny detail-back"><a href="/shopify">← Back to the shop</a> · <a href="{{ item.card_url }}">Open the full scrutiny page</a></p>
+  <p class="tiny detail-back"><a href="/cgstore">← Back to the shop</a> · <a href="{{ item.card_url }}">Open the full scrutiny page</a></p>
 
   {% set design = item.designation %}
   {% set desig_ok = design == 'Black Label' or design == 'Pristine' %}
@@ -82,7 +82,7 @@
                     data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
                     data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
                     data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
-            <a class="paypal-wallet-btn" href="/shopify/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
+            <a class="paypal-wallet-btn" href="/cgstore/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
           </div>
           {% if marketplace_ready %}
           <p class="tiny">PayPal Wallet opens PayPal to pay the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
@@ -96,7 +96,7 @@
           <p><a class="btn primary" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days</a></p>
           {% else %}
           <div class="shop-buy-actions">
-            <a class="btn primary" href="/login?next=/shopify">Sign in to buy</a>
+            <a class="btn primary" href="/login?next=/cgstore">Sign in to buy</a>
             <a class="btn ghost" href="/join">Join to buy</a>
           </div>
           <p class="tiny">Only signed-in site members can buy cards. Sign in or join, then come back to add this card to your cart and pay.</p>

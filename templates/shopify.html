@@ -37,7 +37,7 @@
     </div>
   </section>
 
-  <form class="shop-filters" method="get" action="/shopify" role="search">
+  <form class="shop-filters" method="get" action="/cgstore" role="search">
     <label class="shop-filter shop-filter-q" for="shop-q">
       <span>Search</span>
       <input id="shop-q" name="q" type="search" maxlength="80" value="{{ q }}" placeholder="Name, set, number, game, seller...">
@@ -61,14 +61,14 @@
     </label>
     <div class="shop-filter-buttons">
       <button class="btn primary" type="submit">Search</button>
-      <a class="btn ghost" href="/shopify">Reset</a>
+      <a class="btn ghost" href="/cgstore">Reset</a>
     </div>
   </form>
 
   <p class="shop-summary">Showing <b>{{ count }}</b> of <b>{{ total }}</b> card{{ '' if total == 1 else 's' }} for sale{% if q or game %} with these filters{% endif %}.</p>
   {% if not member %}
   <p class="tiny shop-pay-note shop-member-note">Only signed-in site members can buy cards.
-     <a href="/login?next=/shopify">Sign in</a> or <a href="/join">Join</a> to add cards to your cart and pay.</p>
+     <a href="/login?next=/cgstore">Sign in</a> or <a href="/join">Join</a> to add cards to your cart and pay.</p>
   {% endif %}
   {% if member and not paid %}
   <p class="tiny shop-pay-note shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to buy cards.
@@ -113,7 +113,7 @@
             {% elif member %}
             <a class="btn primary btn-sm shop-pass-buy" href="{{ pass_pay_url }}">Pay ${{ grading_pass_price }} to buy</a>
             {% else %}
-            <a class="btn primary btn-sm shop-signin-buy" href="/login?next=/shopify">Sign in to buy</a>
+            <a class="btn primary btn-sm shop-signin-buy" href="/login?next=/cgstore">Sign in to buy</a>
             {% endif %}
           {% endif %}
         </div>
@@ -127,7 +127,7 @@
   </div>
   {% else %}
   <div class="shop-empty">
-    <p>{% if total %}No cards match these filters. <a href="/shopify">Reset the shop search</a>.{% else %}No cards are for sale yet. <a href="/trade">Go to Trade</a> to list your own.{% endif %}</p>
+    <p>{% if total %}No cards match these filters. <a href="/cgstore">Reset the shop search</a>.{% else %}No cards are for sale yet. <a href="/trade">Go to Trade</a> to list your own.{% endif %}</p>
   </div>
   {% endif %}
 
@@ -175,7 +175,7 @@
               <span class="shop-store-variant-price">{{ variant.price_text }}</span>
               {% if variant.available %}
                 {% if member and paid %}
-                <a class="btn primary btn-sm shop-store-buy" href="/shopify/store/buy/{{ variant.number }}">Buy</a>
+                <a class="btn primary btn-sm shop-store-buy" href="/cgstore/store/buy/{{ variant.number }}">Buy</a>
                 {% else %}
                 <span class="shop-store-locked">Locked until the pass is paid</span>
                 {% endif %}
@@ -191,7 +191,7 @@
     </div>
     {% elif store_total %}
     <div class="shop-empty">
-      <p>No CG Store items match these filters. <a href="/shopify">Reset the shop search</a>.</p>
+      <p>No CG Store items match these filters. <a href="/cgstore">Reset the shop search</a>.</p>
     </div>
     {% endif %}
   </section>

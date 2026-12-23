@@ -76,14 +76,14 @@ class ShopTest(unittest.TestCase):
         pika, _, _ = self.add_card(self.bob, "Pikachu", "58", "pokemon", "20.00")
         anon = self.client_for()
 
-        res = anon.get("/shopify")
+        res = anon.get("/cgstore")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         for text in ("The CG Store", "Card shop on thecg.net", "Michael Jordan", "Pikachu",
-                     "/shopify/card/%s/%s" % (self.alice_key, jordan["id"]),
-                     "/shopify/card/%s/%s" % (self.bob_key, pika["id"]),
+                     "/cgstore/card/%s/%s" % (self.alice_key, jordan["id"]),
+                     "/cgstore/card/%s/%s" % (self.bob_key, pika["id"]),
                      "Only signed-in site members can buy cards", "shop-member-note",
-                     "Sign in to buy", "/login?next=/shopify", "href=\"/join\"",
+                     "Sign in to buy", "/login?next=/cgstore", "href=\"/join\"",
                      'id="shop-cart"', 'data-shop-member="0"',
                      "shop.js", "shop.css",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo)):
@@ -97,9 +97,9 @@ class ShopTest(unittest.TestCase):
 
         # A signed-in member without the $15 pass sees the cards and prices, but
         # no buy controls: only a pass note and the pass link.
-        pass_link = "/paypal/pass?next=shopify" if web.paypal.configured() else "/pay"
+        pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
         bob = self.client_for(self.bob)
-        bob_html = bob.get("/shopify").get_data(as_text=True)
+        bob_html = bob.get("/cgstore").get_data(as_text=True)
         for text in ("Michael Jordan", "$125.50", "shop-pass-note",
                      "needed to buy cards", "Pay $15 for 30 days",
                      'href="%s"' % pass_link,
@@ -115,7 +115,7 @@ class ShopTest(unittest.TestCase):
         # After the $15 month pass is paid, the member gets the buy controls and
         # the store link.
         sellers.mark_paid_key(self.bob_key)
-        bob_html = bob.get("/shopify").get_data(as_text=True)
+        bob_html = bob.get("/cgstore").get_data(as_text=True)
         for text in ("Add to cart", "data-add-cart", 'data-price="125.50"'):
             self.assertIn(text, bob_html)
         self.assertNotIn("shop-pass-note", bob_html)
@@ -130,27 +130,32 @@ class ShopTest(unittest.TestCase):
         self.assertIn("Buy with PayPal", bob.get("/trade").get_data(as_text=True))
         self.assertIn("Buy with PayPal", bob.get("/search").get_data(as_text=True))
 
-        # /shop is an alias of the same storefront.
-        self.assertIn("Michael Jordan", anon.get("/shop").get_data(as_text=True))
+        # The old /shopify and /shop addresses go to /cgstore with the query.
+        res = anon.get("/shopify?q=jordan")
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "/cgstore?q=jordan")
+        res = anon.get("/shop")
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "/cgstore")
         # Every page has a CG Store nav link.
         nav_html = anon.get("/guide").get_data(as_text=True)
-        self.assertIn('href="/shopify"', nav_html)
+        self.assertIn('href="/cgstore"', nav_html)
         self.assertIn(">CG Store</a>", nav_html)
         self.assertNotIn(">Shopify</a>", nav_html)
 
         # A card taken off sale leaves the shop and its product page is gone.
         accounts.set_for_sale(self.alice["id"], jordan["id"], False)
-        html = anon.get("/shopify").get_data(as_text=True)
+        html = anon.get("/cgstore").get_data(as_text=True)
         self.assertNotIn("Michael Jordan", html)
         self.assertIn("Pikachu", html)
         self.assertEqual(
-            anon.get("/shopify/card/%s/%s" % (self.alice_key, jordan["id"])).status_code, 404)
+            anon.get("/cgstore/card/%s/%s" % (self.alice_key, jordan["id"])).status_code, 404)
 
     def test_shop_product_page_shows_both_pictures_and_checkout_links(self):
         jordan, front_photo, back_photo = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "125.50")
         anon = self.client_for()
-        url = "/shopify/card/%s/%s" % (self.alice_key, jordan["id"])
+        url = "/cgstore/card/%s/%s" % (self.alice_key, jordan["id"])
         bob = self.client_for(self.bob)
 
         # A visitor can see the card, but gets only sign-in and join links.
@@ -162,24 +167,24 @@ class ShopTest(unittest.TestCase):
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo),
                      "/trade/photo/%s/%s" % (self.alice_key, back_photo),
                      "Only signed-in site members can buy cards",
-                     "Sign in to buy", "Join to buy", "/login?next=/shopify",
+                     "Sign in to buy", "Join to buy", "/login?next=/cgstore",
                      "shop-gallery-prev", "shop-gallery-next", "shop-gallery-thumb"):
             self.assertIn(text, html)
         self.assertEqual(html.count('data-gallery-src="/trade/photo/'), 2)
         self.assertNotIn("data-add-cart", html)
-        self.assertNotIn("/shopify/checkout?item=", html)
+        self.assertNotIn("/cgstore/checkout?item=", html)
         self.assertNotIn("/pay/card/", html)
 
         # A signed-in member without the $15 pass sees the card and price, but
         # no buy controls: only the pass note and the pass link.
-        pass_link = "/paypal/pass?next=shopify" if web.paypal.configured() else "/pay"
+        pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
         for text in ("Michael Jordan", "$125.50", "shop-pass-note",
                      "needed to buy cards", "Pay $15 for 30 days",
                      'href="%s"' % pass_link):
             self.assertIn(text, html)
-        for text in ("data-add-cart", "/shopify/checkout?item=", "/pay/card/"):
+        for text in ("data-add-cart", "/cgstore/checkout?item=", "/pay/card/"):
             self.assertNotIn(text, html)
         self.assertNotIn("Only signed-in site members can buy cards", html)
 
@@ -188,7 +193,7 @@ class ShopTest(unittest.TestCase):
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
         for text in ("Add to cart", "data-add-cart", "PayPal Wallet",
-                     "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
+                     "/cgstore/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
                      "/pay/card/%s/%s" % (self.alice_key, jordan["id"])):
             self.assertIn(text, html)
         self.assertNotIn("shop-pass-note", html)
@@ -205,29 +210,29 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("data-add-cart", html)
         self.assertIn("/my-photo/" + front_photo, html)
 
-        self.assertEqual(anon.get("/shopify/card/%s/nope" % self.alice_key).status_code, 404)
+        self.assertEqual(anon.get("/cgstore/card/%s/nope" % self.alice_key).status_code, 404)
         self.assertEqual(
-            anon.get("/shopify/card/not-a-key/%s" % jordan["id"]).status_code, 404)
+            anon.get("/cgstore/card/not-a-key/%s" % jordan["id"]).status_code, 404)
 
     def test_shop_search_game_filter_and_sort(self):
         self.add_card(self.alice, "Michael Jordan", "57", "sports", "125.50")
         self.add_card(self.bob, "Pikachu", "58", "pokemon", "20.00")
         anon = self.client_for()
 
-        html = anon.get("/shopify?q=jordan").get_data(as_text=True)
+        html = anon.get("/cgstore?q=jordan").get_data(as_text=True)
         self.assertIn("Michael Jordan", html)
         self.assertNotIn("Pikachu", html)
 
-        html = anon.get("/shopify?game=pokemon").get_data(as_text=True)
+        html = anon.get("/cgstore?game=pokemon").get_data(as_text=True)
         self.assertIn("Pikachu", html)
         self.assertNotIn("Michael Jordan", html)
 
-        low = anon.get("/shopify?sort=price_low").get_data(as_text=True)
+        low = anon.get("/cgstore?sort=price_low").get_data(as_text=True)
         self.assertLess(low.index("Pikachu"), low.index("Michael Jordan"))
-        high = anon.get("/shopify?sort=price_high").get_data(as_text=True)
+        high = anon.get("/cgstore?sort=price_high").get_data(as_text=True)
         self.assertLess(high.index("Michael Jordan"), high.index("Pikachu"))
 
-        html = anon.get("/shopify?q=zzzz").get_data(as_text=True)
+        html = anon.get("/cgstore?q=zzzz").get_data(as_text=True)
         self.assertIn("No cards match these filters", html)
 
     def test_paypal_wallet_checkout_flow(self):
@@ -235,16 +240,19 @@ class ShopTest(unittest.TestCase):
             self.alice, "Michael Jordan", "57", "sports", "125.50")
         profiles.set_paypal_email(self.alice, "alice-pay@example.com")
         item = "%s:%s" % (self.alice_key, jordan["id"])
-        url = "/shopify/checkout?item=" + item
+        url = "/cgstore/checkout?item=" + item
         anon = self.client_for()
         bob = self.client_for(self.bob)
         alice = self.client_for(self.alice)
 
         # Signed out: checkout sends the visitor to sign-in before any payment.
-        for path in (url, "/shop/checkout?item=" + item):
+        res = anon.get("/shop/checkout?item=" + item)
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "/cgstore/checkout?item=" + item)
+        for path in (url, "/cgstore/checkout?item=" + item):
             res = anon.get(path)
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/login?next=/shopify")
+            self.assertEqual(res.headers["Location"], "/login?next=/cgstore")
         self.assertEqual(anon.get("/pay/card/%s/%s" % (self.alice_key, jordan["id"])).headers["Location"],
                          "/login")
 
@@ -255,13 +263,13 @@ class ShopTest(unittest.TestCase):
         legacy = web.app.test_client()
         with legacy.session_transaction() as sess:
             sess["user"] = carol
-        for path in ("/shopify", url, "/shop/checkout?item=" + item):
+        for path in ("/cgstore", url, "/cgstore/checkout?item=" + item):
             res = legacy.get(path)
             self.assertEqual(res.status_code, 302, path)
             self.assertEqual(res.headers["Location"], "/join", path)
 
         # An unpaid member cannot check out, even with card payments active.
-        pass_link = '/paypal/pass?next=shopify' if web.paypal.configured() else '/pay'
+        pass_link = '/paypal/pass?next=cgstore' if web.paypal.configured() else '/pay'
         for ready in (True, False):
             with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=ready):
                 html = bob.get(url).get_data(as_text=True)
@@ -312,29 +320,29 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("business=alice-pay", html)
 
         # Unknown cards are skipped, and an empty checkout still loads for members.
-        res = bob.get("/shopify/checkout?item=%s:nope" % self.alice_key)
+        res = bob.get("/cgstore/checkout?item=%s:nope" % self.alice_key)
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertIn("left out of this checkout", html)
         self.assertIn("No cards to pay for", html)
-        self.assertEqual(bob.get("/shop/checkout?item=" + item).status_code, 200)
+        self.assertEqual(bob.get("/cgstore/checkout?item=" + item).status_code, 200)
 
     def test_shop_pass_payment_returns_to_shop_and_unlocks_checkout(self):
         jordan, _front_photo, _back_photo = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "125.50")
         profiles.set_paypal_email(self.alice, "alice-pay@example.com")
         bob = self.client_for(self.bob)
-        url = "/shopify/checkout?item=%s:%s" % (self.alice_key, jordan["id"])
+        url = "/cgstore/checkout?item=%s:%s" % (self.alice_key, jordan["id"])
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
                 unittest.mock.patch.object(web.paypal, "create_order",
                                            return_value={"id": "SHOPCANCEL1",
                                                          "approve_url": "https://paypal.test/c"}):
-            res = bob.get("/paypal/pass?next=shopify")
+            res = bob.get("/paypal/pass?next=cgstore")
             self.assertEqual(res.status_code, 302)
-        self.assertEqual(sellers.read_order("SHOPCANCEL1")["back"], "shopify")
+        self.assertEqual(sellers.read_order("SHOPCANCEL1")["back"], "cgstore")
         res = bob.get("/paypal/cancel?token=SHOPCANCEL1")
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/shopify?pay=cancel")
+        self.assertEqual(res.headers["Location"], "/cgstore?pay=cancel")
         self.assertFalse(sellers.is_paid(self.bob))
 
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
@@ -345,15 +353,15 @@ class ShopTest(unittest.TestCase):
                                            return_value={"status": "COMPLETED"}), \
                 unittest.mock.patch.object(web.paypal, "api_base",
                                            return_value="https://api-m.paypal.com"):
-            res = bob.get("/paypal/pass?next=shopify")
+            res = bob.get("/paypal/pass?next=cgstore")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/p")
             self.assertEqual(create.call_args[0][0], "15.00")
             res = bob.get("/paypal/return?token=SHOPPASS123")
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/shopify?pay=pass")
+            self.assertEqual(res.headers["Location"], "/cgstore?pay=pass")
         self.assertTrue(sellers.is_paid(self.bob))
-        html = bob.get("/shopify?pay=pass").get_data(as_text=True)
+        html = bob.get("/cgstore?pay=pass").get_data(as_text=True)
         self.assertIn("Your month pass is active", html)
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
@@ -436,7 +444,7 @@ class ShopTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[self._store_product()]):
-            html = anon.get("/shopify").get_data(as_text=True)
+            html = anon.get("/cgstore").get_data(as_text=True)
             self.assertIn("More items from the CG Store", html)
             self.assertIn("Framed Frank Thomas Jersey", html)
             self.assertIn("$305.00", html)
@@ -444,42 +452,42 @@ class ShopTest(unittest.TestCase):
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Locked until the pass is paid", section)
             self.assertIn("Sign in and join, then pay $15", section)
-            for text in ('href="/shopify/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
+            for text in ('href="/cgstore/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
                          'href="/login', 'href="/pay'):
                 self.assertNotIn(text, section)
             self.assertIn("Lot of 5", section)
             self.assertIn("Sold out", section)
-            res = anon.get("/shopify/store/buy/53682769297624")
+            res = anon.get("/cgstore/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/login?next=/shopify")
+            self.assertEqual(res.headers["Location"], "/login?next=/cgstore")
 
             bob = self.client_for(self.bob)
-            html = bob.get("/shopify").get_data(as_text=True)
+            html = bob.get("/cgstore").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Locked until the pass is paid", section)
             self.assertIn("Pay $15 for 30 days to unlock", section)
-            for text in ('href="/shopify/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
+            for text in ('href="/cgstore/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
                          '<a class="shop-thumb"', 'href="/pay'):
                 self.assertNotIn(text, section)
-            pass_link = "/paypal/pass?next=shopify" if web.paypal.configured() else "/pay"
-            res = bob.get("/shopify/store/buy/53682769297624")
+            pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
+            res = bob.get("/cgstore/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], pass_link)
 
             sellers.mark_paid_key(self.bob_key)
-            html = bob.get("/shopify").get_data(as_text=True)
+            html = bob.get("/cgstore").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("shop-store-buy", section)
-            self.assertIn('href="/shopify/store/buy/53682769297624"', section)
+            self.assertIn('href="/cgstore/store/buy/53682769297624"', section)
             self.assertNotIn('href="https://thecardgrader.myshopify.com/products/', section)
             self.assertNotIn("Locked until the pass is paid", section)
             self.assertNotIn("unlock the product links", section)
-            res = bob.get("/shopify/store/buy/nope")
+            res = bob.get("/cgstore/store/buy/nope")
             self.assertEqual(res.status_code, 404)
             with unittest.mock.patch.object(
                     web.shopify_store, "checkout_url",
                     return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
-                res = bob.get("/shopify/store/buy/53682769297624")
+                res = bob.get("/cgstore/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"],
                              "https://thecardgrader.myshopify.com/cart/c/abc")
@@ -487,16 +495,16 @@ class ShopTest(unittest.TestCase):
             with unittest.mock.patch.object(
                     web.shopify_store, "checkout_url",
                     side_effect=shopify_store.ShopifyError("down")):
-                res = bob.get("/shopify/store/buy/53682769297624")
+                res = bob.get("/cgstore/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/shopify?store=error#shopify-store")
-            html = bob.get("/shopify?store=error").get_data(as_text=True)
+            self.assertEqual(res.headers["Location"], "/cgstore?store=error#shopify-store")
+            html = bob.get("/cgstore?store=error").get_data(as_text=True)
             self.assertIn("The CG Store checkout could not start", html)
 
         # With no token the section stays hidden and no store call is made.
         with unittest.mock.patch.dict(os.environ, {"SHOPIFY_STOREFRONT_TOKEN": ""}), \
                 unittest.mock.patch.object(web.shopify_store, "products") as products:
-            html = anon.get("/shopify").get_data(as_text=True)
+            html = anon.get("/cgstore").get_data(as_text=True)
         products.assert_not_called()
         self.assertNotIn("More items from the CG Store", html)
         self.assertNotIn("shop-store", html)
@@ -517,46 +525,46 @@ class ShopTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[product, other]):
-            html = anon.get("/shopify?q=frank").get_data(as_text=True)
+            html = anon.get("/cgstore?q=frank").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Framed Frank Thomas Jersey", section)
             self.assertNotIn("Booster Pack", section)
             self.assertIn("Showing <b>1</b> of <b>2</b> CG Store items", section)
 
-            html = anon.get("/shopify?q=lot+of+5").get_data(as_text=True)
+            html = anon.get("/cgstore?q=lot+of+5").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Framed Frank Thomas Jersey", section)
             self.assertNotIn("Booster Pack", section)
 
-            html = anon.get("/shopify?q=zzzz").get_data(as_text=True)
+            html = anon.get("/cgstore?q=zzzz").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertNotIn("Framed Frank Thomas Jersey", section)
             self.assertIn("No CG Store items match these filters", section)
 
-            html = anon.get("/shopify").get_data(as_text=True)
+            html = anon.get("/cgstore").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Framed Frank Thomas Jersey", section)
             self.assertIn("Booster Pack", section)
             self.assertNotIn("shop-store-summary", section)
 
             # The game filter and sort order also work on the shop items.
-            html = anon.get("/shopify?game=sports").get_data(as_text=True)
+            html = anon.get("/cgstore?game=sports").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Framed Frank Thomas Jersey", section)
             self.assertNotIn("Booster Pack", section)
             self.assertIn("Showing <b>1</b> of <b>2</b> CG Store items", section)
 
-            html = anon.get("/shopify?game=pokemon").get_data(as_text=True)
+            html = anon.get("/cgstore?game=pokemon").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertNotIn("Framed Frank Thomas Jersey", section)
             self.assertNotIn("Booster Pack", section)
             self.assertIn("No CG Store items match these filters", section)
 
-            html = anon.get("/shopify?sort=price_low").get_data(as_text=True)
+            html = anon.get("/cgstore?sort=price_low").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertLess(section.index("Booster Pack"),
                             section.index("Framed Frank Thomas Jersey"))
-            html = anon.get("/shopify?sort=price_high").get_data(as_text=True)
+            html = anon.get("/cgstore?sort=price_high").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertLess(section.index("Framed Frank Thomas Jersey"),
                             section.index("Booster Pack"))
@@ -589,7 +597,7 @@ class ShopTest(unittest.TestCase):
         name = shopify_store.image_name(url)
         self.assertEqual(name[-4:], ".jpg")
         self.assertTrue(shopify_store.local_image_path(url).is_file())
-        self.assertEqual(shopify_store.image_url(url), "/shopify/img/" + name)
+        self.assertEqual(shopify_store.image_url(url), "/cgstore/img/" + name)
 
         # A saved image is not downloaded again unless --refresh is asked.
         with unittest.mock.patch.object(shopify_store, "_fetch_image") as fetch:
@@ -616,23 +624,23 @@ class ShopTest(unittest.TestCase):
                  "price": {"amount": "305.00", "currencyCode": "USD"}}]},
         }
         product = shopify_store._product(node)
-        self.assertEqual(product["image"], "/shopify/img/" + name)
+        self.assertEqual(product["image"], "/cgstore/img/" + name)
 
         # The image route serves the saved file, and nothing else.
         anon = self.client_for()
-        res = anon.get("/shopify/img/" + name)
+        res = anon.get("/cgstore/img/" + name)
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data, b"new-bytes")
         res.close()
-        self.assertEqual(anon.get("/shopify/img/not-a-name.txt").status_code, 404)
-        self.assertEqual(anon.get("/shopify/img/" + "0" * 16 + ".jpg").status_code, 404)
+        self.assertEqual(anon.get("/cgstore/img/not-a-name.txt").status_code, 404)
+        self.assertEqual(anon.get("/cgstore/img/" + "0" * 16 + ".jpg").status_code, 404)
 
         # The shop page shows the local picture address, not the Shopify CDN one.
         with unittest.mock.patch.dict(os.environ, {"SHOPIFY_STOREFRONT_TOKEN": "tok"}), \
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[product]):
-            html = anon.get("/shopify").get_data(as_text=True)
-        self.assertIn('src="/shopify/img/' + name + '"', html)
+            html = anon.get("/cgstore").get_data(as_text=True)
+        self.assertIn('src="/cgstore/img/' + name + '"', html)
         self.assertNotIn('src="' + url + '"', html)
 
 

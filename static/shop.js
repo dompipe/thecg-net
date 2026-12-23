@@ -101,7 +101,7 @@
         } else {
           pay = document.createElement("a");
           pay.className = "btn btn-sm";
-          pay.href = entry.url || "/shopify";
+          pay.href = entry.url || "/cgstore";
           pay.textContent = "Open card page";
         }
         actions.appendChild(pay);
@@ -224,14 +224,14 @@
       if (!cart.length) return;
       var drawer = drawerEl();
       if (!drawer || drawer.getAttribute("data-shop-member") !== "1") {
-        window.location.href = "/login?next=/shopify";
+        window.location.href = "/login?next=/cgstore";
         return;
       }
       var params = [];
       cart.forEach(function (entry) {
         params.push("item=" + encodeURIComponent(entry.key + ":" + entry.id));
       });
-      window.location.href = "/shopify/checkout?" + params.join("&");
+      window.location.href = "/cgstore/checkout?" + params.join("&");
       return;
     }
     var closeBtn = target.closest("[data-shop-cart-close]");
