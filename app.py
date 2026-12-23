@@ -211,6 +211,23 @@ def _page_user():
     return user
 
 
+def _private_owner(user) -> bool:
+    """True for the owner address: the site does not record its visits or actions."""
+    if not isinstance(user, dict):
+        return False
+    email = str(user.get("email") or "").strip().lower()
+    return bool(email) and email in usage.UNLIMITED_EMAILS
+
+
+def _count_event(name: str, user=None) -> None:
+    """Count one named action, except for the owner account."""
+    if user is None:
+        user = _signed_in() or session.get("pending_user")
+    if _private_owner(user):
+        return
+    analytics.record_event(name)
+
+
 def _site_base() -> str:
     """Public base URL of this site, without a trailing slash."""
     host = request.host.split(":")[0].lower()
@@ -470,6 +487,7 @@ def _count_traffic():
     pending = session.get("pending_user")
     owner_profile = profile if isinstance(profile, dict) else pending
     owner = isinstance(owner_profile, dict) and usage.is_unlimited(owner_profile)
+    private = _private_owner(owner_profile)
     if request.method == "GET" and not owner:
         try:
             analytics.record_page(request.path)
@@ -478,7 +496,7 @@ def _count_traffic():
     try:
         page = request.method == "GET" and bool(analytics.clean_path(request.path))
         grading = request.method == "POST" and request.path in PRESENCE_POST_PATHS
-        if page or grading:
+        if (page or grading) and not private:
             user_id = profile.get("id") if isinstance(profile, dict) else None
             presence.record(user_id, request.remote_addr or "",
                             request.headers.get("User-Agent", ""))
@@ -922,7 +940,7 @@ def _finish_new_passkey_account(user_id: str, verified: dict, transports: list):
     if not _save_passkey(user_id, verified, transports):
         return _error_reply("The passkey could not be saved. Try again.", 500)
     _finish_sign_in(profile)
-    analytics.record_event("passkey_account")
+    _count_event("passkey_account", profile)
     return jsonify({"ok": True, "mode": "new", "next": _after_join_target()})
 
 
@@ -951,7 +969,7 @@ def passkey_register_finish():
         return _error_reply("Sign in again to add a passkey.", 401)
     if not _save_passkey(user_id, verified, transports):
         return _error_reply("The passkey could not be saved. Try again.", 500)
-    analytics.record_event("passkey_added")
+    _count_event("passkey_added", user)
     return jsonify({"ok": True, "mode": "add", "passkeys": passkeys.list_for(user_id)})
 
 
@@ -1019,7 +1037,7 @@ def passkey_login_finish():
     session.permanent = True
     session.pop("pending_user", None)
     _finish_sign_in(profile)
-    analytics.record_event("passkey_sign_in")
+    _count_event("passkey_sign_in", profile)
     return jsonify({"ok": True, "next": target or "/list"})
 
 
@@ -1129,7 +1147,7 @@ def store_create():
         store = stores.create(user, request.form.get("name") or "")
     except ValueError as exc:
         return render_template("store.html", user=user, error=str(exc), build=BUILD), 400
-    analytics.record_event("store_created")
+    _count_event("store_created", user)
     return redirect("/banner/" + store["invite"])
 
 
@@ -1184,7 +1202,7 @@ def banner_join(token):
         if "already in the store" in str(exc):
             return redirect("/banner/" + token + "?join=other")
         return redirect("/banner/" + token + "?join=full")
-    analytics.record_event("store_join_requested")
+    _count_event("store_join_requested", user)
     return redirect("/banner/" + token + "?join=requested")
 
 
@@ -1205,7 +1223,7 @@ def _banner_head_action(token: str, action: str, event: str, done: str):
         abort(403)
     except ValueError:
         return redirect("/banner/" + token + "?seat=missing")
-    analytics.record_event(event)
+    _count_event(event, user)
     return redirect("/banner/" + token + "?seat=" + done)
 
 
@@ -1240,7 +1258,7 @@ def banner_leave(token):
         stores.leave(store["key"], profiles.key(user["id"]))
     except ValueError:
         return redirect("/banner/" + token + "?seat=missing")
-    analytics.record_event("store_seat_left")
+    _count_event("store_seat_left", user)
     return redirect("/banner/" + token + "?join=left")
 
 
@@ -1301,7 +1319,7 @@ def api_list_add():
             if not any(row.get("photo") == old_photo for row in cards):
                 pictures.delete(user["id"], old_photo)
         view_cards = _own_cards(user, cards)
-    analytics.record_event("card_saved")
+    _count_event("card_saved", user)
     return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
                     "cards": view_cards})
 
@@ -1942,7 +1960,7 @@ def search_page():
                            if (member and card.get("price") is not None
                                and not card["is_self"]) else "")
     if any(str(request.args.get(k) or "").strip() for k in ("q", "game", "slab", "seller")):
-        analytics.record_event("search")
+        _count_event("search", user)
     return render_template("search.html", user=user, prefs=prefs, results=results,
                            total=len(rows), count=len(results),
                            sellers=browse.seller_options(rows),
@@ -2059,7 +2077,7 @@ def card_detail_page(owner_key, item_id):
     graded_slab = bool(card.get("slab_company") and card.get("cert_number"))
     flaws = [] if graded_slab else (card.get("flaws") or [])
     code = str(request.args.get("pay") or "")
-    analytics.record_event("card_view")
+    _count_event("card_view", user)
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
                            other_side=other_side, other_side_card=other_card,
@@ -2321,7 +2339,7 @@ def shopify_store_buy(variant_number):
         app.logger.warning("Shopify checkout failed: %s", exc)
         return redirect("/shopify?store=error#shopify-store")
     try:
-        analytics.record_event("shopify_store_checkout")
+        _count_event("shopify_store_checkout")
     except Exception as exc:
         app.logger.debug("shopify checkout event skipped: %s", exc)
     return redirect(url)
@@ -2437,7 +2455,7 @@ def shopify_checkout_page():
         item["pay_hint"] = hint
         items.append(item)
     if items:
-        analytics.record_event("shop_checkout")
+        _count_event("shop_checkout")
     return render_template("shopify_checkout.html", user=user, items=items, total=total,
                            total_text="$%.2f" % total, skipped=skipped,
                            member=True, marketplace_ready=marketplace_ready, paid=paid,
@@ -2523,7 +2541,7 @@ def forms_submit():
         grading_forms.delete(record["token"])
         return _forms_render(user, values, error_notice=True,
                              notice="PayPal could not start the payment. Try again.")
-    analytics.record_event("form_fill_started")
+    _count_event("form_fill_started")
     return redirect(order["approve_url"])
 
 
@@ -2631,7 +2649,7 @@ def api_card_details(item_id):
         probe = dict(current, **accounts.clean_card_info(info))
         changed_id = accounts.card_id(probe)
         card = next((row for row in cards if row.get("id") == changed_id), None)
-    analytics.record_event("card_details_saved")
+    _count_event("card_details_saved")
     return jsonify({"ok": True, "card": card})
 
 
@@ -2650,7 +2668,7 @@ def api_card_photo_delete(item_id):
     if old_photo and not any(card.get("photo") == old_photo for card in cards):
         photo_deleted = pictures.delete(user["id"], old_photo)
     if old_photo:
-        analytics.record_event("card_photo_deleted")
+        _count_event("card_photo_deleted")
     return jsonify({"ok": True, "cards": accounts.merged_cards(cards),
                     "photo_removed": bool(old_photo),
                     "photo_deleted": bool(photo_deleted)})
@@ -2673,7 +2691,7 @@ def api_photo_delete(filename):
         return jsonify({"error": "this picture is on a card. Use Delete picture on the card."}), 409
     if not pictures.delete(user["id"], name):
         return jsonify({"error": "the picture could not be deleted"}), 500
-    analytics.record_event("photo_deleted")
+    _count_event("photo_deleted")
     return jsonify({"ok": True, "photo": name, "photo_deleted": True})
 
 
@@ -2692,27 +2710,27 @@ def api_profile_paypal():
     except OSError as exc:
         app.logger.warning("could not save PayPal email: %s", exc)
         return jsonify({"error": "could not save the PayPal email"}), 500
-    analytics.record_event("paypal_email_saved")
+    _count_event("paypal_email_saved")
     return jsonify({"ok": True, "paypal_email": profile.get("paypal_email") or ""})
 
 
 @app.get("/api/slab-lookup")
 def api_slab_lookup():
     """Look up a PSA slab cert number with the PSA Public API."""
-    analytics.record_event("slab_lookup")
+    _count_event("slab_lookup")
     try:
         found = slabs.lookup(request.args.get("grader") or "", request.args.get("cert") or "")
     except slabs.SlabConfigError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 503
     except slabs.SlabNotFound as exc:
-        analytics.record_event("slab_lookup_not_found")
+        _count_event("slab_lookup_not_found")
         return jsonify({"ok": False, "error": str(exc)}), 404
     except slabs.SlabError as exc:
         message = str(exc)
         remote = ("lookup service" in message or "Could not reach" in message
                   or "API refused" in message)
         return jsonify({"ok": False, "error": message}), (502 if remote else 400)
-    analytics.record_event("slab_lookup_found")
+    _count_event("slab_lookup_found")
     return jsonify(found)
 
 
@@ -2749,7 +2767,7 @@ def api_sell(item_id):
         # The seller's old saved search filters must not hide the new listing.
         search_prefs.reset_filters_for(user, session)
     seller = sellers.status(user)
-    analytics.record_event("card_listed" if want else "card_unlisted")
+    _count_event("card_listed" if want else "card_unlisted")
     return jsonify({
         "ok": True, "cards": accounts.merged_cards(cards), "for_sale": want,
         "seller": seller, "fee": seller,
@@ -2771,7 +2789,7 @@ def api_card_sold(item_id):
     except ValueError as exc:
         message = str(exc)
         return jsonify({"error": message}), (404 if message == "card not found" else 400)
-    analytics.record_event("card_marked_sold")
+    _count_event("card_marked_sold")
     return jsonify({"ok": True, "cards": accounts.merged_cards(cards)})
 
 
@@ -2993,7 +3011,7 @@ def pay_card(owner_key, item_id):
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the card sale payment: %s", exc)
         return redirect(detail + "?pay=error")
-    analytics.record_event("sale_started")
+    _count_event("sale_started")
     return redirect(order["approve_url"])
 
 
@@ -3074,7 +3092,7 @@ def _finish_seller_return(user, order: dict, order_id: str):
     """Legacy seller month paid: unlock selling for the current month."""
     sellers.mark_paid(user, order_id)
     sellers.delete_order(order_id)
-    analytics.record_event("seller_fee_paid")
+    _count_event("seller_fee_paid")
     return redirect("/trade?pay=success")
 
 
@@ -3086,7 +3104,7 @@ def _finish_seat_return(order: dict, order_id: str):
         app.logger.warning("could not add the seat month pass %s: %s", order_id, exc)
         return None
     sellers.delete_order(order_id)
-    analytics.record_event("seat_paid")
+    _count_event("seat_paid")
     session["pay_done"] = _store_back(order)
     session.pop("pay_back", None)
     return redirect(_store_back(order, "seat_ok"))
@@ -3101,7 +3119,7 @@ def _finish_store_seats_return(order: dict, order_id: str, store_usages: list):
         app.logger.warning("could not add the store seat month passes %s: %s", order_id, exc)
         return None
     sellers.delete_order(order_id)
-    analytics.record_event("store_seats_paid")
+    _count_event("store_seats_paid")
     session["pay_done"] = _store_back(order)
     session.pop("pay_back", None)
     return redirect(_store_back(order, "seats_ok"))
@@ -3112,7 +3130,7 @@ def _finish_pass_return(user, order: dict, order_id: str):
     usage.credit_pass(user)
     _claim_archive(user)
     sellers.delete_order(order_id)
-    analytics.record_event("pass_paid")
+    _count_event("pass_paid")
     if order.get("back") == "trade":
         return redirect("/trade?pay=success")
     if order.get("back") == "shopify":
@@ -3127,7 +3145,7 @@ def _finish_minutes_return(user, order_id: str):
     usage.credit_user(user, sellers.LEGACY_MINUTES_SECONDS)
     _claim_archive(user)
     sellers.delete_order(order_id)
-    analytics.record_event("minutes_paid")
+    _count_event("minutes_paid")
     return redirect("/?pay=minutes")
 
 
@@ -3160,7 +3178,7 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
     if sold is None:
         return None
     sellers.delete_order(order_id)
-    analytics.record_event("sale_paid")
+    _count_event("sale_paid")
     return redirect("/trade/card/%s/%s?pay=success" % (order["seller_key"], card.get("id")))
 
 
@@ -3217,7 +3235,7 @@ def _finish_form_return(user, order: dict, order_id: str, captured: dict):
         app.logger.warning("could not mark the form fill %s paid: %s", order_id, exc)
         return None
     sellers.delete_order(order_id)
-    analytics.record_event("form_fill_paid")
+    _count_event("form_fill_paid")
     return redirect("/forms/%s?pay=success" % token)
 
 

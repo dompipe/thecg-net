@@ -158,6 +158,21 @@ class MakeoverTest(unittest.TestCase):
         self.assertEqual(saved["pages"].get("/guide"), 1)
         self.assertNotIn("/join", saved["pages"])
 
+    def test_owner_actions_and_live_visits_are_not_counted(self):
+        owner = {"id": "owner-google-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        owner_client = self.client_for(owner)
+        before = presence.summary()["concurrent"]
+        self.assertEqual(owner_client.get("/guide").status_code, 200)
+        self.assertEqual(owner_client.get("/search?q=charizard").status_code, 200)
+        res = owner_client.post("/api/list", json={"card": {"name": "Owner card", "grade": 9.0,
+                                                           "scale": "bgs"}})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertEqual(presence.summary()["concurrent"], before)
+        events = {row["name"]: row["count"] for row in analytics.summary(1)["events"]}
+        self.assertEqual(events.get("search", 0), 0)
+        self.assertEqual(events.get("card_saved", 0), 0)
+
     def test_analytics_page_and_request_counting(self):
         anon = self.client_for()
         res = anon.get("/analytics?days=7")
