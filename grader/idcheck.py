@@ -78,6 +78,24 @@ def _raw(key: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _empty_postal() -> dict:
+    return {"checked": False, "matched": False, "source": "", "standardized": "",
+            "note": "", "at": ""}
+
+
+def _postal_view(raw) -> dict:
+    out = _empty_postal()
+    if not isinstance(raw, dict):
+        return out
+    out["checked"] = bool(raw.get("checked"))
+    out["matched"] = bool(raw.get("matched"))
+    out["source"] = _clean(raw.get("source"), 40)
+    out["standardized"] = _clean(raw.get("standardized"), 200)
+    out["note"] = _clean(raw.get("note"), 200)
+    out["at"] = _clean(raw.get("at"), 40)
+    return out
+
+
 def _empty_view() -> dict:
     out = {field: "" for field in FIELDS}
     out.update({
@@ -85,6 +103,7 @@ def _empty_view() -> dict:
         "submitted_at": "",
         "reviewed_at": "",
         "note": "",
+        "postal": _empty_postal(),
         "has_front": False,
         "has_back": False,
     })
@@ -100,6 +119,7 @@ def _view(key: str, raw: dict) -> dict:
     out["submitted_at"] = _clean(raw.get("submitted_at"), 40)
     out["reviewed_at"] = _clean(raw.get("reviewed_at"), 40)
     out["note"] = _clean(raw.get("note"), NOTE_MAX)
+    out["postal"] = _postal_view(raw.get("postal"))
     out["has_front"] = image_path(key, "front").is_file()
     out["has_back"] = image_path(key, "back").is_file()
     return out
@@ -163,7 +183,7 @@ def prepare_image(raw) -> bytes:
     return out.getvalue()
 
 
-def submit(user_id, data, front_raw, back_raw) -> dict:
+def submit(user_id, data, front_raw, back_raw, postal=None) -> dict:
     """Save one address check from the license pictures and typed address."""
     fields = clean_fields(data)
     front = prepare_image(front_raw)
@@ -182,6 +202,7 @@ def submit(user_id, data, front_raw, back_raw) -> dict:
             "submitted_at": time.strftime(STAMP_FORMAT, time.gmtime()),
             "reviewed_at": "",
             "note": "",
+            "postal": _postal_view(postal),
         }
         record.update(fields)
         target = _record_path(key)
@@ -471,6 +492,23 @@ def scan_license(front_raw) -> dict:
 def image_digest(raw) -> str:
     """SHA-256 of the cleaned picture, the same value a camera scan returns."""
     return hashlib.sha256(prepare_image(raw)).hexdigest()
+
+
+def set_postal(user_key: str, result: dict) -> dict | None:
+    """Save one new address record check result on a sent license check."""
+    key = str(user_key or "")
+    if not _valid_key(key):
+        return None
+    with _LOCK:
+        data = _raw(key)
+        if not data or not data.get("submitted_at"):
+            return None
+        data["postal"] = _postal_view(result)
+        target = _record_path(key)
+        temp = target.with_name(target.name + ".tmp")
+        temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(temp, target)
+        return _view(key, data)
 
 
 def list_records() -> list:

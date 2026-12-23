@@ -57,6 +57,16 @@ class BaseCase(unittest.TestCase):
         for user in (self.alice, self.bob, self.owner):
             profiles.save_profile(user)
             agreements.record(user)
+        self.postal_result = {
+            "checked": True, "matched": True, "source": "USPS",
+            "standardized": "12 MAIN ST, AUSTIN, TX 78701-1234", "note": "",
+            "at": "2026-12-23T00:00:00Z",
+        }
+        self._postal = unittest.mock.patch.object(
+            web.postal, "check_address",
+            side_effect=lambda *args, **kwargs: dict(self.postal_result))
+        self._postal.start()
+        self.addCleanup(self._postal.stop)
 
     def client_for(self, user=None):
         client = web.app.test_client()
@@ -354,6 +364,54 @@ class IdCheckTest(BaseCase):
             license_front=(io.BytesIO(second), "front.jpeg")),
             content_type="multipart/form-data")
         self.assertEqual(res.status_code, 400)
+
+    def test_address_record_check_is_saved_and_owner_can_recheck(self):
+        alice = self.client_for(self.alice)
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertTrue(check["postal"]["checked"])
+        self.assertTrue(check["postal"]["matched"])
+        self.assertEqual(check["postal"]["source"], "USPS")
+        self.assertEqual(check["postal"]["standardized"], "12 MAIN ST, AUSTIN, TX 78701-1234")
+
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Address record", page)
+        self.assertIn("Matched", page)
+        self.assertIn("12 MAIN ST, AUSTIN, TX 78701-1234", page)
+        self.assertIn("USPS address records", page)
+        self.assertIn("Address matched", alice.get("/dashboard").get_data(as_text=True))
+
+        key = profiles.key(self.alice["id"])
+        owner = self.client_for(self.owner)
+        listing = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("Address record", listing)
+        self.assertIn("12 MAIN ST, AUSTIN, TX 78701-1234", listing)
+        self.assertIn("/id-checks/%s/postal" % key, listing)
+
+        # A member who is not the owner cannot run the check.
+        bob = self.client_for(self.bob)
+        self.assertEqual(bob.post("/id-checks/%s/postal" % key).status_code, 404)
+
+        # The owner checks again; the new result is saved and shown.
+        self.postal_result = {
+            "checked": True, "matched": False, "source": "USPS", "standardized": "",
+            "note": "USPS does not deliver to this exact address (DPV N).",
+            "at": "2026-12-23T01:00:00Z",
+        }
+        res = owner.post("/id-checks/%s/postal" % key)
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/id-checks")
+        check = idcheck.get(self.alice["id"])
+        self.assertFalse(check["postal"]["matched"])
+        self.assertIn("DPV N", check["postal"]["note"])
+        listing = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("No match", listing)
+        self.assertIn("DPV N", listing)
+        self.assertEqual(owner.post("/id-checks/%s/postal" % ("0" * 32)).status_code, 404)
 
     def test_list_records_and_review_errors(self):
         alice = self.client_for(self.alice)

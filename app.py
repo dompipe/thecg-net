@@ -75,6 +75,7 @@ REQUIRED_MODULES = (
     "photo_refs",
     "pictures",
     "pipeline",
+    "postal",
     "presence",
     "profiles",
     "qr",
@@ -107,7 +108,8 @@ if _missing:
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
                     idcheck, identify, imaging, linking, market, passkeys, paypal,
-                    pictures, pipeline, presence, profiles, qr, reviews, scales, search_prefs,
+                    pictures, pipeline, postal, presence, profiles, qr, reviews, scales,
+                    search_prefs,
                     sellers, shopify_store, slabs, stores, usage, userreviews, visitors,
                     forms as grading_forms, formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
@@ -1547,8 +1549,10 @@ def verify_submit():
                               error="send both the front and the back of the license")
     if not _camera_front_ok(front_raw):
         return _verify_render(user, values=values, error=ID_CAMERA_ERROR, code=400, again=True)
+    address_record = postal.check_address(values.get("address"), values.get("city"),
+                                           values.get("state"), values.get("zip"))
     try:
-        idcheck.submit(user["id"], values, front_raw, back_raw)
+        idcheck.submit(user["id"], values, front_raw, back_raw, postal=address_record)
     except ValueError as exc:
         return _verify_render(user, values=values, error=str(exc), code=400, again=True)
     session.pop("id_scan", None)
@@ -1612,6 +1616,21 @@ def id_check_review(user_key):
     except ValueError:
         abort(400)
     if record is None:
+        abort(404)
+    return redirect("/id-checks")
+
+
+@app.post("/id-checks/<user_key>/postal")
+def id_check_postal(user_key):
+    """Owner checks one saved license address against US address records again."""
+    user = _page_user()
+    _owner_only(user)
+    record = idcheck.get_by_key(user_key)
+    if not record.get("submitted_at"):
+        abort(404)
+    result = postal.check_address(record.get("address"), record.get("city"),
+                                  record.get("state"), record.get("zip"))
+    if idcheck.set_postal(user_key, result) is None:
         abort(404)
     return redirect("/id-checks")
 

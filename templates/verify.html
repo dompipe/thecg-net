@@ -48,6 +48,12 @@
             <tr><th>Name</th><td>{{ check.first_name }} {{ check.last_name }}</td></tr>
             <tr><th>Address</th><td>{{ check.address }}, {{ check.city }}, {{ check.state }} {{ check.zip }}</td></tr>
             <tr><th>License state</th><td>{{ check.license_state }}</td></tr>
+            <tr><th>Address record</th><td>
+              {% if check.postal and check.postal.checked %}
+                {% if check.postal.matched %}<span class="tag green">Matched</span> {{ check.postal.standardized }}{% if check.postal.source %} <span class="tiny">({{ check.postal.source }} address records)</span>{% endif %}
+                {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ check.postal.note or (check.postal.source ~ ' did not find this address.') }}</span>{% endif %}
+              {% else %}<span class="tiny">Not checked yet{% if check.postal and check.postal.note %} ({{ check.postal.note }}){% endif %}</span>{% endif %}
+            </td></tr>
             <tr><th>Pictures</th><td>{% if check.has_front %}Front saved{% else %}No front{% endif %} · {% if check.has_back %}Back saved{% else %}No back{% endif %}</td></tr>
           </tbody>
         </table>

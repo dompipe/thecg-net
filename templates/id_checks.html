@@ -36,6 +36,16 @@
           <tr><th>Email</th><td>{{ item.email or 'Not added' }}</td></tr>
           <tr><th>Address</th><td>{{ item.address }}, {{ item.city }}, {{ item.state }} {{ item.zip }}</td></tr>
           <tr><th>License state</th><td>{{ item.license_state }}</td></tr>
+          <tr><th>Address record</th><td>
+            {% if item.postal and item.postal.checked %}
+              {% if item.postal.matched %}<span class="tag green">Matched</span> {{ item.postal.standardized }}{% if item.postal.source %} <span class="tiny">({{ item.postal.source }})</span>{% endif %}
+              {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ item.postal.note or (item.postal.source ~ ' did not find this address.') }}</span>{% endif %}
+            {% else %}<span class="tag">Not checked</span>{% if item.postal and item.postal.note %} <span class="tiny">{{ item.postal.note }}</span>{% endif %}{% endif %}
+            <form method="post" action="/id-checks/{{ item.key }}/postal" style="display:inline;margin-left:6px;">
+              <button class="btn subtle btn-sm" type="submit">Check address again</button>
+            </form>
+            {% if item.postal and item.postal.at %}<br><span class="tiny">Checked {{ item.postal.at[:16]|replace('T', ' ') }} UTC</span>{% endif %}
+          </td></tr>
           <tr><th>Sent</th><td>{{ item.submitted_at }}</td></tr>
           {% if item.reviewed_at %}<tr><th>Reviewed</th><td>{{ item.reviewed_at }}</td></tr>{% endif %}
           {% if item.note %}<tr><th>Note</th><td>{{ item.note }}</td></tr>{% endif %}
