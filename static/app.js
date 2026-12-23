@@ -1634,11 +1634,18 @@
     return de.scrollHeight > de.clientHeight + 1;
   }
 
+  // True while a guide line, corner or the centre handle is in hand.
+  function guideDragActive() {
+    const drag = state.drag;
+    return !!drag && (drag.kind === "line" || drag.kind === "center" || drag.kind === "corner");
+  }
+
   // At the fit view the card is fully shown and there is nothing to pan, so a
   // finger drag across the canvas scrolls the page. When the stage is zoomed
   // in or a handle is being dragged, the canvas keeps the gesture.
   function syncCanvasTouch() {
-    const held = state.view.z > 1.001 || state.outline || state.rawPeek || state.excludePick;
+    const held = state.view.z > 1.001 || state.outline || state.rawPeek || state.excludePick
+      || guideDragActive();
     canvas.style.touchAction = held ? "none" : "pan-y";
   }
 
@@ -4002,6 +4009,7 @@
         };
         updateCenteringCard();
       }
+      syncCanvasTouch();
       draw();
       return;
     }
@@ -4138,7 +4146,7 @@
         return;
       }
       if (d.kind === "line" || d.kind === "center" || d.kind === "corner") {
-        if (!touchCentering()) { state.drag = null; return; }
+        if (!touchCentering()) { state.drag = null; syncCanvasTouch(); return; }
       }
       if (d.kind === "line") {
         if (d.id === "left" || d.id === "right") moveLine(d.id, ip.x);
@@ -4178,6 +4186,7 @@
       && state.drag.kind !== "edge" && state.drag.kind !== "rotate" && state.drag.kind !== "grow"
       && state.drag.kind !== "frame";
     state.drag = null;
+    syncCanvasTouch();
     canvas.classList.remove("panning");
     if (wasFrame) {
       if (!window.QUOTA || window.QUOTA.unlimited || (Number(window.QUOTA.cards_left) || 0) > 0) {
@@ -4199,6 +4208,12 @@
     state.hover = null;
     if (state.loupe || hadHover) draw();
   });
+
+  // A guide line dragged with a finger moves only the line: keep the page from
+  // scrolling under the finger at the same time.
+  canvas.addEventListener("touchmove", (ev) => {
+    if (state.drag && state.drag.kind !== "pan") ev.preventDefault();
+  }, { passive: false });
 
   canvas.addEventListener("wheel", (ev) => {
     if (!state.results[state.side]) return;
