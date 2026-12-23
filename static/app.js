@@ -1598,6 +1598,39 @@
 
   function updateZLabel() {
     $("#zlabel").textContent = (state.view.z < 10 ? state.view.z.toFixed(1) : state.view.z.toFixed(0)) + "×";
+    syncCanvasTouch();
+    syncFitButton();
+  }
+
+  // True when the page itself scrolls: on a phone or a narrow window the grader
+  // is one tall column, so the wheel and a one-finger drag must scroll the page
+  // instead of being caught by the canvas.
+  function pageScrolls() {
+    if (getComputedStyle(document.body).overflowY === "hidden") return false;
+    const de = document.documentElement;
+    return de.scrollHeight > de.clientHeight + 1;
+  }
+
+  // At the fit view the card is fully shown and there is nothing to pan, so a
+  // finger drag across the canvas scrolls the page. When the stage is zoomed
+  // in or a handle is being dragged, the canvas keeps the gesture.
+  function syncCanvasTouch() {
+    const held = state.view.z > 1.001 || state.outline || state.rawPeek || state.excludePick;
+    canvas.style.touchAction = held ? "none" : "pan-y";
+  }
+
+  // The control that stays on the canvas while the view is zoomed in, so the
+  // whole card is one press away even when the toolbar is off screen.
+  function syncFitButton() {
+    const btn = $("#btn-canvas-fit");
+    if (!btn) return;
+    btn.hidden = !(state.view.z > 1.001);
+  }
+
+  function fitView() {
+    state.view = { z: 1, x: 0.5, y: 0.5 };
+    updateZLabel();
+    draw();
   }
 
   function setZoom(z) {
@@ -4146,6 +4179,9 @@
 
   canvas.addEventListener("wheel", (ev) => {
     if (!state.results[state.side]) return;
+    // On a page that scrolls, the wheel scrolls the page until the stage is
+    // zoomed in; Ctrl + wheel always zooms.
+    if (!ev.ctrlKey && state.view.z <= 1.001 && pageScrolls()) return;
     ev.preventDefault();
     const p = localPoint(ev);
     zoomAt(ev.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
@@ -4186,6 +4222,12 @@
     const tag = (ev.target && ev.target.tagName) || "";
     if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    if (ev.key === "Escape" && state.view.z > 1.001) {
+      ev.preventDefault();
+      fitView();
+      return;
+    }
 
     if (ev.key === "?") {
       ev.preventDefault();
@@ -4435,6 +4477,7 @@
                 ? `Colour map · flat ink contoured every ${cmap.level} levels off the ink around it · blue ${cmap.level}, green ${2 * cmap.level}, amber ${3 * cmap.level}, orange ${4 * cmap.level}, red ${5 * cmap.level}, pink ${6 * cmap.level}+ · ${cmap.pct}% of flat ink is ${cmap.level}+ levels off.`
                 : "Colour map: no map for this photo.")
             : "Drag amber frame lines, corner buttons or the round centre button · Arrow keys nudge 1 px (Shift = 10 px) · Click any finding to zoom.";
+    syncCanvasTouch();
     syncSaveButtons();
   }
 
@@ -6487,9 +6530,7 @@
       btn.addEventListener("click", () => {
         const mode = btn.dataset.zoom;
         if (mode === "fit") {
-          state.view = { z: 1, x: 0.5, y: 0.5 };
-          updateZLabel();
-          draw();
+          fitView();
         } else if (mode === "in") {
           setZoom(state.view.z * 1.5);
         } else {
@@ -6497,6 +6538,8 @@
         }
       });
     });
+    const canvasFit = $("#btn-canvas-fit");
+    if (canvasFit) canvasFit.addEventListener("click", () => fitView());
     $("#btn-raw-peek").addEventListener("click", () => {
       if (!state.results[state.side] || state.outline) return;
       state.rawPeek = !state.rawPeek;
