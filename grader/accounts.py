@@ -34,7 +34,7 @@ PHOTO_NAME_CHARS = frozenset(
 NUM_DIGITS = 3
 GRADE_DIGITS = 1
 PRICE_MIN = 0.01
-PRICE_MAX = 1_000_000
+PRICE_MAX = 20_000_000
 RECT_W = 1080.0
 RECT_H = 1512.0
 BREAKDOWN_MAX_ITEMS = 8
@@ -940,7 +940,7 @@ def _strict_price(price) -> float | None:
     except (TypeError, ValueError):
         raise ValueError("price must be a number") from None
     if clean < PRICE_MIN or clean > PRICE_MAX:
-        raise ValueError("price must be between $0.01 and $1,000,000")
+        raise ValueError("price must be between $0.01 and $20,000,000")
     return clean
 
 
