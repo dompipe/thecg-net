@@ -1,35 +1,31 @@
-/* Site review prompt after 3 graded cards, and the review page star buttons. */
+/* Site review prompt on the 3rd graded card and every 50 cards after that,
+   plus the review page star buttons. */
 (function () {
   "use strict";
 
-  var GROUPS_KEY = "cg_review_graded_groups_v1";
-  var ANSWERED_KEY = "cg_review_answered_v1";
+  var COUNT_KEY = "cg_review_card_count_v1";
+  var SHOWN_KEY = "cg_review_shown_count_v1";
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) {
     return Array.prototype.slice.call((root || document).querySelectorAll(sel));
   }
 
-  function readGroups() {
+  function readInt(key) {
     try {
-      var raw = window.localStorage.getItem(GROUPS_KEY);
-      var list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list : [];
+      var value = parseInt(window.localStorage.getItem(key) || "0", 10);
+      return value > 0 ? value : 0;
     } catch (err) {
-      return [];
+      return 0;
     }
   }
 
-  function writeGroups(list) {
-    try { window.localStorage.setItem(GROUPS_KEY, JSON.stringify(list.slice(-50))); } catch (err) {}
+  function writeInt(key, value) {
+    try { window.localStorage.setItem(key, String(value)); } catch (err) {}
   }
 
-  function answered() {
-    try { return window.localStorage.getItem(ANSWERED_KEY) === "1"; } catch (err) { return false; }
-  }
-
-  function markAnswered() {
-    try { window.localStorage.setItem(ANSWERED_KEY, "1"); } catch (err) {}
+  function promptDue(count) {
+    return count === 3 || (count >= 50 && count % 50 === 0);
   }
 
   function postReview(stars) {
@@ -43,9 +39,11 @@
     }).catch(function () { return {}; });
   }
 
-  function openPrompt() {
+  function openPrompt(count) {
     var box = $("#review-prompt");
-    if (!box || answered()) return;
+    if (!box) return;
+    var line = box.querySelector("[data-review-count]");
+    if (line) line.textContent = "You graded " + count + " cards. Give the site 1 to 5 stars, or nothing. The review is anonymous.";
     box.hidden = false;
     var first = box.querySelector("[data-review-star]");
     if (first && typeof first.focus === "function") first.focus();
@@ -63,14 +61,13 @@
     if (thanks) thanks.hidden = false;
   }
 
-  window.cgNoteGradedCard = function (group) {
-    if (!group || answered()) return;
-    var list = readGroups();
-    if (list.indexOf(group) === -1) {
-      list.push(group);
-      writeGroups(list);
-    }
-    if (list.length >= 3) window.setTimeout(openPrompt, 400);
+  window.cgNoteGradedCard = function () {
+    var count = readInt(COUNT_KEY) + 1;
+    writeInt(COUNT_KEY, count);
+    if (!promptDue(count)) return;
+    if (readInt(SHOWN_KEY) === count) return;
+    writeInt(SHOWN_KEY, count);
+    window.setTimeout(function () { openPrompt(count); }, 400);
   };
 
   document.addEventListener("click", function (ev) {
@@ -80,7 +77,6 @@
     var star = target.closest("[data-review-star]");
     if (star) {
       ev.preventDefault();
-      markAnswered();
       var value = Number(star.getAttribute("data-review-star")) || 0;
       postReview(value).then(function () {
         if ($("#review-thanks")) {
@@ -95,7 +91,6 @@
     var skip = target.closest("[data-review-skip]");
     if (skip) {
       ev.preventDefault();
-      markAnswered();
       postReview(0).then(function () {
         if ($("#review-thanks")) {
           showThanks();
