@@ -24,10 +24,14 @@
       }).map(function (item) {
         return {
           cart_id: item.cart_id,
+          kind: item.kind === "store" ? "store" : "card",
           key: String(item.key || ""),
           id: String(item.id || ""),
+          number: String(item.number || ""),
           title: item.title,
           price: Number(item.price) || 0,
+          qty: Math.max(1, Math.floor(Number(item.qty) || 1)),
+          max: Math.max(0, Math.floor(Number(item.max) || 0)),
           photo: String(item.photo || ""),
           url: String(item.url || ""),
           buy: String(item.buy || "")
@@ -90,21 +94,41 @@
         price.textContent = money(entry.price);
         info.appendChild(price);
 
+        if (entry.kind === "store") {
+          var qtyWrap = document.createElement("div");
+          qtyWrap.className = "shop-cart-qty";
+          var qtyLabel = document.createElement("label");
+          qtyLabel.className = "tiny";
+          qtyLabel.textContent = "Qty";
+          var qtyInput = document.createElement("input");
+          qtyInput.type = "number";
+          qtyInput.min = "1";
+          if (entry.max > 0) qtyInput.max = String(entry.max);
+          qtyInput.value = String(entry.qty);
+          qtyInput.setAttribute("data-cart-qty", entry.cart_id);
+          qtyInput.setAttribute("aria-label", "Amount of " + entry.title);
+          qtyWrap.appendChild(qtyLabel);
+          qtyWrap.appendChild(qtyInput);
+          info.appendChild(qtyWrap);
+        }
+
         var actions = document.createElement("div");
         actions.className = "shop-cart-actions";
-        var pay;
-        if (entry.buy && market && member) {
-          pay = document.createElement("a");
-          pay.className = "btn primary btn-sm";
-          pay.href = entry.buy;
-          pay.textContent = "Pay with PayPal";
-        } else {
-          pay = document.createElement("a");
-          pay.className = "btn btn-sm";
-          pay.href = entry.url || "/cgstore";
-          pay.textContent = "Open card page";
+        if (entry.kind !== "store") {
+          var pay;
+          if (entry.buy && market && member) {
+            pay = document.createElement("a");
+            pay.className = "btn primary btn-sm";
+            pay.href = entry.buy;
+            pay.textContent = "Pay with PayPal";
+          } else {
+            pay = document.createElement("a");
+            pay.className = "btn btn-sm";
+            pay.href = entry.url || "/cgstore";
+            pay.textContent = "Open card page";
+          }
+          actions.appendChild(pay);
         }
-        actions.appendChild(pay);
 
         var remove = document.createElement("button");
         remove.type = "button";
@@ -120,16 +144,26 @@
 
     if (empty) empty.hidden = cart.length > 0;
     var total = cart.reduce(function (sum, entry) {
-      return sum + (Number(entry.price) || 0);
+      return sum + (Number(entry.price) || 0) * (Number(entry.qty) || 1);
     }, 0);
     if (subtotal) subtotal.textContent = money(total);
     if (note) note.textContent = member ? (market ? MARKET_NOTE_ON : MARKET_NOTE_OFF) : MEMBER_NOTE;
 
+    var count = cart.reduce(function (sum, entry) {
+      return sum + (Number(entry.qty) || 1);
+    }, 0);
+    var hasCards = cart.some(function (entry) { return entry.kind !== "store"; });
+    var hasStore = cart.some(function (entry) { return entry.kind === "store"; });
     $all("[data-shop-cart-count]").forEach(function (badge) {
-      badge.textContent = String(cart.length);
+      badge.textContent = String(count);
     });
     $all("[data-shop-checkout]").forEach(function (btn) {
-      btn.disabled = cart.length === 0;
+      btn.disabled = !hasCards;
+      btn.hidden = !hasCards;
+    });
+    $all("[data-store-checkout]").forEach(function (btn) {
+      btn.disabled = !hasStore;
+      btn.hidden = !hasStore;
     });
   }
 
@@ -190,16 +224,56 @@
       var price = Number(btn.getAttribute("data-price"));
       cart.push({
         cart_id: cartId,
+        kind: "card",
         key: key,
         id: id,
+        number: "",
         title: btn.getAttribute("data-title") || "Card",
         price: isFinite(price) ? price : 0,
+        qty: 1,
+        max: 0,
         photo: btn.getAttribute("data-photo") || "",
         url: btn.getAttribute("data-url") || "",
         buy: btn.getAttribute("data-buy") || ""
       });
       save();
     }
+    openDrawer(btn);
+  }
+
+  function addFromStoreButton(btn) {
+    var number = btn.getAttribute("data-number") || "";
+    if (!number) return;
+    var cartId = "store:" + number;
+    var max = Math.max(0, Math.floor(Number(btn.getAttribute("data-max")) || 0));
+    var box = btn.closest("form, .shop-store-buy-form");
+    var qtyInput = box ? box.querySelector("input[type=number]") : null;
+    var add = qtyInput ? Math.floor(Number(qtyInput.value) || 1) : 1;
+    if (!isFinite(add) || add < 1) add = 1;
+    if (max > 0) add = Math.min(add, max);
+    var entry = findItem(cartId);
+    if (entry) {
+      var next = entry.qty + add;
+      if (max > 0) next = Math.min(next, max);
+      entry.qty = Math.max(1, next);
+      if (max > 0) entry.max = max;
+    } else {
+      cart.push({
+        cart_id: cartId,
+        kind: "store",
+        key: "",
+        id: "",
+        number: number,
+        title: btn.getAttribute("data-title") || "CG Store item",
+        price: Number(btn.getAttribute("data-price")) || 0,
+        qty: Math.max(1, add),
+        max: max,
+        photo: btn.getAttribute("data-photo") || "",
+        url: "",
+        buy: ""
+      });
+    }
+    save();
     openDrawer(btn);
   }
 
@@ -210,6 +284,31 @@
     if (addBtn) {
       ev.preventDefault();
       addFromButton(addBtn);
+      return;
+    }
+    var addStoreBtn = target.closest("[data-add-store]");
+    if (addStoreBtn) {
+      ev.preventDefault();
+      addFromStoreButton(addStoreBtn);
+      return;
+    }
+    var storeCheckoutBtn = target.closest("[data-store-checkout]");
+    if (storeCheckoutBtn) {
+      ev.preventDefault();
+      if (!cart.length) return;
+      var storeDrawer = drawerEl();
+      if (!storeDrawer || storeDrawer.getAttribute("data-shop-member") !== "1") {
+        window.location.href = "/login?next=/cgstore";
+        return;
+      }
+      var storeParams = [];
+      cart.forEach(function (entry) {
+        if (entry.kind === "store") {
+          storeParams.push("line=" + encodeURIComponent(entry.number + ":" + entry.qty));
+        }
+      });
+      if (!storeParams.length) return;
+      window.location.href = "/cgstore/store/cart?" + storeParams.join("&");
       return;
     }
     var openBtn = target.closest("[data-shop-cart-open]");
@@ -247,6 +346,20 @@
       cart = cart.filter(function (entry) { return entry.cart_id !== cartId; });
       save();
     }
+  });
+
+  document.addEventListener("change", function (ev) {
+    var target = ev.target;
+    if (!target || !target.closest) return;
+    var input = target.closest("[data-cart-qty]");
+    if (!input) return;
+    var entry = findItem(input.getAttribute("data-cart-qty"));
+    if (!entry) return;
+    var qty = Math.floor(Number(input.value) || 1);
+    if (!isFinite(qty) || qty < 1) qty = 1;
+    if (entry.max > 0 && qty > entry.max) qty = entry.max;
+    entry.qty = qty;
+    save();
   });
 
   document.addEventListener("keydown", function (ev) {

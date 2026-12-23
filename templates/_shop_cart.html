@@ -22,6 +22,7 @@
   <div class="shop-cart-foot">
     <div class="shop-cart-total"><span>Total</span><b data-shop-cart-subtotal>$0.00</b></div>
     <button class="paypal-wallet-btn" type="button" data-shop-checkout disabled>{% if member %}{{ paypal_wallet_text() }}{% else %}Sign in to buy{% endif %}</button>
+    <button class="btn primary shop-cart-store-btn" type="button" data-store-checkout disabled hidden>Checkout CG Store items</button>
     <p class="tiny" data-shop-cart-note>{% if member %}Each card is paid to its seller with PayPal. You sign in at checkout.{% else %}Only signed-in site members can buy cards. Sign in or join to buy.{% endif %}</p>
     <a class="btn subtle btn-sm" href="/cgstore">Keep shopping</a>
   </div>

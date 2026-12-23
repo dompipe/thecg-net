@@ -700,3 +700,16 @@ body.shop-cart-open { overflow: hidden; }
   font: inherit;
   font-size: 12px;
 }
+.shop-store-add { white-space: nowrap; }
+.shop-cart-store-btn { width: 100%; }
+.shop-cart-qty { display: flex; align-items: center; gap: 6px; }
+.shop-cart-qty input {
+  width: 58px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}

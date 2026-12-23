@@ -400,18 +400,32 @@ def sync_images(products_list=None, force: bool = False) -> dict:
     return result
 
 
-def checkout_url(variant_id: str, quantity: int = 1) -> str:
-    """Shopify checkout address for one variant (Shop Pay shows there)."""
-    if not VARIANT_ID_RE.match(str(variant_id or "")):
-        raise ShopifyError("Unknown product.")
-    try:
-        count = int(quantity)
-    except (TypeError, ValueError):
-        count = 1
-    count = min(max(count, 1), MAX_QUANTITY)
+def checkout_lines(lines: list) -> str:
+    """Shopify checkout address for several variants and counts at once."""
+    clean = []
+    total = 0
+    for line in lines or []:
+        if not isinstance(line, dict):
+            continue
+        variant_id = str(line.get("merchandiseId") or "")
+        if not VARIANT_ID_RE.match(variant_id):
+            continue
+        try:
+            count = int(line.get("quantity") or 1)
+        except (TypeError, ValueError):
+            count = 1
+        count = min(max(count, 1), MAX_QUANTITY)
+        if total + count > MAX_QUANTITY:
+            count = MAX_QUANTITY - total
+        if count < 1:
+            continue
+        clean.append({"merchandiseId": variant_id, "quantity": count})
+        total += count
+    if not clean:
+        raise ShopifyError("The cart is empty.")
     data = _post({
         "query": CART_CREATE_MUTATION,
-        "variables": {"lines": [{"merchandiseId": variant_id, "quantity": count}]},
+        "variables": {"lines": clean},
     })
     result = ((data.get("data") or {}).get("cartCreate") or {})
     problems = result.get("userErrors") or []
@@ -424,3 +438,15 @@ def checkout_url(variant_id: str, quantity: int = 1) -> str:
     if parts.scheme != "https" or not (host == _domain() or host.endswith(".myshopify.com")):
         raise ShopifyError("Shopify did not return a checkout link.")
     return url
+
+
+def checkout_url(variant_id: str, quantity: int = 1) -> str:
+    """Shopify checkout address for one variant (Shop Pay shows there)."""
+    if not VARIANT_ID_RE.match(str(variant_id or "")):
+        raise ShopifyError("Unknown product.")
+    try:
+        count = int(quantity)
+    except (TypeError, ValueError):
+        count = 1
+    count = min(max(count, 1), MAX_QUANTITY)
+    return checkout_lines([{"merchandiseId": variant_id, "quantity": count}])

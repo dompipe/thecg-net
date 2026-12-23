@@ -660,6 +660,95 @@ class ShopTest(unittest.TestCase):
                          "/cgstore?store=error#shopify-store")
         checkout.assert_not_called()
 
+    def test_shopify_store_cart_for_several_items(self):
+        product = self._store_product()
+        product["variants"][0]["quantity"] = 5
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post", return_value={"data": {"cartCreate": {
+                    "cart": {"checkoutUrl": "https://thecardgrader.myshopify.com/cart/c/multi"},
+                    "userErrors": []}}}) as post:
+            url = shopify_store.checkout_lines([
+                {"merchandiseId": "gid://shopify/ProductVariant/111", "quantity": 3},
+                {"merchandiseId": "gid://shopify/ProductVariant/222", "quantity": 2},
+                {"merchandiseId": "bad", "quantity": 1}])
+        self.assertEqual(url, "https://thecardgrader.myshopify.com/cart/c/multi")
+        self.assertEqual(post.call_args[0][0]["variables"]["lines"], [
+            {"merchandiseId": "gid://shopify/ProductVariant/111", "quantity": 3},
+            {"merchandiseId": "gid://shopify/ProductVariant/222", "quantity": 2}])
+        with self.assertRaises(shopify_store.ShopifyError):
+            shopify_store.checkout_lines([])
+
+        anon = self.client_for()
+        res = anon.get("/cgstore/store/cart?line=53682769297624:2")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/login?next=/cgstore")
+        bob = self.client_for(self.bob)
+        pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
+        res = bob.get("/cgstore/store/cart?line=53682769297624:2")
+        self.assertEqual(res.headers["Location"], pass_link)
+
+        # Paid member: two variants go into one Shopify checkout, cut to stock.
+        sellers.mark_paid_key(self.bob_key)
+        stocks = {
+            "gid://shopify/ProductVariant/53682769297624": {
+                "id": "gid://shopify/ProductVariant/53682769297624",
+                "title": "Default Title", "available": True, "quantity": 5},
+            "gid://shopify/ProductVariant/53682769297625": {
+                "id": "gid://shopify/ProductVariant/53682769297625",
+                "title": "Lot of 5", "available": True, "quantity": 4},
+        }
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           side_effect=lambda vid: stocks.get(vid)), \
+                unittest.mock.patch.object(
+                    shopify_store, "checkout_lines",
+                    return_value="https://thecardgrader.myshopify.com/cart/c/multi") as checkout:
+            res = bob.get("/cgstore/store/cart?line=53682769297624:9"
+                          "&line=53682769297625:2&line=53682769297625:3&line=bad")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"],
+                         "https://thecardgrader.myshopify.com/cart/c/multi")
+        checkout.assert_called_once_with([
+            {"merchandiseId": "gid://shopify/ProductVariant/53682769297624", "quantity": 5},
+            {"merchandiseId": "gid://shopify/ProductVariant/53682769297625", "quantity": 2}])
+
+        # Sold-out or unknown lines are left out; no lines gives a shop note.
+        sold = dict(stocks["gid://shopify/ProductVariant/53682769297624"],
+                    available=False, quantity=0)
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=sold), \
+                unittest.mock.patch.object(shopify_store, "checkout_lines") as checkout:
+            res = bob.get("/cgstore/store/cart?line=53682769297624:2")
+        self.assertEqual(res.headers["Location"], "/cgstore?store=soldout#shopify-store")
+        checkout.assert_not_called()
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=stocks["gid://shopify/ProductVariant/53682769297624"]), \
+                unittest.mock.patch.object(
+                    shopify_store, "checkout_lines",
+                    side_effect=shopify_store.ShopifyError("down")):
+            res = bob.get("/cgstore/store/cart?line=53682769297624:2")
+        self.assertEqual(res.headers["Location"], "/cgstore?store=error#shopify-store")
+
+        # Paid members see Add to cart buttons on the shop items.
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            html = bob.get("/cgstore").get_data(as_text=True)
+        section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("data-add-store", section)
+        self.assertIn('data-number="53682769297624"', section)
+        self.assertIn("Add to cart", section)
+        self.assertIn("data-store-checkout", html)
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            anon_html = anon.get("/cgstore").get_data(as_text=True)
+        anon_section = anon_html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+        self.assertNotIn("data-add-store", anon_section)
+
     def test_shop_search_filters_shopify_store_products_too(self):
         anon = self.client_for()
         product = self._store_product()

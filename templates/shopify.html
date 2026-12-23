@@ -186,9 +186,17 @@
                     <label class="tiny" for="qty-{{ variant.number }}">Qty</label>
                     <input id="qty-{{ variant.number }}" name="qty" type="number" min="1" max="{{ variant.quantity }}" value="1" inputmode="numeric" required>
                     <button class="btn primary btn-sm shop-store-buy" type="submit">Buy</button>
+                    <button class="btn ghost btn-sm shop-store-add" type="button" data-add-store
+                            data-number="{{ variant.number }}" data-title="{{ product.title|e }}{% if variant.title and variant.title != 'Default Title' %} - {{ variant.title|e }}{% endif %}"
+                            data-price="{{ '%.2f'|format(variant.price or 0) }}" data-photo="{{ product.image|e }}"
+                            data-max="{{ variant.quantity }}">Add to cart</button>
                   </form>
                   {% else %}
                   <a class="btn primary btn-sm shop-store-buy" href="/cgstore/store/buy/{{ variant.number }}">Buy</a>
+                  <button class="btn ghost btn-sm shop-store-add" type="button" data-add-store
+                          data-number="{{ variant.number }}" data-title="{{ product.title|e }}{% if variant.title and variant.title != 'Default Title' %} - {{ variant.title|e }}{% endif %}"
+                          data-price="{{ '%.2f'|format(variant.price or 0) }}" data-photo="{{ product.image|e }}"
+                          data-max="{{ variant.get('quantity') if variant.get('quantity') is not none else 10 }}">Add to cart</button>
                   {% endif %}
                 {% else %}
                 <span class="shop-store-locked">Locked until the pass is paid</span>

@@ -2448,6 +2448,59 @@ def shopify_store_buy(variant_number):
     return redirect(url)
 
 
+STORE_CART_MAX_LINES = 20
+
+
+@app.get("/cgstore/store/cart")
+def shopify_store_cart():
+    """Send several CG Store items from the cart to one Shopify checkout."""
+    user = _page_user()
+    if not _shop_member(user):
+        return redirect("/login?next=/cgstore")
+    if not sellers.is_paid(user):
+        return redirect("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
+    if not shopify_store.configured():
+        abort(404)
+    lines = []
+    seen = set()
+    for value in request.args.getlist("line"):
+        number, sep, qty_text = str(value or "").partition(":")
+        number = number.strip()
+        if not sep or not number.isdigit() or len(number) > 20 or number in seen:
+            continue
+        seen.add(number)
+        count = _shop_quantity(qty_text)
+        variant_id = "gid://shopify/ProductVariant/" + number
+        try:
+            stock = shopify_store.variant_stock(variant_id)
+        except shopify_store.ShopifyError as exc:
+            app.logger.warning("Shopify cart stock failed: %s", exc)
+            return redirect("/cgstore?store=error#shopify-store")
+        if stock is None or not stock["available"] or stock["quantity"] == 0:
+            continue
+        if stock["quantity"] is None:
+            count = min(count, shopify_store.UNKNOWN_QUANTITY_MAX)
+        else:
+            count = min(count, stock["quantity"])
+        if count < 1:
+            continue
+        lines.append({"merchandiseId": variant_id, "quantity": count})
+        if len(lines) >= STORE_CART_MAX_LINES:
+            break
+    if not lines:
+        return redirect("/cgstore?store=soldout#shopify-store")
+    try:
+        url = shopify_store.checkout_lines(lines)
+    except shopify_store.ShopifyError as exc:
+        app.logger.warning("Shopify cart checkout failed: %s", exc)
+        return redirect("/cgstore?store=error#shopify-store")
+    try:
+        _count_event("shopify_store_checkout")
+    except Exception as exc:
+        app.logger.debug("shopify checkout event skipped: %s", exc)
+    return redirect(url)
+
+
 @app.get("/shopify/card/<owner_key>/<item_id>")
 @app.get("/shop/card/<owner_key>/<item_id>")
 def shopify_card_page_old(owner_key, item_id):
