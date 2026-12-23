@@ -224,13 +224,20 @@ def _group_name(value) -> str:
     return text[:32]
 
 
-def _card_seed(card: dict) -> str:
-    """The identity of a card: game, set and number, or its group when those are blank."""
+def _details_seed(card: dict) -> str:
+    """The printed card details: game, set and number, or its group when blank."""
     identity = "|".join(str(card.get(field) or "") for field in ("game", "set", "number"))
     if any(str(card.get(field) or "") for field in ("game", "set", "number")):
         return identity
     group = str(card.get("group") or "")
     return ("group:" + group) if group else identity
+
+
+def _card_seed(card: dict) -> str:
+    """One saved card side: its details plus its copy tag for duplicates."""
+    seed = _details_seed(card)
+    copy = str(card.get("copy") or "")
+    return (seed + "|copy:" + copy) if copy else seed
 
 
 def card_id(card: dict) -> str:
@@ -458,6 +465,7 @@ def _card_base(payload: dict, side: str) -> dict:
         "release": _clean(payload.get("release")),
         "side": _clean(side or payload.get("side")) or "front",
         "group": _group_name(payload.get("group")),
+        "copy": _group_name(payload.get("copy")),
         "scale": _clean(payload.get("scale")),
         "grade": None,
         "subgrades": {},
@@ -533,6 +541,64 @@ def _carry_old_fields(card: dict, old: dict) -> None:
             card[field] = old[field]
 
 
+def _new_copy_tag(taken: set) -> str:
+    """A fresh short tag for one more copy of the same card."""
+    for _ in range(20):
+        tag = hashlib.sha1(os.urandom(16)).hexdigest()[:CARD_ID_LEN]
+        if tag not in taken:
+            return tag
+    return "copy%d" % len(taken)
+
+
+def _target_copy(existing: list, card: dict) -> str:
+    """The copy tag for one saved card side.
+
+    A duplicate of the same card gets a new copy tag, so both copies stay
+    apart and sell one by one. A saved side keeps its place, and a side with
+    no partner yet takes the next free copy. The same picture never makes a
+    new copy.
+    """
+    details = _details_seed(card)
+    same = [row for row in existing
+            if isinstance(row, dict)
+            and str(row.get("side") or "front") in ("front", "back")
+            and _details_seed(row) == details]
+    if not same:
+        return ""
+    side = str(card.get("side") or "front")
+    other_side = "back" if side == "front" else "front"
+    photo = str(card.get("photo") or "")
+    group = str(card.get("group") or "")
+    copies = {str(row.get("copy") or "") for row in same}
+    if not photo and not group:
+        return ""
+    # A saved card loaded back into the grader keeps its session group.
+    if group:
+        matches = {str(row.get("copy") or "") for row in same
+                   if row.get("group") == group}
+        if len(matches) == 1:
+            return next(iter(matches))
+    # The same side picture means the same saved side.
+    if photo:
+        match = next((row for row in same
+                      if row.get("side") == side and row.get("photo") == photo), None)
+        if match is not None:
+            return str(match.get("copy") or "")
+    # Calls without a grader session (old links, scripts) keep the first copy.
+    if not group:
+        return "" if "" in copies else _new_copy_tag(copies)
+    # A side with no partner yet takes the next free copy.
+    def has_copy(copy_tag: str, want_side: str) -> bool:
+        return any(str(row.get("copy") or "") == copy_tag
+                   and row.get("side") == want_side for row in same)
+    for copy_tag in dict.fromkeys(str(row.get("copy") or "") for row in same):
+        if has_copy(copy_tag, other_side) and not has_copy(copy_tag, side):
+            return copy_tag
+    if group not in copies:
+        return group
+    return _new_copy_tag(copies)
+
+
 def add(user_id: str, payload: dict, side: str = "") -> list:
     """Save one card side and give back the whole list."""
     card = card_of(payload, side)
@@ -541,6 +607,16 @@ def add(user_id: str, payload: dict, side: str = "") -> list:
     with _user_lock(key(user_id)):
         existing = read(user_id)
         ledger = sold_ledger(user_id)
+        card["copy"] = _target_copy(existing, card)
+        card["id"] = card_id(card)
+        # One picture can belong to one saved copy only.
+        if card.get("photo"):
+            for row in existing:
+                if (row.get("id") != card["id"]
+                        and base_id(row) != base_id(card)
+                        and _details_seed(row) == _details_seed(card)
+                        and row.get("photo") == card["photo"]):
+                    raise ValueError("this picture is already used by another card in your list")
         old = next((item for item in existing if item.get("id") == card["id"]), None)
         if old:
             _carry_old_fields(card, old)
@@ -631,7 +707,12 @@ def _photo_key(card: dict) -> str:
 
 
 def _identity_keys(card: dict) -> tuple[str, ...]:
-    """Every key that identifies one physical card for sale and sold checks."""
+    """Keys of one physical copy for sale and sold checks.
+
+    Duplicate copies of the same printed card have different copy tags, so
+    they sell one by one. A shared picture or a shared slab cert still stops
+    a second sale of the same copy or the same slab.
+    """
     keys = ["card:" + base_id(card)]
     company = _clean_slab_company(card.get("slab_company"))
     cert = _clean_cert(card.get("cert_number"))
@@ -640,17 +721,6 @@ def _identity_keys(card: dict) -> tuple[str, ...]:
     photo = _photo_key(card)
     if photo:
         keys.append(photo)
-    set_name = _clean(card.get("set")).casefold()
-    number = _clean(card.get("number")).casefold()
-    year = _clean(card.get("year")).casefold()
-    if set_name and number:
-        seed = "setnum|%s|%s|%s" % (set_name, number, year)
-        keys.append("setnum:" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:CARD_ID_LEN])
-    else:
-        name = _clean(card.get("name")).casefold()
-        if name and number and year:
-            seed = "nameyear|%s|%s|%s" % (name, number, year)
-            keys.append("nameyear:" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:CARD_ID_LEN])
     return tuple(dict.fromkeys(keys))
 
 

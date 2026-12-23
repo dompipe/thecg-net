@@ -130,14 +130,15 @@ class CleanupAndSalesTest(unittest.TestCase):
         self.assertTrue(all(row["photo"] == new_name for row in saved))
 
     def test_cleanup_removes_duplicate_physical_card_groups(self):
+        slab = {"slab_company": "PSA", "cert_number": "12345678"}
         first_front = accounts.card_of(
-            self.payload("front", number="4", game="pokemon"), "front")
+            self.payload("front", number="4", game="pokemon", **slab), "front")
         first_back = accounts.card_of(
-            self.payload("back", number="4", game="pokemon"), "back")
+            self.payload("back", number="4", game="pokemon", **slab), "back")
         second_front = accounts.card_of(
-            self.payload("front", number="4", game="sports"), "front")
+            self.payload("front", number="4", game="sports", **slab), "front")
         second_back = accounts.card_of(
-            self.payload("back", number="4", game="sports"), "back")
+            self.payload("back", number="4", game="sports", **slab), "back")
         for card in (first_front, first_back, second_front, second_back):
             card["for_sale"] = True
         key = accounts.key(self.user["id"])
@@ -256,11 +257,11 @@ class CleanupAndSalesTest(unittest.TestCase):
         front, back = self.add_pair()
         accounts.set_for_sale(self.user["id"], front["id"], True)
         other_front, other_back = self.add_pair(game="sports")
-        with self.assertRaisesRegex(ValueError, "already for sale"):
-            accounts.set_for_sale(self.user["id"], other_front["id"], True)
+        # A different card can be listed at the same time.
+        accounts.set_for_sale(self.user["id"], other_front["id"], True)
         active = accounts.active_for_sale(accounts.read(self.user["id"]),
                                           accounts.sold_ledger(self.user["id"]))
-        self.assertEqual(len(active), 1)
+        self.assertEqual(len(active), 2)
 
         # A second record with a new base id but the same slab cert is also blocked.
         accounts.set_details(self.user["id"], front["id"], price="50.00",

@@ -118,6 +118,57 @@ class MergedSidesTest(unittest.TestCase):
         search_html = anon.get("/search?q=charizard").get_data(as_text=True)
         self.assertEqual(search_html.count('class="ebay-card trade-card'), 1)
 
+    def test_duplicate_copies_with_their_own_pictures_sell_one_by_one(self):
+        made = []
+        for front_color, back_color, group in (
+                ((200, 30, 30), (30, 30, 200), "g1"),
+                ((30, 200, 30), (200, 200, 30), "g2")):
+            front_photo = pictures.save(self.alice["id"], small_png(front_color), "front")
+            back_photo = pictures.save(self.alice["id"], small_png(back_color), "back")
+            front = self.add_side(self.alice, "front", number="50",
+                                  photo=front_photo.name, group=group)
+            back = self.add_side(self.alice, "back", number="50",
+                                 photo=back_photo.name, group=group)
+            made.append((front, back))
+        merged = accounts.merged_cards(accounts.read(self.alice["id"]))
+        self.assertEqual(len(merged), 2)
+        self.assertTrue(all(card["merged"] for card in merged))
+        self.assertNotEqual(made[0][0]["id"], made[1][0]["id"])
+
+        # Both duplicate copies can be listed and sold, one after the other.
+        accounts.set_for_sale(self.alice["id"], made[0][0]["id"], True)
+        accounts.set_for_sale(self.alice["id"], made[1][0]["id"], True)
+        sold = accounts.sold_ledger(self.alice["id"])
+        active = accounts.active_for_sale(accounts.read(self.alice["id"]), sold)
+        self.assertEqual(len(active), 2)
+        accounts.mark_sold_direct(self.alice["id"], made[0][0]["id"])
+        sold = accounts.sold_ledger(self.alice["id"])
+        active = accounts.active_for_sale(accounts.read(self.alice["id"]), sold)
+        self.assertEqual(len(active), 1)
+        accounts.mark_sold_direct(self.alice["id"], made[1][0]["id"])
+        sold = accounts.sold_ledger(self.alice["id"])
+        self.assertEqual(accounts.active_for_sale(accounts.read(self.alice["id"]), sold), [])
+
+    def test_duplicate_copy_cannot_reuse_a_picture(self):
+        front_photo = pictures.save(self.alice["id"], small_png((200, 30, 30)), "front")
+        back_photo = pictures.save(self.alice["id"], small_png((30, 30, 200)), "back")
+        other_photo = pictures.save(self.alice["id"], small_png((30, 200, 30)), "back")
+        self.add_side(self.alice, "front", number="60", photo=front_photo.name, group="g1")
+        self.add_side(self.alice, "back", number="60", photo=back_photo.name, group="g1")
+        # The same picture on the same side keeps the one saved copy.
+        self.add_side(self.alice, "front", number="60", photo=front_photo.name, group="g2")
+        self.assertEqual(len(accounts.merged_cards(accounts.read(self.alice["id"]))), 1)
+        # The same picture on the other side of another copy is refused.
+        with self.assertRaisesRegex(ValueError, "already used"):
+            self.add_side(self.alice, "back", number="60", photo=front_photo.name, group="g3")
+        # A new picture makes a second copy with both sides.
+        second_front = pictures.save(self.alice["id"], small_png((120, 30, 30)), "front")
+        self.add_side(self.alice, "front", number="60", photo=second_front.name, group="g3")
+        self.add_side(self.alice, "back", number="60", photo=other_photo.name, group="g3")
+        merged = accounts.merged_cards(accounts.read(self.alice["id"]))
+        self.assertEqual(len(merged), 2)
+        self.assertTrue(all(card["merged"] for card in merged))
+
     def test_only_both_sides_can_go_on_sale(self):
         alice = self.client_for(self.alice)
         front = self.add_side(self.alice, "front")
