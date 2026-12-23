@@ -49,6 +49,7 @@
 
 {% if partner %}
 {% include "_seller_fee.html" %}
+<div class="toast page-toast" id="toast" hidden role="status" aria-live="polite"></div>
 <script>window.CHAT = {{ {"with": partner.key, "me": my_key, "name": partner.name}|tojson }};</script>
 <script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='chat.js') }}?v={{ build }}"></script>

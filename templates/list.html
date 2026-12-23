@@ -71,6 +71,7 @@
   {% endif %}
 </main>
 {% include "_seller_fee.html" %}
+<div class="toast page-toast" id="toast" hidden role="status" aria-live="polite"></div>
 <script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}
 </body>

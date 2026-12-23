@@ -288,6 +288,25 @@ class SearchSalesTest(unittest.TestCase):
         self.assertIn('value="full" selected', html)
         self.assertFalse(search_prefs.path(self.bob["id"]).exists())
 
+    def test_new_listing_clears_saved_search_filters_and_shows_in_search(self):
+        self.seed_cards()
+        alice = self.client_for(self.alice)
+        # Alice saved a search word that does not match her next card.
+        alice.get("/search?q=charizard&sort=price_desc&view=subgrades")
+        self.assertNotIn("Asset Jordan", alice.get("/search").get_data(as_text=True))
+        res = alice.post("/api/sell/%s" % self.jordan["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved = json.loads(search_prefs.path(self.alice["id"]).read_text(encoding="utf-8"))
+        self.assertEqual(saved["q"], "")
+        self.assertEqual(saved["sort"], "price_desc")
+        self.assertEqual(saved["view"], "subgrades")
+        html = alice.get("/search").get_data(as_text=True)
+        self.assertIn("Asset Jordan", html)
+        # Pages that use trade.js have a toast, so errors are seen on screen.
+        for path in ("/search", "/trade", "/list",
+                     "/trade/card/%s/%s" % (self.alice_key, self.jordan["id"])):
+            self.assertIn('id="toast"', alice.get(path).get_data(as_text=True), path)
+
     # ---- card data, price/slab details, complete scrutiny and flaws ----
 
     def test_card_details_api_paypal_email_and_resave_keep_fields(self):

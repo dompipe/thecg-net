@@ -102,6 +102,23 @@ class ListControlsTest(unittest.TestCase):
                       "list-select-all", "method: \"DELETE\"", "reloadAfterFee"):
             self.assertIn(token, js)
 
+    def test_single_side_card_cannot_be_listed_and_says_why(self):
+        front = self.add_card(self.alice, photo="", price="600.00")
+        alice = self.client_for(self.alice)
+        html = alice.get("/list").get_data(as_text=True)
+        self.assertIn('id="toast"', html)
+        self.assertIn("Add the back side to sell", html)
+        self.assertNotIn('class="btn btn-sm sell-btn" type="button" data-id=', html)
+        res = alice.post("/api/sell/%s" % front["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("front", res.get_json()["error"])
+        self.assertIn("back", res.get_json()["error"])
+        # With the other side saved, the Sell button comes back.
+        self.add_card(self.alice, side="back", photo="")
+        html = alice.get("/list").get_data(as_text=True)
+        self.assertIn(">Sell this card</button>", html)
+        self.assertNotIn("Add the back side to sell", html)
+
     def test_list_page_has_search_and_20_card_pagination(self):
         for index in range(45):
             self.add_card(self.alice, number=str(index + 1), name="List Card %02d" % index)

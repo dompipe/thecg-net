@@ -82,9 +82,13 @@
     {% endif %}
     {% if is_self %}
       {% if trade %}
+        {% if card.for_sale or card.merged %}
         <button class="btn btn-sm sell-btn" type="button" data-id="{{ card.id }}" data-for-sale="{{ '0' if card.for_sale else '1' }}">{{ "Remove from sale" if card.for_sale else "Sell this card" }}</button>
         {% if card.for_sale and not card.sold %}
           <button class="btn btn-sm mark-sold-btn" type="button" data-id="{{ card.id }}" title="Use after a direct PayPal payment">Mark as sold</button>
+        {% endif %}
+        {% else %}
+        <button class="btn btn-sm sell-btn" type="button" disabled title="A card needs both its front and back sides before it can go up for sale. Put the card in the grader and add the other side.">Add the back side to sell</button>
         {% endif %}
       {% endif %}
       {% if show_photo_delete %}

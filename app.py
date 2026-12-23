@@ -2739,6 +2739,9 @@ def api_sell(item_id):
     except ValueError as exc:
         message = str(exc)
         return jsonify({"error": message}), (404 if message == "card not found" else 400)
+    if want:
+        # The seller's old saved search filters must not hide the new listing.
+        search_prefs.reset_filters_for(user, session)
     seller = sellers.status(user)
     analytics.record_event("card_listed" if want else "card_unlisted")
     return jsonify({

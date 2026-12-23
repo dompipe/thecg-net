@@ -1019,6 +1019,17 @@ body.signed-out .bar-sep {
   color: #a7f3d0;
 }
 
+/* Page-level toast for pages that do not use the grader stage frame. */
+.toast.page-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 28px));
+  z-index: 100;
+}
+
 .stagefoot {
   flex: 0 0 auto;
   display: flex;

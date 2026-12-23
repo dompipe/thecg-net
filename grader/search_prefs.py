@@ -178,6 +178,19 @@ def save_for(user, sess, prefs: dict) -> dict:
     return clean
 
 
+def reset_filters_for(user=None, sess=None) -> None:
+    """Clear the saved search filters after a card goes up for sale.
+
+    The order and the view stay. A new listing is then not hidden by an old
+    saved search word, game or price range.
+    """
+    prefs = load_for(user, sess)
+    for name in ("q", "game", "scale", "min_grade", "max_grade", "min_price",
+                 "max_price", "seller", "slab"):
+        prefs[name] = DEFAULTS[name]
+    save_for(user, sess, prefs)
+
+
 def clear_for(user=None, sess=None) -> None:
     if user and user.get("id"):
         try:
