@@ -202,8 +202,121 @@ def clean_fields(data) -> dict:
     return fields
 
 
+def _longest_run(flags) -> tuple | None:
+    """(start, end) of the longest run of True values, or None."""
+    best = None
+    start = None
+    total = len(flags)
+    for index in range(total):
+        if flags[index] and start is None:
+            start = index
+        elif not flags[index] and start is not None:
+            if best is None or index - start > best[1] - best[0]:
+                best = (start, index)
+            start = None
+    if start is not None and (best is None or total - start > best[1] - best[0]):
+        best = (start, total)
+    return best
+
+
+def _blob_box(mask, seed_y: int, seed_x: int):
+    """Bounding box (x0, y0, x1, y1) of the True blob around one seed cell."""
+    height, width = mask.shape[0], mask.shape[1]
+    if not (0 <= seed_y < height and 0 <= seed_x < width) or not mask[seed_y, seed_x]:
+        return None
+    seen = set()
+    stack = [(seed_y, seed_x)]
+    x0 = x1 = seed_x
+    y0 = y1 = seed_y
+    count = 0
+    while stack:
+        y, x = stack.pop()
+        if (y, x) in seen:
+            continue
+        seen.add((y, x))
+        count += 1
+        if x < x0: x0 = x
+        if x > x1: x1 = x
+        if y < y0: y0 = y
+        if y > y1: y1 = y
+        for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and (ny, nx) not in seen:
+                stack.append((ny, nx))
+    return (x0, y0, x1 + 1, y1 + 1, count)
+
+
+def card_crop_box(img) -> tuple | None:
+    """Find the license card in one photo: (left, top, right, bottom), or None.
+
+    The card has printed text, so its rows and columns hold many picture edges
+    (dark-to-light changes). The outer desk and background hold few. The box is
+    accepted only when it looks like a card and covers a fair part of the photo.
+    """
+    try:
+        import numpy as np
+    except Exception:
+        return None
+    width, height = img.size
+    if width < 120 or height < 80:
+        return None
+    sw = 360
+    sh = int(round(height * (sw / float(width))))
+    if sh < 24 or sh > 1200:
+        return None
+    small = img.convert("L").resize((sw, sh), Image.BILINEAR)
+    a = np.asarray(small, dtype=np.float32)
+    gx = np.abs(a[1:-1, 2:] - a[1:-1, :-2])
+    gy = np.abs(a[2:, 1:-1] - a[:-2, 1:-1])
+    edges = gx + gy
+    strong = edges > 22.0
+    row_rate = strong.mean(axis=1)
+    col_rate = strong.mean(axis=0)
+    if float(row_rate.max()) < 0.06 or float(col_rate.max()) < 0.06:
+        return None
+    window = max(5, int(round(sh * 0.04)) | 1)
+    kernel = np.ones(window, dtype=np.float32) / float(window)
+    row_smooth = np.convolve(row_rate, kernel, mode="same")
+    col_smooth = np.convolve(col_rate, kernel, mode="same")
+    rows = _longest_run(row_smooth > max(0.015, 0.4 * float(row_smooth.max())))
+    cols = _longest_run(col_smooth > max(0.015, 0.4 * float(col_smooth.max())))
+    if not rows or not cols:
+        return None
+    y0, y1 = rows[0] + 1, rows[1] + 1
+    x0, x1 = cols[0] + 1, cols[1] + 1
+    if y1 - y0 < 6 or x1 - x0 < 10:
+        return None
+    # Grow the printed-text box to the card outline: the card is one even-toned
+    # area around the text. If that area is not card shaped, keep the text box.
+    seed_y, seed_x = (y0 + y1) // 2, (x0 + x1) // 2
+    inside = float(a[seed_y, seed_x])
+    card_mask = (np.abs(a - inside) < 42.0) & (a > 90.0)
+    blob = _blob_box(card_mask, seed_y, seed_x)
+    if blob:
+        bx0, by0, bx1, by1, count = blob
+        blob_w = (bx1 - bx0) / float(sw) * width
+        blob_h = (by1 - by0) / float(sh) * height
+        blob_aspect = blob_w / blob_h if blob_h else 0.0
+        if (count < card_mask.size * 0.92 and blob_w >= width * 0.25
+                and blob_h >= height * 0.25 and 1.15 <= blob_aspect <= 2.35):
+            x0, x1, y0, y1 = bx0, bx1, by0, by1
+    box_w = (x1 - x0) / float(sw) * width
+    box_h = (y1 - y0) / float(sh) * height
+    if box_w < width * 0.25 or box_h < height * 0.25:
+        return None
+    aspect = box_w / box_h if box_h else 0.0
+    if not (1.15 <= aspect <= 2.35):
+        return None
+    left = max(0, int(round(x0 / float(sw) * width - box_w * 0.03)))
+    top = max(0, int(round(y0 / float(sh) * height - box_h * 0.03)))
+    right = min(width, int(round(x1 / float(sw) * width + box_w * 0.03)))
+    bottom = min(height, int(round(y1 / float(sh) * height + box_h * 0.03)))
+    if right - left < width * 0.25 or bottom - top < height * 0.25:
+        return None
+    return (left, top, right, bottom)
+
+
 def prepare_image(raw) -> bytes:
-    """Check one license picture and save it as a small JPEG without metadata."""
+    """Check one license picture, crop it around the card and save a small JPEG."""
     if not raw:
         raise ValueError("send both the front and the back of the license")
     if len(raw) > MAX_IMAGE_BYTES:
@@ -218,6 +331,9 @@ def prepare_image(raw) -> bytes:
     except Exception:
         raise ValueError("the license picture is not a valid image") from None
     picture.thumbnail((MAX_SIDE_PX, MAX_SIDE_PX))
+    box = card_crop_box(picture)
+    if box:
+        picture = picture.crop(box)
     out = io.BytesIO()
     picture.save(out, "JPEG", quality=85)
     return out.getvalue()

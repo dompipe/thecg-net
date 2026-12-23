@@ -146,6 +146,8 @@
         if (filled) {
           say("Front taken. " + filled + " boxes are filled from the license; check them below. " +
               "Now turn the license over and show the back inside the frame.");
+        } else if (data && data.error) {
+          say("Front taken. " + data.error + " Now turn the license over and show the back inside the frame.");
         } else {
           say("Front taken. Type the name and address below. " +
               "Now turn the license over and show the back inside the frame.");
@@ -161,7 +163,7 @@
 
   function snapshotGrey() {
     try {
-      sctx.drawImage(canvas, 0, 0, W, H);
+      sctx.drawImage(video, 0, 0, W, H);
       var data = sctx.getImageData(0, 0, W, H).data;
       var grey = new Uint8Array(W * H);
       for (var i = 0; i < W * H; i++) {
@@ -174,6 +176,35 @@
     }
   }
 
+  function guideSourceRect() {
+    /* The guide frame in video pixels, for a video shown with object-fit: cover. */
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    var stage = video.parentElement;
+    if (!vw || !vh || !stage || !guide) return null;
+    var sr = stage.getBoundingClientRect();
+    var gr = guide.getBoundingClientRect();
+    if (!sr.width || !sr.height || !gr.width || !gr.height) return null;
+    var scale = Math.max(sr.width / vw, sr.height / vh);
+    var offX = (sr.width - vw * scale) / 2;
+    var offY = (sr.height - vh * scale) / 2;
+    var x = (gr.left - sr.left - offX) / scale;
+    var y = (gr.top - sr.top - offY) / scale;
+    var w = gr.width / scale;
+    var h = gr.height / scale;
+    var margin = 0.03;
+    x -= w * margin;
+    y -= h * margin;
+    w *= 1 + margin * 2;
+    h *= 1 + margin * 2;
+    x = Math.max(0, x);
+    y = Math.max(0, y);
+    w = Math.min(w, vw - x);
+    h = Math.min(h, vh - y);
+    if (w < 32 || h < 20) return null;
+    return { x: x, y: y, w: w, h: h };
+  }
+
   function take() {
     if (busy || stage === "done" || !stream || !video.videoWidth) return;
     busy = true;
@@ -182,10 +213,18 @@
     heldSince = 0;
     var w = video.videoWidth;
     var h = video.videoHeight;
-    var scale = Math.min(1, 1600 / Math.max(w, h));
-    canvas.width = Math.round(w * scale);
-    canvas.height = Math.round(h * scale);
-    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    var rect = guideSourceRect();
+    var outW = rect ? rect.w : w;
+    var outH = rect ? rect.h : h;
+    var scale = Math.min(1, 1600 / Math.max(outW, outH));
+    canvas.width = Math.max(1, Math.round(outW * scale));
+    canvas.height = Math.max(1, Math.round(outH * scale));
+    var ctx = canvas.getContext("2d");
+    if (rect) {
+      ctx.drawImage(video, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
     var shotStage = stage;
     canvas.toBlob(function (blob) {
       if (!blob) {
