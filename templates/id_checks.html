@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>License checks — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Owner review</span>
+    <h1>License checks</h1>
+    <p>Address checks sent by members with their license front and back. Only the owner
+       account can open this page and the license pictures.</p>
+  </div>
+
+  {% if checks %}
+  <div class="id-check-list">
+    {% for item in checks %}
+    <section class="panel id-check-card">
+      <div class="panel-head">
+        <h2>{{ item.first_name }} {{ item.last_name }}{% if item.name %} <span class="tiny">· account {{ item.name }}</span>{% endif %}</h2>
+        {% if item.status == 'verified' %}<span class="tag green">Verified</span>
+        {% elif item.status == 'rejected' %}<span class="tag amber">Not verified</span>
+        {% else %}<span class="tag">Waiting for review</span>{% endif %}
+      </div>
+      <table class="data-table">
+        <tbody>
+          <tr><th>Email</th><td>{{ item.email or 'Not added' }}</td></tr>
+          <tr><th>Address</th><td>{{ item.address }}, {{ item.city }}, {{ item.state }} {{ item.zip }}</td></tr>
+          <tr><th>License state</th><td>{{ item.license_state }}</td></tr>
+          <tr><th>Sent</th><td>{{ item.submitted_at }}</td></tr>
+          {% if item.reviewed_at %}<tr><th>Reviewed</th><td>{{ item.reviewed_at }}</td></tr>{% endif %}
+          {% if item.note %}<tr><th>Note</th><td>{{ item.note }}</td></tr>{% endif %}
+        </tbody>
+      </table>
+      <div class="id-check-thumbs">
+        {% if item.front_url %}<a href="{{ item.front_url }}" target="_blank" rel="noopener"><img src="{{ item.front_url }}" alt="License front of {{ item.first_name }} {{ item.last_name }}"></a>{% endif %}
+        {% if item.back_url %}<a href="{{ item.back_url }}" target="_blank" rel="noopener"><img src="{{ item.back_url }}" alt="License back of {{ item.first_name }} {{ item.last_name }}"></a>{% endif %}
+      </div>
+      <form class="join-form" method="post" action="/id-checks/{{ item.key }}">
+        <label for="note-{{ item.key }}">Note for the member (optional)</label>
+        <input id="note-{{ item.key }}" name="note" type="text" maxlength="200" value="{{ item.note }}">
+        <p>
+          <button class="btn primary btn-sm" type="submit" name="decision" value="verified">Mark verified</button>
+          <button class="btn subtle btn-sm" type="submit" name="decision" value="rejected">Mark not verified</button>
+        </p>
+      </form>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">No license checks have been sent yet.</div>
+  {% endif %}
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

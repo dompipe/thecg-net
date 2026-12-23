@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Review the site — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Site review</span>
+    <h1>How is the site?</h1>
+    <p>Give the site 1 to 5 stars, or nothing. Reviews are anonymous: only the star
+       count is kept, with no name, email or account id.</p>
+  </div>
+
+  <section class="panel">
+    <div id="review-form">
+      <div class="review-stars" role="group" aria-label="Star rating">
+        {% for star in [1, 2, 3, 4, 5] %}
+        <button class="review-star" type="button" data-review-star="{{ star }}" aria-label="{{ star }} star{{ '' if star == 1 else 's' }}">&#9733;</button>
+        {% endfor %}
+      </div>
+      <p class="tiny">Press a star to send your review.</p>
+      <p><button class="btn subtle btn-sm" type="button" data-review-skip>No thanks</button></p>
+    </div>
+    <div id="review-thanks" hidden>
+      <p><b>Thank you.</b> Your review was counted.</p>
+      <p><a class="btn btn-sm" href="/">Back to the grader</a></p>
+    </div>
+    {% if stats.rated or stats.skipped %}
+    <p class="tiny">Anonymous totals: {{ stats.rated }} star review{{ '' if stats.rated == 1 else 's' }},
+       average {{ '%.2f'|format(stats.average) }} star{{ '' if stats.average == 1 else 's' }},
+       {{ stats.skipped }} skipped.</p>
+    {% endif %}
+  </section>
+</main>
+{% include "_footer.html" %}
+<script src="{{ url_for('static', filename='review.js') }}?v={{ build }}"></script>
+</body>
+</html>

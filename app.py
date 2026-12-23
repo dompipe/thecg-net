@@ -102,9 +102,9 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
-                    identify, imaging, linking, market, passkeys, paypal, pictures, pipeline,
-                    presence, profiles, qr, scales, search_prefs, sellers, shopify_store,
-                    slabs, stores, usage, visitors, forms as grading_forms,
+                    idcheck, identify, imaging, linking, market, passkeys, paypal, pictures,
+                    pipeline, presence, profiles, qr, reviews, scales, search_prefs, sellers,
+                    shopify_store, slabs, stores, usage, visitors, forms as grading_forms,
                     formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
 
@@ -218,6 +218,12 @@ def _private_owner(user) -> bool:
         return False
     email = str(user.get("email") or "").strip().lower()
     return bool(email) and email in usage.UNLIMITED_EMAILS
+
+
+def _owner_only(user) -> None:
+    """Stop the request with 404 unless the signed-in person is the owner."""
+    if not _private_owner(user):
+        abort(404)
 
 
 def _count_event(name: str, user=None) -> None:
@@ -1438,7 +1444,106 @@ def analytics_page():
     except (TypeError, ValueError):
         days = ANALYTICS_DAYS_DEFAULT
     return render_template("analytics.html", user=_page_user(),
-                           stats=analytics.summary(days), build=BUILD)
+                           stats=analytics.summary(days),
+                           review_stats=reviews.summary(), build=BUILD)
+
+
+@app.get("/review")
+def review_page():
+    """Public page to give the site 1 to 5 stars, or nothing."""
+    user = _page_user()
+    return render_template("review.html", user=user, stats=reviews.summary(), build=BUILD)
+
+
+@app.post("/api/review")
+def api_review():
+    """Count one anonymous review: 1 to 5 stars, or a skip for nothing."""
+    payload = request.get_json(silent=True)
+    stars = payload.get("stars") if isinstance(payload, dict) else None
+    if _private_owner(_signed_in()):
+        stats = reviews.summary()
+        return jsonify({"ok": True, "thank_you": True, "owner": True,
+                        "average": stats["average"], "rated": stats["rated"]})
+    value = reviews._stars_value(stars)
+    stats = reviews.record(value)
+    _count_event("review_given" if value else "review_skipped")
+    return jsonify({"ok": True, "thank_you": True, "stars": value,
+                    "average": stats["average"], "rated": stats["rated"],
+                    "skipped": stats["skipped"]})
+
+
+@app.get("/verify")
+def verify_page():
+    """Signed-in member sends a driver license front and back for an address check."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/verify")
+    check = idcheck.get(user["id"])
+    values = {field: check.get(field, "") for field in idcheck.FIELDS}
+    return render_template("verify.html", user=user, check=check, values=values,
+                           my_key=profiles.key(user["id"]),
+                           sent=request.args.get("sent") == "1", error="", build=BUILD)
+
+
+@app.post("/verify")
+def verify_submit():
+    """Save the license pictures and typed address as a pending address check."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/verify")
+    values = {field: str(request.form.get(field) or "") for field in idcheck.FIELDS}
+    front = request.files.get("license_front")
+    back = request.files.get("license_back")
+    front_raw = front.read(idcheck.MAX_IMAGE_BYTES + 1) if front else b""
+    back_raw = back.read(idcheck.MAX_IMAGE_BYTES + 1) if back else b""
+    try:
+        idcheck.submit(user["id"], values, front_raw, back_raw)
+    except ValueError as exc:
+        return render_template("verify.html", user=user, check=idcheck.get(user["id"]),
+                               values=values, my_key=profiles.key(user["id"]),
+                               sent=False, error=str(exc), build=BUILD), 400
+    _count_event("id_check_sent", user)
+    return redirect("/verify?sent=1")
+
+
+@app.get("/id-check/<user_key>/<side>")
+def id_check_photo(user_key, side):
+    """One license picture, shown only to its own account and the owner account."""
+    user = _page_user()
+    if not user or side not in ("front", "back") or not profiles.valid_key(user_key):
+        abort(404)
+    if not (_private_owner(user) or profiles.key(user["id"]) == user_key):
+        abort(404)
+    folder = idcheck.folder() / user_key
+    if not (folder / (side + ".jpg")).is_file():
+        abort(404)
+    response = send_from_directory(str(folder), side + ".jpg", max_age=0)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.get("/id-checks")
+def id_checks_page():
+    """Owner list of address checks with the license front and back."""
+    user = _page_user()
+    _owner_only(user)
+    return render_template("id_checks.html", user=user, checks=idcheck.list_records(), build=BUILD)
+
+
+@app.post("/id-checks/<user_key>")
+def id_check_review(user_key):
+    """Owner marks one address check verified or rejected."""
+    user = _page_user()
+    _owner_only(user)
+    decision = str(request.form.get("decision") or "").strip().lower()
+    note = str(request.form.get("note") or "")
+    try:
+        record = idcheck.review(user_key, decision, note)
+    except ValueError:
+        abort(400)
+    if record is None:
+        abort(404)
+    return redirect("/id-checks")
 
 
 @app.get("/users")
@@ -1535,6 +1640,7 @@ def dashboard_page():
                            paypal_ready=paypal.configured(),
                            marketplace_ready=paypal.marketplace_ready(),
                            escrow_enabled=paypal.escrow_enabled(), pay_url=_pay_url(),
+                           id_check=idcheck.get(user["id"]), owner=_private_owner(user),
                            build=BUILD)
 
 

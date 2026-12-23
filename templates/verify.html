@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Verify your address — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Address check</span>
+    <h1>Verify your address with your license</h1>
+    <p>Send the front and back of your driver license or state ID, and type the
+       address on it. The pictures stay private: only you and the site owner can
+       see them for review. They are not sent to any outside service.</p>
+  </div>
+
+  {% if sent %}
+  <p class="alert-box good">Your license was sent. Your address check is waiting for review.</p>
+  {% endif %}
+  {% if error %}
+  <p class="alert-box warn">{{ error }}</p>
+  {% endif %}
+
+  <div class="split-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>Your address check</h2></div>
+      {% if check.status == 'verified' %}
+      <p><span class="tag green">Verified</span> Your address was verified{% if check.reviewed_at %} on {{ check.reviewed_at[:10] }}{% endif %}.</p>
+      {% elif check.status == 'pending' %}
+      <p><span class="tag">Waiting for review</span> Sent{% if check.submitted_at %} on {{ check.submitted_at[:10] }}{% endif %}.</p>
+      {% elif check.status == 'rejected' %}
+      <p><span class="tag amber">Not verified</span> The check was not verified{% if check.note %}: {{ check.note }}{% endif %}.</p>
+      {% else %}
+      <p class="tiny">No license check sent yet.</p>
+      {% endif %}
+      {% if check.first_name or check.address %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr><th>Name</th><td>{{ check.first_name }} {{ check.last_name }}</td></tr>
+            <tr><th>Address</th><td>{{ check.address }}, {{ check.city }}, {{ check.state }} {{ check.zip }}</td></tr>
+            <tr><th>License state</th><td>{{ check.license_state }}</td></tr>
+            <tr><th>Pictures</th><td>{% if check.has_front %}Front saved{% else %}No front{% endif %} · {% if check.has_back %}Back saved{% else %}No back{% endif %}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      {% if check.has_front or check.has_back %}
+      <div class="id-check-thumbs">
+        {% if check.has_front %}<a href="/id-check/{{ my_key }}/front" target="_blank" rel="noopener"><img src="/id-check/{{ my_key }}/front" alt="Your license front"></a>{% endif %}
+        {% if check.has_back %}<a href="/id-check/{{ my_key }}/back" target="_blank" rel="noopener"><img src="/id-check/{{ my_key }}/back" alt="Your license back"></a>{% endif %}
+      </div>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Send your license</h2></div>
+      <form class="join-form" method="post" action="/verify" enctype="multipart/form-data">
+        <label for="v-first">First name</label>
+        <input id="v-first" name="first_name" type="text" maxlength="120" value="{{ values.first_name }}" autocomplete="given-name" required>
+        <label for="v-last">Last name</label>
+        <input id="v-last" name="last_name" type="text" maxlength="120" value="{{ values.last_name }}" autocomplete="family-name" required>
+        <label for="v-address">Street address</label>
+        <input id="v-address" name="address" type="text" maxlength="120" value="{{ values.address }}" autocomplete="street-address" required>
+        <label for="v-city">City</label>
+        <input id="v-city" name="city" type="text" maxlength="120" value="{{ values.city }}" autocomplete="address-level2" required>
+        <label for="v-state">State (two letters)</label>
+        <input id="v-state" name="state" type="text" maxlength="2" value="{{ values.state }}" autocomplete="address-level1" placeholder="CA" required>
+        <label for="v-zip">ZIP code</label>
+        <input id="v-zip" name="zip" type="text" maxlength="10" value="{{ values.zip }}" autocomplete="postal-code" placeholder="90210" required>
+        <label for="v-license-state">License state (two letters)</label>
+        <input id="v-license-state" name="license_state" type="text" maxlength="2" value="{{ values.license_state }}" placeholder="CA">
+        <label for="v-front">License front picture</label>
+        <input id="v-front" name="license_front" type="file" accept="image/jpeg,image/png,image/webp" required>
+        <label for="v-back">License back picture</label>
+        <input id="v-back" name="license_back" type="file" accept="image/jpeg,image/png,image/webp" required>
+        <p><button class="btn primary btn-sm" type="submit">Send for review</button></p>
+      </form>
+      <p class="tiny">Each picture can be up to 12 MB. We keep a small copy without photo
+         metadata. A new send replaces the earlier one and starts a new review.</p>
+    </section>
+  </div>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

@@ -1540,6 +1540,7 @@
       state.grades = g;
       syncMobileBar();
       renderPanel();
+      if (typeof window.cgNoteGradedCard === "function") window.cgNoteGradedCard(state.group);
     } catch (err) {
       if (err.quota) syncQuota(err.quota);
       toast(err.message);

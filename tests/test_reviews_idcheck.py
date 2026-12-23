@@ -1,0 +1,215 @@
+"""Anonymous site reviews and private license address checks."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as web  # noqa: E402
+from grader import accounts, agreements, idcheck, profiles, reviews  # noqa: E402
+from PIL import Image  # noqa: E402
+
+
+def small_png(color=(180, 40, 40), size=(40, 30)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+class BaseCase(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._env = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+        self.alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        self.bob = {"id": "bob-id", "email": "bob@example.com", "name": "Bob"}
+        self.owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        for user in (self.alice, self.bob, self.owner):
+            profiles.save_profile(user)
+            agreements.record(user)
+
+    def client_for(self, user=None):
+        client = web.app.test_client()
+        if user:
+            with client.session_transaction() as sess:
+                sess["user"] = user
+                sess["agreed"] = agreements.JOIN_VERSION
+        return client
+
+    def license_form(self, **overrides):
+        data = {
+            "first_name": "Alice", "last_name": "Smith", "address": "12 Main St",
+            "city": "Austin", "state": "tx", "zip": "78701", "license_state": "TX",
+            "license_front": (io.BytesIO(small_png()), "front.png"),
+            "license_back": (io.BytesIO(small_png((40, 80, 180))), "back.png"),
+        }
+        data.update(overrides)
+        return data
+
+
+class ReviewsTest(BaseCase):
+    def test_review_page_and_anonymous_counts(self):
+        client = self.client_for()
+        page = client.get("/review")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("How is the site?", html)
+        for star in range(1, 6):
+            self.assertIn('data-review-star="%d"' % star, html)
+        self.assertIn("data-review-skip", html)
+
+        res = client.post("/api/review", json={"stars": 5})
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.get_json()["ok"])
+        client.post("/api/review", json={"stars": 4})
+        client.post("/api/review", json={"stars": 0})
+        client.post("/api/review", json={"stars": 99})  # not 1-5 counts as skip
+
+        saved = json.loads((accounts.root() / "reviews.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["stars"], {"1": 0, "2": 0, "3": 0, "4": 1, "5": 1})
+        self.assertEqual(saved["skipped"], 2)
+        text = json.dumps(saved)
+        self.assertNotIn("alice", text.lower())
+        self.assertNotIn("email", text.lower())
+        for field in ("user", "ip", "id", "email", "name"):
+            self.assertNotIn(field, saved)
+
+        stats = reviews.summary()
+        self.assertEqual(stats["rated"], 2)
+        self.assertEqual(stats["total"], 4)
+        self.assertEqual(stats["average"], 4.5)
+
+    def test_owner_review_is_not_counted(self):
+        stats = reviews.summary()
+        self.assertEqual(stats["total"], 0)
+        res = self.client_for(self.owner).post("/api/review", json={"stars": 5})
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.get_json().get("owner"))
+        self.assertEqual(reviews.summary()["total"], 0)
+
+    def test_index_has_review_prompt_and_script(self):
+        html = self.client_for().get("/").get_data(as_text=True)
+        self.assertIn('id="review-prompt"', html)
+        self.assertIn("review.js", html)
+        with open("static/app.js", encoding="utf-8") as fh:
+            self.assertIn("cgNoteGradedCard", fh.read())
+
+    def test_analytics_shows_review_panel(self):
+        reviews.record(5)
+        reviews.record(0)
+        html = self.client_for(self.alice).get("/analytics").get_data(as_text=True)
+        self.assertIn("Site reviews", html)
+        self.assertIn("Give a review", html)
+
+
+class IdCheckTest(BaseCase):
+    def test_verify_requires_sign_in(self):
+        client = self.client_for()
+        res = client.get("/verify")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/login", res.headers["Location"])
+
+    def test_member_sends_license_and_owner_reviews(self):
+        alice = self.client_for(self.alice)
+        page = alice.get("/verify")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("License front picture", html)
+        self.assertIn("License back picture", html)
+        self.assertNotIn("government", html.lower())
+
+        res = alice.post("/verify", data=self.license_form(), content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/verify?sent=1")
+        key = profiles.key(self.alice["id"])
+        record = json.loads((accounts.root() / "id_checks" / (key + ".json")).read_text(encoding="utf-8"))
+        self.assertEqual(record["status"], "pending")
+        self.assertEqual(record["state"], "TX")
+        self.assertEqual(record["city"], "Austin")
+        front = accounts.root() / "id_checks" / key / "front.jpg"
+        back = accounts.root() / "id_checks" / key / "back.jpg"
+        self.assertTrue(front.is_file() and back.is_file())
+        # Re-saved as clean JPEG, not the PNG bytes sent.
+        with Image.open(front) as img:
+            self.assertEqual(img.format, "JPEG")
+
+        # Member sees the check on the page and can open only their own pictures.
+        page = alice.get("/verify?sent=1").get_data(as_text=True)
+        self.assertIn("Waiting for review", page)
+        self.assertIn("12 Main St", page)
+        self.assertEqual(alice.get("/id-check/%s/front" % key).status_code, 200)
+        self.assertEqual(alice.get("/id-check/%s/back" % key).status_code, 200)
+
+        # Another member gets 404 for the pictures, the review page and the review POST.
+        bob = self.client_for(self.bob)
+        bob_key = profiles.key(self.bob["id"])
+        self.assertEqual(bob.get("/id-check/%s/front" % key).status_code, 404)
+        self.assertEqual(bob.get("/id-check/%s/front" % bob_key).status_code, 404)
+        self.assertEqual(bob.get("/id-checks").status_code, 404)
+        self.assertEqual(bob.post("/id-checks/%s" % key, data={"decision": "verified"}).status_code, 404)
+
+        # Owner opens the list and both pictures, then verifies.
+        owner = self.client_for(self.owner)
+        listing = owner.get("/id-checks")
+        self.assertEqual(listing.status_code, 200)
+        self.assertIn("Alice Smith", listing.get_data(as_text=True))
+        self.assertEqual(owner.get("/id-check/%s/front" % key).status_code, 200)
+        self.assertEqual(owner.get("/id-check/%s/back" % key).status_code, 200)
+        res = owner.post("/id-checks/%s" % key, data={"decision": "verified", "note": "Address matches"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(idcheck.get(self.alice["id"])["status"], "verified")
+        self.assertIn("Verified", alice.get("/verify").get_data(as_text=True))
+
+        owner.post("/id-checks/%s" % key, data={"decision": "rejected", "note": "Picture is blurry"})
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Not verified", page)
+        self.assertIn("Picture is blurry", page)
+        dash = alice.get("/dashboard").get_data(as_text=True)
+        self.assertIn("Not verified", dash)
+        self.assertIn("/verify", dash)
+        self.assertNotIn("/id-checks", dash)
+        self.assertIn("/id-checks", owner.get("/dashboard").get_data(as_text=True))
+
+    def test_bad_license_data_is_refused(self):
+        alice = self.client_for(self.alice)
+        # Missing back picture.
+        res = alice.post("/verify", data=self.license_form(license_back=(io.BytesIO(b""), "")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("front and the back", res.get_data(as_text=True))
+        # Not an image.
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(b"hello"), "x.txt")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        # Bad ZIP and state.
+        res = alice.post("/verify", data=self.license_form(zip="abc", state="ZZ"),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("ZIP code", res.get_data(as_text=True))
+        self.assertEqual(idcheck.get(self.alice["id"])["status"], "")
+
+    def test_list_records_and_review_errors(self):
+        alice = self.client_for(self.alice)
+        alice.post("/verify", data=self.license_form(), content_type="multipart/form-data")
+        rows = idcheck.list_records()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["email"], "alice@example.com")
+        self.assertTrue(rows[0]["front_url"].startswith("/id-check/"))
+        self.assertTrue(rows[0]["back_url"].startswith("/id-check/"))
+        key = rows[0]["key"]
+        with self.assertRaises(ValueError):
+            idcheck.review(key, "maybe")
+        self.assertIsNone(idcheck.review("0" * 32, "verified"))
+
+
+if __name__ == "__main__":
+    unittest.main()

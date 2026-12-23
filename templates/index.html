@@ -288,9 +288,24 @@
   </div>
 </div>
 
+<div class="review-prompt" id="review-prompt" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden>
+  <div class="review-box">
+    <h2 id="review-title">How is the site?</h2>
+    <p>You graded 3 cards. Give the site 1 to 5 stars, or nothing. The review is anonymous.</p>
+    <div class="review-stars" role="group" aria-label="Star rating">
+      <button class="review-star" type="button" data-review-star="1" aria-label="1 star">&#9733;</button>
+      <button class="review-star" type="button" data-review-star="2" aria-label="2 stars">&#9733;</button>
+      <button class="review-star" type="button" data-review-star="3" aria-label="3 stars">&#9733;</button>
+      <button class="review-star" type="button" data-review-star="4" aria-label="4 stars">&#9733;</button>
+      <button class="review-star" type="button" data-review-star="5" aria-label="5 stars">&#9733;</button>
+    </div>
+    <p><button class="btn subtle btn-sm" type="button" data-review-skip>No thanks</button></p>
+  </div>
+</div>
 <script src="{{ url_for('static', filename='snow.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='card-chart.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ build }}"></script>
+<script src="{{ url_for('static', filename='review.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}
 </body>
 </html>

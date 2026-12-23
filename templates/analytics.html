@@ -98,6 +98,31 @@
     </section>
   </div>
 
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Site reviews</h2>
+      <span class="tag">{{ review_stats.rated }} star review{{ '' if review_stats.rated == 1 else 's' }}</span>
+    </div>
+    {% if review_stats.rated or review_stats.skipped %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Stars</th><th class="num">Reviews</th></tr></thead>
+        <tbody>
+          {% for star in [5, 4, 3, 2, 1] %}
+          <tr><td>{{ '★' * star }}</td><td class="num">{{ review_stats.stars[star] }}</td></tr>
+          {% endfor %}
+          <tr><td>Nothing (skipped)</td><td class="num">{{ review_stats.skipped }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tiny">Average {{ '%.2f'|format(review_stats.average) }} stars from {{ review_stats.rated }}
+       review{{ '' if review_stats.rated == 1 else 's' }}. Anonymous: only the star count is kept.</p>
+    {% else %}
+    <div class="empty-state">No reviews yet.</div>
+    {% endif %}
+    <p><a class="btn btn-sm" href="/review">Give a review</a></p>
+  </section>
+
   <div class="split-grid">
     <section class="panel">
       <div class="panel-head">
