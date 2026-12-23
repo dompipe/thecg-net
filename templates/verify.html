@@ -121,10 +121,11 @@
           <video id="id-cam-video" playsinline muted autoplay></video>
           <div class="id-cam-guide" id="id-cam-guide"><span class="id-cam-bar"></span></div>
         </div>
-        <p class="id-cam-status" id="id-cam-status" role="status">Press <b>Start camera</b> and hold the license inside the frame. The camera takes the photo by itself when the picture is sharp and still.</p>
+        <p class="id-cam-status" id="id-cam-status" role="status">Press <b>Start camera</b>, then press <b>Take picture of front</b> and hold the front of the license inside the frame. The camera takes the photo by itself when the picture is sharp and still.</p>
         <div class="id-cam-controls">
           <button class="btn primary btn-sm" id="id-cam-start" type="button">Start camera</button>
-          <button class="btn subtle btn-sm" id="id-cam-snap" type="button" hidden>Take photo now</button>
+          <button class="btn primary btn-sm" id="id-cam-front-btn" type="button" hidden>Take picture of front</button>
+          <button class="btn primary btn-sm" id="id-cam-back-btn" type="button" hidden>Take picture of back</button>
           <button class="btn subtle btn-sm" id="id-cam-stop" type="button" hidden>Stop camera</button>
           {% if has_check %}<a class="btn subtle btn-sm" href="/verify">Cancel</a>{% endif %}
         </div>
@@ -153,8 +154,9 @@
         <input id="v-back" name="license_back" type="file" accept="image/jpeg" hidden>
         <p><button class="btn primary btn-sm" type="submit" id="id-submit">Send for review</button></p>
       </form>
-      <p class="tiny">The camera takes each photo by itself when the license is sharp and
-         still. The site reads the front photo on this server to fill the name and
+      <p class="tiny">Press <b>Take picture of front</b>, then <b>Take picture of back</b> when the
+         front boxes are filled. The camera takes each photo by itself when the
+         license is sharp and still. The site reads the front photo on this server to fill the name and
          address boxes; check them before you send. Both photos must come from the
          camera; picture files cannot be uploaded. The photo is cropped around the
          license and kept as a small copy without photo metadata. A new send
