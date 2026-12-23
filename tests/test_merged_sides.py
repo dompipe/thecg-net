@@ -61,6 +61,29 @@ class MergedSidesTest(unittest.TestCase):
         back = self.add_side(user, "back", number=number, photo=back_photo.name, **extra)
         return front, back, front_photo, back_photo
 
+    def test_blank_cards_save_without_info_and_stay_apart(self):
+        alice = self.client_for(self.alice)
+
+        def save_side(group, side="front"):
+            return alice.post("/api/list", json={
+                "card": {"game": "", "set": "", "number": "", "name": "",
+                         "year": "", "side": side, "scale": "bgs", "group": group,
+                         "photo": "", "flaws": [], "breakdown": {}},
+                "side": side, "scale": "bgs", "grade": 9.0,
+                "subgrades": {"centering": 9.0, "corners": 9.0,
+                              "edges": 9.0, "surface": 9.0},
+            })
+
+        for group, side in (("g1", "front"), ("g1", "back"), ("g2", "front")):
+            res = save_side(group, side)
+            self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        listing = alice.get("/api/list").get_json()["cards"]
+        self.assertEqual(len(listing), 2)
+        first = next(row for row in listing if row.get("group") == "g1")
+        self.assertEqual(sorted(first["sides"]), ["back", "front"])
+        self.assertEqual(first["name"], "")
+        self.assertEqual(first["number"], "")
+
     def test_front_and_back_are_one_card_in_list_api_dashboard_and_views(self):
         front, back, _, _ = self.add_pair(self.alice)
         alice = self.client_for(self.alice)

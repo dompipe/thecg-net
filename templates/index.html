@@ -63,46 +63,7 @@
     <button class="btn ghost" id="btn-clear" type="button" disabled title="Reset both sides and start a new card">New</button>
   </div>
 
-  <div class="toolbar toolbar-id" role="group" aria-label="Card identity">
-    <label class="select" id="category-field" title="Type of card">
-      <span>Category</span>
-      <select id="card-category">
-        <option value="">Choose</option>
-        <option value="sports">Sports Cards</option>
-        <option value="tcg">TCG</option>
-        <option value="other">Other</option>
-      </select>
-    </label>
-    <label class="select" id="sport-field" title="Sport of the card" hidden>
-      <span>Sport</span>
-      <select id="card-sport">
-        <option value="">Any</option>
-        <option value="basketball">Basketball</option>
-        <option value="baseball">Baseball</option>
-        <option value="football">Football</option>
-        <option value="hockey">Hockey</option>
-        <option value="soccer">Soccer</option>
-        <option value="other">Other</option>
-      </select>
-    </label>
-    <label class="select ref-field" title="Year printed on the card">
-      <span>Year</span>
-      <input id="card-year" type="text" autocomplete="off" spellcheck="false"
-             placeholder="1986 or 1986-87" maxlength="9" list="year-list">
-      <datalist id="year-list"></datalist>
-    </label>
-    <label class="select ref-field" title="Maker printed on the card">
-      <span>Maker</span>
-      <select id="card-maker"><option value="">Any</option></select>
-    </label>
-    <label class="select ref-field" title="Card set">
-      <span>Set</span>
-      <input id="card-set" type="text" autocomplete="off" spellcheck="false" placeholder="1986-87 Fleer">
-    </label>
-    <label class="select ref-field" title="Collector number, for example 4/102">
-      <span>No.</span>
-      <input id="card-number" type="text" autocomplete="off" spellcheck="false" placeholder="4/102">
-    </label>
+  <div class="toolbar toolbar-id" role="group" aria-label="Grading options">
     <label class="select" title="Grade scale for the report">
       <span>Scale</span>
       <select id="scale">
@@ -117,7 +78,6 @@
         <option value="square">Square</option>
       </select>
     </label>
-    <span class="ref-note" id="card-note" hidden></span>
     <button class="btn ghost btn-sm" id="btn-identify" type="button" disabled
             title="Read the card and slab label">Read card</button>
     <button class="btn btn-sm" id="btn-card" type="button"

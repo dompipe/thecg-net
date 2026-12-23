@@ -105,7 +105,8 @@
     readTries: { front: 0, back: 0 },      // automatic reads made for this photo
     market: null,      // /api/market answer for the card in the panel
     marketKey: "",    // the card the answer is for, so it is read once
-    game: "",          // set from the chosen set, not by hand
+    game: "",          // the type of card, filled in on My list
+    group: newCardGroup(),  // keeps cards apart while they have no name, set or number
     sets: [],
     scale: "bgs",
     cornerShape: "round",   // "square" draws no corner shape on the stage
@@ -159,6 +160,17 @@
   /* ------------------------------------------------------------- utilities */
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  // A tag for one card in the grader, sent with its saved sides. Cards saved
+  // before they have a name, set or number are kept apart by this tag.
+  function newCardGroup() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+      }
+    } catch (_) { /* a browser without randomUUID */ }
+    return "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  }
 
   function fmtGrade(g) {
     if (g == null || Number.isNaN(g)) return "–";
@@ -1131,6 +1143,7 @@
   // replaced.
   function forgetCard() {
     state.identify = null;
+    state.group = newCardGroup();
     state.market = null;
     state.marketKey = "";
     state.marketCompany = "";
@@ -1281,6 +1294,7 @@
   // used, for the printed border and for the CardSight read.
 
   function fillSelect(el, rows, placeholder) {
+    if (!el) return;
     const keep = el.value;
     el.textContent = "";
     const first = document.createElement("option");
@@ -1334,7 +1348,8 @@
     if (!field) return;
     const on = state.game === "sports";
     field.hidden = !on;
-    if (!on) $("#card-sport").value = "";
+    const sport = $("#card-sport");
+    if (!on && sport) sport.value = "";
   }
 
   function syncCategoryField() {
@@ -1350,10 +1365,18 @@
   // The set and number name the card for the border catalog: the listed printed
   // border then places the centering frame, and a disagreement is reported.
   function cardRef() {
-    const set = ($("#card-set").value || "").trim();
-    const number = ($("#card-number").value || "").trim();
+    const setField = $("#card-set");
+    const numberField = $("#card-number");
+    const set = String((setField && setField.value) || "").trim();
+    const number = String((numberField && numberField.value) || "").trim();
     if (!set && !number) return null;
     return { set, number };
+  }
+
+  // A card info box on the page, when this page has it.
+  function inputText(selector) {
+    const el = $(selector);
+    return el ? String(el.value || "").trim() : "";
   }
 
   function analyzePayload(side, quad, exactQuad, outlineMarginPx, bow, detectMode) {
@@ -4923,12 +4946,12 @@
     // A sports set is printed "1986-87": the whole season goes in the year box,
     // and the lookup uses the first year of it.
     const season = String(card.year || "").match(/\d{4}(?:\s*-\s*\d{2,4})?/);
-    if (season && !year.value) year.value = season[0].replace(/\s+/g, "");
-    if (card.maker && !maker.value) {
+    if (season && year && !year.value) year.value = season[0].replace(/\s+/g, "");
+    if (card.maker && maker && !maker.value) {
       const match = [...maker.options].find((o) => o.value.toLowerCase() === String(card.maker).toLowerCase());
       if (match) maker.value = match.value;
     }
-    if (card.number && !number.value) number.value = String(card.number);
+    if (card.number && number && !number.value) number.value = String(card.number);
     // The read fills the year, the maker and the number, and nothing else. The
     // game and the sport are not guessed from the name CardSight read: they are
     // what the person chose on the page.
@@ -4955,7 +4978,7 @@
     const res = state.results[side];
     if (!photo || !res) return;
     if (state.readFor[side] === photo) return;          // this photo was read
-    if (($("#card-number").value || "").trim()) return;  // the card is already named
+    if (inputText("#card-number")) return;  // the card is already named
     if ((state.readTries[side] || 0) >= READ_TRIES) return;
     state.readTries[side] = (state.readTries[side] || 0) + 1;
     identifyPhoto(side, true);
@@ -5023,9 +5046,9 @@
     if (found && found.card) {
       loadMarket({
         name: found.card.name || "",
-        number: ($("#card-number").value || found.card.number || "").trim(),
-        year: ($("#card-year").value || found.card.year || "").trim(),
-        maker: ($("#card-maker").value || found.card.maker || "").trim(),
+        number: inputText("#card-number") || String(found.card.number || "").trim(),
+        year: inputText("#card-year") || String(found.card.year || "").trim(),
+        maker: inputText("#card-maker") || String(found.card.maker || "").trim(),
         set: [found.card.release, found.card.set].filter(Boolean).join(" "),
         release: found.card.release || "",
       });
@@ -5038,10 +5061,10 @@
     // number and a year, so CardSight's own name is only a fallback.
     return {
       name: identified.name || "",
-      number: ($("#card-number").value || identified.number || "").trim(),
-      year: ($("#card-year").value || identified.year || "").trim(),
-      maker: ($("#card-maker").value || identified.maker || "").trim(),
-      set: ($("#card-set").value || identified.set || "").trim(),
+      number: inputText("#card-number") || String(identified.number || "").trim(),
+      year: inputText("#card-year") || String(identified.year || "").trim(),
+      maker: inputText("#card-maker") || String(identified.maker || "").trim(),
+      set: inputText("#card-set") || String(identified.set || "").trim(),
       release: identified.release || "",
     };
   }
@@ -5496,7 +5519,8 @@
     const guide = collectGuide(side);
     const designation = shownDesignation(hero, grades);
     return {
-      card: { ...panelCard(), game: state.game, side, photo, breakdown, flaws, guide, designation },
+      card: { ...panelCard(), game: state.game, side, photo, breakdown, flaws, guide, designation,
+              group: state.group },
       side,
       scale: state.scale,
       grade: hero ? hero.grade : null,
@@ -5515,11 +5539,6 @@
     const hero = grades && (grades.combined || grades.sides[state.side]);
     if (!sides.length || !hero || hero.grade == null) {
       toast("Grade the card first, then save it.");
-      return;
-    }
-    const card = panelCard();
-    if (!card.number && !card.name) {
-      toast("Type the card's name or number first, so your list knows which card this is.");
       return;
     }
     state.saveBusy = true;
@@ -5710,6 +5729,8 @@
       // and the market. A photo already in the grader is replaced without
       // clearing the fields the list gives this card.
       forgetCard();
+      // A saved card keeps its group, so a later save changes the same card.
+      state.group = String((card && card.group) || "") || newCardGroup();
       // The saved name and release stay with the card, so the panel, the market
       // chart and a later save still know which card this is.
       state.identify = {
@@ -6570,7 +6591,9 @@
       draw();
     });
     for (const sel of ["#card-year", "#card-maker", "#card-set", "#card-number"]) {
-      $(sel).addEventListener("change", () => {
+      const field = $(sel);
+      if (!field) continue;
+      field.addEventListener("change", () => {
         if (state.results[state.side]) loadMarket();
       });
     }
@@ -6583,8 +6606,10 @@
       const box = $("#card-grades");
       if (box) window.CarderChart.draw(box, state.market, state.marketCompany, heroGrade());
     });
-    $("#card-sport").addEventListener("change", () => syncSportField());
-    $("#card-category").addEventListener("change", (ev) => {
+    const sportSel = $("#card-sport");
+    if (sportSel) sportSel.addEventListener("change", () => syncSportField());
+    const categorySel = $("#card-category");
+    if (categorySel) categorySel.addEventListener("change", (ev) => {
       const value = ev.target.value;
       if (value === "sports") state.game = "sports";
       else if (value === "tcg") state.game = "tcg";

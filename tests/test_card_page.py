@@ -49,14 +49,15 @@ class CardPageTest(unittest.TestCase):
 
 
 class PageTest(unittest.TestCase):
-    def test_the_grader_page_asks_for_the_set_as_text(self):
+    def test_the_grader_page_does_not_ask_for_card_info(self):
+        # Card info is filled in on My list, not in the grader top bar.
         res = web.app.test_client().get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertIn(b'id="card-set"', res.data)
         self.assertNotIn(b"image store", res.data)
-        for token in ('id="card-category"', 'value="sports">Sports Cards',
-                      'value="tcg">TCG', 'value="other">Other'):
-            self.assertIn(token, res.get_data(as_text=True))
+        html = res.get_data(as_text=True)
+        for token in ('id="card-set"', 'id="card-number"', 'id="card-year"',
+                      'id="card-maker"', 'id="card-category"', 'id="card-sport"'):
+            self.assertNotIn(token, html)
 
 
 if __name__ == "__main__":

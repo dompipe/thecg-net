@@ -218,9 +218,24 @@ def _write(user_id: str, cards: list, ledger: dict | None = None) -> None:
     _write_by_key(key(user_id), cards, ledger)
 
 
+def _group_name(value) -> str:
+    """The page's tag for a card saved before it has a name, set or number."""
+    text = "".join(ch for ch in str(value or "") if ch.isalnum() or ch in "-_")
+    return text[:32]
+
+
+def _card_seed(card: dict) -> str:
+    """The identity of a card: game, set and number, or its group when those are blank."""
+    identity = "|".join(str(card.get(field) or "") for field in ("game", "set", "number"))
+    if any(str(card.get(field) or "") for field in ("game", "set", "number")):
+        return identity
+    group = str(card.get("group") or "")
+    return ("group:" + group) if group else identity
+
+
 def card_id(card: dict) -> str:
     """A card's own id: the same card side saved again keeps its place."""
-    seed = "|".join(str(card.get(field) or "") for field in ("game", "set", "number", "side"))
+    seed = _card_seed(card) + "|" + str(card.get("side") or "")
     return hashlib.sha1(seed.encode("utf-8")).hexdigest()[:CARD_ID_LEN]
 
 
@@ -442,6 +457,7 @@ def _card_base(payload: dict, side: str) -> dict:
         "maker": _clean(payload.get("maker")),
         "release": _clean(payload.get("release")),
         "side": _clean(side or payload.get("side")) or "front",
+        "group": _group_name(payload.get("group")),
         "scale": _clean(payload.get("scale")),
         "grade": None,
         "subgrades": {},
@@ -520,8 +536,6 @@ def _carry_old_fields(card: dict, old: dict) -> None:
 def add(user_id: str, payload: dict, side: str = "") -> list:
     """Save one card side and give back the whole list."""
     card = card_of(payload, side)
-    if not card["number"] and not card["name"]:
-        raise ValueError("a card needs a name or a number before it can be saved")
     if not graded(card):
         raise ValueError("grade the card before saving it to your list")
     with _user_lock(key(user_id)):
