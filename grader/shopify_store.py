@@ -124,6 +124,8 @@ query StoreProducts($first: Int!) {
       title
       handle
       description
+      productType
+      tags
       availableForSale
       onlineStoreUrl
       featuredImage { url altText }
@@ -199,6 +201,8 @@ def _product(node: dict) -> dict | None:
         "title": str(node.get("title") or "Product"),
         "handle": handle,
         "description": " ".join(str(node.get("description") or "").split()),
+        "product_type": str(node.get("productType") or ""),
+        "tags": [str(tag) for tag in (node.get("tags") or []) if str(tag or "")],
         "available": any(row["available"] for row in variants),
         "url": product_url,
         "image": image_url(images[0]) if images else "",

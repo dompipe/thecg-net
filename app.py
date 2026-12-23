@@ -10,6 +10,7 @@ import datetime as dt
 import logging
 import math
 import os
+import re
 import secrets
 import time
 from contextlib import nullcontext
@@ -2289,23 +2290,58 @@ def shop_page():
     pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
     store_products, store_error = _shopify_store_products()
     store_total = len(store_products)
-    store_products = _shopify_store_search(store_products, q)
+    store_games = {_shopify_product_game(product) for product in store_products}
+    store_game_rows = [{"game": key, "game_label": games.LABELS.get(key, key)}
+                       for key in sorted(store_games) if key in games.LABELS]
+    store_products = _shopify_store_filter(store_products, q, game, sort)
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
-                           sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
+                           sort_options=SHOP_SORTS,
+                           game_options=_shop_game_options(all_items + store_game_rows),
                            store_products=store_products, store_total=store_total,
                            store_error=store_error,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
 
 
-def _shopify_store_search(store_products: list, q: str) -> list:
-    """Shopify products that match every word of the shop search."""
+# Words that name the game of a Shopify product in its title or details.
+SHOPIFY_GAME_WORDS = (
+    ("magic", ("magic", "mtg", "planeswalker", "gathering")),
+    ("onepiece", ("one piece", "onepiece", "opp")),
+    ("pokemon", ("pokemon", "pkm", "pikachu", "charizard", "eevee", "eeveelutions",
+                 "mew", "mewtwo", "jolteon", "vaporeon", "dragonite", "gengar",
+                 "lugia", "charmander", "scarlet and violet", "scarlet & violet",
+                 "prismatic evolutions", "paldea evolved", "elite trainer box",
+                 "hidden fates", "legendary collection", "play promo")),
+    ("sports", ("baseball", "football", "basketball", "hockey", "soccer", "golf",
+                "tennis", "boxing", "wrestling", "ufc", "jersey", "topps", "bowman",
+                "panini", "donruss", "upper deck", "skybox", "fleer", "rookie rc")),
+)
+
+
+def _shopify_product_game(product: dict) -> str:
+    """Game key for a Shopify product, read from its words. Empty when unknown."""
+    title = str((product or {}).get("title") or "")
+    parts = [title, product.get("description"), product.get("product_type"),
+             " ".join(product.get("tags") or [])]
+    for variant in product.get("variants") or []:
+        parts.append(variant.get("title"))
+    text = " ".join(str(part or "") for part in parts).lower()
+    words = set(re.findall(r"[a-z0-9]+", text))
+    for game, keys in SHOPIFY_GAME_WORDS:
+        for key in keys:
+            if key in (words if " " not in key else ()) or (" " in key and key in text):
+                return game
+    return ""
+
+
+def _shopify_store_filter(store_products: list, q: str, game: str, sort: str) -> list:
+    """Shopify products that match the shop search, game filter and sort order."""
     words = [word for word in str(q or "").lower().split() if word]
-    if not words:
-        return store_products
     out = []
     for product in store_products:
+        if game and _shopify_product_game(product) != game:
+            continue
         parts = [product.get("title"), product.get("description"), product.get("price_text")]
         for variant in product.get("variants") or []:
             parts.append(variant.get("title"))
@@ -2313,6 +2349,12 @@ def _shopify_store_search(store_products: list, q: str) -> list:
         hay = " ".join(str(part or "") for part in parts).lower()
         if all(word in hay for word in words):
             out.append(product)
+    if sort == "price_low":
+        out.sort(key=lambda item: (item.get("price") is None, item.get("price") or 0,
+                                   str(item.get("title") or "").lower()))
+    elif sort == "price_high":
+        out.sort(key=lambda item: (item.get("price") is None, -(item.get("price") or 0),
+                                   str(item.get("title") or "").lower()))
     return out
 
 

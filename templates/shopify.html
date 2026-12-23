@@ -147,8 +147,8 @@
     <p class="alert-box warn">The CG Store checkout could not start. Try again.</p>
     {% endif %}
     {% if store_error %}<p class="alert-box warn">{{ store_error }}</p>{% endif %}
-    {% if q %}
-    <p class="shop-summary shop-store-summary">Showing <b>{{ store_products|length }}</b> of <b>{{ store_total }}</b> CG Store item{{ '' if store_total == 1 else 's' }} for this search.</p>
+    {% if q or game or sort != 'featured' %}
+    <p class="shop-summary shop-store-summary">Showing <b>{{ store_products|length }}</b> of <b>{{ store_total }}</b> CG Store item{{ '' if store_total == 1 else 's' }} with these filters.</p>
     {% endif %}
     {% if store_products %}
     <div class="shop-grid">

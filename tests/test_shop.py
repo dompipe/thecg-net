@@ -539,6 +539,40 @@ class ShopTest(unittest.TestCase):
             self.assertIn("Booster Pack", section)
             self.assertNotIn("shop-store-summary", section)
 
+            # The game filter and sort order also work on the shop items.
+            html = anon.get("/shopify?game=sports").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("Framed Frank Thomas Jersey", section)
+            self.assertNotIn("Booster Pack", section)
+            self.assertIn("Showing <b>1</b> of <b>2</b> CG Store items", section)
+
+            html = anon.get("/shopify?game=pokemon").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertNotIn("Framed Frank Thomas Jersey", section)
+            self.assertNotIn("Booster Pack", section)
+            self.assertIn("No CG Store items match these filters", section)
+
+            html = anon.get("/shopify?sort=price_low").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertLess(section.index("Booster Pack"),
+                            section.index("Framed Frank Thomas Jersey"))
+            html = anon.get("/shopify?sort=price_high").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertLess(section.index("Framed Frank Thomas Jersey"),
+                            section.index("Booster Pack"))
+
+        # Game words in the title give the game; unknown items match no game.
+        self.assertEqual(web._shopify_product_game(
+            {"title": "Graded 2026 Pokemon Mega Charizard ex PSA 10"}), "pokemon")
+        self.assertEqual(web._shopify_product_game(
+            {"title": "Graded 1989 Topps Ken Griffey Jr. Baseball Card"}), "sports")
+        self.assertEqual(web._shopify_product_game(
+            {"title": "Magic: The Gathering Booster Pack"}), "magic")
+        self.assertEqual(web._shopify_product_game(
+            {"title": "One Piece Card Game Booster Box"}), "onepiece")
+        self.assertEqual(web._shopify_product_game(
+            {"title": "Penny Sleeves (100-Pack)", "product_type": "Supplies"}), "")
+
     def test_shopify_store_images_are_downloaded_and_served_locally(self):
         url = "https://cdn.shopify.com/frank.jpg"
         other = "https://cdn.shopify.com/pack.png"
