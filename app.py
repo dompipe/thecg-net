@@ -70,6 +70,7 @@ REQUIRED_MODULES = (
     "linking",
     "market",
     "namecheck",
+    "notify",
     "passkeys",
     "paths",
     "paypal",
@@ -108,7 +109,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
-                    idcheck, identify, imaging, linking, market, namecheck, passkeys, paypal,
+                    idcheck, identify, imaging, linking, market, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, qr, reviews, scales,
                     search_prefs,
                     sellers, shopify_store, slabs, stores, usage, userreviews, visitors,
@@ -1543,11 +1544,19 @@ def verify_change_request():
     user = _page_user()
     if not user:
         return redirect("/login?next=/verify")
+    key = profiles.key(user["id"])
     try:
-        idcheck.request_change(profiles.key(user["id"]), request.form.get("note"))
+        record = idcheck.request_change(key, request.form.get("note"))
     except ValueError as exc:
         return _verify_render(user, error=str(exc), code=400)
     _count_event("id_change_request", user)
+    if not _private_owner(user):
+        change = record["change_request"]
+        member = str(user.get("name") or "").strip() or "A member"
+        sent = notify.send_change_request(member, change["note"], change["at"])
+        idcheck.mark_change_emailed(key, sent)
+        if not sent:
+            app.logger.warning("owner mail for the change request was not sent")
     return redirect("/verify?change=1")
 
 

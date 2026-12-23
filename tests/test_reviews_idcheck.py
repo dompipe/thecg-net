@@ -498,6 +498,49 @@ class IdCheckTest(BaseCase):
         # It is pending again, so no owner review is needed for the next change.
         self.assertTrue(idcheck.can_change(new))
 
+    def test_change_request_emails_the_owner_and_keeps_owner_out_of_records(self):
+        alice = self.client_for(self.alice)
+        owner = self.client_for(self.owner)
+        key = profiles.key(self.alice["id"])
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        owner.post("/id-checks/%s" % key, data={"decision": "verified", "note": "ok"})
+
+        # The owner gets one mail with the member name and note.
+        with unittest.mock.patch.object(web.notify, "send_change_request", return_value=True) as mail:
+            res = alice.post("/verify/change-request", data={"note": "My last name changed"})
+        self.assertEqual(res.status_code, 302)
+        mail.assert_called_once()
+        self.assertEqual(mail.call_args[0][0], "Alice")
+        self.assertEqual(mail.call_args[0][1], "My last name changed")
+        check = idcheck.get(self.alice["id"])
+        self.assertTrue(check["change_request"]["emailed"])
+        self.assertIn("Email sent to baboonxiv@gmail.com", owner.get("/id-checks").get_data(as_text=True))
+
+        # A mail failure keeps the request but marks the mail as not sent.
+        owner.post("/id-checks/%s/change" % key, data={"decision": "deny"})
+        with unittest.mock.patch.object(web.notify, "send_change_request", return_value=False):
+            res = alice.post("/verify/change-request", data={"note": "New address"})
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["change_request"]["state"], "pending")
+        self.assertFalse(check["change_request"]["emailed"])
+        listing = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("Email not sent", listing)
+        owner.post("/id-checks/%s/change" % key, data={"decision": "deny"})
+
+        # The owner address stays out of visit and action records.
+        folder = accounts.root() / "analytics"
+        text = "".join(path.read_text(encoding="utf-8")
+                       for path in folder.glob("*.json")) if folder.is_dir() else ""
+        self.assertNotIn("baboonxiv", text.lower())
+        self.assertNotIn("id-checks", text)
+        # But the member's own action is still counted.
+        self.assertIn("id_change_request", text)
+
     def test_address_record_check_is_saved_and_owner_can_recheck(self):
         alice = self.client_for(self.alice)
         front = small_png()

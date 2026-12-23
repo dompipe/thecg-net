@@ -141,7 +141,8 @@ CHANGE_STATES = ("", "pending", "allowed", "denied")
 
 
 def _empty_change() -> dict:
-    return {"state": "", "note": "", "at": "", "decided_at": "", "reply": ""}
+    return {"state": "", "note": "", "at": "", "decided_at": "", "reply": "",
+            "emailed": False}
 
 
 def _change_view(raw) -> dict:
@@ -154,6 +155,7 @@ def _change_view(raw) -> dict:
     out["at"] = _clean(raw.get("at"), 40)
     out["decided_at"] = _clean(raw.get("decided_at"), 40)
     out["reply"] = _clean(raw.get("reply"), NOTE_MAX)
+    out["emailed"] = bool(raw.get("emailed"))
     return out
 
 
@@ -442,7 +444,24 @@ def request_change(user_key: str, note: str) -> dict:
             "at": time.strftime(STAMP_FORMAT, time.gmtime()),
             "decided_at": "",
             "reply": "",
+            "emailed": False,
         }
+        _save_raw(key, data)
+        return _view(key, data)
+
+
+def mark_change_emailed(user_key: str, sent) -> dict | None:
+    """Remember whether the owner mail for the waiting change request went out."""
+    key = str(user_key or "")
+    if not _valid_key(key):
+        return None
+    with _LOCK:
+        data = _raw(key)
+        change = _change_view(data.get("change_request"))
+        if change["state"] != "pending":
+            return None
+        change["emailed"] = bool(sent)
+        data["change_request"] = change
         _save_raw(key, data)
         return _view(key, data)
 

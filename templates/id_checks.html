@@ -71,7 +71,7 @@
         {% if item.change_request.state == 'pending' %}
         <p><span class="tag amber">Change request</span> {{ item.change_request.note }}
            {% if item.change_request.at %}<span class="tiny">· asked {{ item.change_request.at[:16]|replace('T', ' ') }} UTC</span>{% endif %}</p>
-        <p class="tiny">The verified check is locked. Allow a change only if the member should send a new camera check with new name and address.</p>
+        <p class="tiny">{% if item.change_request.emailed %}Email sent to baboonxiv@gmail.com.{% else %}Email not sent: add RESEND_API_KEY to site.env on the server (or the member wrote while mail was off).{% endif %} The verified check is locked. Allow a change only if the member should send a new camera check with new name and address.</p>
         <form class="join-form" method="post" action="/id-checks/{{ item.key }}/change">
           <label for="reply-{{ item.key }}">Reply for the member (optional)</label>
           <input id="reply-{{ item.key }}" name="note" type="text" maxlength="200">

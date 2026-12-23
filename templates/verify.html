@@ -89,12 +89,12 @@
          You cannot edit the saved name and address.</p>
       {% if locked %}
         {% if change.state == 'pending' %}
-        <p><span class="tag">Change request waiting</span> You asked for a change{% if change.at %} on {{ change.at[:10] }}{% endif %}: {{ change.note }}. The owner must review the request before you can send new information.</p>
+        <p><span class="tag">Change request waiting</span> You asked for a change{% if change.at %} on {{ change.at[:10] }}{% endif %}: {{ change.note }}. The owner gets an email about it and must review the request before you can send new information.</p>
         {% else %}
         {% if change.state == 'denied' %}
         <p><span class="tag amber">Change not allowed</span> The owner did not allow your change request{% if change.decided_at %} on {{ change.decided_at[:10] }}{% endif %}{% if change.reply %}: {{ change.reply }}{% endif %}.</p>
         {% endif %}
-        <p>Your saved check is verified and has no error. It is locked, so the saved name and address cannot be changed. If you need a change, ask the owner. The owner personally reviews every change before you can verify with your license again.</p>
+        <p>Your saved check is verified and has no error. It is locked, so the saved name and address cannot be changed. If you need a change, ask the owner. The site emails the owner your account name and your note. The owner personally reviews every change before you can verify with your license again.</p>
         <form class="join-form" method="post" action="/verify/change-request">
           <label for="change-note">What should change?</label>
           <input id="change-note" name="note" type="text" maxlength="400" required placeholder="For example: my last name changed after I got married">
