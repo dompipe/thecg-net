@@ -45,9 +45,10 @@
     license_state: "v-license-state"
   };
 
-  /* Small grey copy of the camera frame for the clarity checks. */
+  /* Small grey copy of the camera picture for the clarity checks.
+   * It has the 16:10 shape of the camera stage on the page. */
   var SW = 320;
-  var SH = 180;
+  var SH = 200;
   var stream = null;
   var timer = null;
   var stage = "front";
@@ -62,8 +63,8 @@
   var lastGoodAt = 0;       // last clear frame time, for a short grace period
   var HOLD_SECONDS = 1.0;   // clear and still this long, then the photo is taken
   var MOTION_LIMIT = 22;    // smoothed motion a shaky hand can still make
-  var FILL_W = 0.72;        // the card must span this much of the guide frame width
-  var FILL_H = 0.62;        // and this much of the guide frame height
+  var FILL_W = 0.66;        // the card must span this much of the guide frame width
+  var FILL_H = 0.56;        // and this much of the guide frame height
   var SHARP_MIN = 0.17;     // sharpness for the light in the room
   var INK_MIN = 0.015;      // share of dark printed marks on the card
   var TEXT_ROWS_MIN = 3;    // printed text rows the small camera buffer must show
@@ -233,7 +234,7 @@
 
   function snapshotGrey() {
     try {
-      sctx.drawImage(video, 0, 0, SW, SH);
+      if (!drawSmall()) return null;
       var data = sctx.getImageData(0, 0, SW, SH).data;
       var grey = new Uint8Array(SW * SH);
       for (var i = 0; i < SW * SH; i++) {
@@ -328,10 +329,58 @@
     }, "image/jpeg", 0.92);
   }
 
+  /* The visible part of the camera picture: the same crop the member sees in
+   * the stage (object-fit: cover). A phone camera picture is often taller
+   * than the stage, so the hidden top and bottom are left out here too. */
+  function visibleSource() {
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    var stageEl = video.parentElement;
+    if (!vw || !vh || !stageEl) return null;
+    var sr = stageEl.getBoundingClientRect();
+    if (!sr.width || !sr.height) return null;
+    var scale = Math.max(sr.width / vw, sr.height / vh);
+    var visW = sr.width / scale;
+    var visH = sr.height / scale;
+    if (visW < 8 || visH < 8) return null;
+    return { x: (vw - visW) / 2, y: (vh - visH) / 2, w: visW, h: visH };
+  }
+
+  function drawSmall() {
+    var src = visibleSource();
+    if (!src) return false;
+    try {
+      sctx.drawImage(video, src.x, src.y, src.w, src.h, 0, 0, SW, SH);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* The guide frame (the dashed box on the page) in small-buffer pixels,
+   * with a small 3% margin for the card edges. */
+  function guideRegion() {
+    var fallback = { x0: Math.round(SW * 0.05), x1: Math.round(SW * 0.95),
+      y0: Math.round(SH * 0.05), y1: Math.round(SH * 0.95) };
+    var stageEl = video.parentElement;
+    if (!stageEl || !guide) return fallback;
+    var sr = stageEl.getBoundingClientRect();
+    var gr = guide.getBoundingClientRect();
+    if (!sr.width || !sr.height || !gr.width || !gr.height) return fallback;
+    var mx = gr.width * 0.03;
+    var my = gr.height * 0.03;
+    var x0 = Math.max(1, Math.floor((gr.left - sr.left - mx) / sr.width * SW));
+    var x1 = Math.min(SW - 1, Math.ceil((gr.right - sr.left + mx) / sr.width * SW));
+    var y0 = Math.max(1, Math.floor((gr.top - sr.top - my) / sr.height * SH));
+    var y1 = Math.min(SH - 1, Math.ceil((gr.bottom - sr.top + my) / sr.height * SH));
+    if (x1 - x0 < 40 || y1 - y0 < 24) return fallback;
+    return { x0: x0, x1: x1, y0: y0, y1: y1 };
+  }
+
   function tick() {
     if (!stream || busy || !waiting) return;
     if (video.readyState < 2 || !video.videoWidth) return;
-    sctx.drawImage(video, 0, 0, SW, SH);
+    if (!drawSmall()) return;
     var data;
     try {
       data = sctx.getImageData(0, 0, SW, SH).data;
@@ -344,13 +393,15 @@
       grey[i] = (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000;
     }
 
-    /* Look inside the guide frame: a card brighter than the desk with sharp
-     * printed detail. The checks follow the light, so a dim room still works,
-     * and hand shake is smoothed so small jitter does not stop the photo. */
-    var x0 = Math.round(SW * 0.10);
-    var x1 = Math.round(SW * 0.90);
-    var y0 = Math.round(SH * 0.10);
-    var y1 = Math.round(SH * 0.90);
+    /* Look inside the guide frame the member sees: a card brighter than the
+     * desk with sharp printed detail. The checks follow the light, so a dim
+     * room still works, and hand shake is smoothed so small jitter does not
+     * stop the photo. */
+    var region = guideRegion();
+    var x0 = region.x0;
+    var x1 = region.x1;
+    var y0 = region.y0;
+    var y1 = region.y1;
     var total = 0;
     var totalSq = 0;
     var cells = 0;
