@@ -131,7 +131,7 @@
   </div>
   {% endif %}
 
-  {% if store_products or store_error %}
+  {% if store_total or store_error %}
   <section class="shop-store" id="shopify-store">
     <div class="shop-store-head">
       <span class="hero-eyebrow">CG Store</span>
@@ -147,6 +147,9 @@
     <p class="alert-box warn">The CG Store checkout could not start. Try again.</p>
     {% endif %}
     {% if store_error %}<p class="alert-box warn">{{ store_error }}</p>{% endif %}
+    {% if q %}
+    <p class="shop-summary shop-store-summary">Showing <b>{{ store_products|length }}</b> of <b>{{ store_total }}</b> CG Store item{{ '' if store_total == 1 else 's' }} for this search.</p>
+    {% endif %}
     {% if store_products %}
     <div class="shop-grid">
       {% for product in store_products %}
@@ -185,6 +188,10 @@
         </div>
       </article>
       {% endfor %}
+    </div>
+    {% elif store_total %}
+    <div class="shop-empty">
+      <p>No CG Store items match these filters. <a href="/shopify">Reset the shop search</a>.</p>
     </div>
     {% endif %}
   </section>

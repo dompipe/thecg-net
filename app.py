@@ -2288,12 +2288,32 @@ def shop_page():
     items = _shop_filter(all_items, q, game, sort)
     pass_pay_url = ("/paypal/pass?next=shopify" if paypal.configured() else "/pay")
     store_products, store_error = _shopify_store_products()
+    store_total = len(store_products)
+    store_products = _shopify_store_search(store_products, q)
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS, game_options=_shop_game_options(all_items),
-                           store_products=store_products, store_error=store_error,
+                           store_products=store_products, store_total=store_total,
+                           store_error=store_error,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
+
+
+def _shopify_store_search(store_products: list, q: str) -> list:
+    """Shopify products that match every word of the shop search."""
+    words = [word for word in str(q or "").lower().split() if word]
+    if not words:
+        return store_products
+    out = []
+    for product in store_products:
+        parts = [product.get("title"), product.get("description"), product.get("price_text")]
+        for variant in product.get("variants") or []:
+            parts.append(variant.get("title"))
+            parts.append(variant.get("price_text"))
+        hay = " ".join(str(part or "") for part in parts).lower()
+        if all(word in hay for word in words):
+            out.append(product)
+    return out
 
 
 def _shopify_store_products() -> tuple[list, str]:

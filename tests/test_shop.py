@@ -502,6 +502,43 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("shop-store", html)
 
 
+    def test_shop_search_filters_shopify_store_products_too(self):
+        anon = self.client_for()
+        product = self._store_product()
+        other = dict(product, id="gid://shopify/Product/2",
+                     title="Booster Pack", handle="booster-pack",
+                     description="Ten cards.",
+                     variants=[{"id": "gid://shopify/ProductVariant/111",
+                                "number": "111", "title": "Single Pack",
+                                "available": True, "price": 14.25,
+                                "price_text": "$14.25"}],
+                     price=14.25, price_text="$14.25")
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product, other]):
+            html = anon.get("/shopify?q=frank").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("Framed Frank Thomas Jersey", section)
+            self.assertNotIn("Booster Pack", section)
+            self.assertIn("Showing <b>1</b> of <b>2</b> CG Store items", section)
+
+            html = anon.get("/shopify?q=lot+of+5").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("Framed Frank Thomas Jersey", section)
+            self.assertNotIn("Booster Pack", section)
+
+            html = anon.get("/shopify?q=zzzz").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertNotIn("Framed Frank Thomas Jersey", section)
+            self.assertIn("No CG Store items match these filters", section)
+
+            html = anon.get("/shopify").get_data(as_text=True)
+            section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+            self.assertIn("Framed Frank Thomas Jersey", section)
+            self.assertIn("Booster Pack", section)
+            self.assertNotIn("shop-store-summary", section)
+
     def test_shopify_store_images_are_downloaded_and_served_locally(self):
         url = "https://cdn.shopify.com/frank.jpg"
         other = "https://cdn.shopify.com/pack.png"
