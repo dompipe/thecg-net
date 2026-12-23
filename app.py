@@ -2306,7 +2306,7 @@ def shop_page():
 
 # Words that name the game of a Shopify product in its title or details.
 SHOPIFY_GAME_WORDS = (
-    ("magic", ("magic", "mtg", "planeswalker", "gathering")),
+    ("magic", ("magic the gathering", "magic", "mtg", "planeswalker")),
     ("onepiece", ("one piece", "onepiece", "opp")),
     ("pokemon", ("pokemon", "pkm", "pikachu", "charizard", "eevee", "eeveelutions",
                  "mew", "mewtwo", "jolteon", "vaporeon", "dragonite", "gengar",
@@ -2322,8 +2322,7 @@ SHOPIFY_GAME_WORDS = (
 def _shopify_product_game(product: dict) -> str:
     """Game key for a Shopify product, read from its words. Empty when unknown."""
     title = str((product or {}).get("title") or "")
-    parts = [title, product.get("description"), product.get("product_type"),
-             " ".join(product.get("tags") or [])]
+    parts = [title, product.get("product_type"), " ".join(product.get("tags") or [])]
     for variant in product.get("variants") or []:
         parts.append(variant.get("title"))
     text = " ".join(str(part or "") for part in parts).lower()
