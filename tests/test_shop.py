@@ -28,6 +28,9 @@ class ShopTest(unittest.TestCase):
         self._patch = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
         self._patch.start()
         self.addCleanup(self._patch.stop)
+        self._stock_patch = unittest.mock.patch.object(shopify_store, "_stock_denied_for", "")
+        self._stock_patch.start()
+        self.addCleanup(self._stock_patch.stop)
         self.alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice",
                       "picture": "https://example.com/a.png"}
         self.bob = {"id": "bob-id", "email": "bob@example.com", "name": "Bob",
@@ -400,7 +403,7 @@ class ShopTest(unittest.TestCase):
             "priceRange": {"minVariantPrice": {"amount": "14.25", "currencyCode": "USD"}},
             "variants": {"nodes": [
                 {"id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
-                 "availableForSale": True,
+                 "availableForSale": True, "quantityAvailable": 7,
                  "price": {"amount": "14.25", "currencyCode": "USD"}},
                 {"id": "gid://shopify/ProductVariant/222", "title": "Lot of 5",
                  "availableForSale": False,
@@ -417,7 +420,51 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(len(product["variants"]), 2)
         self.assertEqual(product["variants"][0]["number"], "111")
         self.assertEqual(product["variants"][0]["price_text"], "$14.25")
+        self.assertEqual(product["variants"][0]["quantity"], 7)
         self.assertFalse(product["variants"][1]["available"])
+        self.assertIsNone(product["variants"][1]["quantity"])
+
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        # A token without the stock scope falls back to the basic query and
+        # keeps working; the stock count is then None (unknown).
+        denied = shopify_store.ShopifyError(
+            "Access denied for quantityAvailable field. Required access: "
+            "`unauthenticated_read_product_inventory` access scope.")
+        empty = {"data": {"products": {"nodes": [node]}}}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           side_effect=[denied, empty]) as post:
+            rows = shopify_store.products()
+        self.assertEqual(post.call_count, 2)
+        self.assertIn("quantityAvailable", post.call_args_list[0][0][0]["query"])
+        self.assertNotIn("quantityAvailable", post.call_args_list[1][0][0]["query"])
+        self.assertEqual(rows[0]["variants"][0]["quantity"], 7)
+        # The refusal is remembered for this token, so the next call uses the
+        # basic query at once.
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value=empty) as post:
+            shopify_store.products()
+        self.assertEqual(post.call_count, 1)
+        self.assertNotIn("quantityAvailable", post.call_args[0][0]["query"])
+
+        # variant_stock reads one variant's stock and count.
+        stock_data = {"data": {"node": {
+            "id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
+            "availableForSale": True, "quantityAvailable": 7}}}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value=stock_data) as post:
+            stock = shopify_store.variant_stock("gid://shopify/ProductVariant/111")
+        self.assertEqual(stock["available"], True)
+        self.assertEqual(stock["quantity"], 7)
+        self.assertEqual(post.call_args[0][0]["variables"],
+                         {"id": "gid://shopify/ProductVariant/111"})
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value={"data": {"node": None}}):
+            self.assertIsNone(shopify_store.variant_stock(
+                "gid://shopify/ProductVariant/111"))
 
         env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
         with unittest.mock.patch.dict(os.environ, env), \
@@ -435,6 +482,13 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(url, "https://thecardgrader.myshopify.com/cart/c/abc")
         self.assertEqual(post.call_args[0][0]["variables"]["lines"],
                          [{"merchandiseId": "gid://shopify/ProductVariant/111", "quantity": 1}])
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post", return_value={"data": {"cartCreate": {
+                    "cart": {"checkoutUrl": "https://thecardgrader.myshopify.com/cart/c/abc"},
+                    "userErrors": []}}}) as post:
+            shopify_store.checkout_url("gid://shopify/ProductVariant/111", 25)
+        self.assertEqual(post.call_args[0][0]["variables"]["lines"],
+                         [{"merchandiseId": "gid://shopify/ProductVariant/111", "quantity": 25}])
         with self.assertRaises(shopify_store.ShopifyError):
             shopify_store.checkout_url("gid://shopify/Product/1")
 
@@ -484,17 +538,24 @@ class ShopTest(unittest.TestCase):
             self.assertNotIn("unlock the product links", section)
             res = bob.get("/cgstore/store/buy/nope")
             self.assertEqual(res.status_code, 404)
+            stock = {"id": "gid://shopify/ProductVariant/53682769297624",
+                     "title": "Default Title", "available": True, "quantity": None}
             with unittest.mock.patch.object(
-                    web.shopify_store, "checkout_url",
-                    return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
-                res = bob.get("/cgstore/store/buy/53682769297624")
+                    web.shopify_store, "variant_stock", return_value=stock), \
+                    unittest.mock.patch.object(
+                        web.shopify_store, "checkout_url",
+                        return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
+                res = bob.get("/cgstore/store/buy/53682769297624?qty=25")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"],
                              "https://thecardgrader.myshopify.com/cart/c/abc")
-            checkout.assert_called_once_with("gid://shopify/ProductVariant/53682769297624")
+            checkout.assert_called_once_with(
+                "gid://shopify/ProductVariant/53682769297624", 10)
             with unittest.mock.patch.object(
-                    web.shopify_store, "checkout_url",
-                    side_effect=shopify_store.ShopifyError("down")):
+                    web.shopify_store, "variant_stock", return_value=stock), \
+                    unittest.mock.patch.object(
+                        web.shopify_store, "checkout_url",
+                        side_effect=shopify_store.ShopifyError("down")):
                 res = bob.get("/cgstore/store/buy/53682769297624")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/cgstore?store=error#shopify-store")
@@ -509,6 +570,95 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("More items from the CG Store", html)
         self.assertNotIn("shop-store", html)
 
+
+    def test_shopify_store_stock_count_and_quantity_limit(self):
+        anon = self.client_for()
+        product = self._store_product()
+        product["variants"][0]["quantity"] = 5
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            html = anon.get("/cgstore").get_data(as_text=True)
+        section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("5 available", section)
+        self.assertIn("Sign in and join", section)
+
+        # With stock known and the pass paid, the member can pick 1 to 5.
+        sellers.mark_paid_key(self.bob_key)
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            html = bob.get("/cgstore").get_data(as_text=True)
+        section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
+        self.assertIn('action="/cgstore/store/buy/53682769297624"', section)
+        self.assertIn('name="qty"', section)
+        self.assertIn('max="5"', section)
+        # The sold-out variant stays sold out and has no quantity form.
+        self.assertNotIn('action="/cgstore/store/buy/53682769297625"', section)
+
+        # Buy with a count above the stock is cut to the stock count.
+        stock = {"id": "gid://shopify/ProductVariant/53682769297624",
+                 "title": "Default Title", "available": True, "quantity": 5}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=stock), \
+                unittest.mock.patch.object(
+                    web.shopify_store, "checkout_url",
+                    return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
+            res = bob.get("/cgstore/store/buy/53682769297624?qty=9")
+        self.assertEqual(res.status_code, 302)
+        checkout.assert_called_once_with(
+            "gid://shopify/ProductVariant/53682769297624", 5)
+
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=stock), \
+                unittest.mock.patch.object(
+                    web.shopify_store, "checkout_url",
+                    return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
+            bob.get("/cgstore/store/buy/53682769297624?qty=3")
+        checkout.assert_called_once_with(
+            "gid://shopify/ProductVariant/53682769297624", 3)
+
+        # A bad count becomes 1, and a zero count becomes 1 too.
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=stock), \
+                unittest.mock.patch.object(
+                    web.shopify_store, "checkout_url",
+                    return_value="https://thecardgrader.myshopify.com/cart/c/abc") as checkout:
+            bob.get("/cgstore/store/buy/53682769297624?qty=abc")
+            bob.get("/cgstore/store/buy/53682769297624?qty=0")
+        self.assertEqual([call[0][1] for call in checkout.call_args_list], [1, 1])
+
+        # A sold-out variant sends the buyer back to the shop with a note.
+        sold_out = dict(stock, available=False, quantity=0)
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=sold_out), \
+                unittest.mock.patch.object(web.shopify_store, "checkout_url") as checkout:
+            res = bob.get("/cgstore/store/buy/53682769297624?qty=2")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"],
+                         "/cgstore?store=soldout#shopify-store")
+        checkout.assert_not_called()
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            html = bob.get("/cgstore?store=soldout").get_data(as_text=True)
+        self.assertIn("That item is sold out", html)
+
+        # An unknown variant number gives the store error note.
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "variant_stock",
+                                           return_value=None), \
+                unittest.mock.patch.object(web.shopify_store, "checkout_url") as checkout:
+            res = bob.get("/cgstore/store/buy/53682769297624?qty=2")
+        self.assertEqual(res.headers["Location"],
+                         "/cgstore?store=error#shopify-store")
+        checkout.assert_not_called()
 
     def test_shop_search_filters_shopify_store_products_too(self):
         anon = self.client_for()

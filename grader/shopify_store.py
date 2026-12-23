@@ -34,6 +34,11 @@ IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 IMAGE_MAX_BYTES = 20 * 1024 * 1024
 IMAGE_TIMEOUT = 25
 IMAGE_HOST = "cdn.shopify.com"
+MAX_QUANTITY = 1000
+UNKNOWN_QUANTITY_MAX = 10
+
+# The token that already refused the stock count fields (missing scope).
+_stock_denied_for = ""
 
 
 class ShopifyError(Exception):
@@ -97,6 +102,31 @@ def _post(body: dict) -> dict:
     raise ShopifyError("Shopify rejected the store token.")
 
 
+def _stock_denied() -> bool:
+    """True when this token already refused the stock count fields."""
+    token = _token()
+    return bool(token) and _stock_denied_for == token
+
+
+def _mark_stock_denied() -> None:
+    global _stock_denied_for
+    _stock_denied_for = _token()
+
+
+def _stock_error(exc: Exception) -> bool:
+    """True when Shopify refused the stock count because of the token scope."""
+    text = str(exc).lower()
+    return ("quantityavailable" in text or "totalinventory" in text
+            or ("inventory" in text and "access denied" in text))
+
+
+def _quantity(value) -> int | None:
+    """A stock count from Shopify, or None when Shopify did not send one."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value >= 0 else None
+
+
 def _price(value) -> float | None:
     """A price from a Shopify MoneyV2, or None."""
     amount = value.get("amount") if isinstance(value, dict) else value
@@ -136,6 +166,7 @@ query StoreProducts($first: Int!) {
           id
           title
           availableForSale
+          quantityAvailable
           price { amount currencyCode }
         }
       }
@@ -143,6 +174,23 @@ query StoreProducts($first: Int!) {
   }
 }
 """
+
+PRODUCTS_QUERY_BASIC = PRODUCTS_QUERY.replace("          quantityAvailable\n", "")
+
+VARIANT_STOCK_QUERY = """
+query StoreVariantStock($id: ID!) {
+  node(id: $id) {
+    ... on ProductVariant {
+      id
+      title
+      availableForSale
+      quantityAvailable
+    }
+  }
+}
+"""
+
+VARIANT_STOCK_BASIC_QUERY = VARIANT_STOCK_QUERY.replace("      quantityAvailable\n", "")
 
 CART_CREATE_MUTATION = """
 mutation StoreCartCreate($lines: [CartLineInput!]) {
@@ -172,6 +220,7 @@ def _product(node: dict) -> dict | None:
             "number": variant_id.rsplit("/", 1)[-1],
             "title": str(row.get("title") or ""),
             "available": bool(row.get("availableForSale")),
+            "quantity": _quantity(row.get("quantityAvailable")),
             "price": price,
             "price_text": _price_text(price, money.get("currencyCode")),
         })
@@ -217,7 +266,16 @@ def products(limit: int = PRODUCT_LIMIT) -> list:
     """Products from the Shopify store, in store order."""
     if not configured():
         return []
-    data = _post({"query": PRODUCTS_QUERY, "variables": {"first": int(limit)}})
+    variables = {"first": int(limit)}
+    query = PRODUCTS_QUERY_BASIC if _stock_denied() else PRODUCTS_QUERY
+    try:
+        data = _post({"query": query, "variables": variables})
+    except ShopifyError as exc:
+        if query is PRODUCTS_QUERY and _stock_error(exc):
+            _mark_stock_denied()
+            data = _post({"query": PRODUCTS_QUERY_BASIC, "variables": variables})
+        else:
+            raise
     nodes = ((data.get("data") or {}).get("products") or {}).get("nodes") or []
     rows = []
     for node in nodes:
@@ -225,6 +283,33 @@ def products(limit: int = PRODUCT_LIMIT) -> list:
         if product and product["variants"]:
             rows.append(product)
     return rows
+
+
+def variant_stock(variant_id: str) -> dict | None:
+    """Stock of one variant, or None when Shopify does not know the variant."""
+    if not VARIANT_ID_RE.match(str(variant_id or "")):
+        raise ShopifyError("Unknown product.")
+    if not configured():
+        raise ShopifyError("The Shopify store is not set up.")
+    variables = {"id": variant_id}
+    query = VARIANT_STOCK_BASIC_QUERY if _stock_denied() else VARIANT_STOCK_QUERY
+    try:
+        data = _post({"query": query, "variables": variables})
+    except ShopifyError as exc:
+        if query is VARIANT_STOCK_QUERY and _stock_error(exc):
+            _mark_stock_denied()
+            data = _post({"query": VARIANT_STOCK_BASIC_QUERY, "variables": variables})
+        else:
+            raise
+    node = (data.get("data") or {}).get("node")
+    if not isinstance(node, dict):
+        return None
+    return {
+        "id": variant_id,
+        "title": str(node.get("title") or ""),
+        "available": bool(node.get("availableForSale")),
+        "quantity": _quantity(node.get("quantityAvailable")),
+    }
 
 
 def images_folder() -> Path:
@@ -323,7 +408,7 @@ def checkout_url(variant_id: str, quantity: int = 1) -> str:
         count = int(quantity)
     except (TypeError, ValueError):
         count = 1
-    count = min(max(count, 1), 10)
+    count = min(max(count, 1), MAX_QUANTITY)
     data = _post({
         "query": CART_CREATE_MUTATION,
         "variables": {"lines": [{"merchandiseId": variant_id, "quantity": count}]},

@@ -146,6 +146,9 @@
     {% if request.args.get('store') == 'error' and not store_error %}
     <p class="alert-box warn">The CG Store checkout could not start. Try again.</p>
     {% endif %}
+    {% if request.args.get('store') == 'soldout' %}
+    <p class="alert-box warn">That item is sold out. Pick another item or a smaller amount.</p>
+    {% endif %}
     {% if store_error %}<p class="alert-box warn">{{ store_error }}</p>{% endif %}
     {% if q or game or sort != 'featured' %}
     <p class="shop-summary shop-store-summary">Showing <b>{{ store_products|length }}</b> of <b>{{ store_total }}</b> CG Store item{{ '' if store_total == 1 else 's' }} with these filters.</p>
@@ -173,9 +176,20 @@
               <span class="shop-store-variant-name">{{ variant.title }}</span>
               {% endif %}
               <span class="shop-store-variant-price">{{ variant.price_text }}</span>
+              {% if variant.get('quantity') is not none %}
+              <span class="shop-store-variant-stock">{{ variant.get('quantity') }} available</span>
+              {% endif %}
               {% if variant.available %}
                 {% if member and paid %}
-                <a class="btn primary btn-sm shop-store-buy" href="/cgstore/store/buy/{{ variant.number }}">Buy</a>
+                  {% if variant.get('quantity') is not none and variant.get('quantity') > 1 %}
+                  <form class="shop-store-buy-form" method="get" action="/cgstore/store/buy/{{ variant.number }}">
+                    <label class="tiny" for="qty-{{ variant.number }}">Qty</label>
+                    <input id="qty-{{ variant.number }}" name="qty" type="number" min="1" max="{{ variant.quantity }}" value="1" inputmode="numeric" required>
+                    <button class="btn primary btn-sm shop-store-buy" type="submit">Buy</button>
+                  </form>
+                  {% else %}
+                  <a class="btn primary btn-sm shop-store-buy" href="/cgstore/store/buy/{{ variant.number }}">Buy</a>
+                  {% endif %}
                 {% else %}
                 <span class="shop-store-locked">Locked until the pass is paid</span>
                 {% endif %}

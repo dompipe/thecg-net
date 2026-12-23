@@ -2403,6 +2403,15 @@ def shopify_store_buy_old(variant_number):
     return _cgstore_old_path("/cgstore/store/buy/" + str(variant_number or ""))
 
 
+def _shop_quantity(value) -> int:
+    """Buy count from a query value: at least 1, at most MAX_QUANTITY."""
+    try:
+        count = int(str(value or "").strip())
+    except (TypeError, ValueError):
+        count = 1
+    return min(max(count, 1), shopify_store.MAX_QUANTITY)
+
+
 @app.get("/cgstore/store/buy/<variant_number>")
 def shopify_store_buy(variant_number):
     """Start a Shopify checkout for one variant of an external store product."""
@@ -2416,8 +2425,19 @@ def shopify_store_buy(variant_number):
     number = str(variant_number or "")
     if not number.isdigit() or len(number) > 20:
         abort(404)
+    variant_id = "gid://shopify/ProductVariant/" + number
+    count = _shop_quantity(request.args.get("qty"))
     try:
-        url = shopify_store.checkout_url("gid://shopify/ProductVariant/" + number)
+        stock = shopify_store.variant_stock(variant_id)
+        if stock is None:
+            raise shopify_store.ShopifyError("Unknown product.")
+        if not stock["available"] or stock["quantity"] == 0:
+            return redirect("/cgstore?store=soldout#shopify-store")
+        if stock["quantity"] is None:
+            count = min(count, shopify_store.UNKNOWN_QUANTITY_MAX)
+        else:
+            count = min(count, stock["quantity"])
+        url = shopify_store.checkout_url(variant_id, count)
     except shopify_store.ShopifyError as exc:
         app.logger.warning("Shopify checkout failed: %s", exc)
         return redirect("/cgstore?store=error#shopify-store")
