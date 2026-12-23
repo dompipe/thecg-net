@@ -93,7 +93,7 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("alice@example.com", html)
         # The external Shopify shop link and buy controls are for members only.
         self.assertNotIn("https://thecardgrader.myshopify.com/", html)
-        self.assertNotIn("Our Shopify store", html)
+        self.assertNotIn("shop-store-link", html)
 
         # A signed-in member without the $15 pass sees the cards and prices, but
         # no buy controls: only a pass note and the pass link.
@@ -110,14 +110,14 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("shop-member-note", bob_html)
         self.assertNotIn("to add cards to your cart and pay", bob_html)
         self.assertNotIn("https://thecardgrader.myshopify.com/", bob_html)
-        self.assertNotIn("Our Shopify store", bob_html)
+        self.assertNotIn("shop-store-link", bob_html)
 
         # After the $15 month pass is paid, the member gets the buy controls and
         # the store link.
         sellers.mark_paid_key(self.bob_key)
         bob_html = bob.get("/shopify").get_data(as_text=True)
         for text in ("Add to cart", "data-add-cart", 'data-price="125.50"',
-                     "https://thecardgrader.myshopify.com/", "Our Shopify store"):
+                     "https://thecardgrader.myshopify.com/", "CG Store &#8599;"):
             self.assertIn(text, bob_html)
         self.assertNotIn("shop-pass-note", bob_html)
 
@@ -433,7 +433,7 @@ class ShopTest(unittest.TestCase):
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[self._store_product()]):
             html = anon.get("/shopify").get_data(as_text=True)
-            self.assertIn("More items from our Shopify store", html)
+            self.assertIn("More items from the CG Store", html)
             self.assertIn("Framed Frank Thomas Jersey", html)
             self.assertIn("$305.00", html)
             self.assertIn("https://cdn.shopify.com/frank.jpg", html)
@@ -495,7 +495,7 @@ class ShopTest(unittest.TestCase):
                 unittest.mock.patch.object(web.shopify_store, "products") as products:
             html = anon.get("/shopify").get_data(as_text=True)
         products.assert_not_called()
-        self.assertNotIn("More items from our Shopify store", html)
+        self.assertNotIn("More items from the CG Store", html)
         self.assertNotIn("shop-store", html)
 
 

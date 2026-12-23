@@ -146,10 +146,10 @@ Pages return HTML. API routes return JSON unless noted:
   checkout page. With card payments active, PayPal Wallet pays through
   `/pay/card/<owner key>/<card id>`. While card payments are off, a paid member
   sees the seller's PayPal email, link and QR code for a direct PayPal Goods and
-  Services payment. Paid members see the "Our Shopify store" link to the
+  Services payment. Paid members see the "CG Store" link to the
   external Shopify shop at https://thecardgrader.myshopify.com/; that external
   shop needs its own access settings to block non-members. The same page also
-  shows the products of that external Shopify store below the card shop, read
+  shows the products of the CG Store below the card shop, read
   with the Shopify Storefront API (`grader/shopify_store.py`) when
   `SHOPIFY_STOREFRONT_TOKEN` is set.   Every visitor sees the products, prices
   and pictures. All store links stay off until the account has joined and has

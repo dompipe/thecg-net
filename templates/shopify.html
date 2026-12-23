@@ -35,7 +35,7 @@
     <div class="shop-hero-side">
       {{ cart_button() }}
       {% if member and paid %}
-      <a class="btn ghost shop-store-link" href="{{ shopify_store_url }}" target="_blank" rel="noopener">Our Shopify store &#8599;</a>
+      <a class="btn ghost shop-store-link" href="{{ shopify_store_url }}" target="_blank" rel="noopener">CG Store &#8599;</a>
       {% endif %}
     </div>
   </section>
@@ -137,9 +137,9 @@
   {% if store_products or store_error %}
   <section class="shop-store" id="shopify-store">
     <div class="shop-store-head">
-      <span class="hero-eyebrow">Shopify store</span>
-      <h2>More items from our Shopify store</h2>
-      <p>These items come from our own Shopify store. Checkout opens on Shopify,
+      <span class="hero-eyebrow">CG Store</span>
+      <h2>More items from the CG Store</h2>
+      <p>These items come from our own CG Store. Checkout opens on Shopify,
          where you can pay with Shop Pay. To buy here, sign in, join and pay the
          ${{ grading_pass_price }} a month pass. Links stay off until the pass is active.</p>
       {% if not (member and paid) %}
@@ -175,7 +175,7 @@
         </div>
         {% endif %}
         <div class="shop-card-body">
-          <span class="shop-game">Shopify store</span>
+          <span class="shop-game">CG Store</span>
           <h3 class="shop-card-title">{% if member and paid %}<a href="{{ product.url }}" target="_blank" rel="noopener">{{ product.title }}</a>{% else %}{{ product.title }}{% endif %}</h3>
           {% if product.description %}<p class="shop-store-desc">{{ product.description|truncate(120) }}</p>{% endif %}
           <div class="shop-store-variants">

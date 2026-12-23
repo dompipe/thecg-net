@@ -2290,7 +2290,7 @@ def _shopify_store_products() -> tuple[list, str]:
         return shopify_store.products(), ""
     except shopify_store.ShopifyError as exc:
         app.logger.warning("Shopify store products failed: %s", exc)
-        return [], "The Shopify store is not available right now. Try again soon."
+        return [], "The CG Store is not available right now. Try again soon."
 
 
 @app.get("/shopify/img/<filename>")
