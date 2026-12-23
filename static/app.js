@@ -5878,6 +5878,27 @@
 
   let stream = null;
   let cameraBusy = false;
+
+  /* The camera modal finds the card by its four corners in each preview
+   * frame, checks that the whole card is in the frame, large enough and
+   * sharp, and takes the photo by itself when the card stays clear and still. */
+  const CAM_GUIDE = {
+    far: 0.22,        // the card must cover at least this share of the picture
+    aspectMin: 0.56,  // short side / long side of the card (a card is 0.716)
+    aspectMax: 0.86,
+    skewMax: 0.35,    // opposite sides may differ by this share at most
+    focusMin: 32,     // sharp printed detail inside the card (blur check)
+    stillMax: 5,      // mean grey change between frames (shake check)
+    blobMin: 0.08,    // the bright card share of the picture
+    marginMin: 2,     // small pixels between a card corner and the frame edge
+    holdMs: 900,      // clear and still this long, then the photo is taken
+    stepMs: 220       // time between two guide checks
+  };
+  let camGuideTimer = null;
+  let camGuidePrev = null;
+  let camGuideHeld = 0;
+  let camGuideCanvas = null;
+  let camGuideCtx = null;
   let lastFocusEl = null;
   // A phone's own still can be slow, and a build that never settles its promise
   // would leave Capture looking dead: the preview frame is always there, so the
@@ -5893,6 +5914,244 @@
     if (!el) return;
     el.className = "cam-status" + (tone ? " " + tone : "");
     el.textContent = text || "";
+  }
+
+  function stopCamGuide() {
+    if (camGuideTimer) {
+      clearInterval(camGuideTimer);
+      camGuideTimer = null;
+    }
+    camGuidePrev = null;
+    camGuideHeld = 0;
+    drawCamQuad(null, false);
+    const frame = document.querySelector(".cam-frame");
+    if (frame) frame.classList.remove("ready");
+  }
+
+  function startCamGuide() {
+    stopCamGuide();
+    camGuideTimer = setInterval(camGuideTick, CAM_GUIDE.stepMs);
+  }
+
+  // Map one small-frame point to a pixel of the overlay canvas
+  // (the preview video is drawn with object-fit: contain).
+  function camQuadToOverlay(quad, sw, sh) {
+    const video = $("#video");
+    const el = $("#cam-quad");
+    if (!video || !el || !video.videoWidth || !video.videoHeight) return null;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const scale = Math.min(rect.width / vw, rect.height / vh);
+    const offX = (rect.width - vw * scale) / 2;
+    const offY = (rect.height - vh * scale) / 2;
+    return quad.map(([x, y]) => [offX + (x / sw) * vw * scale, offY + (y / sh) * vh * scale]);
+  }
+
+  function drawCamQuad(points, ready) {
+    const el = $("#cam-quad");
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (el.width !== w || el.height !== h) {
+      el.width = w;
+      el.height = h;
+    }
+    const g = el.getContext("2d");
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, rect.width, rect.height);
+    if (!points) return;
+    g.beginPath();
+    points.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
+    g.closePath();
+    g.lineWidth = ready ? 3 : 2;
+    g.strokeStyle = ready ? "#34d399" : "#38bdf8";
+    g.stroke();
+    if (ready) {
+      g.fillStyle = "rgba(52, 211, 153, 0.12)";
+      g.fill();
+    }
+    g.fillStyle = ready ? "#34d399" : "#38bdf8";
+    for (const [x, y] of points) {
+      g.beginPath();
+      g.arc(x, y, ready ? 6 : 5, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  function camGuideGrey(video, sw, sh) {
+    if (!camGuideCanvas) {
+      camGuideCanvas = document.createElement("canvas");
+      camGuideCtx = camGuideCanvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (camGuideCanvas.width !== sw || camGuideCanvas.height !== sh) {
+      camGuideCanvas.width = sw;
+      camGuideCanvas.height = sh;
+    }
+    camGuideCtx.drawImage(video, 0, 0, sw, sh);
+    const data = camGuideCtx.getImageData(0, 0, sw, sh).data;
+    const grey = new Uint8Array(sw * sh);
+    for (let i = 0; i < grey.length; i++) {
+      const p = i * 4;
+      grey[i] = (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000;
+    }
+    return grey;
+  }
+
+  function camGuideTick() {
+    if (cameraBusy) return;
+    const modal = $("#modal");
+    const video = $("#video");
+    if (!modal || modal.hidden || !stream || !video || video.readyState < 2 || !video.videoWidth) return;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    let sw, sh;
+    if (vw >= vh) { sw = 176; sh = Math.max(24, Math.round(vh * 176 / vw)); }
+    else { sh = 176; sw = Math.max(24, Math.round(vw * 176 / vh)); }
+    const grey = camGuideGrey(video, sw, sh);
+
+    // How much the picture changed since the last check (shake check).
+    let motion = 999;
+    if (camGuidePrev && camGuidePrev.length === grey.length) {
+      let sum = 0;
+      for (let i = 0; i < grey.length; i += 2) sum += Math.abs(grey[i] - camGuidePrev[i]);
+      motion = sum / (grey.length / 2);
+    }
+    camGuidePrev = grey;
+
+    // Bright card against the darker desk: Otsu threshold and the biggest patch.
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < grey.length; i++) hist[grey[i]]++;
+    const total = grey.length;
+    let sumAll = 0;
+    for (let t = 0; t < 256; t++) sumAll += t * hist[t];
+    let wB = 0, sumB = 0, bestT = 128, bestVar = -1;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (!wB) continue;
+      const wF = total - wB;
+      if (!wF) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB;
+      const mF = (sumAll - sumB) / wF;
+      const v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > bestVar) { bestVar = v; bestT = t; }
+    }
+    const mask = new Uint8Array(total);
+    for (let i = 0; i < total; i++) mask[i] = grey[i] > bestT ? 1 : 0;
+    const seen = new Uint8Array(total);
+    const stack = new Int32Array(total);
+    let best = null;
+    for (let start = 0; start < total; start++) {
+      if (!mask[start] || seen[start]) continue;
+      let top = 0;
+      stack[top++] = start;
+      seen[start] = 1;
+      let count = 0;
+      let minSum = 1e9, maxSum = -1e9, minDiff = 1e9, maxDiff = -1e9;
+      let tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0];
+      while (top) {
+        const idx = stack[--top];
+        const x = idx % sw;
+        const y = (idx - x) / sw;
+        count++;
+        const s = x + y;
+        const d = x - y;
+        if (s < minSum) { minSum = s; tl = [x, y]; }
+        if (s > maxSum) { maxSum = s; br = [x, y]; }
+        if (d > maxDiff) { maxDiff = d; tr = [x, y]; }
+        if (d < minDiff) { minDiff = d; bl = [x, y]; }
+        if (x > 0 && mask[idx - 1] && !seen[idx - 1]) { seen[idx - 1] = 1; stack[top++] = idx - 1; }
+        if (x < sw - 1 && mask[idx + 1] && !seen[idx + 1]) { seen[idx + 1] = 1; stack[top++] = idx + 1; }
+        if (y > 0 && mask[idx - sw] && !seen[idx - sw]) { seen[idx - sw] = 1; stack[top++] = idx - sw; }
+        if (y < sh - 1 && mask[idx + sw] && !seen[idx + sw]) { seen[idx + sw] = 1; stack[top++] = idx + sw; }
+      }
+      if (!best || count > best.count) best = { count, quad: [tl, tr, br, bl] };
+    }
+
+    let problem = "";
+    let points = null;
+    if (!best || best.count > total * 0.97) {
+      problem = "Show the whole card inside the frame.";
+    } else if (best.count < total * CAM_GUIDE.blobMin) {
+      problem = "Move closer: the card is too small in the frame.";
+    } else {
+      const q = best.quad;
+      const dist = (p, r) => Math.hypot(p[0] - r[0], p[1] - r[1]);
+      const topSide = dist(q[0], q[1]);
+      const rightSide = dist(q[1], q[2]);
+      const bottomSide = dist(q[2], q[3]);
+      const leftSide = dist(q[3], q[0]);
+      const wSide = (topSide + bottomSide) / 2;
+      const hSide = (leftSide + rightSide) / 2;
+      const ratio = Math.min(wSide, hSide) / Math.max(wSide, hSide, 1);
+      const skew = Math.max(
+        Math.abs(topSide - bottomSide) / Math.max(topSide, bottomSide, 1),
+        Math.abs(leftSide - rightSide) / Math.max(leftSide, rightSide, 1));
+      const area = 0.5 * Math.abs(
+        q[0][0] * q[1][1] - q[1][0] * q[0][1] +
+        q[1][0] * q[2][1] - q[2][0] * q[1][1] +
+        q[2][0] * q[3][1] - q[3][0] * q[2][1] +
+        q[3][0] * q[0][1] - q[0][0] * q[3][1]);
+      const areaFrac = area / total;
+      const margin = Math.min(...q.map(([x, y]) => Math.min(x, y, sw - 1 - x, sh - 1 - y)));
+      // Sharpness of the printed detail inside the card box.
+      let x0 = sw, x1 = 0, y0 = sh, y1 = 0;
+      for (const [x, y] of q) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+      let lap = 0;
+      let lapN = 0;
+      for (let y = Math.max(1, y0); y <= Math.min(sh - 2, y1); y++) {
+        for (let x = Math.max(1, x0); x <= Math.min(sw - 2, x1); x++) {
+          const c = y * sw + x;
+          lap += Math.abs(4 * grey[c] - grey[c - sw] - grey[c + sw] - grey[c - 1] - grey[c + 1]);
+          lapN++;
+        }
+      }
+      const focus = lapN ? lap / lapN : 0;
+      points = camQuadToOverlay(q, sw, sh);
+      if (margin < CAM_GUIDE.marginMin) {
+        problem = "Show the whole card: move back until all four corners are inside the frame.";
+      } else if (areaFrac < CAM_GUIDE.far) {
+        problem = "Move closer: the card is too small in the frame.";
+      } else if (ratio < CAM_GUIDE.aspectMin || ratio > CAM_GUIDE.aspectMax || skew > CAM_GUIDE.skewMax) {
+        problem = "Hold the card flat and straight, with all four corners in view.";
+      } else if (focus < CAM_GUIDE.focusMin) {
+        problem = "Steady the card and keep it sharp: the picture is blurry.";
+      } else if (motion > CAM_GUIDE.stillMax) {
+        problem = "Hold still.";
+      }
+    }
+
+    const frame = document.querySelector(".cam-frame");
+    if (!problem && points) {
+      if (!camGuideHeld) camGuideHeld = Date.now();
+      const held = Date.now() - camGuideHeld;
+      drawCamQuad(points, true);
+      if (frame) frame.classList.add("ready");
+      camStatus(held >= CAM_GUIDE.holdMs
+        ? "Taking the photo…"
+        : "Card is clear. Hold still: the photo is taken by itself, or press Capture.", "live");
+      if (held >= CAM_GUIDE.holdMs) {
+        camGuideHeld = 0;
+        stopCamGuide();
+        shoot();
+      }
+    } else {
+      camGuideHeld = 0;
+      drawCamQuad(points, false);
+      if (frame) frame.classList.remove("ready");
+      camStatus(problem || "Show the whole card inside the frame.");
+    }
   }
 
   function cameraErrorMessage(error) {
@@ -6163,7 +6422,9 @@
         closeCamera();
         return;
       }
+      startCamGuide();
     } catch (e) {
+      stopCamGuide();
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
         stream = null;
@@ -6175,6 +6436,7 @@
   }
 
   function closeCamera() {
+    stopCamGuide();
     if (quotaClock.nativeStop) quotaClock.nativeStop();
     endCameraUse();
     const modal = $("#modal");
@@ -6222,6 +6484,7 @@
 
   async function shoot() {
     if (cameraBusy) return;
+    stopCamGuide();
     cameraBusy = true;
     const button = $("#btn-shoot");
     button.disabled = true;
@@ -6244,7 +6507,10 @@
       cameraBusy = false;
       button.disabled = false;
     }
-    if (!photo) return;
+    if (!photo) {
+      if (stream) startCamGuide();
+      return;
+    }
     closeCamera();
     // A camera capture is always sent as its own bytes. The server still keeps
     // one copy of a picture by its hash, but an earlier kept file must never
@@ -6353,8 +6619,10 @@
     $("#btn-close").addEventListener("click", closeCamera);
     $("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") closeCamera(); });
     $("#cam-device").addEventListener("change", async (ev) => {
+      stopCamGuide();
       try {
         await startCameraStream(ev.target.value);
+        startCamGuide();
       } catch (e) {
         camStatus(cameraErrorMessage(e), "bad");
       }
