@@ -5544,7 +5544,6 @@
     state.saveBusy = true;
     syncSaveButtons();
     try {
-      let last = null;
       for (const side of sides) {
         const res = await fetch("/api/list", {
           method: "POST",
@@ -5560,15 +5559,10 @@
           toast((out && out.error) || "The card could not be saved.");
           return;
         }
-        last = out;
       }
       const both = sides.length > 1;
       toast(window.USER ? (both ? "Saved both sides to My list." : "Saved to My list.")
         : "Saved. Your cards and photos are kept until you join and pay.", "info");
-      const headerLink = $("#btn-my-list");
-      if (headerLink && last && Array.isArray(last.cards)) {
-        headerLink.textContent = `My list (${last.cards.length})`;
-      }
     } catch (_) {
       toast("The card could not be saved.");
     } finally {

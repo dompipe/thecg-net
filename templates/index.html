@@ -87,11 +87,6 @@
   <div class="toolbar toolbar-account" role="group" aria-label="Account and saving">
     <span class="quota-chip" id="quota-chip" title="Free cards left today"></span>
     <button class="btn primary btn-sm" id="btn-save-top" type="button" hidden title="Save the graded sides to your list">Save to my list</button>
-    {% if user %}
-    <a class="btn subtle btn-sm" id="btn-trade" href="/trade" title="Cards, chat, buying and selling">Trade</a>
-    <a class="btn subtle btn-sm" id="btn-my-list" href="/list" title="Your saved cards">My list{% if list_count %} ({{ list_count }}){% endif %}</a>
-    <a class="btn ghost btn-sm" id="btn-sign-out" href="/logout" title="{{ user.email }}">Sign out</a>
-    {% endif %}
     <button class="icon-btn" id="btn-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   </div>
 </header>
