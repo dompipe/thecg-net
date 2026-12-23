@@ -56,6 +56,11 @@
   var frontGrey = null;     // small grey picture of the front photo
   var armed = true;         // the back waits for the picture to change
   var scanSeq = 0;          // the front photo number; older scan answers are dropped
+  var motionAvg = 0;        // smoothed frame-to-frame change (hand shake)
+  var lastGoodAt = 0;       // last clear frame time, for a short grace period
+  var HOLD_SECONDS = 1.0;   // clear and still this long, then the photo is taken
+  var MOTION_LIMIT = 22;    // smoothed motion a shaky hand can still make
+  var GRACE_MS = 650;       // a short jitter or dark frame does not reset the hold
   var small = document.createElement("canvas");
   small.width = SW;
   small.height = SH;
@@ -114,6 +119,8 @@
     video.srcObject = null;
     waiting = false;
     busy = false;
+    motionAvg = 0;
+    lastGoodAt = 0;
     syncButtons();
     ready(false);
     setProgress(0);
@@ -269,6 +276,8 @@
     ready(false);
     setProgress(0);
     heldSince = 0;
+    motionAvg = 0;
+    lastGoodAt = 0;
     syncButtons();
     var w = video.videoWidth;
     var h = video.videoHeight;
@@ -328,8 +337,87 @@
       grey[i] = (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000;
     }
 
+    /* Look inside the guide frame: a card brighter than the desk with sharp
+     * printed detail. The checks follow the light, so a dim room still works,
+     * and hand shake is smoothed so small jitter does not stop the photo. */
+    var x0 = Math.round(SW * 0.10);
+    var x1 = Math.round(SW * 0.90);
+    var y0 = Math.round(SH * 0.10);
+    var y1 = Math.round(SH * 0.90);
+    var total = 0;
+    var totalSq = 0;
+    var cells = 0;
+    var hist = new Uint32Array(256);
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var g = grey[y * SW + x];
+        total += g;
+        totalSq += g * g;
+        cells += 1;
+        hist[Math.round(g)]++;
+      }
+    }
+    var mean = total / cells;
+    var variance = totalSq / cells - mean * mean;
+    var contrast = variance > 0 ? Math.sqrt(variance) : 0;
+
+    /* Otsu split inside the guide frame separates the card from the desk. */
+    var sumAll = 0;
+    for (var t = 0; t < 256; t++) sumAll += t * hist[t];
+    var wB = 0;
+    var sumB = 0;
+    var split = 128;
+    var bestVar = -1;
+    for (var t2 = 0; t2 < 256; t2++) {
+      wB += hist[t2];
+      if (!wB) continue;
+      var wF = cells - wB;
+      if (!wF) break;
+      sumB += t2 * hist[t2];
+      var mB = sumB / wB;
+      var mF = (sumAll - sumB) / wF;
+      var v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > bestVar) { bestVar = v; split = t2; }
+    }
+
+    var bright = 0;
+    var brightSum = 0;
+    var darkSum = 0;
+    var darkCount = 0;
+    var edges = 0;
+    var lap = 0;
+    var diff = 0;
+    var diffCount = 0;
+    var edgeLimit = Math.max(20, 0.8 * contrast);
+    for (var y2 = y0; y2 < y1; y2++) {
+      for (var x2 = x0; x2 < x1; x2++) {
+        var c = y2 * SW + x2;
+        var g2 = grey[c];
+        if (g2 > split) { bright += 1; brightSum += g2; }
+        else { darkSum += g2; darkCount += 1; }
+        var dx = Math.abs(grey[c + 1] - grey[c - 1]);
+        var dy = Math.abs(grey[c + SW] - grey[c - SW]);
+        if (dx + dy > edgeLimit) edges += 1;
+        lap += Math.abs(4 * g2 - grey[c - SW] - grey[c + SW] - grey[c - 1] - grey[c + 1]);
+        if (prevGrey) {
+          diff += Math.abs(g2 - prevGrey[c]);
+          diffCount += 1;
+        }
+      }
+    }
+    var brightShare = bright / cells;
+    var cardMean = bright ? brightSum / bright : 0;
+    var deskMean = darkCount ? darkSum / darkCount : 0;
+    var edgeRate = edges / cells;
+    var focus = lap / cells;
+    var sharp = focus / (contrast + 1);
+    var motion = diffCount ? diff / diffCount : 0;
+    motionAvg = motionAvg ? motionAvg * 0.55 + motion * 0.45 : motion;
+    prevGrey = grey;
+
     if (stage === "back" && !armed) {
-      /* The license must be turned over: wait until the picture changes. */
+      /* The license must be turned over: wait until the picture changes.
+       * The limit follows the light, so a dim room still sees the turn. */
       if (frontGrey) {
         var change = 0;
         var changed = 0;
@@ -337,7 +425,7 @@
           change += Math.abs(grey[k] - frontGrey[k]);
           changed += 1;
         }
-        if (changed && change / changed > 18) {
+        if (changed && change / changed > Math.max(8, contrast * 0.25)) {
           armed = true;
           say("Back in view. Hold still.");
         }
@@ -345,67 +433,33 @@
       if (!armed) return;
     }
 
-    /* Look inside the guide frame: a light card with sharp printed detail. */
-    var x0 = Math.round(SW * 0.10);
-    var x1 = Math.round(SW * 0.90);
-    var y0 = Math.round(SH * 0.10);
-    var y1 = Math.round(SH * 0.90);
-    var total = 0;
-    var totalSq = 0;
-    var bright = 0;
-    var over = 0;
-    var edges = 0;
-    var lap = 0;
-    var cells = 0;
-    var diff = 0;
-    var diffCount = 0;
-    for (var y = y0; y < y1; y++) {
-      for (var x = x0; x < x1; x++) {
-        var c = y * SW + x;
-        var g = grey[c];
-        total += g;
-        totalSq += g * g;
-        if (g >= 150) bright += 1;
-        if (g > 248) over += 1;
-        var gx = Math.abs(grey[c + 1] - grey[c - 1]);
-        var gy = Math.abs(grey[c + SW] - grey[c - SW]);
-        if (gx + gy > 60) edges += 1;
-        lap += Math.abs(4 * g - grey[c - SW] - grey[c + SW] - grey[c - 1] - grey[c + 1]);
-        cells += 1;
-        if (prevGrey) {
-          diff += Math.abs(g - prevGrey[c]);
-          diffCount += 1;
-        }
-      }
-    }
-    var mean = total / cells;
-    var variance = totalSq / cells - mean * mean;
-    var contrast = variance > 0 ? Math.sqrt(variance) : 0;
-    var brightFrac = bright / cells;
-    var overFrac = over / cells;
-    var edgeRate = edges / cells;
-    var focus = lap / cells;
-    var motion = diffCount ? diff / diffCount : 0;
-    prevGrey = grey;
-
-    /* Clear means: a light card in the frame, printed detail that is sharp,
-     * not washed out, and the picture not moving. */
-    var good = mean >= 65 && mean <= 245 &&
-      brightFrac >= 0.20 && overFrac <= 0.92 &&
-      contrast >= 20 && edgeRate >= 0.09 && focus >= 18 &&
-      motion < 7;
+    /* Clear means: a card brighter than the desk, with printed detail that is
+     * sharp for the light in the room, and a picture that holds still. */
+    var good = mean >= 18 && mean <= 245 &&
+      contrast >= 12 &&
+      brightShare >= 0.22 && brightShare <= 0.92 &&
+      cardMean >= 34 && (cardMean - deskMean) >= 14 &&
+      edgeRate >= 0.09 && sharp >= 0.14 &&
+      motionAvg < MOTION_LIMIT;
     var now = Date.now();
     if (good) {
       if (!heldSince) heldSince = now;
+      lastGoodAt = now;
       var held = (now - heldSince) / 1000;
       ready(true);
-      setProgress(Math.min(1, held / 1.0));
-      if (held >= 1.0) {
+      setProgress(Math.min(1, held / HOLD_SECONDS));
+      if (held >= HOLD_SECONDS) {
         heldSince = 0;
+        lastGoodAt = 0;
         take();
       }
+    } else if (heldSince && now - lastGoodAt <= GRACE_MS) {
+      /* A short jitter or one dark frame does not throw the hold away. */
+      var kept = (lastGoodAt - heldSince) / 1000;
+      setProgress(Math.min(1, kept / HOLD_SECONDS));
     } else {
       heldSince = 0;
+      lastGoodAt = 0;
       ready(false);
       setProgress(0);
     }
@@ -415,6 +469,8 @@
     if (!stream || busy || stage === "reading" || stage === "done") return;
     waiting = true;
     heldSince = 0;
+    motionAvg = 0;
+    lastGoodAt = 0;
     prevGrey = null;
     armed = stage === "back" ? !frontGrey : true;
     ready(false);
@@ -444,6 +500,8 @@
       if (playing && playing.catch) playing.catch(function () {});
       waiting = true;
       heldSince = 0;
+      motionAvg = 0;
+      lastGoodAt = 0;
       prevGrey = null;
       armed = stage === "back" ? !frontGrey : true;
       ready(false);
