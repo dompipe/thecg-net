@@ -16,9 +16,8 @@
   <div class="page-hero">
     <span class="hero-eyebrow">Identity check</span>
     <h1>Verify your ID and address</h1>
-    <p>Use Persona to check your government ID and a selfie. If you prefer, send
-       your license front and back for manual review instead. The site keeps manual
-       license pictures private: only you and the site owner can see them.</p>
+    <p>Send your license front and back for manual review. The site keeps license
+       pictures private: only you and the site owner can see them.</p>
   </div>
 
   {% if sent %}
@@ -27,44 +26,6 @@
   {% if error %}
   <p class="alert-box warn">{{ error }}</p>
   {% endif %}
-  {% if persona_error %}
-  <p class="alert-box warn">{{ persona_error }}</p>
-  {% endif %}
-  {% if persona_return and persona_check.status == 'pending' %}
-  <p class="alert-box">Persona sent you back. Your result can take a moment to arrive.</p>
-  {% endif %}
-
-  <section class="panel persona-panel">
-    <div class="panel-head">
-      <h2>ID and selfie check with Persona</h2>
-      {% if persona_check.status == 'verified' %}<span class="tag green">Verified</span>
-      {% elif persona_check.status == 'rejected' %}<span class="tag amber">Not verified</span>
-      {% elif persona_check.status == 'pending' %}<span class="tag">Waiting for Persona</span>{% endif %}
-    </div>
-    <p>Persona checks your government ID (front and back, such as your driver license)
-       and takes a selfie to match your face. Persona does the check and sends the result
-       here. The site keeps only the result, not your ID or selfie pictures.</p>
-    {% if persona_check.status == 'verified' %}
-    <p><span class="tag green">Verified with Persona</span> Your ID and selfie matched{% if persona_check.updated_at %} on {{ persona_check.updated_at[:10] }}{% endif %}.</p>
-    {% elif persona_check.status == 'pending' %}
-    <p><span class="tag">Waiting for Persona</span> Finish the Persona check. The result updates here.</p>
-    {% elif persona_check.status == 'rejected' %}
-    <p><span class="tag amber">Not verified</span> Persona could not verify your ID and selfie{% if persona_check.note %}: {{ persona_check.note }}{% endif %}.</p>
-    {% else %}
-    <p class="tiny">No Persona check started yet.</p>
-    {% endif %}
-    {% if persona_ready %}
-    <form method="post" action="/verify/persona/start">
-      <button class="btn primary btn-sm" type="submit">{% if persona_check.status == 'verified' %}Run Persona check again{% else %}Open Persona ID and selfie check{% endif %}</button>
-    </form>
-    <p class="tiny">Persona opens on its own secure page.
-       {% if not persona_webhook %}Webhook secret is not set yet, so results will not come back automatically.{% endif %}</p>
-    {% else %}
-    <p class="tiny">Persona is not set up yet. Add PERSONA_TEMPLATE_ID, PERSONA_WEBHOOK_SECRET
-       and PERSONA_API_KEY to site.env, then restart the app.</p>
-    {% endif %}
-  </section>
-
   <div class="split-grid">
     <section class="panel">
       <div class="panel-head"><h2>Your manual address check</h2></div>
@@ -98,7 +59,7 @@
     </section>
 
     <section class="panel">
-      <div class="panel-head"><h2>Manual license check (backup)</h2></div>
+      <div class="panel-head"><h2>Send your license check</h2></div>
       <form class="join-form" method="post" action="/verify" enctype="multipart/form-data">
         <label for="v-first">First name</label>
         <input id="v-first" name="first_name" type="text" maxlength="120" value="{{ values.first_name }}" autocomplete="given-name" required>

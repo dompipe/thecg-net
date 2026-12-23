@@ -103,7 +103,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
-                    idcheck, identify, imaging, linking, market, passkeys, paypal, persona,
+                    idcheck, identify, imaging, linking, market, passkeys, paypal,
                     pictures, pipeline, presence, profiles, qr, reviews, scales, search_prefs,
                     sellers, shopify_store, slabs, stores, usage, visitors,
                     forms as grading_forms, formpdf)  # noqa: E402
@@ -1473,50 +1473,24 @@ def api_review():
                     "skipped": stats["skipped"]})
 
 
-def _verify_render(user, *, sent=False, error="", persona_error="", values=None,
-                   persona_return=False, code=200):
-    """Render the verify page with the Persona check and the manual license backup."""
+def _verify_render(user, *, sent=False, error="", values=None, code=200):
+    """Render the verify page with the manual license check."""
     check = idcheck.get(user["id"])
     if values is None:
         values = {field: check.get(field, "") for field in idcheck.FIELDS}
     html = render_template("verify.html", user=user, check=check, values=values,
                            my_key=profiles.key(user["id"]),
-                           persona_check=persona.get(user["id"]),
-                           persona_ready=persona.configured(),
-                           persona_webhook=persona.webhook_ready(),
-                           persona_return=persona_return,
-                           sent=sent, error=error, persona_error=persona_error, build=BUILD)
+                           sent=sent, error=error, build=BUILD)
     return html, code
 
 
 @app.get("/verify")
 def verify_page():
-    """Signed-in member checks their ID and address, with Persona and a selfie."""
+    """Signed-in member checks their ID and address with their license pictures."""
     user = _page_user()
     if not user:
         return redirect("/login?next=/verify")
-    inquiry_id = str(request.args.get("inquiry-id") or request.args.get("inquiry_id") or "")
-    if inquiry_id and inquiry_id.startswith("inq_"):
-        persona.refresh_inquiry(user["id"], inquiry_id)
-    came_back = bool(request.args.get("persona") == "return" or inquiry_id)
-    return _verify_render(user, sent=request.args.get("sent") == "1",
-                          persona_return=came_back)
-
-
-@app.post("/verify/persona/start")
-def verify_persona_start():
-    """Send a signed-in member to the Persona hosted ID and selfie check."""
-    user = _page_user()
-    if not user:
-        return redirect("/login?next=/verify")
-    base = (os.environ.get("CARDER_SITE_URL") or request.url_root).rstrip("/")
-    redirect_uri = base + "/verify?persona=return"
-    try:
-        link = persona.start(user["id"], redirect_uri)
-    except ValueError as exc:
-        return _verify_render(user, persona_error=str(exc), code=400)
-    _count_event("persona_started", user)
-    return redirect(link)
+    return _verify_render(user, sent=request.args.get("sent") == "1")
 
 
 @app.post("/verify")
@@ -1536,23 +1510,6 @@ def verify_submit():
         return _verify_render(user, values=values, error=str(exc), code=400)
     _count_event("id_check_sent", user)
     return redirect("/verify?sent=1")
-
-
-@app.post("/webhooks/persona")
-def persona_webhook():
-    """Persona sends ID and selfie results here, signed with the webhook secret."""
-    body = request.get_data(cache=False) or b""
-    header = request.headers.get("Persona-Signature", "")
-    if not persona.verify_signature(header, body, persona.webhook_secret()):
-        app.logger.warning("Persona webhook refused: bad or missing signature")
-        abort(400)
-    try:
-        payload = json.loads(body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
-        abort(400)
-    record = persona.handle_event(payload)
-    _count_event("persona_result")
-    return jsonify({"ok": True, "updated": bool(record)})
 
 
 @app.get("/id-check/<user_key>/<side>")
@@ -1577,8 +1534,7 @@ def id_checks_page():
     user = _page_user()
     _owner_only(user)
     return render_template("id_checks.html", user=user, checks=idcheck.list_records(),
-                           persona_checks=persona.list_records(),
-                           persona_ready=persona.configured(), build=BUILD)
+                           build=BUILD)
 
 
 @app.post("/id-checks/<user_key>")
@@ -1691,8 +1647,7 @@ def dashboard_page():
                            paypal_ready=paypal.configured(),
                            marketplace_ready=paypal.marketplace_ready(),
                            escrow_enabled=paypal.escrow_enabled(), pay_url=_pay_url(),
-                           id_check=idcheck.get(user["id"]),
-                           persona_check=persona.get(user["id"]), owner=_private_owner(user),
+                           id_check=idcheck.get(user["id"]), owner=_private_owner(user),
                            build=BUILD)
 
 
