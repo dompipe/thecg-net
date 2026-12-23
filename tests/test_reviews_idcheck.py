@@ -388,6 +388,20 @@ class IdCheckTest(BaseCase):
         self.assertEqual(idcheck.parse_license_text(""), {})
         self.assertEqual(idcheck.parse_license_text("hello world"), {})
 
+    def test_text_reader_is_found_when_the_service_path_is_bare(self):
+        real_isfile = os.path.isfile
+        with unittest.mock.patch.dict(os.environ, {"PATH": "/var/www/thecg.net/.venv/bin"}, clear=False):
+            os.environ.pop("CARDER_TESSERACT", None)
+            with unittest.mock.patch.object(idcheck.shutil, "which", return_value=None):
+                with unittest.mock.patch.object(
+                        idcheck.os.path, "isfile", side_effect=lambda p: p == "/usr/bin/tesseract" or real_isfile(p)):
+                    with unittest.mock.patch.object(idcheck.os, "access", return_value=True):
+                        self.assertEqual(idcheck._tesseract_binary(), "/usr/bin/tesseract")
+            # A missing tesseract everywhere still gives "", not a crash.
+            with unittest.mock.patch.object(idcheck.shutil, "which", return_value=None):
+                with unittest.mock.patch.object(idcheck.os.path, "isfile", return_value=False):
+                    self.assertEqual(idcheck._tesseract_binary(), "")
+
     def test_scan_route_reads_front_and_keeps_no_picture(self):
         anon = self.client_for()
         res = anon.post("/verify/scan", data={"license_front": (io.BytesIO(small_png()), "front.png")},

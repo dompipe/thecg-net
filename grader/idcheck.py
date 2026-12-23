@@ -599,7 +599,16 @@ def _tesseract_binary() -> str:
     told = (os.environ.get("CARDER_TESSERACT") or "").strip()
     if told and os.path.isfile(told):
         return told
-    return shutil.which("tesseract") or ""
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    # The service can run with a PATH that holds only the Python folder
+    # (for example PATH=/var/www/thecg.net/.venv/bin). Look in the usual
+    # places too, so the text reader is found without a PATH entry.
+    for path in ("/usr/bin/tesseract", "/usr/local/bin/tesseract", "/bin/tesseract"):
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return ""
 
 
 def _ocr_text(jpeg_bytes: bytes) -> str:
