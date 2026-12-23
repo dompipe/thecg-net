@@ -125,7 +125,8 @@ class IdCheckTest(BaseCase):
         html = page.get_data(as_text=True)
         self.assertIn("License front picture", html)
         self.assertIn("License back picture", html)
-        self.assertNotIn("government", html.lower())
+        self.assertIn("Persona is not set up yet", html)
+        self.assertIn("Manual license check (backup)", html)
 
         res = alice.post("/verify", data=self.license_form(), content_type="multipart/form-data")
         self.assertEqual(res.status_code, 302)

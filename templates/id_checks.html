@@ -20,6 +20,37 @@
        account can open this page and the license pictures.</p>
   </div>
 
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Persona ID and selfie checks</h2>
+      <span class="tag">{{ persona_checks|length }}</span>
+    </div>
+    {% if not persona_ready %}
+    <p class="tiny">Persona is not set up yet. Add PERSONA_TEMPLATE_ID, PERSONA_WEBHOOK_SECRET
+       and PERSONA_API_KEY to site.env.</p>
+    {% endif %}
+    {% if persona_checks %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Member</th><th>Status</th><th>Updated</th><th>Note</th></tr></thead>
+        <tbody>
+          {% for item in persona_checks %}
+          <tr>
+            <td>{{ item.name or 'No name' }} <span class="tiny">{{ item.email }}</span></td>
+            <td>{% if item.status == 'verified' %}<span class="tag green">Verified</span>{% elif item.status == 'rejected' %}<span class="tag amber">Not verified</span>{% else %}<span class="tag">Waiting</span>{% endif %}</td>
+            <td>{{ item.updated_at }}</td>
+            <td>{{ item.note }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">No Persona checks yet.</div>
+    {% endif %}
+  </section>
+
+  <h2 class="section-title">Manual license checks</h2>
   {% if checks %}
   <div class="id-check-list">
     {% for item in checks %}
