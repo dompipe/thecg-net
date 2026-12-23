@@ -2,14 +2,15 @@
  *
  * One button readies the phone for each photo. "Take picture of front" opens
  * the camera and holds it ready for the front of the license; the camera takes
- * the photo by itself only when the license fills the guide frame, its four
- * corners are inside the frame, the printed text is readable in the small grey
+ * the photo by itself when the license fills most of the guide frame, its
+ * corners sit inside the frame, the printed text is readable in the small grey
  * camera buffer (dark text rows, sharp for the light in the room), it is not
- * overexposed, and it holds still for about one second. The server reads the
- * printed name and address and fills the boxes. The photo is dropped and taken
- * again if the text is not clear. Then "Take picture of back" readies the
- * camera for the turned license and takes it when the back fills the frame and
- * is readable. The two pictures go into the form's file inputs.
+ * overexposed, and it holds still for a moment. The server reads the printed
+ * name and address, fills the boxes, and drops the photo when the text is not
+ * clear. The member can also press "Take photo now" at any time to take the
+ * photo by hand; the server OCR is then the text check. Then "Take picture of
+ * back" readies the camera for the turned license. The two pictures go into
+ * the form's file inputs.
  *
  * stage: "front"  waiting for the member to press Take picture of front
  *        "reading" front photo taken, the server reads the license text
@@ -26,6 +27,7 @@
   var statusEl = document.getElementById("id-cam-status");
   var actionBtn = document.getElementById("id-cam-action");
   var stopBtn = document.getElementById("id-cam-stop");
+  var shootBtn = document.getElementById("id-cam-shoot");
   var canvas = document.getElementById("id-cam-canvas");
   var frontInput = document.getElementById("v-front");
   var backInput = document.getElementById("v-back");
@@ -61,13 +63,13 @@
   var scanSeq = 0;          // the front photo number; older scan answers are dropped
   var motionAvg = 0;        // smoothed frame-to-frame change (hand shake)
   var lastGoodAt = 0;       // last clear frame time, for a short grace period
-  var HOLD_SECONDS = 1.0;   // clear and still this long, then the photo is taken
-  var MOTION_LIMIT = 22;    // smoothed motion a shaky hand can still make
-  var FILL_W = 0.66;        // the card must span this much of the guide frame width
-  var FILL_H = 0.56;        // and this much of the guide frame height
-  var SHARP_MIN = 0.17;     // sharpness for the light in the room
-  var INK_MIN = 0.015;      // share of dark printed marks on the card
-  var TEXT_ROWS_MIN = 3;    // printed text rows the small camera buffer must show
+  var HOLD_SECONDS = 0.8;   // clear and still this long, then the photo is taken
+  var MOTION_LIMIT = 30;    // smoothed motion a shaky hand can still make
+  var FILL_W = 0.55;        // the card must span this much of the guide frame width
+  var FILL_H = 0.45;        // and this much of the guide frame height
+  var SHARP_MIN = 0.12;     // sharpness for the light in the room
+  var INK_MIN = 0.01;       // share of dark printed marks on the card
+  var TEXT_ROWS_MIN = 2;    // printed text rows the small camera buffer must show
   var GRACE_MS = 650;       // a short jitter or dark frame does not reset the hold
   var small = document.createElement("canvas");
   small.width = SW;
@@ -95,6 +97,7 @@
   function syncButtons() {
     var cameraBusy = !!stream && (waiting || busy || stage === "reading");
     if (stopBtn) stopBtn.hidden = !stream;
+    if (shootBtn) shootBtn.hidden = !(stream && waiting && (stage === "front" || stage === "back"));
     if (actionBtn) {
       actionBtn.hidden = cameraBusy;
       actionBtn.textContent = actionLabel();
@@ -109,10 +112,10 @@
   function holdMessage() {
     if (stage === "back") {
       return "Turn the license over and fill the guide frame with the back of the license. " +
-        "The photo is taken by itself only when the license fills the frame and it is readable and still.";
+        "The photo is taken by itself when it is clear and still, or press Take photo now.";
     }
     return "Fill the guide frame with the front of the license. " +
-      "The photo is taken by itself only when the license fills the frame and the text is readable and still.";
+      "The photo is taken by itself when it is clear and still, or press Take photo now.";
   }
 
   function stopCamera(message) {
@@ -358,7 +361,7 @@
   }
 
   /* The guide frame (the dashed box on the page) in small-buffer pixels,
-   * with a small 3% margin for the card edges. */
+   * with a small 5% margin for the card edges. */
   function guideRegion() {
     var fallback = { x0: Math.round(SW * 0.05), x1: Math.round(SW * 0.95),
       y0: Math.round(SH * 0.05), y1: Math.round(SH * 0.95) };
@@ -367,8 +370,8 @@
     var sr = stageEl.getBoundingClientRect();
     var gr = guide.getBoundingClientRect();
     if (!sr.width || !sr.height || !gr.width || !gr.height) return fallback;
-    var mx = gr.width * 0.03;
-    var my = gr.height * 0.03;
+    var mx = gr.width * 0.05;
+    var my = gr.height * 0.05;
     var x0 = Math.max(1, Math.floor((gr.left - sr.left - mx) / sr.width * SW));
     var x1 = Math.min(SW - 1, Math.ceil((gr.right - sr.left + mx) / sr.width * SW));
     var y0 = Math.max(1, Math.floor((gr.top - sr.top - my) / sr.height * SH));
@@ -551,26 +554,28 @@
     /* Readable in the small camera buffer: dark printed marks in several
      * text rows on the card, sharp for the light in the room. A blank card,
      * a blurry card or a card too far away does not pass. */
-    var readable = inkShare >= INK_MIN && inkShare <= 0.50 &&
-      textRows >= TEXT_ROWS_MIN && sharp >= SHARP_MIN && edgeRate >= 0.09;
+    var readable = inkShare >= INK_MIN && inkShare <= 0.55 &&
+      textRows >= TEXT_ROWS_MIN && sharp >= SHARP_MIN && edgeRate >= 0.06;
     /* Clear means: the card fills the guide frame, it is brighter than the
-     * desk, its printed text is readable, and the picture holds still. */
-    var good = mean >= 14 && mean <= 245 &&
-      contrast >= 12 &&
-      brightShare >= 0.38 && brightShare <= 0.92 &&
+     * desk, its printed text is readable, and the picture holds still. The
+     * limits are soft: the member can always press Take photo now, and the
+     * server reads the front text as the real check. */
+    var good = mean >= 12 && mean <= 245 &&
+      contrast >= 10 &&
+      brightShare >= 0.30 && brightShare <= 0.92 &&
       fillsFrame &&
-      cardMean >= 28 && (cardMean - deskMean) >= 14 &&
+      cardMean >= 24 && (cardMean - deskMean) >= 10 &&
       readable &&
       motionAvg < MOTION_LIMIT;
     var problem = "";
     if (!fillsFrame) {
-      problem = "Move closer and fill the guide frame with the license.";
-    } else if (mean < 14 || contrast < 12 || cardMean < 28 || (cardMean - deskMean) < 14) {
-      problem = "Show the license in better light.";
-    } else if (sharp < SHARP_MIN || edgeRate < 0.09) {
-      problem = "Hold the license flat and keep it sharp: the picture is blurry.";
+      problem = "Fill the guide frame with the license, or press Take photo now.";
+    } else if (mean < 12 || contrast < 10 || cardMean < 24 || (cardMean - deskMean) < 10) {
+      problem = "Show the license in better light, or press Take photo now.";
+    } else if (sharp < SHARP_MIN || edgeRate < 0.06) {
+      problem = "Hold the license flat until the text is sharp, or press Take photo now.";
     } else if (!readable) {
-      problem = "Hold the license so the printed text is clear and readable.";
+      problem = "Hold the license so the printed text is clear, or press Take photo now.";
     } else if (motionAvg >= MOTION_LIMIT) {
       problem = "Steady the card: hold it still.";
     }
@@ -674,11 +679,20 @@
     }
   }
 
+  function onShoot() {
+    /* The member can always take the photo by hand. The server reads the
+     * front text and asks for a new photo when it is not readable. */
+    if (!stream || busy || !waiting) return;
+    if (stage !== "front" && stage !== "back") return;
+    take();
+  }
+
   function onStop() {
     stopCamera("Camera stopped. Press " + actionLabel() + " to open it again.");
   }
 
   if (actionBtn) actionBtn.addEventListener("click", onAction);
+  if (shootBtn) shootBtn.addEventListener("click", onShoot);
   if (stopBtn) stopBtn.addEventListener("click", onStop);
   window.addEventListener("pagehide", function () {
     if (stream) stopCamera();

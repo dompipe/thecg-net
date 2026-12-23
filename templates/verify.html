@@ -113,9 +113,10 @@
           <video id="id-cam-video" playsinline muted autoplay></video>
           <div class="id-cam-guide" id="id-cam-guide"><span class="id-cam-bar"></span></div>
         </div>
-        <p class="id-cam-status" id="id-cam-status" role="status">Press <b>Take picture of front</b>. Your phone opens the camera. The photo is taken by itself only when the license fills the frame and the printed text is readable and still.</p>
+        <p class="id-cam-status" id="id-cam-status" role="status">Press <b>Take picture of front</b>. Your phone opens the camera. The photo is taken by itself when the license fills the frame and the text is clear and still, or press <b>Take photo now</b>.</p>
         <div class="id-cam-controls">
           <button class="btn primary btn-sm" id="id-cam-action" type="button">Take picture of front</button>
+          <button class="btn btn-sm" id="id-cam-shoot" type="button" hidden>Take photo now</button>
           <button class="btn subtle btn-sm" id="id-cam-stop" type="button" hidden>Stop camera</button>
         </div>
         <div class="id-cam-previews">
@@ -145,8 +146,9 @@
       </form>
       <p class="tiny"><b>Take picture of front</b> opens the camera and readies it for the front.
          <b>Take picture of back</b> comes next, when the front boxes are filled. The camera
-         takes each photo by itself only when the license fills the guide frame and the text is readable and still; an
-         unclear front photo is dropped and you are asked to take it again. The site reads the front photo on this server to fill the name and
+         takes each photo by itself when the license fills the guide frame and the text is clear and still.
+         You can also press <b>Take photo now</b> to take the photo by hand. An unclear front photo is
+         dropped and you are asked to take it again. The site reads the front photo on this server to fill the name and
          address boxes; check them before you send. Both photos must come from the
          camera; picture files cannot be uploaded. The photo is cropped around the
          license and kept as a small copy without photo metadata. A new send
