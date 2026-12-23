@@ -2,12 +2,14 @@
  *
  * One button readies the phone for each photo. "Take picture of front" opens
  * the camera and holds it ready for the front of the license; the camera takes
- * the photo by itself only when the license is clear: a light card in the
- * guide frame, sharp printed detail, not overexposed, and still for about one
- * second. The server reads the printed name and address and fills the boxes.
- * The photo is dropped and taken again if the text is not clear. Then "Take
- * picture of back" readies the camera for the turned license and takes it when
- * the back is clear. The two pictures go into the form's file inputs.
+ * the photo by itself only when the license fills the guide frame, its four
+ * corners are inside the frame, the printed text is readable in the small grey
+ * camera buffer (dark text rows, sharp for the light in the room), it is not
+ * overexposed, and it holds still for about one second. The server reads the
+ * printed name and address and fills the boxes. The photo is dropped and taken
+ * again if the text is not clear. Then "Take picture of back" readies the
+ * camera for the turned license and takes it when the back fills the frame and
+ * is readable. The two pictures go into the form's file inputs.
  *
  * stage: "front"  waiting for the member to press Take picture of front
  *        "reading" front photo taken, the server reads the license text
@@ -60,6 +62,11 @@
   var lastGoodAt = 0;       // last clear frame time, for a short grace period
   var HOLD_SECONDS = 1.0;   // clear and still this long, then the photo is taken
   var MOTION_LIMIT = 22;    // smoothed motion a shaky hand can still make
+  var FILL_W = 0.72;        // the card must span this much of the guide frame width
+  var FILL_H = 0.62;        // and this much of the guide frame height
+  var SHARP_MIN = 0.17;     // sharpness for the light in the room
+  var INK_MIN = 0.015;      // share of dark printed marks on the card
+  var TEXT_ROWS_MIN = 3;    // printed text rows the small camera buffer must show
   var GRACE_MS = 650;       // a short jitter or dark frame does not reset the hold
   var small = document.createElement("canvas");
   small.width = SW;
@@ -100,11 +107,11 @@
 
   function holdMessage() {
     if (stage === "back") {
-      return "Turn the license over and show the back inside the frame. " +
-        "The photo is taken by itself only when the license is clear, sharp and still.";
+      return "Turn the license over and fill the guide frame with the back of the license. " +
+        "The photo is taken by itself only when the license fills the frame and it is readable and still.";
     }
-    return "Hold the front of the license inside the frame. " +
-      "The photo is taken by itself only when the license is clear, sharp and still.";
+    return "Fill the guide frame with the front of the license. " +
+      "The photo is taken by itself only when the license fills the frame and the text is readable and still.";
   }
 
   function stopCamera(message) {
@@ -380,21 +387,75 @@
       if (v > bestVar) { bestVar = v; split = t2; }
     }
 
+    var regW = x1 - x0;
+    var regH = y1 - y0;
+    var rowBright = new Uint16Array(regH);
+    var colBright = new Uint16Array(regW);
     var bright = 0;
     var brightSum = 0;
     var darkSum = 0;
     var darkCount = 0;
+    for (var yb = y0; yb < y1; yb++) {
+      for (var xb = x0; xb < x1; xb++) {
+        var gb = grey[yb * SW + xb];
+        if (gb > split) {
+          bright += 1;
+          brightSum += gb;
+          rowBright[yb - y0] += 1;
+          colBright[xb - x0] += 1;
+        } else {
+          darkSum += gb;
+          darkCount += 1;
+        }
+      }
+    }
+    var brightShare = bright / cells;
+    var cardMean = bright ? brightSum / bright : 0;
+    var deskMean = darkCount ? darkSum / darkCount : 0;
+
+    /* The card fills the guide frame: card rows and columns are the lines
+     * where most of the line is bright card, and all four corners must be
+     * inside the frame, not cut by its edge. */
+    var cardTop = -1;
+    var cardBottom = -1;
+    var cardLeft = -1;
+    var cardRight = -1;
+    var rowNeed = Math.max(1, Math.round(regW * 0.30));
+    var colNeed = Math.max(1, Math.round(regH * 0.30));
+    for (var r = 0; r < regH; r++) {
+      if (rowBright[r] >= rowNeed) {
+        if (cardTop < 0) cardTop = y0 + r;
+        cardBottom = y0 + r;
+      }
+    }
+    for (var q = 0; q < regW; q++) {
+      if (colBright[q] >= colNeed) {
+        if (cardLeft < 0) cardLeft = x0 + q;
+        cardRight = x0 + q;
+      }
+    }
+    var fillW = cardLeft >= 0 && cardRight > cardLeft ? (cardRight - cardLeft + 1) / regW : 0;
+    var fillH = cardTop >= 0 && cardBottom > cardTop ? (cardBottom - cardTop + 1) / regH : 0;
+    var cardInside = cardLeft >= x0 + 2 && cardTop >= y0 + 2 &&
+      cardRight <= x1 - 3 && cardBottom <= y1 - 3;
+    var fillsFrame = cardInside && fillW >= FILL_W && fillH >= FILL_H;
+
     var edges = 0;
     var lap = 0;
     var diff = 0;
     var diffCount = 0;
-    var edgeLimit = Math.max(20, 0.8 * contrast);
+    var ink = 0;
+    var cardPixels = 0;
+    var textRows = 0;
+    var edgeLimit = Math.max(10, 0.8 * contrast);
+    var inkLimit = cardMean - 0.45 * Math.max(1, cardMean - deskMean);
+    var minRowInk = Math.max(2, Math.round(regW * 0.015));
     for (var y2 = y0; y2 < y1; y2++) {
+      var rowInk = 0;
+      var inRows = cardTop >= 0 && y2 >= cardTop && y2 <= cardBottom;
       for (var x2 = x0; x2 < x1; x2++) {
         var c = y2 * SW + x2;
         var g2 = grey[c];
-        if (g2 > split) { bright += 1; brightSum += g2; }
-        else { darkSum += g2; darkCount += 1; }
         var dx = Math.abs(grey[c + 1] - grey[c - 1]);
         var dy = Math.abs(grey[c + SW] - grey[c - SW]);
         if (dx + dy > edgeLimit) edges += 1;
@@ -403,14 +464,17 @@
           diff += Math.abs(g2 - prevGrey[c]);
           diffCount += 1;
         }
+        if (inRows && x2 >= cardLeft && x2 <= cardRight) {
+          cardPixels += 1;
+          if (g2 < inkLimit) { ink += 1; rowInk += 1; }
+        }
       }
+      if (inRows && rowInk >= minRowInk) textRows += 1;
     }
-    var brightShare = bright / cells;
-    var cardMean = bright ? brightSum / bright : 0;
-    var deskMean = darkCount ? darkSum / darkCount : 0;
     var edgeRate = edges / cells;
     var focus = lap / cells;
     var sharp = focus / (contrast + 1);
+    var inkShare = cardPixels ? ink / cardPixels : 0;
     var motion = diffCount ? diff / diffCount : 0;
     motionAvg = motionAvg ? motionAvg * 0.55 + motion * 0.45 : motion;
     prevGrey = grey;
@@ -425,7 +489,7 @@
           change += Math.abs(grey[k] - frontGrey[k]);
           changed += 1;
         }
-        if (changed && change / changed > Math.max(8, contrast * 0.25)) {
+        if (changed && change / changed > Math.max(6, contrast * 0.12)) {
           armed = true;
           say("Back in view. Hold still.");
         }
@@ -433,20 +497,39 @@
       if (!armed) return;
     }
 
-    /* Clear means: a card brighter than the desk, with printed detail that is
-     * sharp for the light in the room, and a picture that holds still. */
-    var good = mean >= 18 && mean <= 245 &&
+    /* Readable in the small camera buffer: dark printed marks in several
+     * text rows on the card, sharp for the light in the room. A blank card,
+     * a blurry card or a card too far away does not pass. */
+    var readable = inkShare >= INK_MIN && inkShare <= 0.50 &&
+      textRows >= TEXT_ROWS_MIN && sharp >= SHARP_MIN && edgeRate >= 0.09;
+    /* Clear means: the card fills the guide frame, it is brighter than the
+     * desk, its printed text is readable, and the picture holds still. */
+    var good = mean >= 14 && mean <= 245 &&
       contrast >= 12 &&
-      brightShare >= 0.22 && brightShare <= 0.92 &&
-      cardMean >= 34 && (cardMean - deskMean) >= 14 &&
-      edgeRate >= 0.09 && sharp >= 0.14 &&
+      brightShare >= 0.38 && brightShare <= 0.92 &&
+      fillsFrame &&
+      cardMean >= 28 && (cardMean - deskMean) >= 14 &&
+      readable &&
       motionAvg < MOTION_LIMIT;
+    var problem = "";
+    if (!fillsFrame) {
+      problem = "Move closer and fill the guide frame with the license.";
+    } else if (mean < 14 || contrast < 12 || cardMean < 28 || (cardMean - deskMean) < 14) {
+      problem = "Show the license in better light.";
+    } else if (sharp < SHARP_MIN || edgeRate < 0.09) {
+      problem = "Hold the license flat and keep it sharp: the picture is blurry.";
+    } else if (!readable) {
+      problem = "Hold the license so the printed text is clear and readable.";
+    } else if (motionAvg >= MOTION_LIMIT) {
+      problem = "Steady the card: hold it still.";
+    }
     var now = Date.now();
     if (good) {
       if (!heldSince) heldSince = now;
       lastGoodAt = now;
       var held = (now - heldSince) / 1000;
       ready(true);
+      say("Clear. Hold still: the photo is taken by itself.");
       setProgress(Math.min(1, held / HOLD_SECONDS));
       if (held >= HOLD_SECONDS) {
         heldSince = 0;
@@ -462,6 +545,7 @@
       lastGoodAt = 0;
       ready(false);
       setProgress(0);
+      if (problem && statusEl && statusEl.textContent !== problem) say(problem);
     }
   }
 
