@@ -187,7 +187,7 @@ class IdCheckTest(BaseCase):
         self.assertIn("Send your license check", html)
         self.assertIn('id="id-cam"', html)
         self.assertIn("idcamera.js", html)
-        self.assertIn("Start camera", html)
+        self.assertIn("Take picture of front", html)
         self.assertNotIn("Verify again with my ID", html)
         self.assertNotIn("Send picture files instead", html)
         self.assertNotIn("image/png", html)
@@ -223,9 +223,9 @@ class IdCheckTest(BaseCase):
         # The saved check is read-only: a change needs a new camera check.
         self.assertIn("Verify again with my ID", page)
         self.assertIn("/verify?again=1", page)
-        self.assertNotIn("Start camera", page)
+        self.assertNotIn("Take picture of front", page)
         again_page = alice.get("/verify?again=1").get_data(as_text=True)
-        self.assertIn("Start camera", again_page)
+        self.assertIn("Take picture of front", again_page)
         self.assertNotIn('value="Alice"', again_page)
         self.assertNotIn('value="12 Main St"', again_page)
         self.assertEqual(alice.get("/id-check/%s/front" % key).status_code, 200)
@@ -380,7 +380,7 @@ class IdCheckTest(BaseCase):
         # The page is read-only again, and the used scan cannot be sent twice.
         html = alice.get("/verify").get_data(as_text=True)
         self.assertIn("Verify again with my ID", html)
-        self.assertNotIn("Start camera", html)
+        self.assertNotIn("Take picture of front", html)
         res = alice.post("/verify", data=self.license_form(
             license_front=(io.BytesIO(second), "front.jpeg")),
             content_type="multipart/form-data")
@@ -406,9 +406,9 @@ class IdCheckTest(BaseCase):
         self.assertIn("verified and has no error", page)
         self.assertIn("Ask the owner for a change", page)
         self.assertNotIn("Verify again with my ID", page)
-        self.assertNotIn("Start camera", page)
+        self.assertNotIn("Take picture of front", page)
         again = alice.get("/verify?again=1").get_data(as_text=True)
-        self.assertNotIn("Start camera", again)
+        self.assertNotIn("Take picture of front", again)
         self.assertNotIn('id="id-cam"', again)
 
         # A posted camera check is refused and the saved record does not change.
@@ -439,7 +439,7 @@ class IdCheckTest(BaseCase):
         self.assertIn("Your change request was sent to the owner", page)
         self.assertIn("Change request waiting", page)
         self.assertIn("My last name changed", page)
-        self.assertNotIn("Start camera", page)
+        self.assertNotIn("Take picture of front", page)
         # A second ask while one waits is refused.
         res = alice.post("/verify/change-request", data={"note": "Another change"})
         self.assertEqual(res.status_code, 400)
@@ -465,7 +465,7 @@ class IdCheckTest(BaseCase):
         page = alice.get("/verify").get_data(as_text=True)
         self.assertIn("Change not allowed", page)
         self.assertIn("The pictures do not match", page)
-        self.assertNotIn("Start camera", page)
+        self.assertNotIn("Take picture of front", page)
         self.assertIn("Change denied", owner.get("/id-checks").get_data(as_text=True))
         res = owner.post("/id-checks/%s/change" % key, data={"decision": "allow"})
         self.assertEqual(res.status_code, 404)
@@ -483,7 +483,7 @@ class IdCheckTest(BaseCase):
         self.assertIn("Change allowed", page)
         self.assertIn("Send the new license", page)
         self.assertIn("Verify again with my ID", page)
-        self.assertIn("Start camera", alice.get("/verify?again=1").get_data(as_text=True))
+        self.assertIn("Take picture of front", alice.get("/verify?again=1").get_data(as_text=True))
 
         # After the allowed change, a new camera check replaces the record and waits for review.
         self.scan_front(alice, second)

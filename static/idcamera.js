@@ -1,15 +1,17 @@
 /* Camera for the driver license check on /verify.
  *
- * The browser shows the camera stream. The member presses "Take picture of
- * front", holds the license inside the guide frame, and the camera takes the
- * photo by itself when the frame is bright, sharp and still. The server reads
- * the printed name and address and fills the boxes. Then the member presses
- * "Take picture of back", turns the license over, and the camera takes the
- * back photo. The two pictures go into the form's file inputs.
+ * One button readies the phone for each photo. "Take picture of front" opens
+ * the camera and holds it ready for the front of the license; the camera takes
+ * the photo by itself only when the license is clear: a light card in the
+ * guide frame, sharp printed detail, not overexposed, and still for about one
+ * second. The server reads the printed name and address and fills the boxes.
+ * The photo is dropped and taken again if the text is not clear. Then "Take
+ * picture of back" readies the camera for the turned license and takes it when
+ * the back is clear. The two pictures go into the form's file inputs.
  *
- * stage: "front"  camera open, waiting for the member to press the front button
+ * stage: "front"  waiting for the member to press Take picture of front
  *        "reading" front photo taken, the server reads the license text
- *        "back"  front text boxes are filled, waiting for the back button
+ *        "back"  front text boxes are filled, ready for Take picture of back
  *        "done"  both photos are taken
  */
 (function () {
@@ -20,9 +22,7 @@
   var video = document.getElementById("id-cam-video");
   var guide = document.getElementById("id-cam-guide");
   var statusEl = document.getElementById("id-cam-status");
-  var startBtn = document.getElementById("id-cam-start");
-  var frontBtn = document.getElementById("id-cam-front-btn");
-  var backBtn = document.getElementById("id-cam-back-btn");
+  var actionBtn = document.getElementById("id-cam-action");
   var stopBtn = document.getElementById("id-cam-stop");
   var canvas = document.getElementById("id-cam-canvas");
   var frontInput = document.getElementById("v-front");
@@ -43,12 +43,13 @@
     license_state: "v-license-state"
   };
 
-  var W = 192;
-  var H = 108;
+  /* Small grey copy of the camera frame for the clarity checks. */
+  var SW = 320;
+  var SH = 180;
   var stream = null;
   var timer = null;
   var stage = "front";
-  var waiting = false;      // the button was pressed: wait for a good, still picture
+  var waiting = false;      // camera is open and ready; take the photo when clear
   var busy = false;
   var heldSince = 0;
   var prevGrey = null;
@@ -56,8 +57,8 @@
   var armed = true;         // the back waits for the picture to change
   var scanSeq = 0;          // the front photo number; older scan answers are dropped
   var small = document.createElement("canvas");
-  small.width = W;
-  small.height = H;
+  small.width = SW;
+  small.height = SH;
   var sctx = small.getContext("2d", { willReadFrequently: true });
 
   function say(text) {
@@ -72,15 +73,19 @@
     if (guide) guide.classList.toggle("hot", !!on);
   }
 
-  function syncButtons() {
-    if (frontBtn) frontBtn.hidden = !(stream && stage === "front" && !waiting && !busy);
-    if (backBtn) backBtn.hidden = !(stream && stage === "back" && !waiting && !busy);
+  function actionLabel() {
+    if (stage === "done") return "Retake photos";
+    if (stage === "back") return "Take picture of back";
+    return "Take picture of front";
   }
 
-  function startLabel() {
-    if (stage === "done") return "Retake photos";
-    if (stage === "back" || stage === "reading") return "Continue camera";
-    return "Start camera";
+  function syncButtons() {
+    var cameraBusy = !!stream && (waiting || busy || stage === "reading");
+    if (stopBtn) stopBtn.hidden = !stream;
+    if (actionBtn) {
+      actionBtn.hidden = cameraBusy;
+      actionBtn.textContent = actionLabel();
+    }
   }
 
   function cameraSupported() {
@@ -88,7 +93,16 @@
       window.isSecureContext !== false);
   }
 
-  function stop(message) {
+  function holdMessage() {
+    if (stage === "back") {
+      return "Turn the license over and show the back inside the frame. " +
+        "The photo is taken by itself only when the license is clear, sharp and still.";
+    }
+    return "Hold the front of the license inside the frame. " +
+      "The photo is taken by itself only when the license is clear, sharp and still.";
+  }
+
+  function stopCamera(message) {
     if (timer) {
       window.clearInterval(timer);
       timer = null;
@@ -100,9 +114,6 @@
     video.srcObject = null;
     waiting = false;
     busy = false;
-    if (startBtn) startBtn.hidden = false;
-    if (startBtn) startBtn.textContent = startLabel();
-    if (stopBtn) stopBtn.hidden = true;
     syncButtons();
     ready(false);
     setProgress(0);
@@ -169,6 +180,17 @@
     }
   }
 
+  function unclearFront(seq, message) {
+    if (seq !== scanSeq || stage !== "reading") return;
+    /* The photo was not clear enough to read: drop it and ready the front again. */
+    clearShot(frontFig, frontPreview, frontInput);
+    frontGrey = null;
+    stage = "front";
+    syncButtons();
+    say((message || "The front photo is not clear.") +
+        " Hold the license flat inside the frame in good light, then press Take picture of front again.");
+  }
+
   function readFront(blob, seq) {
     if (!window.fetch || !window.FormData) {
       finishReading(seq, 0, "");
@@ -181,6 +203,10 @@
       .then(function (res) { return res.json(); })
       .then(function (data) {
         if (seq !== scanSeq || stage !== "reading") return;
+        if (data && data.ok && data.clear === false) {
+          unclearFront(seq, data.error);
+          return;
+        }
         var filled = data && data.ok ? fillFields(data.fields || {}) : 0;
         var error = data && data.error ? data.error : "";
         finishReading(seq, filled, error);
@@ -193,10 +219,10 @@
 
   function snapshotGrey() {
     try {
-      sctx.drawImage(video, 0, 0, W, H);
-      var data = sctx.getImageData(0, 0, W, H).data;
-      var grey = new Uint8Array(W * H);
-      for (var i = 0; i < W * H; i++) {
+      sctx.drawImage(video, 0, 0, SW, SH);
+      var data = sctx.getImageData(0, 0, SW, SH).data;
+      var grey = new Uint8Array(SW * SH);
+      for (var i = 0; i < SW * SH; i++) {
         var p = i * 4;
         grey[i] = (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000;
       }
@@ -263,7 +289,7 @@
       if (!blob) {
         busy = false;
         syncButtons();
-        say("The photo did not save. Press the button and try again.");
+        say("The photo did not save. Press " + actionLabel() + " and try again.");
         return;
       }
       if (shotStage === "front") {
@@ -281,7 +307,7 @@
         stage = "done";
         busy = false;
         syncButtons();
-        stop("Both license pictures are taken. Check the name and address, then press Send for review.");
+        stopCamera("Both license pictures are taken. Check the name and address, then press Send for review.");
       }
     }, "image/jpeg", 0.92);
   }
@@ -289,62 +315,29 @@
   function tick() {
     if (!stream || busy || !waiting) return;
     if (video.readyState < 2 || !video.videoWidth) return;
-    sctx.drawImage(video, 0, 0, W, H);
+    sctx.drawImage(video, 0, 0, SW, SH);
     var data;
     try {
-      data = sctx.getImageData(0, 0, W, H).data;
+      data = sctx.getImageData(0, 0, SW, SH).data;
     } catch (e) {
       return;
     }
-    var grey = new Uint8Array(W * H);
-    var i;
-    for (i = 0; i < W * H; i++) {
+    var grey = new Uint8Array(SW * SH);
+    for (var i = 0; i < SW * SH; i++) {
       var p = i * 4;
       grey[i] = (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000;
     }
-    var x0 = Math.round(W * 0.14);
-    var x1 = Math.round(W * 0.86);
-    var y0 = Math.round(H * 0.16);
-    var y1 = Math.round(H * 0.84);
-    var total = 0;
-    var edges = 0;
-    var lap = 0;
-    var lapCount = 0;
-    var diff = 0;
-    var diffCount = 0;
-    for (var y = y0; y < y1; y++) {
-      for (var x = x0; x < x1; x++) {
-        var c = y * W + x;
-        var g = grey[c];
-        total += g;
-        var gx = Math.abs(grey[c + 1] - grey[c - 1]);
-        var gy = Math.abs(grey[c + W] - grey[c - W]);
-        if (gx + gy > 66) edges += 1;
-        lap += Math.abs(4 * g - grey[c - W] - grey[c + W] - grey[c - 1] - grey[c + 1]);
-        lapCount += 1;
-        if (prevGrey) {
-          diff += Math.abs(g - prevGrey[c]);
-          diffCount += 1;
-        }
-      }
-    }
-    var area = (x1 - x0) * (y1 - y0);
-    var bright = total / area;
-    var edgeRate = edges / area;
-    var focus = lapCount ? lap / lapCount : 0;
-    var motion = diffCount ? diff / diffCount : 0;
-    prevGrey = grey;
 
     if (stage === "back" && !armed) {
       /* The license must be turned over: wait until the picture changes. */
       if (frontGrey) {
         var change = 0;
-        var count = 0;
+        var changed = 0;
         for (var k = 0; k < grey.length; k += 4) {
           change += Math.abs(grey[k] - frontGrey[k]);
-          count += 1;
+          changed += 1;
         }
-        if (count && change / count > 18) {
+        if (changed && change / changed > 18) {
           armed = true;
           say("Back in view. Hold still.");
         }
@@ -352,7 +345,55 @@
       if (!armed) return;
     }
 
-    var good = bright > 45 && bright < 238 && edgeRate > 0.035 && focus > 6 && motion < 9;
+    /* Look inside the guide frame: a light card with sharp printed detail. */
+    var x0 = Math.round(SW * 0.10);
+    var x1 = Math.round(SW * 0.90);
+    var y0 = Math.round(SH * 0.10);
+    var y1 = Math.round(SH * 0.90);
+    var total = 0;
+    var totalSq = 0;
+    var bright = 0;
+    var over = 0;
+    var edges = 0;
+    var lap = 0;
+    var cells = 0;
+    var diff = 0;
+    var diffCount = 0;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var c = y * SW + x;
+        var g = grey[c];
+        total += g;
+        totalSq += g * g;
+        if (g >= 150) bright += 1;
+        if (g > 248) over += 1;
+        var gx = Math.abs(grey[c + 1] - grey[c - 1]);
+        var gy = Math.abs(grey[c + SW] - grey[c - SW]);
+        if (gx + gy > 60) edges += 1;
+        lap += Math.abs(4 * g - grey[c - SW] - grey[c + SW] - grey[c - 1] - grey[c + 1]);
+        cells += 1;
+        if (prevGrey) {
+          diff += Math.abs(g - prevGrey[c]);
+          diffCount += 1;
+        }
+      }
+    }
+    var mean = total / cells;
+    var variance = totalSq / cells - mean * mean;
+    var contrast = variance > 0 ? Math.sqrt(variance) : 0;
+    var brightFrac = bright / cells;
+    var overFrac = over / cells;
+    var edgeRate = edges / cells;
+    var focus = lap / cells;
+    var motion = diffCount ? diff / diffCount : 0;
+    prevGrey = grey;
+
+    /* Clear means: a light card in the frame, printed detail that is sharp,
+     * not washed out, and the picture not moving. */
+    var good = mean >= 65 && mean <= 245 &&
+      brightFrac >= 0.20 && overFrac <= 0.92 &&
+      contrast >= 20 && edgeRate >= 0.09 && focus >= 18 &&
+      motion < 7;
     var now = Date.now();
     if (good) {
       if (!heldSince) heldSince = now;
@@ -370,43 +411,23 @@
     }
   }
 
-  function waitForFront() {
-    if (!stream || busy || stage !== "front") return;
+  function beginWaiting() {
+    if (!stream || busy || stage === "reading" || stage === "done") return;
     waiting = true;
-    armed = true;
     heldSince = 0;
     prevGrey = null;
+    armed = stage === "back" ? !frontGrey : true;
     ready(false);
     setProgress(0);
     syncButtons();
-    say("Hold the front of the license inside the frame. The camera takes the photo by itself when it is sharp and still.");
+    say(holdMessage());
   }
 
-  function waitForBack() {
-    if (!stream || busy || stage !== "back") return;
-    waiting = true;
-    armed = false;
-    heldSince = 0;
-    prevGrey = null;
-    ready(false);
-    setProgress(0);
-    syncButtons();
-    say("Turn the license over and show the back inside the frame. The camera takes the photo by itself when it is sharp and still.");
-  }
-
-  function start() {
+  function openCamera() {
     if (!cameraSupported()) {
+      syncButtons();
       say("This browser cannot open the camera here. Open this page on a phone or a computer with a camera.");
       return;
-    }
-    if (stream) return;
-    if (stage === "done") {
-      stage = "front";
-      armed = true;
-      frontGrey = null;
-      scanSeq += 1;
-      clearShot(frontFig, frontPreview, frontInput);
-      clearShot(backFig, backPreview, backInput);
     }
     say("Opening the camera...");
     navigator.mediaDevices.getUserMedia({
@@ -421,42 +442,52 @@
       video.srcObject = media;
       var playing = video.play();
       if (playing && playing.catch) playing.catch(function () {});
-      if (startBtn) startBtn.hidden = true;
-      if (stopBtn) stopBtn.hidden = false;
-      waiting = false;
+      waiting = true;
       heldSince = 0;
       prevGrey = null;
-      armed = stage !== "back" || !frontGrey;
+      armed = stage === "back" ? !frontGrey : true;
+      ready(false);
+      setProgress(0);
       syncButtons();
-      if (stage === "reading") {
-        say("Front taken. Reading the license text...");
-      } else if (stage === "back") {
-        say("Press Take picture of back, then turn the license over and show the back inside the frame.");
-      } else {
-        say("Press Take picture of front, then hold the front of the license inside the frame.");
-      }
+      say(holdMessage());
       timer = window.setInterval(tick, 140);
     }).catch(function (err) {
+      waiting = false;
+      syncButtons();
       var name = err && err.name ? err.name : "";
       if (name === "NotAllowedError" || name === "SecurityError") {
-        say("The camera is blocked. Allow the camera in the browser, then press Start camera again.");
+        say("The camera is blocked. Allow the camera in the browser, then press " + actionLabel() + " again.");
       } else if (name === "NotFoundError" || name === "OverconstrainedError") {
         say("No camera was found. Open this page on a phone or a computer with a camera.");
       } else {
-        say("The camera did not open. Press Start camera again.");
+        say("The camera did not open. Press " + actionLabel() + " again.");
       }
     });
   }
 
-  if (startBtn) startBtn.addEventListener("click", start);
-  if (frontBtn) frontBtn.addEventListener("click", waitForFront);
-  if (backBtn) backBtn.addEventListener("click", waitForBack);
-  if (stopBtn) {
-    stopBtn.addEventListener("click", function () {
-      stop("Camera stopped. Press the button to open it again.");
-    });
+  function onAction() {
+    if (busy || waiting || stage === "reading") return;
+    if (stage === "done") {
+      stage = "front";
+      frontGrey = null;
+      scanSeq += 1;
+      clearShot(frontFig, frontPreview, frontInput);
+      clearShot(backFig, backPreview, backInput);
+    }
+    if (stream) {
+      beginWaiting();
+    } else {
+      openCamera();
+    }
   }
+
+  function onStop() {
+    stopCamera("Camera stopped. Press " + actionLabel() + " to open it again.");
+  }
+
+  if (actionBtn) actionBtn.addEventListener("click", onAction);
+  if (stopBtn) stopBtn.addEventListener("click", onStop);
   window.addEventListener("pagehide", function () {
-    if (stream) stop();
+    if (stream) stopCamera();
   });
 })();

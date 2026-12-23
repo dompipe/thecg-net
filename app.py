@@ -1612,8 +1612,12 @@ def verify_scan():
     except idcheck.OcrUnavailable:
         return jsonify({"ok": False,
                         "error": "The text reader is not ready. Type the fields by hand."}), 503
+    if not fields:
+        # The photo is not clear enough to read: do not keep it for a send.
+        return jsonify({"ok": True, "clear": False, "fields": {},
+                        "error": "The front photo is not clear enough to read."})
     session["id_scan"] = {"digest": digest, "at": time.time()}
-    return jsonify({"ok": True, "fields": fields})
+    return jsonify({"ok": True, "clear": True, "fields": fields})
 
 
 @app.get("/id-check/<user_key>/<side>")
