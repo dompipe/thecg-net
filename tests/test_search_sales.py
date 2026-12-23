@@ -309,6 +309,44 @@ class SearchSalesTest(unittest.TestCase):
 
     # ---- card data, price/slab details, complete scrutiny and flaws ----
 
+    def test_card_details_card_info_fields(self):
+        card = self.add_card(self.alice, "", set_name="", number="11", year="", game="")
+        alice = self.client_for(self.alice)
+        res = alice.post("/api/card/details/%s" % card["id"], json={
+            "name": "Michael Jordan", "year": "1986-87", "maker": "Fleer",
+            "set": "1986-87 Fleer", "number": "57",
+        })
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved = res.get_json()["card"]
+        self.assertNotEqual(saved["id"], card["id"])
+        self.assertEqual(saved["name"], "Michael Jordan")
+        self.assertEqual(saved["year"], "1986-87")
+        self.assertEqual(saved["maker"], "Fleer")
+        self.assertEqual(saved["set"], "1986-87 Fleer")
+        self.assertEqual(saved["number"], "57")
+        # Both saved sides get the new fields and ids, and stay one card.
+        rows = accounts.read(self.alice["id"])
+        self.assertEqual({row["side"] for row in rows if row.get("set") == "1986-87 Fleer"},
+                         {"front", "back"})
+        listing = alice.get("/api/list").get_json()["cards"]
+        merged = next(row for row in listing if row.get("number") == "57")
+        self.assertEqual(sorted(merged["sides"]), ["back", "front"])
+        html = alice.get("/list").get_data(as_text=True)
+        for field in ("name", "year", "maker", "set", "number"):
+            self.assertIn('name="%s"' % field, html)
+        # The old id no longer finds the card; clearing both name and number fails.
+        self.assertEqual(alice.post("/api/card/details/%s" % card["id"],
+                                    json={"name": "Guess"}).status_code, 404)
+        res = alice.post("/api/card/details/%s" % saved["id"],
+                         json={"name": "", "number": ""})
+        self.assertEqual(res.status_code, 400)
+        # Another card cannot take the same identity.
+        other = self.add_card(self.alice, "Other Card", set_name="Other Set",
+                              number="99", game="", year="2001")
+        res = alice.post("/api/card/details/%s" % other["id"],
+                         json={"set": "1986-87 Fleer", "number": "57", "year": ""})
+        self.assertEqual(res.status_code, 400)
+
     def test_card_details_api_paypal_email_and_resave_keep_fields(self):
         card = self.add_card(self.alice, "Detail Card")
         alice = self.client_for(self.alice)

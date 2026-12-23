@@ -2618,13 +2618,19 @@ def api_card_details(item_id):
     price = payload["price"] if "price" in payload else current.get("price")
     company = payload["slab_company"] if "slab_company" in payload else current.get("slab_company")
     cert = payload["cert_number"] if "cert_number" in payload else current.get("cert_number")
+    info = {field: payload[field] for field in accounts.CARD_INFO_FIELDS if field in payload}
     try:
         cards = accounts.set_details(user["id"], item_id, price=price,
-                                     slab_company=company, cert_number=cert)
+                                     slab_company=company, cert_number=cert, info=info)
     except ValueError as exc:
         message = str(exc)
         return jsonify({"error": message}), (404 if message == "card not found" else 400)
     card = next((row for row in cards if row.get("id") == str(item_id)), None)
+    if card is None and info:
+        # The card's id changed with its new name, set or number.
+        probe = dict(current, **accounts.clean_card_info(info))
+        changed_id = accounts.card_id(probe)
+        card = next((row for row in cards if row.get("id") == changed_id), None)
     analytics.record_event("card_details_saved")
     return jsonify({"ok": True, "card": card})
 

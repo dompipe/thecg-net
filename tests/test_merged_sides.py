@@ -78,9 +78,9 @@ class MergedSidesTest(unittest.TestCase):
             html = alice.get(path).get_data(as_text=True)
             if path == "/list":
                 self.assertEqual(html.count('class="ebay-card trade-card'), 1, path)
-            # On My list: the check box label, the title, the two picture alts
-            # and the graded preview show the name.
-            self.assertEqual(html.count("Charizard"), 5 if path == "/list" else 1, path)
+            # On My list: the check box label, the title, the two picture alts,
+            # the graded preview and the card info form value show the name.
+            self.assertEqual(html.count("Charizard"), 6 if path == "/list" else 1, path)
             self.assertIn("Front side", html, path)
             self.assertIn("Back side", html, path)
 

@@ -59,6 +59,7 @@ _CARRIED_FIELDS = (
     "price", "slab_company", "cert_number", "flaws", "guide", "sold",
     "photo_permission",
 )
+CARD_INFO_FIELDS = ("name", "year", "maker", "set", "number")
 
 
 def root() -> Path:
@@ -940,10 +941,24 @@ def _slab_fields(slab_company, cert_number) -> tuple[str, str]:
     return company, cert
 
 
-def set_details(user_id: str, item_id: str, *, price=None, slab_company="", cert_number="") -> list:
-    """Set the sale price, slab grader and cert number of one own card."""
+def clean_card_info(info) -> dict:
+    """The card identity fields the page sent, cleaned, only the ones present."""
+    if not isinstance(info, dict):
+        return {}
+    return {field: _clean(info.get(field))
+            for field in CARD_INFO_FIELDS if field in info}
+
+
+def set_details(user_id: str, item_id: str, *, price=None, slab_company="",
+                cert_number="", info=None) -> list:
+    """Set the card info, sale price, slab grader and cert number of one own card.
+
+    Card info changes the card's saved id (its identity is game, set, number
+    and side), so both saved sides get the new fields and the new id together.
+    """
     clean_price = _strict_price(price)
     company, cert = _slab_fields(slab_company, cert_number)
+    changes = clean_card_info(info)
     with _user_lock(key(user_id)):
         cards = read(user_id)
         ledger = sold_ledger(user_id)
@@ -954,6 +969,18 @@ def set_details(user_id: str, item_id: str, *, price=None, slab_company="", cert
         other = _other_side(cards, card)
         if other is not None:
             targets.append(other)
+        if changes:
+            for target in targets:
+                target.update(changes)
+            for target in targets:
+                target["id"] = card_id(target)
+            if not any(target.get("number") or target.get("name") for target in targets):
+                raise ValueError("a card needs a name or a number before it can be saved")
+            target_ids = {id(row) for row in targets}
+            new_ids = {str(target.get("id") or "") for target in targets}
+            if any(id(row) not in target_ids and str(row.get("id") or "") in new_ids
+                   for row in cards):
+                raise ValueError("another card in your list already has these details")
         for target in targets:
             target["price"] = clean_price
             target["slab_company"] = company

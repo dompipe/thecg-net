@@ -578,16 +578,21 @@
       const price = form.querySelector('[name="price"]');
       const company = form.querySelector('[name="slab_company"]');
       const cert = form.querySelector('[name="cert_number"]');
+      const body = {
+        price: price ? price.value : "",
+        slab_company: company ? company.value : "",
+        cert_number: cert ? cert.value : "",
+      };
+      ["name", "year", "maker", "set", "number"].forEach(function (key) {
+        const input = form.querySelector('[name="' + key + '"]');
+        if (input) body[key] = input.value;
+      });
       const status = form.querySelector(".card-details-status");
       if (status) status.textContent = "Saving...";
       fetch("/api/card/details/" + encodeURIComponent(id), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          price: price ? price.value : "",
-          slab_company: company ? company.value : "",
-          cert_number: cert ? cert.value : "",
-        }),
+        body: JSON.stringify(body),
       })
         .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
         .then(function (out) {
