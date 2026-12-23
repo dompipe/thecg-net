@@ -17,6 +17,27 @@ from grader import accounts, agreements, idcheck, profiles, reviews  # noqa: E40
 from PIL import Image  # noqa: E402
 
 
+SAMPLE_LICENSE = """
+CALIFORNIA
+DRIVER LICENSE
+DL 1234567
+LN SMITH
+FN ALICE M
+12 MAIN ST
+LOS ANGELES CA 90001
+DOB 01/01/1990
+EXP 01/01/2030
+"""
+
+SAMPLE_COMMA = """
+TEXAS
+DRIVER LICENSE
+SMITH, ALICE
+12 MAIN ST
+AUSTIN TX 78701
+"""
+
+
 def small_png(color=(180, 40, 40), size=(40, 30)) -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", size, color).save(buf, "PNG")
@@ -126,6 +147,9 @@ class IdCheckTest(BaseCase):
         self.assertIn("License front picture", html)
         self.assertIn("License back picture", html)
         self.assertIn("Send your license check", html)
+        self.assertIn('id="id-cam"', html)
+        self.assertIn("idcamera.js", html)
+        self.assertIn("Start camera", html)
 
         res = alice.post("/verify", data=self.license_form(), content_type="multipart/form-data")
         self.assertEqual(res.status_code, 302)
@@ -196,6 +220,61 @@ class IdCheckTest(BaseCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("ZIP code", res.get_data(as_text=True))
         self.assertEqual(idcheck.get(self.alice["id"])["status"], "")
+
+    def test_parse_license_text_reads_name_and_address(self):
+        fields = idcheck.parse_license_text(SAMPLE_LICENSE)
+        self.assertEqual(fields.get("first_name"), "ALICE")
+        self.assertEqual(fields.get("last_name"), "SMITH")
+        self.assertEqual(fields.get("address"), "12 MAIN ST")
+        self.assertEqual(fields.get("city"), "LOS ANGELES")
+        self.assertEqual(fields.get("state"), "CA")
+        self.assertEqual(fields.get("zip"), "90001")
+        self.assertEqual(fields.get("license_state"), "CA")
+
+        comma = idcheck.parse_license_text(SAMPLE_COMMA)
+        self.assertEqual(comma.get("last_name"), "SMITH")
+        self.assertEqual(comma.get("first_name"), "ALICE")
+        self.assertEqual(comma.get("address"), "12 MAIN ST")
+        self.assertEqual(comma.get("city"), "AUSTIN")
+        self.assertEqual(comma.get("state"), "TX")
+        self.assertEqual(comma.get("zip"), "78701")
+        self.assertEqual(comma.get("license_state"), "TX")
+
+        self.assertEqual(idcheck.parse_license_text(""), {})
+        self.assertEqual(idcheck.parse_license_text("hello world"), {})
+
+    def test_scan_route_reads_front_and_keeps_no_picture(self):
+        anon = self.client_for()
+        res = anon.post("/verify/scan", data={"license_front": (io.BytesIO(small_png()), "front.png")},
+                        content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 401)
+
+        alice = self.client_for(self.alice)
+        with unittest.mock.patch.object(idcheck, "_ocr_text", return_value=SAMPLE_LICENSE):
+            res = alice.post("/verify/scan", data={"license_front": (io.BytesIO(small_png()), "front.png")},
+                             content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["fields"]["first_name"], "ALICE")
+        self.assertEqual(payload["fields"]["last_name"], "SMITH")
+        self.assertEqual(payload["fields"]["address"], "12 MAIN ST")
+        self.assertEqual(payload["fields"]["zip"], "90001")
+        self.assertNotIn("12 Main St", json.dumps(payload))
+        self.assertFalse(idcheck.get(self.alice["id"])["has_front"])
+
+        with unittest.mock.patch.object(idcheck, "_tesseract_binary", return_value=""):
+            res = alice.post("/verify/scan", data={"license_front": (io.BytesIO(small_png()), "front.png")},
+                             content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 503)
+        self.assertFalse(res.get_json()["ok"])
+
+        res = alice.post("/verify/scan", data={"license_front": (io.BytesIO(b"hello"), "x.txt")},
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+
+        # Without a text reader the verify page still works by hand.
+        self.assertTrue(alice.get("/verify").status_code == 200)
 
     def test_list_records_and_review_errors(self):
         alice = self.client_for(self.alice)

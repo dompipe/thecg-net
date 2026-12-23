@@ -12,6 +12,9 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -207,6 +210,255 @@ def review(user_key: str, decision: str, note: str = "") -> dict | None:
         temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.replace(temp, target)
         return _view(key, data)
+
+
+# ------------------------------------------------------------------ OCR read
+
+
+class OcrUnavailable(RuntimeError):
+    """The text reader (tesseract) is not installed on this server."""
+
+
+STATE_NAMES = {
+    "ALABAMA": "AL", "ALASKA": "AK", "ARIZONA": "AZ", "ARKANSAS": "AR",
+    "CALIFORNIA": "CA", "COLORADO": "CO", "CONNECTICUT": "CT",
+    "DELAWARE": "DE", "FLORIDA": "FL", "GEORGIA": "GA", "HAWAII": "HI",
+    "IDAHO": "ID", "ILLINOIS": "IL", "INDIANA": "IN", "IOWA": "IA",
+    "KANSAS": "KS", "KENTUCKY": "KY", "LOUISIANA": "LA", "MAINE": "ME",
+    "MARYLAND": "MD", "MASSACHUSETTS": "MA", "MICHIGAN": "MI",
+    "MINNESOTA": "MN", "MISSISSIPPI": "MS", "MISSOURI": "MO",
+    "MONTANA": "MT", "NEBRASKA": "NE", "NEVADA": "NV",
+    "NEW HAMPSHIRE": "NH", "NEW JERSEY": "NJ", "NEW MEXICO": "NM",
+    "NEW YORK": "NY", "NORTH CAROLINA": "NC", "NORTH DAKOTA": "ND",
+    "OHIO": "OH", "OKLAHOMA": "OK", "OREGON": "OR",
+    "PENNSYLVANIA": "PA", "RHODE ISLAND": "RI", "SOUTH CAROLINA": "SC",
+    "SOUTH DAKOTA": "SD", "TENNESSEE": "TN", "TEXAS": "TX", "UTAH": "UT",
+    "VERMONT": "VT", "VIRGINIA": "VA", "WASHINGTON": "WA",
+    "WEST VIRGINIA": "WV", "WISCONSIN": "WI", "WYOMING": "WY",
+    "DISTRICT OF COLUMBIA": "DC",
+}
+STREET_WORDS = frozenset(
+    "ST STREET AVE AVENUE RD ROAD DR DRIVE LN LANE BLVD BOULEVARD CT COURT "
+    "WAY PL PLACE CIR CIRCLE PKWY PARKWAY HWY HIGHWAY TRL TRAIL TER TERRACE "
+    "LOOP SQ SQUARE".split()
+)
+STREET_SUFFIX = ("ST", "STREET", "AVE", "AVENUE", "RD", "ROAD", "DR", "DRIVE",
+                 "LN", "LANE", "BLVD", "BOULEVARD", "CT", "COURT", "WAY", "PL",
+                 "PLACE", "CIR", "CIRCLE", "PKWY", "PARKWAY", "HWY", "HIGHWAY",
+                 "TRL", "TRAIL", "TER", "TERRACE", "LOOP", "SQ", "SQUARE")
+NAME_SKIP = frozenset(
+    list(STATE_NAMES) + """
+    USA UNITED STATES AMERICA STATE OF DRIVER DRIVERS LICENSE LICENCE
+    IDENTIFICATION IDENTIFICATION CARD DEPARTMENT MOTOR VEHICLES DMV
+    COMMERCIAL MOTORCYCLE INSTRUCTION PERMIT PROVISIONAL BASIC STANDARD
+    ENHANCED DOB EXP EXPIRES EXPIRATION ISSUED ISS CLASS REST RESTRICTIONS
+    END ENDORSEMENTS SEX HGT WGT EYES HAIR ORGAN DONOR VETERAN SAMPLE VOID
+    DUPLICATE LIMITED TERM INTERIM TEMPORARY REAL FEDERAL LIMITS APPLIES
+    NOT A NONE SAFE UNDER DL CDL ID
+    """.split()
+)
+CITY_STATE_ZIP_RE = re.compile(
+    r"\b([A-Z][A-Z.' -]{1,30}?)\s*,?\s+([A-Z]{2})\s+(\d{5})(?:-\d{4})?\b"
+)
+ADDRESS_RE = re.compile(
+    r"\b(\d{1,6}\s+(?:[NSEW]\.?\s+)?[A-Z0-9][A-Z0-9 .'-]{1,40}?\s+(?:"
+    + "|".join(STREET_SUFFIX)
+    + r")\.?(?:\s+(?:APT|UNIT|STE|SUITE|#)\s*[A-Z0-9-]+)?)\b"
+)
+DATE_RE = re.compile(r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
+LABEL_STOP_RE = re.compile(
+    r"\s+(?:FN|LN|DOB|EXP|ISS|ADDR|ADDRESS|CLASS|REST|SEX|HGT|WGT|EYES|HAIR)\b"
+)
+LAST_LABEL_RE = re.compile(r"^(?:LN|LAST(?:\s+NAME)?)\s*[:#]?\s*(.+)$")
+FIRST_LABEL_RE = re.compile(r"^(?:FN|FIRST(?:\s+NAME)?|GIVEN(?:\s+NAME)?)\s*[:#]?\s*(.+)$")
+COMMA_NAME_RE = re.compile(r"^([A-Z][A-Z' -]{1,30}?)\s*,\s*([A-Z][A-Z' -]{1,30})$")
+OCR_FIELDS = ("first_name", "last_name", "address", "city", "state", "zip", "license_state")
+
+
+def _tesseract_binary() -> str:
+    told = (os.environ.get("CARDER_TESSERACT") or "").strip()
+    if told and os.path.isfile(told):
+        return told
+    return shutil.which("tesseract") or ""
+
+
+def _ocr_text(jpeg_bytes: bytes) -> str:
+    """Read printed text from one license picture with the local tesseract."""
+    binary = _tesseract_binary()
+    if not binary:
+        raise OcrUnavailable("the text reader is not installed")
+    try:
+        with Image.open(io.BytesIO(jpeg_bytes)) as img:
+            grey = ImageOps.autocontrast(img.convert("L"), cutoff=1)
+            if max(grey.size) < 1400:
+                factor = 1400.0 / max(1, max(grey.size))
+                grey = grey.resize((max(1, int(grey.width * factor)),
+                                    max(1, int(grey.height * factor))), Image.LANCZOS)
+    except Exception:
+        raise ValueError("the license picture is not a valid image") from None
+    out = io.BytesIO()
+    grey.save(out, "PNG")
+    best = ""
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "front.png"
+        source.write_bytes(out.getvalue())
+        for mode in ("6", "11"):
+            try:
+                done = subprocess.run(
+                    [binary, str(source), "stdout", "--psm", mode, "-l", "eng"],
+                    capture_output=True, timeout=25)
+            except (OSError, subprocess.TimeoutExpired):
+                raise OcrUnavailable("the text reader failed") from None
+            text = done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
+            if len(text.strip()) > len(best.strip()):
+                best = text
+            if len(best.strip()) >= 40:
+                break
+    return best
+
+
+def _ocr_lines(text: str) -> list:
+    lines = []
+    for raw in str(text or "").splitlines():
+        line = " ".join(raw.replace("|", " ").split()).strip(" .:;,-_")
+        if line:
+            lines.append(line.upper())
+    return lines
+
+
+def _clean_name(value: str) -> str:
+    value = str(value or "").upper()
+    value = LABEL_STOP_RE.split(value)[0]
+    value = re.sub(r"[^A-Z' -]", " ", value)
+    words = [w for w in value.split() if len(w) > 1 and w not in NAME_SKIP]
+    return " ".join(words)[:80]
+
+
+def _guess_state(lines: list) -> str:
+    head = " ".join(lines[:8])
+    best = ""
+    for name in sorted(STATE_NAMES, key=len, reverse=True):
+        if re.search(r"\b" + name.replace(" ", r"\s+") + r"\b", head):
+            best = STATE_NAMES[name]
+            break
+    return best
+
+
+def parse_license_text(text: str) -> dict:
+    """Pull the printed name and address out of license text. Missing keys stay out."""
+    lines = _ocr_lines(text)
+    if not lines:
+        return {}
+    found = {}
+
+    city_index = None
+    city_at = -1
+    for index, line in enumerate(lines):
+        for match in CITY_STATE_ZIP_RE.finditer(line):
+            state = match.group(2)
+            if state not in STATES:
+                continue
+            words = match.group(1).strip(" .,-").split()
+            last_street = -1
+            for pos, word in enumerate(words):
+                if word.strip(".") in STREET_WORDS:
+                    last_street = pos
+            if last_street >= 0:
+                words = words[last_street + 1:]
+            while words and not re.match(r"^[A-Z]", words[0]):
+                words = words[1:]
+            city = " ".join(words).strip(" .,-")
+            if len(city) < 2 or not re.match(r"^[A-Z][A-Z .'-]+$", city):
+                continue
+            found["city"] = city[:120]
+            found["state"] = state
+            found["zip"] = match.group(3)
+            city_index = index
+            city_at = match.start()
+            break
+        if city_index is not None:
+            break
+
+    address = ""
+    candidates = []
+    for index, line in enumerate(lines):
+        if DATE_RE.search(line):
+            continue
+        if re.search(r"\b(?:DOB|EXP|ISS|CLASS|REST|DL|ID)\b", line):
+            continue
+        for match in ADDRESS_RE.finditer(line):
+            candidates.append((index, match.start(), match.group(1).strip(" .,-")))
+    if candidates:
+        above = [item for item in candidates if city_index is None or item[0] <= city_index]
+        pick = above[-1] if above else candidates[0]
+        street = pick[2]
+        if city_at >= 0 and pick[0] == city_index and city_at > pick[1]:
+            street = street[:max(0, city_at - pick[1])].strip(" .,-")
+        address = street
+    if not address:
+        for index, line in enumerate(lines):
+            if DATE_RE.search(line):
+                continue
+            match = re.match(r"^\d{1,6}\s+[A-Z][A-Z0-9 .'-]{3,60}$", line)
+            if match and not re.search(r"\b(?:DOB|EXP|ISS|DL|CLASS)\b", line):
+                address = line.strip(" .,-")
+                break
+    if address:
+        found["address"] = address[:120]
+
+    first = last = ""
+    for line in lines:
+        if not last:
+            match = LAST_LABEL_RE.match(line)
+            if match:
+                last = _clean_name(match.group(1))
+        if not first:
+            match = FIRST_LABEL_RE.match(line)
+            if match:
+                first = _clean_name(match.group(1))
+    if not (first and last):
+        for line in lines:
+            match = COMMA_NAME_RE.match(line)
+            if not match:
+                continue
+            left, right = _clean_name(match.group(1)), _clean_name(match.group(2))
+            if left and right:
+                last, first = last or left, first or right
+                break
+    if not (first and last) and (address or found.get("city")):
+        limit = city_index if city_index is not None else len(lines)
+        pool = []
+        for line in lines[:limit]:
+            if not re.match(r"^[A-Z][A-Z' -]{1,29}$", line):
+                continue
+            words = line.split()
+            if len(words) > 3 or any(word in NAME_SKIP for word in words):
+                continue
+            pool.append(line)
+        if len(pool) >= 2:
+            last = last or _clean_name(pool[0])
+            first = first or _clean_name(pool[1])
+        elif len(pool) == 1:
+            last = last or _clean_name(pool[0])
+    if first:
+        found["first_name"] = first.split()[0][:120]
+    if last:
+        found["last_name"] = last[:120]
+
+    license_state = _guess_state(lines) or found.get("state", "")
+    if license_state:
+        found["license_state"] = license_state
+    return {key: found[key] for key in OCR_FIELDS if found.get(key)}
+
+
+def scan_license(front_raw) -> dict:
+    """Read the printed name and address on a license front picture, kept in memory only."""
+    if not front_raw:
+        raise ValueError("send the front picture of the license")
+    if len(front_raw) > MAX_IMAGE_BYTES:
+        raise ValueError("each license picture must be 12 MB or less")
+    picture = prepare_image(front_raw)
+    return parse_license_text(_ocr_text(picture))
 
 
 def list_records() -> list:

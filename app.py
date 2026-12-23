@@ -1512,6 +1512,24 @@ def verify_submit():
     return redirect("/verify?sent=1")
 
 
+@app.post("/verify/scan")
+def verify_scan():
+    """Read the printed name and address on a license front picture. The picture is not kept."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"ok": False, "error": "sign in before reading a license"}), 401
+    front = request.files.get("license_front")
+    front_raw = front.read(idcheck.MAX_IMAGE_BYTES + 1) if front else b""
+    try:
+        fields = idcheck.scan_license(front_raw)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except idcheck.OcrUnavailable:
+        return jsonify({"ok": False,
+                        "error": "The text reader is not ready. Type the fields by hand."}), 503
+    return jsonify({"ok": True, "fields": fields})
+
+
 @app.get("/id-check/<user_key>/<side>")
 def id_check_photo(user_key, side):
     """One license picture, shown only to its own account and the owner account."""

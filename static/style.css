@@ -2966,3 +2966,66 @@ body.photo-viewer-open { overflow: hidden; }
   border-radius: 10px;
 }
 .id-check-list { display: grid; gap: 16px; }
+
+/* ---- License camera on /verify ---- */
+.id-cam { margin: 0 0 16px; }
+.id-cam [hidden] { display: none !important; }
+.id-cam-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #05070c;
+}
+.id-cam-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.id-cam-guide {
+  --p: 0;
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  transform: translateY(-50%);
+  aspect-ratio: 1.586 / 1;
+  border: 2px dashed rgba(255, 255, 255, 0.75);
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 0 0 2000px rgba(3, 6, 12, 0.45);
+  transition: border-color 0.2s ease;
+}
+.id-cam-guide.hot { border-color: #5cc8ff; border-style: solid; }
+.id-cam-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 4px;
+  border-radius: 2px;
+  background: #5cc8ff;
+  transform-origin: left center;
+  transform: scaleX(var(--p));
+  opacity: 0.9;
+}
+.id-cam-status { margin: 8px 0 6px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.id-cam-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.id-cam-previews { display: flex; gap: 10px; flex-wrap: wrap; }
+.id-cam-previews figure { margin: 0; width: 160px; }
+.id-cam-previews img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.id-cam-previews figcaption { font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.id-file-fallback { margin: 10px 0; font-size: 13px; }
+.id-file-fallback summary { cursor: pointer; color: var(--ink-2); }
+input.id-cam-filled { border-color: #2f9e6e !important; }
