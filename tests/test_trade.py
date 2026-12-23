@@ -689,7 +689,7 @@ class TradeTest(unittest.TestCase):
             with unittest.mock.patch.object(web.googleauth, "read_code",
                                             return_value=self.alice):
                 res = other.get("/auth/google/callback?state=%s&code=CODE2" % state)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
 
     def test_old_pending_minute_order_still_credits_legacy_minutes(self):
         bob = self.client_for(self.bob)

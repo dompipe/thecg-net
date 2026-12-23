@@ -203,7 +203,10 @@ class IdCheckTest(BaseCase):
         res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
                          content_type="multipart/form-data")
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/verify?sent=1")
+        # The camera check ends on the dashboard with a notice.
+        self.assertEqual(res.headers["Location"], "/dashboard?verify=sent")
+        dash = alice.get("/dashboard?verify=sent").get_data(as_text=True)
+        self.assertIn("Your license was sent. Your address check is waiting for review.", dash)
         key = profiles.key(self.alice["id"])
         record = json.loads((accounts.root() / "id_checks" / (key + ".json")).read_text(encoding="utf-8"))
         self.assertEqual(record["status"], "pending")
@@ -515,7 +518,9 @@ class IdCheckTest(BaseCase):
         self.assertIn("say what should change", res.get_data(as_text=True))
         res = alice.post("/verify/change-request", data={"note": "My last name changed"})
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/verify?change=1")
+        self.assertEqual(res.headers["Location"], "/dashboard?verify=change")
+        dash = alice.get("/dashboard?verify=change").get_data(as_text=True)
+        self.assertIn("Your change request was sent to the owner.", dash)
         check = idcheck.get(self.alice["id"])
         self.assertEqual(check["status"], "verified")
         self.assertEqual(check["change_request"]["state"], "pending")

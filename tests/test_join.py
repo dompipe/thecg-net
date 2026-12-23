@@ -109,7 +109,7 @@ class JoinTest(unittest.TestCase):
         self.assertFalse(target.exists())
         res = self.google_returns(anon, state, self.bob)
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         record = agreements.read(self.bob["id"])
         self.assertEqual(record["version"], agreements.JOIN_VERSION)
         self.assertEqual(record["terms"], "/terms")
@@ -153,7 +153,7 @@ class JoinTest(unittest.TestCase):
         self.assertIsNone(agreements.read(self.bob["id"]))
         res = anon.post("/join", data={"agree": "1"})
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         self.assertTrue(agreements.accepted(self.bob["id"]))
         with anon.session_transaction() as sess:
             self.assertEqual(sess["user"]["id"], "bob-google-id")
@@ -167,7 +167,7 @@ class JoinTest(unittest.TestCase):
         state = self.sign_in_with_google(anon, "/login")
         res = self.google_returns(anon, state, self.bob)
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         with anon.session_transaction() as sess:
             self.assertEqual(sess["user"]["id"], "bob-google-id")
             self.assertEqual(sess["agreed"], agreements.JOIN_VERSION)
@@ -224,7 +224,7 @@ class JoinTest(unittest.TestCase):
         self.assertIsNone(agreements.read(self.alice["id"]))
         res = legacy.post("/join", data={"agree": "1"})
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         self.assertTrue(agreements.accepted(self.alice["id"]))
         with legacy.session_transaction() as sess:
             self.assertEqual(sess["agreed"], agreements.JOIN_VERSION)
@@ -262,7 +262,7 @@ class JoinTest(unittest.TestCase):
         # Once the disk works again, the join finishes.
         res = legacy.post("/join", data={"agree": "1"})
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         self.assertTrue(agreements.accepted(self.alice["id"]))
 
     def test_join_offers_a_passkey_when_google_is_off(self):
@@ -289,10 +289,10 @@ class JoinTest(unittest.TestCase):
         alice = self.client_for(self.alice)
         res = alice.get("/join")
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         res = alice.post("/join", data={"agree": "1"})
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         self.assertIsNone(agreements.read(self.alice["id"]))
 
     def test_terms_and_privacy_state_the_deal_rules_and_legal_limits(self):

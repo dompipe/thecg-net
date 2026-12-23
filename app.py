@@ -692,7 +692,7 @@ def _join_page(error: str = "", ready: bool | None = None, status: int = 200,
 
 def _after_join_target() -> str:
     """The saved payment or store page to open after joining, or My list."""
-    return _login_next(session.pop("login_next", "")) or "/list"
+    return _login_next(session.pop("login_next", "")) or "/dashboard"
 
 
 def _claim_archive(user) -> int:
@@ -749,7 +749,7 @@ def join_page():
     if user:
         if _has_agreed(user):
             session["agreed"] = agreements.JOIN_VERSION
-            return redirect("/list")
+            return redirect("/dashboard")
         return _join_page(finish=True)
     pending = session.get("pending_user")
     if not (isinstance(pending, dict) and pending.get("id")):
@@ -831,7 +831,7 @@ def google_callback():
     target = _login_next(session.pop("login_next", ""))
     if agreed_now or agreements.accepted(profile["id"]):
         _finish_sign_in(profile)
-        return redirect(target or "/list")
+        return redirect(target or "/dashboard")
     # Google confirmed the account, but the person has not agreed to the Terms
     # of use yet. They are not signed in until they tick the box on /join.
     session.pop("user", None)
@@ -1060,7 +1060,7 @@ def passkey_login_finish():
     session.pop("pending_user", None)
     _finish_sign_in(profile)
     _count_event("passkey_sign_in", profile)
-    return jsonify({"ok": True, "next": target or "/list"})
+    return jsonify({"ok": True, "next": target or "/dashboard"})
 
 
 @app.post("/api/passkey/remove")
@@ -1560,7 +1560,7 @@ def verify_change_request():
         idcheck.mark_change_emailed(key, sent)
         if not sent:
             app.logger.warning("owner mail for the change request was not sent")
-    return redirect("/verify?change=1")
+    return redirect("/dashboard?verify=change")
 
 
 @app.post("/verify")
@@ -1597,7 +1597,7 @@ def verify_submit():
         return _verify_render(user, values=values, error=str(exc), code=400, again=True)
     session.pop("id_scan", None)
     _count_event("id_check_sent", user)
-    return redirect("/verify?sent=1")
+    return redirect("/dashboard?verify=sent")
 
 
 @app.post("/verify/scan")
@@ -1754,6 +1754,11 @@ def _decorate_sales(sales: list, purchases: list) -> None:
 
 def _dashboard_notice(user) -> str:
     """Payment notice for the dashboard, with a prompt to finish a passkey account."""
+    verify = request.args.get("verify")
+    if verify == "sent":
+        return "Your license was sent. Your address check is waiting for review."
+    if verify == "change":
+        return "Your change request was sent to the owner. You can send new information after the owner allows the change."
     if request.args.get("pay") != "pass":
         return ""
     notice = "Payment received. %d days of grading and selling were added to your account." % usage.PASS_DAYS

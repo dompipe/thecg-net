@@ -117,7 +117,7 @@ class PasskeyTest(unittest.TestCase):
     def test_a_new_account_with_a_passkey_is_signed_in_with_no_email(self):
         out, verify = self.register_new()
         self.assertEqual(out["mode"], "new")
-        self.assertEqual(out["next"], "/list")
+        self.assertEqual(out["next"], "/dashboard")
         # The server checked the browser's answer with the site host and origin.
         args = verify.call_args[0]
         self.assertEqual(args[2], "localhost")
@@ -373,7 +373,7 @@ class PasskeyTest(unittest.TestCase):
                                json={"credential": fake_credential(
                                    "ANDROID-CRED", transports=["internal", "hybrid"])})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
-        self.assertEqual(res.get_json()["next"], "/list")
+        self.assertEqual(res.get_json()["next"], "/dashboard")
         with android.session_transaction() as sess:
             self.assertEqual(sess["user"]["id"], uid)
             self.assertTrue(sess["user"]["passkey"])
@@ -450,7 +450,7 @@ class PasskeyTest(unittest.TestCase):
         with unittest.mock.patch.object(web.googleauth, "read_code", return_value=self.alice):
             res = self.client.get("/auth/google/callback?state=STATE-MERGE&code=CODE")
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         with self.client.session_transaction() as sess:
             who = sess["user"]
             self.assertEqual(who["id"], self.alice["id"])
@@ -533,7 +533,7 @@ class PasskeyTest(unittest.TestCase):
         with unittest.mock.patch.object(web.googleauth, "read_code", return_value=google_pat):
             res = self.client.get("/auth/google/callback?state=STATE-PAT&code=CODE")
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/list")
+        self.assertEqual(res.headers["Location"], "/dashboard")
         with self.client.session_transaction() as sess:
             self.assertEqual(sess["user"]["id"], "pat-google-id")
             self.assertEqual(sess["user"]["email"], "Pat@Example.com")
