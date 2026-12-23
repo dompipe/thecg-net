@@ -10,8 +10,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
 </head>
 <body class="daily-page">
+{% from "deal_review.html" import deal_review_form, deal_stars %}
 {% include "_nav.html" %}
 {% if notice %}<div class="site-notice alert-box good">{{ notice }}</div>{% endif %}
+{% if deal_notice %}<div class="site-notice alert-box {{ 'good' if request.args.get('deal_review') == 'ok' else 'warn' }}">{{ deal_notice }}</div>{% endif %}
 
 <main class="daily-main page-shell">
   <div class="page-hero">
@@ -354,6 +356,50 @@
       {% endif %}
     </section>
   </div>
+
+  <section class="panel" id="deal-reviews" style="margin-top:14px;">
+    <div class="panel-head">
+      <h2>Sale reviews with other users</h2>
+      {% if deal_reviews.summary.count %}
+      <span class="tag green">★ {{ '%.1f'|format(deal_reviews.summary.average) }} · {{ deal_reviews.summary.count }} review{{ '' if deal_reviews.summary.count == 1 else 's' }}</span>
+      {% else %}
+      <span class="tag">No reviews yet</span>
+      {% endif %}
+    </div>
+    <p class="tiny">After a card sale is paid through the site, the buyer can rate the seller and the seller can rate the buyer, 1 to 5 stars with a short note. Direct PayPal sales marked sold by the seller have no buyer account, so only paid card sales through the site get a sale review. Reviews are public and show on the Trade page next to the seller's name.</p>
+
+    <h3>Reviews about you</h3>
+    {% if deal_reviews.received %}
+    <ul class="deal-review-list">
+      {% for row in deal_reviews.received %}
+      <li>
+        {{ deal_stars(row.stars) }}
+        <span class="tiny">as {{ row.about_role }} · from {{ row.from_name }} · {{ row.at[:10] }}{% if row.title %} · {{ row.title }}{% endif %}</span>
+        {% if row.text %}<p>{{ row.text }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="tiny">Average as seller: {% if deal_reviews.summary.as_seller.count %}★ {{ '%.1f'|format(deal_reviews.summary.as_seller.average) }} ({{ deal_reviews.summary.as_seller.count }}){% else %}not rated yet{% endif %} · Average as buyer: {% if deal_reviews.summary.as_buyer.count %}★ {{ '%.1f'|format(deal_reviews.summary.as_buyer.average) }} ({{ deal_reviews.summary.as_buyer.count }}){% else %}not rated yet{% endif %}</p>
+    {% else %}
+    <p class="tiny">No one has reviewed you yet.</p>
+    {% endif %}
+
+    <h3>Rate your paid sales</h3>
+    {% if deal_reviews.pending %}
+    <ul class="deal-pending-list">
+      {% for item in deal_reviews.pending %}
+      <li id="deal-{{ item.order_id }}">
+        <p><b>{{ item.title }}</b> · {{ item.amount_text }} · {{ item.date_text }}
+          · you were the {{ item.side }}
+          {% if item.card_url %} · <a href="{{ item.card_url }}">Open card</a>{% endif %}</p>
+        {{ deal_review_form(item.order_id, '/dashboard', none, item.to_name) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="tiny">No paid sale waits for your review. When you buy or sell a card with a PayPal payment on this site, you can rate the other person here.</p>
+    {% endif %}
+  </section>
 </main>
 {% include "_footer.html" %}
 {% if webauthn_ready %}<script src="{{ url_for('static', filename='passkeys.js') }}?v={{ build }}"></script>{% endif %}

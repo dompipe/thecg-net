@@ -1,0 +1,19 @@
+{% macro deal_review_form(order_id, back, existing=none, who="the other person") %}
+<form class="deal-review-form" method="post" action="/deal-review/{{ order_id }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <fieldset class="deal-stars">
+    <legend>Your rating for {{ who }}</legend>
+    {% for star in [5, 4, 3, 2, 1] %}
+    <label><input type="radio" name="stars" value="{{ star }}"{% if existing and existing.stars == star %} checked{% endif %} required> {{ star }} ★</label>
+    {% endfor %}
+  </fieldset>
+  <label for="deal-text-{{ order_id }}-{{ back|replace('/', '-')|replace('#', '') }}">Short note (optional)</label>
+  <textarea id="deal-text-{{ order_id }}-{{ back|replace('/', '-')|replace('#', '') }}" name="text" rows="2" maxlength="300" placeholder="How was the sale?">{{ existing.text if existing else '' }}</textarea>
+  <p><button class="btn primary btn-sm" type="submit">{{ 'Change review' if existing else 'Send review' }}</button></p>
+  <p class="tiny">Reviews are public. One review for each side of a paid sale. A new review replaces your earlier one. Do not put email, phone numbers or links in a note.</p>
+</form>
+{% endmacro %}
+
+{% macro deal_stars(stars) %}
+<b class="deal-stars-text" aria-label="{{ stars }} out of 5 stars">{% for n in range(stars) %}★{% endfor %}{% for n in range(5 - stars) %}☆{% endfor %}</b>
+{% endmacro %}

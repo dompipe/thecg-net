@@ -64,6 +64,7 @@ REQUIRED_MODULES = (
     "games",
     "geometry",
     "googleauth",
+    "idcheck",
     "identify",
     "imaging",
     "linking",
@@ -77,6 +78,7 @@ REQUIRED_MODULES = (
     "presence",
     "profiles",
     "qr",
+    "reviews",
     "scales",
     "sdk",
     "search_prefs",
@@ -86,6 +88,7 @@ REQUIRED_MODULES = (
     "standards",
     "stores",
     "usage",
+    "userreviews",
     "visitors",
 )
 
@@ -105,7 +108,7 @@ if _missing:
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
                     idcheck, identify, imaging, linking, market, passkeys, paypal,
                     pictures, pipeline, presence, profiles, qr, reviews, scales, search_prefs,
-                    sellers, shopify_store, slabs, stores, usage, visitors,
+                    sellers, shopify_store, slabs, stores, usage, userreviews, visitors,
                     forms as grading_forms, formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
 
@@ -348,6 +351,11 @@ def _trade_sections(user=None) -> list:
         if section:
             sections.append(section)
     sections.sort(key=lambda row: (not row["is_self"], (row["name"] or "").lower()))
+    board = userreviews.board()
+    for section in sections:
+        section["rating"] = board["summaries"].get(
+            section["key"], {"count": 0, "average": 0.0})
+        section["reviews"] = board["reviews"].get(section["key"], [])
     return sections
 
 
@@ -1652,6 +1660,8 @@ def dashboard_page():
     _decorate_sales(sales, purchases)
     return render_template("dashboard.html", user=user, profile=profiles.read(user["id"]) or {},
                            notice=_dashboard_notice(user),
+                           deal_reviews=userreviews.overview(my_key),
+                           deal_notice=_deal_notice(request.args.get("deal_review")),
                            passkey_list=passkeys.list_for(user["id"]),
                            webauthn_ready=passkeys.available(),
                            my_key=my_key, cards=cards, recent_cards=cards[:RECENT_CARDS_LIMIT],
@@ -2141,6 +2151,51 @@ def _seller_paypal_fields(profile: dict, card: dict, contact_visible: bool,
     return fields
 
 
+def _deal_notice(code: str) -> str:
+    return {
+        "ok": "Thank you. Your sale review is saved.",
+        "stars": "Choose 1 to 5 stars for the sale review.",
+        "contact": "Do not put email, phone numbers, links or other contact details in a review.",
+        "text": "The review note is too long (up to 300 characters).",
+        "bad": "The sale review could not be saved.",
+        "notfound": "That sale was not found.",
+    }.get(str(code or ""), "")
+
+
+def _deal_back(raw) -> str:
+    """A safe page to return to after a sale review, or the dashboard."""
+    told = str(raw or "").strip().split("#")[0]
+    if told in ("/dashboard", "/trade") or told.startswith("/trade/card/"):
+        if "//" not in told and "\\" not in told and ":" not in told and " " not in told:
+            return told
+    return "/dashboard"
+
+
+def _deal_redirect(back: str, code: str) -> str:
+    return back + ("&" if "?" in back else "?") + "deal_review=" + code
+
+
+def _deal_view_for_card(owner_key: str, card: dict, my_key: str) -> dict | None:
+    """Sale review part of a sold card page for its buyer or seller, else None."""
+    if not my_key or not card or not card.get("sold"):
+        return None
+    deal = userreviews.for_card(owner_key, str(card.get("id") or ""))
+    if not deal:
+        return None
+    side = userreviews.side_of(deal, my_key)
+    if not side:
+        return None
+    other = userreviews.other_key(deal, side)
+    person = profiles.read_by_key(other) or {}
+    return {
+        "order_id": str(deal.get("order_id") or ""),
+        "side": side,
+        "other_name": str(person.get("name") or "the other person"),
+        "existing": userreviews.review_on(str(deal.get("order_id") or ""), side),
+        "back": request.path,
+    }
+
+
 def _sale_notice(code: str) -> str:
     return {
         "success": "Payment received. The card is marked as sold.",
@@ -2210,13 +2265,16 @@ def card_detail_page(owner_key, item_id):
     graded_slab = bool(card.get("slab_company") and card.get("cert_number"))
     flaws = [] if graded_slab else (card.get("flaws") or [])
     code = str(request.args.get("pay") or "")
+    notice = (_sale_notice(code) if code else "") or _deal_notice(request.args.get("deal_review"))
     _count_event("card_view", user)
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
                            other_side=other_side, other_side_card=other_card,
                            other_photo_url=other_photo_url, other_detail_url=other_detail_url,
                            graded_slab=graded_slab, flaws=flaws,
-                           notice=_sale_notice(code) if code else "",
+                           notice=notice,
+                           seller_rating=userreviews.summary_for(owner_key),
+                           deal=_deal_view_for_card(owner_key, card, my_key),
                            contact_visible=contact_visible, member=member,
                            seller_email=profile.get("email") if contact_visible else "",
                            seller_contact=profile.get("contact") if contact_visible else "",
@@ -3088,6 +3146,27 @@ def api_card_sold(item_id):
         return jsonify({"error": message}), (404 if message == "card not found" else 400)
     _count_event("card_marked_sold")
     return jsonify({"ok": True, "cards": accounts.merged_cards(cards)})
+
+
+@app.post("/deal-review/<order_id>")
+def deal_review_submit(order_id):
+    """Save the signed-in buyer's or seller's review of one paid card sale."""
+    user = _signed_in()
+    if not user:
+        return redirect("/login?next=/dashboard")
+    my_key = profiles.key(user["id"])
+    back = _deal_back(request.form.get("back"))
+    try:
+        userreviews.submit(order_id, my_key, request.form.get("stars"), request.form.get("text"))
+    except LookupError:
+        return redirect(_deal_redirect(back, "notfound"))
+    except PermissionError:
+        return redirect(_deal_redirect(back, "bad"))
+    except ValueError as exc:
+        code = str(exc) if str(exc) in ("stars", "text", "contact") else "bad"
+        return redirect(_deal_redirect(back, code))
+    _count_event("sale_review_given", user)
+    return redirect(_deal_redirect(back, "ok"))
 
 
 @app.post("/api/profile/contact")

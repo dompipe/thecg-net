@@ -118,7 +118,8 @@
   {% for section in sections %}
   <section class="trade-user" id="user-{{ section.key }}" data-key="{{ section.key }}">
     <div class="trade-user-head">
-      <h2>{{ section.name }}{% if section.is_self %} <span class="pill blue">You</span>{% endif %}</h2>
+      <h2>{{ section.name }}{% if section.is_self %} <span class="pill blue">You</span>{% endif %}
+        {% if section.rating and section.rating.count %}<span class="pill rating-pill" title="Average stars from paid card sales">★ {{ '%.1f'|format(section.rating.average) }} · {{ section.rating.count }} sale review{{ '' if section.rating.count == 1 else 's' }}</span>{% endif %}</h2>
       <div class="trade-user-links">
         <span class="daily-note">{{ section.cards|length }} card{{ '' if section.cards|length == 1 else 's' }} for sale</span>
         {% if not section.is_self %}
@@ -130,6 +131,19 @@
         {% endif %}
       </div>
     </div>
+    {% if section.reviews %}
+    <details class="deal-reviews-box">
+      <summary>Sale reviews ({{ section.rating.count }})</summary>
+      <ul class="deal-review-list">
+        {% for row in section.reviews %}
+        <li><b class="deal-stars-text">{% for n in range(row.stars) %}★{% endfor %}{% for n in range(5 - row.stars) %}☆{% endfor %}</b>
+          <span class="tiny">{{ row.from_name }} · {{ row.at[:10] }}</span>
+          {% if row.text %}<p>{{ row.text }}</p>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <p class="tiny">Stars and notes from paid card sales on this site.</p>
+    </details>
+    {% endif %}
     {% if section.is_self %}
     <div class="contact-box">
       <p><b>Email:</b> {{ section.email }}{% if section.contact %}<br><b>Other contact:</b> {{ section.contact }}{% endif %}{% if section.paypal_email %}<br><b>PayPal:</b> {{ section.paypal_email }}{% endif %}</p>

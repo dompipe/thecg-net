@@ -14,6 +14,7 @@
 </head>
 <body class="daily-page">
 {% from "_trade_info.html" import trade_info with context %}
+{% from "deal_review.html" import deal_review_form, deal_stars %}
 {% include "_nav.html" %}
 
 <main class="daily-main trade-main card-detail-main">
@@ -184,6 +185,20 @@
       {% if user %}
       <p class="tiny"><a href="/chat?with={{ owner_key }}">Chat with the seller</a> · <a href="/trade#user-{{ owner_key }}">All cards from this seller</a> · <a href="/buyer-protection">Buyer protection</a></p>
       {% endif %}
+      {% endif %}
+
+      {% if seller_rating and seller_rating.count %}
+      <p class="tiny deal-rating-line">Seller rating: <b>★ {{ '%.1f'|format(seller_rating.average) }}</b> from {{ seller_rating.count }} paid sale review{{ '' if seller_rating.count == 1 else 's' }}{% if seller_rating.as_seller.count %} ({{ '%.1f'|format(seller_rating.as_seller.average) }} as seller){% endif %}.</p>
+      {% endif %}
+      {% if deal %}
+      <section class="deal-review-box" id="deal-reviews">
+        <h3>Sale review</h3>
+        <p class="tiny">You are the {{ 'buyer' if deal.side == 'buyer' else 'seller' }} in this sale. Rate your deal with {{ deal.other_name }}. The review is public.</p>
+        {% if deal.existing %}
+        <p>Your review: {{ deal_stars(deal.existing.stars) }}{% if deal.existing.text %} <span>{{ deal.existing.text }}</span>{% endif %}</p>
+        {% endif %}
+        {{ deal_review_form(deal.order_id, deal.back, deal.existing, deal.other_name) }}
+      </section>
       {% endif %}
 
       {% if graded_slab and card.slab_company == "PSA" %}
