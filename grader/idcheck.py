@@ -134,6 +134,41 @@ def good_standing(check) -> bool:
     return name_ok(check)
 
 
+LOCKED_MESSAGE = ("Your saved check is verified and cannot be changed. "
+                  "Ask the owner for a change first.")
+CHANGE_MAX = 400
+CHANGE_STATES = ("", "pending", "allowed", "denied")
+
+
+def _empty_change() -> dict:
+    return {"state": "", "note": "", "at": "", "decided_at": "", "reply": ""}
+
+
+def _change_view(raw) -> dict:
+    out = _empty_change()
+    if not isinstance(raw, dict):
+        return out
+    state = str(raw.get("state") or "")
+    out["state"] = state if state in CHANGE_STATES else ""
+    out["note"] = _clean(raw.get("note"), CHANGE_MAX)
+    out["at"] = _clean(raw.get("at"), 40)
+    out["decided_at"] = _clean(raw.get("decided_at"), 40)
+    out["reply"] = _clean(raw.get("reply"), NOTE_MAX)
+    return out
+
+
+def can_change(check) -> bool:
+    """True when a new camera check may replace the saved name and address.
+
+    A check with no error (verified) is locked. To change it, the member asks
+    the owner and the owner must allow the change first.
+    """
+    if not isinstance(check, dict) or check.get("status") != "verified":
+        return True
+    change = check.get("change_request")
+    return isinstance(change, dict) and change.get("state") == "allowed"
+
+
 def _empty_view() -> dict:
     out = {field: "" for field in FIELDS}
     out.update({
@@ -143,6 +178,7 @@ def _empty_view() -> dict:
         "note": "",
         "postal": _empty_postal(),
         "name_check": _empty_name_check(),
+        "change_request": _empty_change(),
         "has_front": False,
         "has_back": False,
     })
@@ -160,6 +196,7 @@ def _view(key: str, raw: dict) -> dict:
     out["note"] = _clean(raw.get("note"), NOTE_MAX)
     out["postal"] = _postal_view(raw.get("postal"))
     out["name_check"] = _name_check_view(raw.get("name_check"))
+    out["change_request"] = _change_view(raw.get("change_request"))
     out["has_front"] = image_path(key, "front").is_file()
     out["has_back"] = image_path(key, "back").is_file()
     return out
@@ -348,6 +385,9 @@ def submit(user_id, data, front_raw, back_raw, postal=None, name_check=None) -> 
     if not _valid_key(key):
         raise ValueError("sign in before sending a license")
     with _LOCK:
+        old = _raw(key)
+        if old.get("status") == "verified" and not can_change(_view(key, old)):
+            raise ValueError(LOCKED_MESSAGE)
         for side, raw in (("front", front), ("back", back)):
             target = image_path(key, side)
             temp = target.with_name(target.name + ".tmp")
@@ -360,6 +400,7 @@ def submit(user_id, data, front_raw, back_raw, postal=None, name_check=None) -> 
             "note": "",
             "postal": _postal_view(postal),
             "name_check": _name_check_view(name_check),
+            "change_request": _empty_change(),
         }
         record.update(fields)
         target = _record_path(key)
@@ -367,6 +408,63 @@ def submit(user_id, data, front_raw, back_raw, postal=None, name_check=None) -> 
         temp.write_text(json.dumps(record, indent=2), encoding="utf-8")
         os.replace(temp, target)
         return _view(key, record)
+
+
+def _save_raw(key: str, data: dict) -> None:
+    target = _record_path(key)
+    temp = target.with_name(target.name + ".tmp")
+    temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(temp, target)
+
+
+def request_change(user_key: str, note: str) -> dict:
+    """Member asks the owner for a change to a verified (no error) check."""
+    key = str(user_key or "")
+    if not _valid_key(key):
+        raise ValueError("sign in before asking for a change")
+    text = _clean(note, CHANGE_MAX)
+    if len(text) < 3:
+        raise ValueError("say what should change")
+    with _LOCK:
+        data = _raw(key)
+        if not data or not data.get("submitted_at"):
+            raise ValueError("send a license check first")
+        if data.get("status") != "verified":
+            raise ValueError("your check is not verified; verify with your license again")
+        change = _change_view(data.get("change_request"))
+        if change["state"] == "pending":
+            raise ValueError("you already asked for a change; wait for the owner review")
+        if change["state"] == "allowed":
+            raise ValueError("the owner already allowed a change; verify with your license again")
+        data["change_request"] = {
+            "state": "pending",
+            "note": text,
+            "at": time.strftime(STAMP_FORMAT, time.gmtime()),
+            "decided_at": "",
+            "reply": "",
+        }
+        _save_raw(key, data)
+        return _view(key, data)
+
+
+def decide_change(user_key: str, allow, reply: str = "") -> dict | None:
+    """Owner decision on one pending change request: allow the change or deny it."""
+    key = str(user_key or "")
+    if not _valid_key(key):
+        return None
+    with _LOCK:
+        data = _raw(key)
+        if not data or not data.get("submitted_at"):
+            return None
+        change = _change_view(data.get("change_request"))
+        if change["state"] != "pending":
+            return None
+        change["state"] = "allowed" if allow else "denied"
+        change["decided_at"] = time.strftime(STAMP_FORMAT, time.gmtime())
+        change["reply"] = _clean(reply, NOTE_MAX)
+        data["change_request"] = change
+        _save_raw(key, data)
+        return _view(key, data)
 
 
 def review(user_key: str, decision: str, note: str = "") -> dict | None:

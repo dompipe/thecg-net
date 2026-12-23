@@ -30,6 +30,7 @@
         {% if item.status == 'verified' %}<span class="tag green">Verified</span>
         {% elif item.status == 'rejected' %}<span class="tag amber">Not verified</span>
         {% else %}<span class="tag">Waiting for review</span>{% endif %}
+        {% if item.change_request and item.change_request.state == 'pending' %}<span class="tag amber">Change request waiting</span>{% endif %}
       </div>
       <table class="data-table">
         <tbody>
@@ -64,6 +65,34 @@
         {% if item.front_url %}<a href="{{ item.front_url }}" target="_blank" rel="noopener"><img src="{{ item.front_url }}" alt="License front of {{ item.first_name }} {{ item.last_name }}"></a>{% endif %}
         {% if item.back_url %}<a href="{{ item.back_url }}" target="_blank" rel="noopener"><img src="{{ item.back_url }}" alt="License back of {{ item.first_name }} {{ item.last_name }}"></a>{% endif %}
       </div>
+      {% if item.change_request and item.change_request.state %}
+      <div class="change-request">
+        <h3>Change request</h3>
+        {% if item.change_request.state == 'pending' %}
+        <p><span class="tag amber">Change request</span> {{ item.change_request.note }}
+           {% if item.change_request.at %}<span class="tiny">· asked {{ item.change_request.at[:16]|replace('T', ' ') }} UTC</span>{% endif %}</p>
+        <p class="tiny">The verified check is locked. Allow a change only if the member should send a new camera check with new name and address.</p>
+        <form class="join-form" method="post" action="/id-checks/{{ item.key }}/change">
+          <label for="reply-{{ item.key }}">Reply for the member (optional)</label>
+          <input id="reply-{{ item.key }}" name="note" type="text" maxlength="200">
+          <p>
+            <button class="btn primary btn-sm" type="submit" name="decision" value="allow">Allow a change</button>
+            <button class="btn subtle btn-sm" type="submit" name="decision" value="deny">Deny the change</button>
+          </p>
+        </form>
+        {% elif item.change_request.state == 'allowed' %}
+        <p><span class="tag green">Change allowed</span> {{ item.change_request.note }}
+           {% if item.change_request.decided_at %}<span class="tiny">· allowed {{ item.change_request.decided_at[:16]|replace('T', ' ') }} UTC</span>{% endif %}
+           {% if item.change_request.reply %}<span class="tiny">· reply: {{ item.change_request.reply }}</span>{% endif %}</p>
+        <p class="tiny">The member can send a new camera check. The old check stays until then.</p>
+        {% else %}
+        <p><span class="tag amber">Change denied</span> {{ item.change_request.note }}
+           {% if item.change_request.decided_at %}<span class="tiny">· denied {{ item.change_request.decided_at[:16]|replace('T', ' ') }} UTC</span>{% endif %}
+           {% if item.change_request.reply %}<span class="tiny">· reply: {{ item.change_request.reply }}</span>{% endif %}</p>
+        <p class="tiny">The check stays locked. The member can ask again.</p>
+        {% endif %}
+      </div>
+      {% endif %}
       <form class="join-form" method="post" action="/id-checks/{{ item.key }}">
         <label for="note-{{ item.key }}">Note for the member (optional)</label>
         <input id="note-{{ item.key }}" name="note" type="text" maxlength="200" value="{{ item.note }}">

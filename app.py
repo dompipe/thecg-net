@@ -1489,12 +1489,15 @@ ID_SCAN_MAX_AGE = 30 * 60  # seconds a camera scan stays valid for one send
 ID_CAMERA_ERROR = "Take the license photos with the camera. Picture files cannot be uploaded."
 
 
-def _verify_render(user, *, sent=False, error="", values=None, code=200, again=False):
+def _verify_render(user, *, sent=False, error="", values=None, code=200, again=False, asked=False):
     """Render the verify page with the manual license check."""
     check = idcheck.get(user["id"])
     has_check = bool(check.get("status"))
     if not has_check and check.get("submitted_at"):
         has_check = True
+    change = idcheck.can_change(check)
+    if not change:
+        again = False
     if values is None:
         if has_check and not again:
             values = {field: check.get(field, "") for field in idcheck.FIELDS}
@@ -1502,7 +1505,9 @@ def _verify_render(user, *, sent=False, error="", values=None, code=200, again=F
             values = {field: "" for field in idcheck.FIELDS}
     html = render_template("verify.html", user=user, check=check, values=values,
                            my_key=profiles.key(user["id"]), has_check=has_check,
-                           again=bool(again), sent=sent, error=error, build=BUILD)
+                           again=bool(again), sent=sent, error=error, build=BUILD,
+                           change=check.get("change_request") or {},
+                           locked=not change, asked=asked)
     return html, code
 
 
@@ -1528,7 +1533,22 @@ def verify_page():
     if not user:
         return redirect("/login?next=/verify")
     return _verify_render(user, sent=request.args.get("sent") == "1",
-                          again=request.args.get("again") == "1")
+                          again=request.args.get("again") == "1",
+                          asked=request.args.get("change") == "1")
+
+
+@app.post("/verify/change-request")
+def verify_change_request():
+    """Member asks the owner for a change to a verified (no error) check."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/verify")
+    try:
+        idcheck.request_change(profiles.key(user["id"]), request.form.get("note"))
+    except ValueError as exc:
+        return _verify_render(user, error=str(exc), code=400)
+    _count_event("id_change_request", user)
+    return redirect("/verify?change=1")
 
 
 @app.post("/verify")
@@ -1537,6 +1557,8 @@ def verify_submit():
     user = _page_user()
     if not user:
         return redirect("/login?next=/verify")
+    if not idcheck.can_change(idcheck.get(user["id"])):
+        return _verify_render(user, error=idcheck.LOCKED_MESSAGE, code=403)
     values = {field: str(request.form.get(field) or "") for field in idcheck.FIELDS}
     front = request.files.get("license_front")
     back = request.files.get("license_back")
@@ -1624,6 +1646,20 @@ def id_check_review(user_key):
     if record is None:
         abort(404)
     idcheck.set_name_confirmed(user_key, bool(request.form.get("name_confirmed")))
+    return redirect("/id-checks")
+
+
+@app.post("/id-checks/<user_key>/change")
+def id_check_change(user_key):
+    """Owner allows or denies one change request on a verified check."""
+    user = _page_user()
+    _owner_only(user)
+    decision = str(request.form.get("decision") or "").strip().lower()
+    if decision not in ("allow", "deny"):
+        abort(400)
+    reply = str(request.form.get("note") or "")
+    if idcheck.decide_change(user_key, decision == "allow", reply) is None:
+        abort(404)
     return redirect("/id-checks")
 
 

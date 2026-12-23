@@ -19,12 +19,17 @@
     <p>Show your license to the camera. The camera takes the front and back photos
        by itself, and the site reads the name and address on the front for you.
        Picture files cannot be uploaded: you need your license and a camera. To change
-       a saved name or address, you must verify with your license again.
+       a saved name or address, you must verify with your license again. A verified
+       check is locked: if you need a change, ask the owner. The owner reviews every
+       change first.
        The site keeps license pictures private: only you and the site owner can see them.</p>
   </div>
 
   {% if sent %}
   <p class="alert-box good">Your license was sent. Your address check is waiting for review.</p>
+  {% endif %}
+  {% if asked %}
+  <p class="alert-box good">Your change request was sent to the owner. You can send new information after the owner allows the change.</p>
   {% endif %}
   {% if error %}
   <p class="alert-box warn">{{ error }}</p>
@@ -81,15 +86,35 @@
       <div class="panel-head"><h2>Send your license check</h2></div>
       {% if has_check and not again %}
       <p>Your license check is saved{% if check.submitted_at %} (sent {{ check.submitted_at[:10] }}){% endif %}.
-         You cannot edit the saved name and address. To change them, verify with your
-         license again: the camera takes the front and back photos again and fills the
-         boxes from your license.</p>
+         You cannot edit the saved name and address.</p>
+      {% if locked %}
+        {% if change.state == 'pending' %}
+        <p><span class="tag">Change request waiting</span> You asked for a change{% if change.at %} on {{ change.at[:10] }}{% endif %}: {{ change.note }}. The owner must review the request before you can send new information.</p>
+        {% else %}
+        {% if change.state == 'denied' %}
+        <p><span class="tag amber">Change not allowed</span> The owner did not allow your change request{% if change.decided_at %} on {{ change.decided_at[:10] }}{% endif %}{% if change.reply %}: {{ change.reply }}{% endif %}.</p>
+        {% endif %}
+        <p>Your saved check is verified and has no error. It is locked, so the saved name and address cannot be changed. If you need a change, ask the owner. The owner personally reviews every change before you can verify with your license again.</p>
+        <form class="join-form" method="post" action="/verify/change-request">
+          <label for="change-note">What should change?</label>
+          <input id="change-note" name="note" type="text" maxlength="400" required placeholder="For example: my last name changed after I got married">
+          <p><button class="btn primary btn-sm" type="submit" id="id-change-ask">Ask the owner for a change</button></p>
+        </form>
+        {% endif %}
+      {% else %}
+      {% if change.state == 'allowed' %}
+      <p><span class="tag green">Change allowed</span> The owner allowed your change request{% if change.reply %}: {{ change.reply }}{% endif %}. Verify with your license again to send the new name and address.</p>
+      {% else %}
+      <p>To change the saved name and address, verify with your license again: the camera
+         takes the front and back photos again and fills the boxes from your license.</p>
+      {% endif %}
       <p><a class="btn primary btn-sm" href="/verify?again=1" id="id-verify-again">Verify again with my ID</a></p>
       <p class="tiny">A new check replaces the saved one and starts a new review.</p>
+      {% endif %}
       {% else %}
       {% if has_check %}
-      <p class="tiny">Verify with your license again to change the saved name and address.
-         The old saved check stays until you send the new one.</p>
+      <p class="tiny">The owner allowed your change request. Verify with your license again
+         to send the new name and address. The old saved check stays until you send the new one.</p>
       {% endif %}
       <div class="id-cam" id="id-cam" data-scan-url="/verify/scan">
         <div class="id-cam-stage">

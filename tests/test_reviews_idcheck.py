@@ -386,6 +386,118 @@ class IdCheckTest(BaseCase):
             content_type="multipart/form-data")
         self.assertEqual(res.status_code, 400)
 
+    def test_verified_check_is_locked_and_owner_reviews_each_change(self):
+        alice = self.client_for(self.alice)
+        owner = self.client_for(self.owner)
+        key = profiles.key(self.alice["id"])
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        # No error yet? A pending check may still be replaced without a request.
+        self.assertIn("Verify again with my ID", alice.get("/verify").get_data(as_text=True))
+        res = owner.post("/id-checks/%s" % key, data={"decision": "verified", "note": "Looks right"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(idcheck.get(self.alice["id"])["status"], "verified")
+
+        # Verified (no error) is locked: no new ID check, no camera, no change form yet.
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("verified and has no error", page)
+        self.assertIn("Ask the owner for a change", page)
+        self.assertNotIn("Verify again with my ID", page)
+        self.assertNotIn("Start camera", page)
+        again = alice.get("/verify?again=1").get_data(as_text=True)
+        self.assertNotIn("Start camera", again)
+        self.assertNotIn('id="id-cam"', again)
+
+        # A posted camera check is refused and the saved record does not change.
+        second = small_png((20, 90, 60))
+        self.scan_front(alice, second)
+        res = alice.post("/verify", data=self.license_form(
+            address="99 Oak Ave", city="Dallas", state="tx", zip="75201",
+            license_front=(io.BytesIO(second), "front.png")), content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("Ask the owner for a change first", res.get_data(as_text=True))
+        saved = idcheck.get(self.alice["id"])
+        self.assertEqual(saved["status"], "verified")
+        self.assertEqual(saved["address"], "12 Main St")
+
+        # The member asks for a change; a note is needed.
+        res = alice.post("/verify/change-request", data={"note": ""})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("say what should change", res.get_data(as_text=True))
+        res = alice.post("/verify/change-request", data={"note": "My last name changed"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/verify?change=1")
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["status"], "verified")
+        self.assertEqual(check["change_request"]["state"], "pending")
+        self.assertEqual(check["change_request"]["note"], "My last name changed")
+        self.assertFalse(idcheck.can_change(check))
+        page = alice.get("/verify?change=1").get_data(as_text=True)
+        self.assertIn("Your change request was sent to the owner", page)
+        self.assertIn("Change request waiting", page)
+        self.assertIn("My last name changed", page)
+        self.assertNotIn("Start camera", page)
+        # A second ask while one waits is refused.
+        res = alice.post("/verify/change-request", data={"note": "Another change"})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("already asked for a change", res.get_data(as_text=True))
+
+        # The owner sees the request, and only the owner can decide it.
+        listing = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("Change request", listing)
+        self.assertIn("My last name changed", listing)
+        self.assertIn("/id-checks/%s/change" % key, listing)
+        self.assertIn("Allow a change", listing)
+        self.assertIn("Deny the change", listing)
+        bob = self.client_for(self.bob)
+        self.assertEqual(bob.post("/id-checks/%s/change" % key, data={"decision": "allow"}).status_code, 404)
+
+        # Owner denies: the check stays locked, and the member can ask again.
+        res = owner.post("/id-checks/%s/change" % key,
+                         data={"decision": "deny", "note": "The pictures do not match"})
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["change_request"]["state"], "denied")
+        self.assertFalse(idcheck.can_change(check))
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Change not allowed", page)
+        self.assertIn("The pictures do not match", page)
+        self.assertNotIn("Start camera", page)
+        self.assertIn("Change denied", owner.get("/id-checks").get_data(as_text=True))
+        res = owner.post("/id-checks/%s/change" % key, data={"decision": "allow"})
+        self.assertEqual(res.status_code, 404)
+
+        res = alice.post("/verify/change-request", data={"note": "New address on my license"})
+        self.assertEqual(res.status_code, 302)
+        res = owner.post("/id-checks/%s/change" % key,
+                         data={"decision": "allow", "note": "Send the new license"})
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["change_request"]["state"], "allowed")
+        self.assertTrue(idcheck.can_change(check))
+        self.assertEqual(check["status"], "verified")
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Change allowed", page)
+        self.assertIn("Send the new license", page)
+        self.assertIn("Verify again with my ID", page)
+        self.assertIn("Start camera", alice.get("/verify?again=1").get_data(as_text=True))
+
+        # After the allowed change, a new camera check replaces the record and waits for review.
+        self.scan_front(alice, second)
+        res = alice.post("/verify", data=self.license_form(
+            address="99 Oak Ave", city="Dallas", state="tx", zip="75201",
+            license_front=(io.BytesIO(second), "front.png")), content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        new = idcheck.get(self.alice["id"])
+        self.assertEqual(new["status"], "pending")
+        self.assertEqual(new["address"], "99 Oak Ave")
+        self.assertEqual(new["change_request"]["state"], "")
+        # It is pending again, so no owner review is needed for the next change.
+        self.assertTrue(idcheck.can_change(new))
+
     def test_address_record_check_is_saved_and_owner_can_recheck(self):
         alice = self.client_for(self.alice)
         front = small_png()
