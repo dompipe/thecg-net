@@ -1776,12 +1776,23 @@ def dashboard_page():
     sales = sellers.sales_for(seller_key=my_key, limit=RECENT_SALES_LIMIT)
     purchases = sellers.sales_for(buyer_key=my_key, limit=RECENT_SALES_LIMIT)
     _decorate_sales(sales, purchases)
+    check = idcheck.get(user["id"])
+    passkey_list = passkeys.list_for(user["id"])
+    # The checklist on the dashboard: one line for each way to sign in and the
+    # license check. A passkey account id starts with the passkey prefix; a
+    # Google account (also after a passkey account joins it) does not.
+    login_google = not str(user.get("id") or "").startswith(passkeys.PASSKEY_ID_PREFIX)
+    login_passkey = bool(passkey_list)
+    # Once the license photos are taken and sent, the member does not verify again.
+    license_taken = check.get("status") in ("pending", "verified")
     return render_template("dashboard.html", user=user, profile=profiles.read(user["id"]) or {},
                            notice=_dashboard_notice(user),
                            deal_reviews=userreviews.overview(my_key),
                            deal_notice=_deal_notice(request.args.get("deal_review")),
-                           passkey_list=passkeys.list_for(user["id"]),
+                           passkey_list=passkey_list,
                            webauthn_ready=passkeys.available(),
+                           login_google=login_google, login_passkey=login_passkey,
+                           license_taken=license_taken,
                            my_key=my_key, cards=cards, recent_cards=cards[:RECENT_CARDS_LIMIT],
                            total_cards=len(cards),
                            for_sale_count=sum(1 for c in cards if c.get("for_sale") and not c.get("sold")),
@@ -1793,8 +1804,8 @@ def dashboard_page():
                            paypal_ready=paypal.configured(),
                            marketplace_ready=paypal.marketplace_ready(),
                            escrow_enabled=paypal.escrow_enabled(), pay_url=_pay_url(),
-                           id_check=idcheck.get(user["id"]),
-                           good_standing=idcheck.good_standing(idcheck.get(user["id"])),
+                           id_check=check,
+                           good_standing=idcheck.good_standing(check),
                            owner=_private_owner(user),
                            build=BUILD)
 

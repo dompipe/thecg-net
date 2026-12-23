@@ -84,7 +84,7 @@
             <tr><th>{% if profile.passkey or user.passkey %}Email{% else %}Google email{% endif %}</th><td>{% if user.email %}{{ user.email }}{% else %}<span class="tiny">Not added yet</span>{% endif %}</td></tr>
             <tr><th>Other contact info</th><td>{% if profile.contact %}Saved · visible to signed-in members{% else %}<span class="tiny">Not added</span> · <a href="/trade">Add on Trade</a>{% endif %}</td></tr>
             <tr><th>PayPal payout email</th><td>{% if profile.paypal_email %}Saved for card payouts{% else %}<span class="tiny">Not added</span> · <a href="/trade#seller-payout">Add on Trade</a>{% endif %}</td></tr>
-            <tr><th>Address check</th><td>{% if id_check.status == 'verified' %}<span class="tag green">Verified</span>{% elif id_check.status == 'pending' %}<span class="tag">Waiting for review</span>{% elif id_check.status == 'rejected' %}<span class="tag amber">Not verified</span>{% else %}<span class="tiny">Not sent</span>{% endif %}{% if id_check.postal and id_check.postal.checked %} · {% if id_check.postal.matched %}<span class="tag green">Address matched</span> <span class="tiny">{{ id_check.postal.source }} records</span>{% else %}<span class="tag amber">Address not matched</span>{% endif %}{% endif %}{% if good_standing %} · <span class="tag green">Good standing</span> <span class="tiny">name fits the address record</span>{% endif %} · <a href="/verify">Verify ID</a>{% if owner %} · <a href="/id-checks">Review checks</a>{% endif %}</td></tr>
+            <tr><th>Address check</th><td>{% if id_check.status == 'verified' %}<span class="tag green">Verified</span>{% elif id_check.status == 'pending' %}<span class="tag">Waiting for review</span>{% elif id_check.status == 'rejected' %}<span class="tag amber">Not verified</span>{% else %}<span class="tiny">Not sent</span>{% endif %}{% if id_check.postal and id_check.postal.checked %} · {% if id_check.postal.matched %}<span class="tag green">Address matched</span> <span class="tiny">{{ id_check.postal.source }} records</span>{% else %}<span class="tag amber">Address not matched</span>{% endif %}{% endif %}{% if good_standing %} · <span class="tag green">Good standing</span> <span class="tiny">name fits the address record</span>{% endif %}{% if license_taken %} · <span class="tiny">License taken</span>{% else %} · <a href="/verify">Verify ID</a>{% endif %}{% if owner %} · <a href="/id-checks">Review checks</a>{% endif %}</td></tr>
           </tbody>
         </table>
       </div>
@@ -134,6 +134,44 @@
     </section>
 
     <div>
+      <section class="panel" id="checklist" style="margin-bottom:14px;">
+        <div class="panel-head">
+          <h2>Your checklist</h2>
+          <span class="tag{% if login_google and login_passkey and license_taken %} green{% endif %}">{% if login_google and login_passkey and license_taken %}All done{% else %}{{ [login_google, login_passkey, license_taken]|select|list|length }} of 3 done{% endif %}</span>
+        </div>
+        <p class="tiny">One line for each way to sign in, and one for the license verify. A green ✅ means that line is done.</p>
+        <ul class="setup-list">
+          <li class="setup-item{% if login_google %} done{% endif %}" data-step="google">
+            <span class="setup-check" aria-hidden="true">{% if login_google %}✅{% else %}<span class="setup-dot"></span>{% endif %}</span>
+            <span class="setup-text"><b>Sign in with Google</b>
+              {% if login_google %} <span class="tag green">Done</span>
+              {% elif user.email %} <span class="tiny">Not done yet.</span> <a href="/auth/google">Sign in with Google</a> in this browser to combine both accounts.
+              {% else %} <span class="tiny">Not done yet. Add your email in Your account first, then sign in with Google to combine both accounts.</span>
+              {% endif %}
+            </span>
+          </li>
+          <li class="setup-item{% if login_passkey %} done{% endif %}" data-step="passkey">
+            <span class="setup-check" aria-hidden="true">{% if login_passkey %}✅{% else %}<span class="setup-dot"></span>{% endif %}</span>
+            <span class="setup-text"><b>Sign in with a passkey</b>
+              {% if login_passkey %} <span class="tag green">Done</span>
+              {% elif webauthn_ready %} <span class="tiny">Not done yet.</span> <a href="#passkeys">Add a passkey</a>.
+              {% else %} <span class="tiny">Passkeys are not open on this server yet.</span>
+              {% endif %}
+            </span>
+          </li>
+          <li class="setup-item{% if license_taken %} done{% endif %}" data-step="license">
+            <span class="setup-check" aria-hidden="true">{% if license_taken %}✅{% else %}<span class="setup-dot"></span>{% endif %}</span>
+            <span class="setup-text"><b>License verify</b>
+              {% if id_check.status == 'verified' %} <span class="tag green">Verified</span>{% if good_standing %} <span class="tag green">Good standing</span>{% endif %}
+              {% elif id_check.status == 'pending' %} <span class="tag">Taken · waiting for owner review</span>
+              {% elif id_check.status == 'rejected' %} <span class="tiny">Not verified{% if id_check.note %}: {{ id_check.note }}{% endif %}.</span> <a href="/verify">Verify your ID again</a>.
+              {% else %} <span class="tiny">Not done yet.</span> <a href="/verify">Verify your ID</a>.
+              {% endif %}
+            </span>
+          </li>
+        </ul>
+      </section>
+
       <section class="panel{% if seller.paid %} good{% endif %}" style="margin-bottom:14px;">
         <div class="panel-head">
           <h2>Seller account</h2>

@@ -1598,6 +1598,15 @@ body.daily-page {
   .tw3d > .tw3d-label { transform: none !important; }
 }
 
+/* Dashboard checklist: one line for each sign-in way and the license check. */
+.setup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.setup-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.setup-item.done { border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.08); }
+.setup-check { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; }
+.setup-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); display: inline-block; }
+.setup-text { font-size: 13px; line-height: 1.5; }
+.setup-text a { text-decoration: underline; }
+
 @media (prefers-reduced-motion: reduce) {
   .stat-card, .step-card, .quick-card, .trade-card, .ebay-card, .site-nav-mark,
   .footer-cat-list a, .btn { transition: none; }

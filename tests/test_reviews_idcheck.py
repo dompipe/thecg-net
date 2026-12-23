@@ -264,6 +264,87 @@ class IdCheckTest(BaseCase):
         self.assertNotIn("/id-checks", dash)
         self.assertIn("/id-checks", owner.get("/dashboard").get_data(as_text=True))
 
+    def _check_item(self, html, step):
+        return html.split('data-step="%s"' % step, 1)[1].split("</li>", 1)[0]
+
+    def test_dashboard_checklist_one_green_check_for_each_done_step(self):
+        from grader import passkeys
+        alice = self.client_for(self.alice)
+        dash = alice.get("/dashboard").get_data(as_text=True)
+        self.assertIn('id="checklist"', dash)
+        self.assertIn("1 of 3 done", dash)
+        # A Google account: Google sign-in is done, the others are not yet.
+        self.assertIn("✅", self._check_item(dash, "google"))
+        self.assertNotIn("✅", self._check_item(dash, "passkey"))
+        self.assertNotIn("✅", self._check_item(dash, "license"))
+        self.assertIn("Verify your ID", self._check_item(dash, "license"))
+        self.assertIn("Add a passkey", self._check_item(dash, "passkey"))
+        self.assertIn("Verify ID", dash)
+
+        # Take the license photos and send: the license text was taken, so the
+        # license line is done and the dashboard does not ask to verify again.
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(
+            license_front=(io.BytesIO(front), "front.png"),
+            license_back=(io.BytesIO(small_png((40, 80, 180))), "back.png")),
+            content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        dash = alice.get("/dashboard").get_data(as_text=True)
+        self.assertIn("2 of 3 done", dash)
+        lic = self._check_item(dash, "license")
+        self.assertIn("✅", lic)
+        self.assertIn("waiting for owner review", lic)
+        self.assertNotIn("Verify your ID", lic)
+        self.assertNotIn("Verify your ID", dash)
+        # The owner verifies: the line stays done and shows Verified.
+        owner = self.client_for(self.owner)
+        owner.post("/id-checks/%s" % profiles.key(self.alice["id"]),
+                   data={"decision": "verified", "note": "Looks right"})
+        dash = alice.get("/dashboard").get_data(as_text=True)
+        lic = self._check_item(dash, "license")
+        self.assertIn("✅", lic)
+        self.assertIn("Verified", lic)
+        self.assertNotIn("Verify your ID", dash)
+
+        # Add a passkey to the Google account: two checks on one line each.
+        profiles.save_profile(dict(self.alice, passkey=True))
+        passkeys.add(self.alice["id"], "cred-alice-1", "public-key-alice-1")
+        dash = alice.get("/dashboard").get_data(as_text=True)
+        self.assertIn("All done", dash)
+        self.assertIn("✅", self._check_item(dash, "google"))
+        self.assertIn("✅", self._check_item(dash, "passkey"))
+
+        # A passkey account: the passkey line is done, Google is not.
+        pat = {"id": passkeys.new_user_id(), "email": "pat@example.com",
+               "name": "Pat Passkey", "passkey": True}
+        profiles.save_profile(pat)
+        agreements.record(pat)
+        passkeys.add(pat["id"], "cred-pat-1", "public-key-pat-1")
+        pat_dash = self.client_for(pat).get("/dashboard").get_data(as_text=True)
+        self.assertIn("✅", self._check_item(pat_dash, "passkey"))
+        google_item = self._check_item(pat_dash, "google")
+        self.assertNotIn("✅", google_item)
+        self.assertIn("Sign in with Google", google_item)
+        self.assertNotIn("✅", self._check_item(pat_dash, "license"))
+        self.assertIn("1 of 3 done", pat_dash)
+
+        # A refused license is not done: the verify link comes back.
+        alice2 = self.client_for(self.bob)
+        front = small_png()
+        self.scan_front(alice2, front)
+        res = alice2.post("/verify", data=self.license_form(
+            license_front=(io.BytesIO(front), "front.png"),
+            license_back=(io.BytesIO(small_png((40, 80, 180))), "back.png")),
+            content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        owner.post("/id-checks/%s" % profiles.key(self.bob["id"]),
+                   data={"decision": "rejected", "note": "Picture is blurry"})
+        dash = alice2.get("/dashboard").get_data(as_text=True)
+        lic = self._check_item(dash, "license")
+        self.assertNotIn("✅", lic)
+        self.assertIn("Verify your ID again", lic)
+
     def test_bad_license_data_is_refused(self):
         alice = self.client_for(self.alice)
         # Missing back picture.
