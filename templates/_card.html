@@ -1,4 +1,4 @@
-{% macro card_item(card, photo_url='', owner_key='', is_self=false, trade=false, uid='', show_remove=false, can_chat=true, view='full', buy_url='', show_edit=false, show_select=false, show_photo_delete=false, page_hidden=false) %}
+{% macro card_item(card, photo_url='', owner_key='', is_self=false, trade=false, uid='', show_remove=false, can_chat=true, view='full', buy_url='', show_edit=false, show_select=false, show_photo_delete=false, page_hidden=false, seller_trust=none) %}
 {% set bd = card.breakdown or {} %}
 {% set _uid = uid or card.id or 'card' %}
 {% set graded_slab = card.slab_company and card.cert_number %}
@@ -43,6 +43,13 @@
     {% if card.number %}#{{ card.number }}{% endif %}
     {% if card.name %}· {{ card.name }}{% endif %}
   </p>
+  {% if seller_trust %}
+  <div class="trust-line" title="Seller verification: {{ seller_trust.note }}">
+    <span class="trust-kind">Seller</span>
+    <span class="trust-meter" role="img" aria-label="Seller verification: {{ seller_trust.label }}"><span class="trust-dot" style="left: {{ seller_trust.percent }}%"></span></span>
+    <span class="trust-label trust-{{ seller_trust.color }}">{{ seller_trust.label }}</span>
+  </div>
+  {% endif %}
   {% if card.merged and side_names %}
   <div class="trade-sides">
     {% for side_name in side_names %}

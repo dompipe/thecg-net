@@ -134,6 +134,30 @@ def good_standing(check) -> bool:
     return name_ok(check)
 
 
+_SELLER_TRUST = (
+    {"level": 0, "color": "red", "percent": 0, "label": "Not verified",
+     "note": "No verified license check yet."},
+    {"level": 1, "color": "orange", "percent": 33, "label": "Check sent",
+     "note": "License check sent. Waiting for owner review."},
+    {"level": 2, "color": "amber", "percent": 66, "label": "ID verified",
+     "note": "The license address check is verified. The name at the address is not confirmed yet."},
+    {"level": 3, "color": "green", "percent": 100, "label": "Fully verified",
+     "note": "Good standing: the license address check is verified and the name fits the address record."},
+)
+
+
+def seller_trust(check) -> dict:
+    """How verified a seller is, on a red (0) to green (100) scale for buyers."""
+    status = str(check.get("status") or "") if isinstance(check, dict) else ""
+    if status == "verified":
+        level = 3 if name_ok(check) else 2
+    elif status == "pending":
+        level = 1
+    else:
+        level = 0
+    return dict(_SELLER_TRUST[level])
+
+
 LOCKED_MESSAGE = ("Your saved check is verified and cannot be changed. "
                   "Ask the owner for a change first.")
 CHANGE_MAX = 400

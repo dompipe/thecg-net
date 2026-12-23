@@ -1607,6 +1607,23 @@ body.daily-page {
 .setup-text { font-size: 13px; line-height: 1.5; }
 .setup-text a { text-decoration: underline; }
 
+/* Seller verification: a red to green spectrum with one mark for the seller. */
+.trust-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; font-size: 12px; color: var(--ink-3, #9fb0c7); }
+.trust-kind { font-weight: 600; }
+.trust-meter { position: relative; display: inline-block; width: 120px; height: 8px; border-radius: 999px; flex: none;
+  background: linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%); }
+.trust-dot { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #0b1220; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+.trust-label { font-weight: 600; }
+.trust-label.trust-red { color: #f87171; }
+.trust-label.trust-orange { color: #fb923c; }
+.trust-label.trust-amber { color: #facc15; }
+.trust-label.trust-green { color: #4ade80; }
+.trust-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.trust-box .trust-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.trust-box .trust-meter { display: block; width: 100%; height: 10px; }
+.trust-box .trust-ends { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-3, #9fb0c7); margin-top: 5px; }
+.trust-box p.tiny { margin: 6px 0 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .stat-card, .step-card, .quick-card, .trade-card, .ebay-card, .site-nav-mark,
   .footer-cat-list a, .btn { transition: none; }

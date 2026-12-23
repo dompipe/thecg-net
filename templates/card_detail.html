@@ -187,8 +187,16 @@
       {% endif %}
       {% endif %}
 
-      {% if seller_standing %}
-      <p class="tiny deal-rating-line"><span class="pill green">Good standing</span> The seller's license address check is verified and the name fits the address record.</p>
+      {% if seller_trust %}
+      <div class="trust-box" id="seller-trust">
+        <div class="trust-head">
+          <span class="tiny">Seller verification</span>
+          <b class="trust-label trust-{{ seller_trust.color }}">{{ seller_trust.label }}</b>
+        </div>
+        <div class="trust-meter" role="img" aria-label="Seller verification: {{ seller_trust.label }}, {{ seller_trust.percent }} of 100 from red to green"><span class="trust-dot" style="left: {{ seller_trust.percent }}%"></span></div>
+        <div class="trust-ends"><span>Not verified</span><span>Fully verified</span></div>
+        <p class="tiny">{{ seller_trust.note }}</p>
+      </div>
       {% endif %}
       {% if seller_rating and seller_rating.count %}
       <p class="tiny deal-rating-line">Seller rating: <b>★ {{ '%.1f'|format(seller_rating.average) }}</b> from {{ seller_rating.count }} paid sale review{{ '' if seller_rating.count == 1 else 's' }}{% if seller_rating.as_seller.count %} ({{ '%.1f'|format(seller_rating.as_seller.average) }} as seller){% endif %}.</p>

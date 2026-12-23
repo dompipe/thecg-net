@@ -745,6 +745,73 @@ class IdCheckTest(BaseCase):
         self.assertEqual(check["name_check"]["kind"], "business")
         self.assertTrue(idcheck.good_standing(check))
 
+    def test_search_and_card_page_show_seller_verification_spectrum(self):
+        alice = self.client_for(self.alice)
+        anon = self.client_for()
+        card = self.add_card_for_sale(self.alice)
+        key = profiles.key(self.alice["id"])
+        detail_url = "/trade/card/%s/%s" % (key, card["id"])
+
+        # No license check: red end of the scale (0).
+        search = anon.get("/search").get_data(as_text=True)
+        self.assertIn("trust-meter", search)
+        self.assertIn("trust-red", search)
+        self.assertIn("Not verified", search)
+        self.assertIn('style="left: 0%"', search)
+        detail = anon.get(detail_url).get_data(as_text=True)
+        self.assertIn('id="seller-trust"', detail)
+        self.assertIn("trust-red", detail)
+        self.assertIn("Not verified", detail)
+        self.assertIn('style="left: 0%"', detail)
+
+        # License sent, waiting for the owner: orange (33).
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(
+            license_front=(io.BytesIO(front), "front.png"),
+            license_back=(io.BytesIO(small_png((40, 80, 180))), "back.png")),
+            content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        detail = anon.get(detail_url).get_data(as_text=True)
+        self.assertIn("trust-orange", detail)
+        self.assertIn("Check sent", detail)
+        self.assertIn('style="left: 33%"', detail)
+        self.assertIn("trust-orange", anon.get("/search").get_data(as_text=True))
+
+        # The owner verifies the check and the name fits the address record:
+        # green end, fully verified (100).
+        owner = self.client_for(self.owner)
+        owner.post("/id-checks/%s" % key, data={"decision": "verified", "note": "ok"})
+        detail = anon.get(detail_url).get_data(as_text=True)
+        self.assertIn("trust-green", detail)
+        self.assertIn("Fully verified", detail)
+        self.assertIn("Good standing", detail)
+        self.assertIn('style="left: 100%"', detail)
+        search = anon.get("/search").get_data(as_text=True)
+        self.assertIn("trust-green", search)
+        self.assertIn("Fully verified", search)
+        self.assertIn('style="left: 100%"', search)
+
+        # The name at the address no longer matches: amber (66), ID still verified.
+        self.name_result = {"checked": True, "matched": False, "kind": "", "owner": "JONES CARL",
+                            "note": "Owner of record at the address: JONES CARL",
+                            "at": "2026-12-23T02:00:00Z"}
+        owner.post("/id-checks/%s/postal" % key)
+        detail = anon.get(detail_url).get_data(as_text=True)
+        self.assertIn("trust-amber", detail)
+        self.assertIn("ID verified", detail)
+        self.assertIn('style="left: 66%"', detail)
+        search = anon.get("/search").get_data(as_text=True)
+        self.assertIn("trust-amber", search)
+        self.assertIn("ID verified", search)
+
+        # A refused check goes back to the red end.
+        owner.post("/id-checks/%s" % key, data={"decision": "rejected", "note": "New pictures needed"})
+        detail = anon.get(detail_url).get_data(as_text=True)
+        self.assertIn("trust-red", detail)
+        self.assertIn("Not verified", detail)
+        self.assertIn('style="left: 0%"', detail)
+
     def test_owner_confirms_name_for_a_foster_care_home(self):
         # A person in a foster care home: the owner of record has another name.
         self.name_result = {

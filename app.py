@@ -2224,12 +2224,16 @@ def search_page():
     else:
         prefs = search_prefs.load_for(user, session)
     rows = browse.listings()
+    trust_by_key = {}
     results = browse.filter_sort(rows, prefs)
     my_key = profiles.key(user["id"]) if user else ""
     member = _shop_member(user)
     for row in results:
         card = row["card"]
         card["is_self"] = bool(my_key) and row["key"] == my_key
+        if row["key"] not in trust_by_key:
+            trust_by_key[row["key"]] = idcheck.seller_trust(idcheck.get_by_key(row["key"]))
+        row["trust"] = trust_by_key[row["key"]]
         card["buy_url"] = (("/pay/card/%s/%s" % (row["key"], card.get("id") or ""))
                            if (member and card.get("price") is not None
                                and not card["is_self"]) else "")
@@ -2406,6 +2410,7 @@ def card_detail_page(owner_key, item_id):
                            notice=notice,
                            seller_rating=userreviews.summary_for(owner_key),
                            seller_standing=idcheck.good_standing(idcheck.get_by_key(owner_key)),
+                           seller_trust=idcheck.seller_trust(idcheck.get_by_key(owner_key)),
                            deal=_deal_view_for_card(owner_key, card, my_key),
                            contact_visible=contact_visible, member=member,
                            seller_email=profile.get("email") if contact_visible else "",
