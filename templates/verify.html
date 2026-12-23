@@ -101,20 +101,12 @@
           <p><button class="btn primary btn-sm" type="submit" id="id-change-ask">Ask the owner for a change</button></p>
         </form>
         {% endif %}
-      {% else %}
-      {% if change.state == 'allowed' %}
-      <p><span class="tag green">Change allowed</span> The owner allowed your change request{% if change.reply %}: {{ change.reply }}{% endif %}. Verify with your license again to send the new name and address.</p>
-      {% else %}
-      <p>To change the saved name and address, verify with your license again: the camera
-         takes the front and back photos again and fills the boxes from your license.</p>
-      {% endif %}
-      <p><a class="btn primary btn-sm" href="/verify?again=1" id="id-verify-again">Verify again with my ID</a></p>
-      <p class="tiny">A new check replaces the saved one and starts a new review.</p>
       {% endif %}
       {% else %}
-      {% if has_check %}
-      <p class="tiny">The owner allowed your change request. Verify with your license again
-         to send the new name and address. The old saved check stays until you send the new one.</p>
+      {% if has_check and change.state == 'allowed' %}
+      <p><span class="tag green">Change allowed</span> The owner allowed your change request{% if change.reply %}: {{ change.reply }}{% endif %}. Verify with your license again to send the new name and address. The old saved check stays until you send the new one.</p>
+      {% elif has_check %}
+      <p class="tiny">Your saved license check can be replaced right here: take the front and back photos again with the camera. A new send replaces the saved check and starts a new review.</p>
       {% endif %}
       <div class="id-cam" id="id-cam" data-scan-url="/verify/scan">
         <div class="id-cam-stage">
@@ -125,7 +117,6 @@
         <div class="id-cam-controls">
           <button class="btn primary btn-sm" id="id-cam-action" type="button">Take picture of front</button>
           <button class="btn subtle btn-sm" id="id-cam-stop" type="button" hidden>Stop camera</button>
-          {% if has_check %}<a class="btn subtle btn-sm" href="/verify">Cancel</a>{% endif %}
         </div>
         <div class="id-cam-previews">
           <figure id="id-cam-front-fig" hidden><img id="id-cam-front-preview" alt="License front taken by the camera"><figcaption>Front taken</figcaption></figure>

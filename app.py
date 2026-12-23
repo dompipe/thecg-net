@@ -1497,16 +1497,19 @@ def _verify_render(user, *, sent=False, error="", values=None, code=200, again=F
     if not has_check and check.get("submitted_at"):
         has_check = True
     change = idcheck.can_change(check)
-    if not change:
-        again = False
+    # A new camera check can start right on this page when the saved check is
+    # not locked: no check yet, a check waiting for review or refused, or a
+    # verified check the owner allowed to change. Only a locked check hides
+    # the camera. No other screen is needed to take the license again.
+    camera = bool(change)
     if values is None:
-        if has_check and not again:
+        if has_check and not camera:
             values = {field: check.get(field, "") for field in idcheck.FIELDS}
         else:
             values = {field: "" for field in idcheck.FIELDS}
     html = render_template("verify.html", user=user, check=check, values=values,
                            my_key=profiles.key(user["id"]), has_check=has_check,
-                           again=bool(again), sent=sent, error=error, build=BUILD,
+                           again=camera, sent=sent, error=error, build=BUILD,
                            change=check.get("change_request") or {},
                            locked=not change, asked=asked)
     return html, code
