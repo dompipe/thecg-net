@@ -98,7 +98,7 @@ def _postal_view(raw) -> dict:
 
 def _empty_name_check() -> dict:
     return {"checked": False, "matched": False, "kind": "", "owner": "",
-            "note": "", "at": ""}
+            "note": "", "at": "", "confirmed": False, "confirmed_at": ""}
 
 
 def _name_check_view(raw) -> dict:
@@ -112,15 +112,26 @@ def _name_check_view(raw) -> dict:
     out["owner"] = _clean(raw.get("owner"), 160)
     out["note"] = _clean(raw.get("note"), 200)
     out["at"] = _clean(raw.get("at"), 40)
+    out["confirmed"] = bool(raw.get("confirmed"))
+    out["confirmed_at"] = _clean(raw.get("confirmed_at"), 40)
     return out
 
 
-def good_standing(check) -> bool:
-    """True when a verified check has a name that fits the owner record at the address."""
-    if not isinstance(check, dict) or check.get("status") != "verified":
+def name_ok(check) -> bool:
+    """True when the name fits the address record or the owner confirmed it by review."""
+    if not isinstance(check, dict):
         return False
     name_check = check.get("name_check")
-    return bool(isinstance(name_check, dict) and name_check.get("matched"))
+    if not isinstance(name_check, dict):
+        return False
+    return bool(name_check.get("matched") or name_check.get("confirmed"))
+
+
+def good_standing(check) -> bool:
+    """True when a verified check has a fitting or owner-confirmed name."""
+    if not isinstance(check, dict) or check.get("status") != "verified":
+        return False
+    return name_ok(check)
 
 
 def _empty_view() -> dict:
@@ -536,7 +547,36 @@ def set_checks(user_key: str, *, postal=None, name_check=None) -> dict | None:
         if postal is not None:
             data["postal"] = _postal_view(postal)
         if name_check is not None:
-            data["name_check"] = _name_check_view(name_check)
+            view = _name_check_view(name_check)
+            old = data.get("name_check") if isinstance(data.get("name_check"), dict) else {}
+            if old.get("confirmed"):
+                view["confirmed"] = True
+                view["confirmed_at"] = _clean(old.get("confirmed_at"), 40)
+            data["name_check"] = view
+        target = _record_path(key)
+        temp = target.with_name(target.name + ".tmp")
+        temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(temp, target)
+        return _view(key, data)
+
+
+def set_name_confirmed(user_key: str, confirmed: bool) -> dict | None:
+    """Owner confirms the name by hand when the owner of record has another name.
+
+    A renter, a family member or a person in a foster care home is often not
+    the owner of record at the address. The owner review confirms the name.
+    """
+    key = str(user_key or "")
+    if not _valid_key(key):
+        return None
+    with _LOCK:
+        data = _raw(key)
+        if not data or not data.get("submitted_at"):
+            return None
+        check = _name_check_view(data.get("name_check"))
+        check["confirmed"] = bool(confirmed)
+        check["confirmed_at"] = time.strftime(STAMP_FORMAT, time.gmtime()) if confirmed else ""
+        data["name_check"] = check
         target = _record_path(key)
         temp = target.with_name(target.name + ".tmp")
         temp.write_text(json.dumps(data, indent=2), encoding="utf-8")

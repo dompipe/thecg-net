@@ -34,7 +34,7 @@
       <div class="panel-head"><h2>Your manual address check</h2></div>
       {% if check.status == 'verified' %}
       <p><span class="tag green">Verified</span> Your address was verified{% if check.reviewed_at %} on {{ check.reviewed_at[:10] }}{% endif %}.
-         {% if check.name_check and check.name_check.matched %}<span class="tag green">Good standing</span> Your name fits the address record.{% endif %}</p>
+         {% if check.name_check and (check.name_check.matched or check.name_check.confirmed) %}<span class="tag green">Good standing</span> Your address and name check is in good standing.{% endif %}</p>
       {% elif check.status == 'pending' %}
       <p><span class="tag">Waiting for review</span> Sent{% if check.submitted_at %} on {{ check.submitted_at[:10] }}{% endif %}.</p>
       {% elif check.status == 'rejected' %}
@@ -56,9 +56,12 @@
               {% else %}<span class="tiny">Not checked yet{% if check.postal and check.postal.note %} ({{ check.postal.note }}){% endif %}</span>{% endif %}
             </td></tr>
             <tr><th>Name at address</th><td>
-              {% if check.name_check and check.name_check.checked %}
-                {% if check.name_check.matched %}<span class="tag green">Matched</span> {{ check.name_check.owner }}{% if check.name_check.kind == 'business' %} <span class="tiny">(business name at the address)</span>{% else %} <span class="tiny">(last name at the address)</span>{% endif %}
-                {% else %}<span class="tag amber">No match</span> <span class="tiny">{{ check.name_check.note }}</span>{% endif %}
+              {% if check.name_check and check.name_check.matched %}
+                <span class="tag green">Matched</span> {{ check.name_check.owner }}{% if check.name_check.kind == 'business' %} <span class="tiny">(business name at the address)</span>{% else %} <span class="tiny">(last name at the address)</span>{% endif %}
+              {% elif check.name_check and check.name_check.confirmed %}
+                <span class="tag green">Confirmed</span> <span class="tiny">Your name was confirmed by the owner review. The owner of record at the address has another name (a rental, family home, care home or foster home).</span>
+              {% elif check.name_check and check.name_check.checked %}
+                <span class="tag amber">No match</span> <span class="tiny">{{ check.name_check.note }} A renter, family member or a person in a foster care home can still be confirmed by the owner review.</span>
               {% else %}<span class="tiny">{{ check.name_check.note if check.name_check and check.name_check.note else 'Not checked yet' }}</span>{% endif %}
             </td></tr>
             <tr><th>Pictures</th><td>{% if check.has_front %}Front saved{% else %}No front{% endif %} · {% if check.has_back %}Back saved{% else %}No back{% endif %}</td></tr>

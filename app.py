@@ -1623,6 +1623,7 @@ def id_check_review(user_key):
         abort(400)
     if record is None:
         abort(404)
+    idcheck.set_name_confirmed(user_key, bool(request.form.get("name_confirmed")))
     return redirect("/id-checks")
 
 

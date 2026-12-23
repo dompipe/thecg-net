@@ -3057,3 +3057,4 @@ input.id-cam-filled { border-color: #2f9e6e !important; }
 .deal-stars label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
 .deal-review-form textarea { width: 100%; }
 .deal-review-form p { margin: 0; }
+.owner-name-ok { display: block; margin: 8px 0; font-size: 13px; line-height: 1.45; }

@@ -502,6 +502,66 @@ class IdCheckTest(BaseCase):
         self.assertEqual(check["name_check"]["kind"], "business")
         self.assertTrue(idcheck.good_standing(check))
 
+    def test_owner_confirms_name_for_a_foster_care_home(self):
+        # A person in a foster care home: the owner of record has another name.
+        self.name_result = {
+            "checked": True, "matched": False, "kind": "", "owner": "STATE FOSTER AGENCY",
+            "note": "Owner of record at the address: STATE FOSTER AGENCY",
+            "at": "2026-12-23T04:00:00Z",
+        }
+        alice = self.client_for(self.alice)
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        key = profiles.key(self.alice["id"])
+        check = idcheck.get(self.alice["id"])
+        self.assertFalse(check["name_check"]["matched"])
+        self.assertFalse(check["name_check"]["confirmed"])
+        page = alice.get("/verify?sent=1").get_data(as_text=True)
+        self.assertIn("No match", page)
+        self.assertIn("foster care home can still be confirmed", page)
+        self.assertNotIn("Good standing", page)
+
+        owner = self.client_for(self.owner)
+        listing = owner.get("/id-checks").get_data(as_text=True)
+        self.assertIn("STATE FOSTER AGENCY", listing)
+        self.assertIn("Confirm the name by review", listing)
+        self.assertIn("foster home", listing)
+
+        # Owner verifies the check and confirms the name by review.
+        res = owner.post("/id-checks/%s" % key, data={
+            "decision": "verified", "note": "License address matches",
+            "name_confirmed": "1"})
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["status"], "verified")
+        self.assertTrue(check["name_check"]["confirmed"])
+        self.assertTrue(idcheck.good_standing(check))
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("Confirmed", page)
+        self.assertIn("Good standing", page)
+        self.assertIn("confirmed by the owner review", page)
+        self.assertIn("Good standing", alice.get("/dashboard").get_data(as_text=True))
+        self.assertIn("Good standing", owner.get("/id-checks").get_data(as_text=True))
+        self.add_card_for_sale(self.alice)
+        self.assertIn("Good standing", self.client_for().get("/trade").get_data(as_text=True))
+
+        # Checking the address again keeps the owner's confirmation.
+        res = owner.post("/id-checks/%s/postal" % key)
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(idcheck.good_standing(idcheck.get(self.alice["id"])))
+
+        # A new review without the box removes the confirmation and the mark.
+        res = owner.post("/id-checks/%s" % key, data={"decision": "verified", "note": "ok"})
+        self.assertEqual(res.status_code, 302)
+        check = idcheck.get(self.alice["id"])
+        self.assertFalse(check["name_check"]["confirmed"])
+        self.assertFalse(idcheck.good_standing(check))
+        self.assertNotIn("Good standing", alice.get("/dashboard").get_data(as_text=True))
+        self.assertNotIn("Good standing", self.client_for().get("/trade").get_data(as_text=True))
+
     def test_list_records_and_review_errors(self):
         alice = self.client_for(self.alice)
         front = small_png()
