@@ -416,6 +416,24 @@
     if (next) next.addEventListener("click", function () { show(current + 1); });
   })();
 
+  // CG Store grids: show 15 cards at a time. "Load more" adds the next 15 below.
+  var SHOP_PAGE = 15;
+  $all("[data-shop-load-more]").forEach(function (button) {
+    var grid = document.getElementById(button.getAttribute("data-shop-load-more") || "");
+    if (!grid) { button.hidden = true; return; }
+    var items = $all(".shop-paged", grid);
+    var shown = Math.min(SHOP_PAGE, items.length);
+    function renderMore() {
+      items.forEach(function (item, index) { item.hidden = index >= shown; });
+      button.hidden = shown >= items.length;
+    }
+    button.addEventListener("click", function () {
+      shown = Math.min(items.length, shown + SHOP_PAGE);
+      renderMore();
+    });
+    renderMore();
+  });
+
   render();
   syncButtons();
 })();

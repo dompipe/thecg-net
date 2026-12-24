@@ -80,9 +80,9 @@
   {% endif %}
 
   {% if items %}
-  <div class="shop-grid">
+  <div class="shop-grid" id="shop-card-grid">
     {% for item in items %}
-    <article class="shop-product-card">
+    <article class="shop-product-card shop-paged"{% if loop.index > 15 %} hidden{% endif %}>
       <a class="shop-thumb" href="{{ item.detail_url }}" aria-label="Open {{ item.title|e }}">
         {% if item.photo_url %}
         <img src="{{ item.photo_url }}" alt="{{ item.title|e }} card picture" loading="lazy">
@@ -125,6 +125,9 @@
     </article>
     {% endfor %}
   </div>
+  {% if items|length > 15 %}
+  <p class="shop-more-row"><button class="btn btn-sm shop-load-more" type="button" id="shop-load-more" data-shop-load-more="shop-card-grid">Load more</button></p>
+  {% endif %}
   {% else %}
   <div class="shop-empty">
     <p>{% if total %}No cards match these filters. <a href="/cgstore">Reset the shop search</a>.{% else %}No cards are for sale yet. <a href="/trade">Go to Trade</a> to list your own.{% endif %}</p>
@@ -154,9 +157,9 @@
     <p class="shop-summary shop-store-summary">Showing <b>{{ store_products|length }}</b> of <b>{{ store_total }}</b> CG Store item{{ '' if store_total == 1 else 's' }} with these filters.</p>
     {% endif %}
     {% if store_products %}
-    <div class="shop-grid">
+    <div class="shop-grid" id="shop-store-grid">
       {% for product in store_products %}
-      <article class="shop-product-card shop-store-card">
+      <article class="shop-product-card shop-store-card shop-paged"{% if loop.index > 15 %} hidden{% endif %}>
         <div class="shop-thumb">
           {% if product.image %}
           <img src="{{ product.image }}" alt="{{ product.title|e }}" loading="lazy">
@@ -211,6 +214,9 @@
       </article>
       {% endfor %}
     </div>
+    {% if store_products|length > 15 %}
+    <p class="shop-more-row"><button class="btn btn-sm shop-load-more" type="button" id="shop-store-load-more" data-shop-load-more="shop-store-grid">Load more</button></p>
+    {% endif %}
     {% elif store_total %}
     <div class="shop-empty">
       <p>No CG Store items match these filters. <a href="/cgstore">Reset the shop search</a>.</p>
