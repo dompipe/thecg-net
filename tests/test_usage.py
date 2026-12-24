@@ -202,6 +202,30 @@ class UsageTest(unittest.TestCase):
         usage.credit_pass(other, now=dec - timedelta(days=60))
         self.assertFalse(usage.trial_available(other, now=dec))
 
+    def test_add_pass_tool_adds_the_trial_once_and_marks_it_used(self):
+        user = {"id": "tool-trial", "email": "trial-tool@example.com"}
+        usage.charge_card(user, "photo1")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = os.environ.copy()
+        result = subprocess.run(
+            [sys.executable, os.path.join(root, "tools", "add_pass.py"),
+             "--trial", "--email", "trial-tool@example.com"],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("7-day trial", result.stdout)
+        status = usage.status(user)
+        self.assertTrue(status["pass_active"])
+        self.assertEqual(status["pass_days_left"], usage.TRIAL_DAYS)
+        self.assertTrue(status["trial_used"])
+        again = subprocess.run(
+            [sys.executable, os.path.join(root, "tools", "add_pass.py"),
+             "--trial", "--email", "trial-tool@example.com"],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("No trial was added", again.stdout)
+
     def test_account_counts_show_signed_in_and_paying_accounts(self):
         from grader import profiles, sellers, stores
 

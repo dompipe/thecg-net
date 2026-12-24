@@ -222,8 +222,10 @@ chat, analytics, presence and paid or pending form fills. Each signed-in account
 and each visitor gets 5 free cards per UTC day (one card is one photo; the same
 photo sent again does not use another free card), then a $10 pass gives 30 days
 of unlimited grading and selling (one active pass per account; buying again
-extends it). A new account can take one trial: $1 for 7 days (`/paypal/trial`);
-it is marked used so the account cannot take it again. Accounts in
+extends it). A signed-in new account can take one trial: $1 for 7 days
+(`/paypal/trial`); it is marked used in the account usage record so the account
+cannot take it again. Without PayPal set up, the owner adds it by hand with
+`tools/add_pass.py --trial --email user@example.com`. Accounts in
 `UNLIMITED_EMAILS` in `grader/usage.py` have no limit.
 
 ## Tools

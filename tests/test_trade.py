@@ -619,12 +619,18 @@ class TradeTest(unittest.TestCase):
 
     def test_paypal_trial_charges_1_dollar_for_7_days_once(self):
         bob = self.client_for(self.bob)
+        anon = self.client_for()
+        res = anon.get("/paypal/trial")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/login?next=/paypal/trial")
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
             html = bob.get("/pay").get_data(as_text=True)
             self.assertIn('id="pay-trial"', html)
             self.assertIn("Start the $1 7-day trial", html)
-            html = self.client_for().get("/pay").get_data(as_text=True)
+            html = anon.get("/pay").get_data(as_text=True)
             self.assertIn("/login?next=/paypal/trial", html)
+            self.assertIn("Sign in to start the $1 trial", html)
+            self.assertNotIn('href="/paypal/trial"', html)
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
                 unittest.mock.patch.object(web.paypal, "create_order",
                                           return_value={"id": "ORDERTRIAL1", "approve_url": "https://paypal.test/trial"}) as create, \
@@ -709,8 +715,10 @@ class TradeTest(unittest.TestCase):
         with unittest.mock.patch.object(web.paypal, "configured", return_value=False), \
                 unittest.mock.patch.dict(os.environ, {"CARDER_PAY_URL": "https://pay.example/15"}):
             html = anon.get("/pay").get_data(as_text=True)
-            self.assertEqual(html.count('href="https://pay.example/15"'), 2)
-            self.assertIn("Pay $1 for the 7-day trial", html)
+            self.assertEqual(html.count('href="https://pay.example/15"'), 1)
+            self.assertIn("/login?next=/paypal/trial", html)
+            self.assertIn("Sign in to start the $1 trial", html)
+            self.assertNotIn("Pay $1 for the 7-day trial", html)
             self.assertNotIn("Sign in with Google first", html)
             html = bob.get("/pay").get_data(as_text=True)
             self.assertIn("Pay $1 for the 7-day trial", html)

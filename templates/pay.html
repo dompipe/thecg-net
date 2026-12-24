@@ -36,7 +36,7 @@
   {% if trial_flag == 'used' %}<div class="callout warn"><b>The ${{ grading_trial_price }} trial is not open.</b> Each account can use the one-time {{ grading_trial_days }}-day trial once, and only before any pass. The month pass is open to everyone.</div>
   {% elif trial_flag == 'cancel' %}<div class="callout warn"><b>Trial payment cancelled.</b> Nothing was charged.</div>
   {% elif trial_flag == 'error' %}<div class="callout warn"><b>The trial payment did not finish.</b> Nothing was added to your account.</div>
-  {% elif trial_flag == 'notready' %}<div class="callout warn"><b>PayPal is not set up yet.</b> Try again later.</div>{% endif %}
+  {% elif trial_flag == 'notready' %}<div class="callout warn"><b>PayPal is not set up yet.</b> Use the payment link in the Trial pass box, then send the receipt to add the trial.</div>{% endif %}
 
   {% if quota and quota.seat_blocked %}
   <div class="callout warn"><b>Your store seat has no paid month.</b> Grading and selling wait
@@ -104,13 +104,8 @@
          trial once, before it has a pass. When the trial ends, the
          ${{ grading_pass_price }} month pass gives {{ grading_pass_days }} days.</p>
       {% if not user %}
-        {% if paypal_ready %}
-        <p><a class="btn primary" id="pay-trial" href="/login?next=/paypal/trial">Sign in and start the ${{ grading_trial_price }} trial</a></p>
-        {% else %}
-        <p><a class="btn primary" id="pay-trial" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_trial_price }} for the {{ grading_trial_days }}-day trial</a></p>
-        <p class="tiny">PayPal checkout is not set up yet. After you pay, send the receipt to
-           <a href="mailto:{{ contact }}">{{ contact }}</a> to add the trial to your account.</p>
-        {% endif %}
+        <p><a class="btn primary" id="pay-trial" href="/login?next=/paypal/trial">Sign in to start the ${{ grading_trial_price }} trial</a></p>
+        <p class="tiny">You need an account for the trial so the site can keep one trial for each person.</p>
       {% elif seller and seller.owner %}
       <p><span class="pill green">Owner</span> The owner account does not need the trial.</p>
       {% elif quota and quota.trial_available %}
