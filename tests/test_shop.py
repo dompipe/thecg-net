@@ -98,13 +98,13 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("https://thecardgrader.myshopify.com/", html)
         self.assertNotIn("shop-store-link", html)
 
-        # A signed-in member without the $15 pass sees the cards and prices, but
+        # A signed-in member without the $10 pass sees the cards and prices, but
         # no buy controls: only a pass note and the pass link.
         pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
         bob = self.client_for(self.bob)
         bob_html = bob.get("/cgstore").get_data(as_text=True)
         for text in ("Michael Jordan", "$125.50", "shop-pass-note",
-                     "needed to buy cards", "Pay $15 for 30 days",
+                     "needed to buy cards", "Pay $10 for 30 days",
                      'href="%s"' % pass_link,
                      "data-shop-checkout", 'data-shop-member="1"'):
             self.assertIn(text, bob_html)
@@ -115,7 +115,7 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("https://thecardgrader.myshopify.com/", bob_html)
         self.assertNotIn("shop-store-link", bob_html)
 
-        # After the $15 month pass is paid, the member gets the buy controls and
+        # After the $10 month pass is paid, the member gets the buy controls and
         # the store link.
         sellers.mark_paid_key(self.bob_key)
         bob_html = bob.get("/cgstore").get_data(as_text=True)
@@ -178,20 +178,20 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("/cgstore/checkout?item=", html)
         self.assertNotIn("/pay/card/", html)
 
-        # A signed-in member without the $15 pass sees the card and price, but
+        # A signed-in member without the $10 pass sees the card and price, but
         # no buy controls: only the pass note and the pass link.
         pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
         for text in ("Michael Jordan", "$125.50", "shop-pass-note",
-                     "needed to buy cards", "Pay $15 for 30 days",
+                     "needed to buy cards", "Pay $10 for 30 days",
                      'href="%s"' % pass_link):
             self.assertIn(text, html)
         for text in ("data-add-cart", "/cgstore/checkout?item=", "/pay/card/"):
             self.assertNotIn(text, html)
         self.assertNotIn("Only signed-in site members can buy cards", html)
 
-        # After the $15 pass is paid, the member gets the cart and checkout controls.
+        # After the $10 pass is paid, the member gets the cart and checkout controls.
         sellers.mark_paid_key(self.bob_key)
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
@@ -278,7 +278,7 @@ class ShopTest(unittest.TestCase):
                 html = bob.get(url).get_data(as_text=True)
             self.assertIn("shop-pass-gate", html)
             self.assertIn("a month membership is needed to check out", html)
-            self.assertIn("Pay $15 for 30 days", html)
+            self.assertIn("Pay $10 for 30 days", html)
             self.assertIn('href="%s"' % pass_link, html)
             self.assertNotIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
             self.assertNotIn("PayPal handles the payment to the seller", html)
@@ -297,7 +297,7 @@ class ShopTest(unittest.TestCase):
         create.assert_called_once()
         self.assertFalse(sellers.is_paid(self.bob))
 
-        # After the $15 pass is paid, PayPal Wallet opens the card's checkout.
+        # After the $10 pass is paid, PayPal Wallet opens the card's checkout.
         sellers.mark_paid_key(self.bob_key)
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
             html = bob.get(url).get_data(as_text=True)
@@ -359,7 +359,7 @@ class ShopTest(unittest.TestCase):
             res = bob.get("/paypal/pass?next=cgstore")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/p")
-            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][0], "10.00")
             res = bob.get("/paypal/return?token=SHOPPASS123")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/cgstore?pay=pass")
@@ -505,7 +505,7 @@ class ShopTest(unittest.TestCase):
             self.assertIn("https://cdn.shopify.com/frank.jpg", html)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Locked until the pass is paid", section)
-            self.assertIn("Sign in and join, then pay $15", section)
+            self.assertIn("Sign in and join, then pay $10", section)
             for text in ('href="/cgstore/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
                          'href="/login', 'href="/pay'):
                 self.assertNotIn(text, section)
@@ -519,7 +519,7 @@ class ShopTest(unittest.TestCase):
             html = bob.get("/cgstore").get_data(as_text=True)
             section = html.split('id="shopify-store"', 1)[1].split("</section>", 1)[0]
             self.assertIn("Locked until the pass is paid", section)
-            self.assertIn("Pay $15 for 30 days to unlock", section)
+            self.assertIn("Pay $10 for 30 days to unlock", section)
             for text in ('href="/cgstore/store/buy/', 'href="https://thecardgrader.myshopify.com/products/',
                          '<a class="shop-thumb"', 'href="/pay'):
                 self.assertNotIn(text, section)

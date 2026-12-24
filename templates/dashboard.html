@@ -204,7 +204,9 @@
              pass lets you buy cards in The CG Store. Without the pass, a pass popup
              asks you to pay when you list a card.</p>
           <p><a class="btn primary btn-sm" href="/pay">Get the month pass</a>
+             {% if quota.trial_available %}<a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/trial{% else %}/pay{% endif %}">Try {{ quota.trial_days }} days for ${{ quota.trial_price }}</a>{% endif %}
              <a class="btn subtle btn-sm" href="/trade#seller-fee">Seller details</a></p>
+          {% if quota.trial_available %}<p class="tiny">One-time trial for new accounts: ${{ quota.trial_price }} for {{ quota.trial_days }} days of grading, selling and the shop.</p>{% endif %}
           {% if not paypal_ready %}<p class="tiny">PayPal is not set up yet. Open the <a href="/pay">Pay page</a> to see how to pay.</p>{% endif %}
         {% endif %}
         <p class="tiny"><a href="/trade#seller-fee">Manage seller account</a> · <a href="/seller-protection">Seller protection</a></p>
@@ -242,6 +244,10 @@
           <p class="tiny">Each account gets {{ quota.free_cards }} free cards each day. ${{ quota.pass_price }} gives you {{ quota.pass_days }} days of unlimited grading and selling.</p>
           <p class="tiny">No tokens. For ${{ quota.pass_price }} you get unlimited cards every day, for {{ quota.pass_days }} days.</p>
           <p><a class="btn primary btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Get {{ quota.pass_days }} days for ${{ quota.pass_price }}</a></p>
+          {% if quota.trial_available %}
+          <p><a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/trial{% else %}/pay{% endif %}">Try {{ quota.trial_days }} days for ${{ quota.trial_price }}</a></p>
+          <p class="tiny">One-time trial for new accounts.</p>
+          {% endif %}
         {% endif %}
       </section>
     </div>

@@ -109,10 +109,10 @@
          are not active, the box on the Trade page and in chat also has a
          <b>Pay with PayPal</b> button that uses the seller's PayPal email; PayPal
          asks you to enter the amount. Signed-in members can also see a seller's
-         PayPal email and a payment QR code on the card page. The <b>$15 month
-         pass</b> gives you 30 days of unlimited grading and selling. Selling on
+         PayPal email and a payment QR code on the card page. The <b>${{ grading_pass_price }} month
+         pass</b> gives you {{ grading_pass_days }} days of unlimited grading and selling. Selling on
          Trade and buying in <a href="/cgstore">The CG Store</a> on this site
-         use the same pass. There is one $15 pass, not separate fees. The pass skips
+         use the same pass. There is one ${{ grading_pass_price }} pass, not separate fees. The pass skips
          the pass popup when you list a card and includes grading.</p>
     </article>
 
@@ -132,7 +132,8 @@
          pass popup when you list a card. The same pass lets you buy in The CG Store
          on this site. Buying on the Trade page is free for signed-in members.
          No tokens. For ${{ grading_pass_price }} you get unlimited cards every day,
-         for {{ grading_pass_days }} days.</p>
+         for {{ grading_pass_days }} days. New accounts can also try {{ grading_trial_days }}
+         days for ${{ grading_trial_price }}; each account can use the trial once.</p>
     </article>
 
     <article class="step-card">

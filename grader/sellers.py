@@ -1,4 +1,4 @@
-"""The $15 month pass, legacy seller months and pending PayPal orders."""
+"""The $10 month pass, legacy seller months and pending PayPal orders."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from pathlib import Path
 
 from . import accounts
 
-PLAN_PRICE_USD = "15.00"
-PLAN_PRICE_CENTS = 1500
+PLAN_PRICE_USD = "10.00"
+PLAN_PRICE_CENTS = 1000
 PLAN_DAYS = 30
 # Compatibility aliases used by callers and old records.
 SELLER_FEE_USD = PLAN_PRICE_USD

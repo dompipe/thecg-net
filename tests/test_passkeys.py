@@ -154,7 +154,7 @@ class PasskeyTest(unittest.TestCase):
         self.assertIn("account-details-form", html)
         # Pay the month pass: no email yet, so the dashboard asks for the details.
         order = {"order_id": "ORDERPK1", "user_key": profiles.key(user["id"]),
-                 "purpose": "pass", "amount": "15.00", "month": "2026-12", "back": "home"}
+                 "purpose": "pass", "amount": "10.00", "month": "2026-12", "back": "home"}
         from grader import sellers
         sellers.save_order(order)
         with unittest.mock.patch.object(web.paypal, "capture_order",
@@ -273,7 +273,7 @@ class PasskeyTest(unittest.TestCase):
         # Paying the pass moves the archive into the account.
         from grader import sellers
         sellers.save_order({"order_id": "ORDERPK2", "user_key": profiles.key(uid),
-                            "purpose": "pass", "amount": "15.00", "month": "2026-12",
+                            "purpose": "pass", "amount": "10.00", "month": "2026-12",
                             "back": "home"})
         with unittest.mock.patch.object(web.paypal, "capture_order",
                                         return_value={"status": "COMPLETED"}):

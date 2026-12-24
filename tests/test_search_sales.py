@@ -630,7 +630,7 @@ class SearchSalesTest(unittest.TestCase):
                     "id": "ORDERXYZ125",
                     "links": [{"rel": "approve", "href": "https://paypal.test/approve3"}],
                 }
-                web.paypal.create_order("15.00", "Fee", "ref", "r", "c")
+                web.paypal.create_order("10.00", "Fee", "ref", "r", "c")
                 args, kwargs = request.call_args
                 unit = kwargs["body"]["purchase_units"][0]
                 self.assertNotIn("payee", unit)

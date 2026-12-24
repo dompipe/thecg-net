@@ -1,9 +1,10 @@
-"""Each signed-in user's daily free cards and $15 month pass.
+"""Each signed-in user's daily free cards, $10 month pass and $1 week trial.
 
 A signed-in account or a visitor archive may grade a limited number of cards
 each UTC day. One card is one photo. The same photo sent again does not use
-another free card. The $15 month pass makes grading unlimited for 30 days and
-also covers selling on Trade and buying in The CG Store on this site.
+another free card. The $10 month pass makes grading unlimited for 30 days and
+also covers selling on Trade and buying in The CG Store on this site. A new
+account can take one trial: $1 for 7 days.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from . import accounts, sellers
 FREE_CARDS = 5
 PASS_DAYS = sellers.PLAN_DAYS
 PASS_PRICE_USD = int(float(sellers.PLAN_PRICE_USD))
+TRIAL_DAYS = 7
+TRIAL_PRICE_USD = 1
 UNLIMITED_EMAILS = ("baboonxiv@gmail.com",)
 DAY_SECONDS = 86400
 HEX_KEY_CHARS = 32       # characters in a usage-file hash key
@@ -103,6 +106,7 @@ def _clean(data, day: str) -> dict:
         "cards": cards,
         "paid_seconds": _clean_seconds(data.get("paid_seconds")),
         "pass_until": _until_text(pass_until) if pass_until else "",
+        "trial_used": str(data.get("trial_used") or ""),
         "email": str(data.get("email") or ""),
     }
 
@@ -247,6 +251,9 @@ def status(user, now=None) -> dict:
     pass_until = _parse_until(data.get("pass_until"))
     pass_active = bool(pass_until and pass_until > now)
     unlimited = owner or seller_paid or pass_active
+    trial_used = bool(data.get("trial_used"))
+    trial_available = bool(not owner and not seller_paid and not pass_active
+                           and not pass_until and not trial_used)
     if owner:
         reason = "owner"
     elif seller_paid:
@@ -267,6 +274,10 @@ def status(user, now=None) -> dict:
         "pass_days_left": _pass_days_left(pass_until, now) if pass_active else 0,
         "pass_days": PASS_DAYS,
         "pass_price": PASS_PRICE_USD,
+        "trial_available": trial_available,
+        "trial_used": trial_used,
+        "trial_days": TRIAL_DAYS,
+        "trial_price": TRIAL_PRICE_USD,
         "day": day,
         "free_cards": FREE_CARDS,
         "cards_used": used,
@@ -330,6 +341,27 @@ def credit_pass(user, days: float | None = None, now=None) -> dict:
         data = _read(user_id, day)
         _stamp_email(data, user)
         _extend_pass(data, now, days)
+        _write(user_id, data)
+    return status(user, now)
+
+
+def trial_available(user, now=None) -> bool:
+    """True when the account may take the one-time $1 week trial."""
+    return bool(status(user, now).get("trial_available"))
+
+
+def credit_trial(user, now=None) -> dict:
+    """Add the one-time 7-day trial pass and mark the trial as used."""
+    now = _as_utc(now)
+    day = _day(now)
+    user_id = str((user or {}).get("id") or "")
+    if not user_id:
+        raise ValueError("a signed-in account is needed")
+    with _LOCK:
+        data = _read(user_id, day)
+        _stamp_email(data, user)
+        data["trial_used"] = _until_text(now)
+        _extend_pass(data, now, TRIAL_DAYS)
         _write(user_id, data)
     return status(user, now)
 

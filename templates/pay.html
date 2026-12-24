@@ -29,8 +29,14 @@
   </div>
 
   {% if not (seller and seller.owner) %}
-  <div class="callout good" id="no-tokens">No tokens. For ${{ grading_pass_price }} you get unlimited cards every day, for {{ grading_pass_days }} days. There is no token or credit to buy.</div>
+  <div class="callout good" id="no-tokens">No tokens. For ${{ grading_pass_price }} you get unlimited cards every day, for {{ grading_pass_days }} days. New accounts can try {{ grading_trial_days }} days for ${{ grading_trial_price }}. There is no token or credit to buy.</div>
   {% endif %}
+
+  {% set trial_flag = request.args.get('trial') %}
+  {% if trial_flag == 'used' %}<div class="callout warn"><b>The ${{ grading_trial_price }} trial is not open.</b> Each account can use the one-time {{ grading_trial_days }}-day trial once, and only before any pass. The month pass is open to everyone.</div>
+  {% elif trial_flag == 'cancel' %}<div class="callout warn"><b>Trial payment cancelled.</b> Nothing was charged.</div>
+  {% elif trial_flag == 'error' %}<div class="callout warn"><b>The trial payment did not finish.</b> Nothing was added to your account.</div>
+  {% elif trial_flag == 'notready' %}<div class="callout warn"><b>PayPal is not set up yet.</b> Try again later.</div>{% endif %}
 
   {% if quota and quota.seat_blocked %}
   <div class="callout warn"><b>Your store seat has no paid month.</b> Grading and selling wait
@@ -83,6 +89,40 @@
       {% endif %}
       <p class="tiny">The month pass is not money and cannot be exchanged for cash. See the
          <a href="/terms">terms of use</a>.</p>
+    </section>
+
+    <section class="panel" id="trial-pass">
+      <div class="panel-head">
+        <h2>Trial pass</h2>
+        <span class="tag amber">${{ grading_trial_price }} · {{ grading_trial_days }} days</span>
+      </div>
+      <div class="stat-value amber">${{ grading_trial_price }}</div>
+      <div class="stat-label">One-time {{ grading_trial_days }}-day trial</div>
+      <p>Try Gold Level Grading for {{ grading_trial_days }} days for ${{ grading_trial_price }}.
+         The trial gives unlimited grading, selling on <a href="/trade">Trade</a> and buying
+         in <a href="/cgstore">The CG Store</a> on this site. Each account can use the
+         trial once, before it has a pass. When the trial ends, the
+         ${{ grading_pass_price }} month pass gives {{ grading_pass_days }} days.</p>
+      {% if not user %}
+        {% if paypal_ready %}
+        <p><a class="btn primary" id="pay-trial" href="/login?next=/paypal/trial">Sign in and start the ${{ grading_trial_price }} trial</a></p>
+        {% endif %}
+      {% elif seller and seller.owner %}
+      <p><span class="pill green">Owner</span> The owner account does not need the trial.</p>
+      {% elif quota and quota.trial_available %}
+        {% if paypal_ready %}
+        <p><a class="btn primary" id="pay-trial" href="/paypal/trial">Start the ${{ grading_trial_price }} {{ grading_trial_days }}-day trial</a></p>
+        <p class="tiny">One trial for each account. After the trial, the month pass adds {{ grading_pass_days }} days for ${{ grading_pass_price }}.</p>
+        {% else %}
+        <p class="tiny">PayPal checkout is not set up yet.</p>
+        {% endif %}
+      {% elif quota and quota.trial_used %}
+      <p><span class="pill">Used</span> This account has already used the ${{ grading_trial_price }} trial.</p>
+      {% elif quota and quota.pass_active %}
+      <p><span class="pill green">Active pass</span> The trial is only for accounts that have not had a pass.</p>
+      {% else %}
+      <p class="tiny">The trial is only for accounts that have not had a pass.</p>
+      {% endif %}
     </section>
 
     <section class="panel" id="includes">

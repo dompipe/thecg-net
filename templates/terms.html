@@ -129,9 +129,11 @@
     <li>Do not share email addresses, phone numbers, links, social handles or other
         contact details in chat. The chat checks for these and refuses them. The chat
         is the only place to talk on this site.</li>
-    <li>The month pass costs $15 and gives {{ grading_pass_days }} days of unlimited
+    <li>The month pass costs ${{ grading_pass_price }} and gives {{ grading_pass_days }} days of unlimited
         grading and selling from the time it is added, or from the end of the current
-        pass if one is active. Selling on Trade uses this pass, and the same pass
+        pass if one is active. A one-time trial costs ${{ grading_trial_price }} and gives
+        {{ grading_trial_days }} days of the same access. Each account can use the trial once,
+        and only when it has not had a pass. Selling on Trade uses this pass, and the same pass
         covers buying in <a href="/cgstore">The CG Store</a> on this site. It is
         one pass, not a separate fee for selling and the shop. Without an active
         pass, a pass popup asks you to pay when you list a card. With an active pass,
@@ -216,7 +218,9 @@
      used, grading stops until the next day (UTC) unless the account has an active month
      pass. A month pass costs ${{ grading_pass_price }} and gives {{ grading_pass_days }} days of unlimited
      grading and selling from the time it is added, or from the end of the current
-     pass if one is active. A legacy seller month that is paid for the current month
+     pass if one is active. A one-time trial costs ${{ grading_trial_price }} and gives
+     {{ grading_trial_days }} days. Each account can use the trial once, and only before
+     any pass. A legacy seller month that is paid for the current month
      still includes grading for that month at no card limit. One owner account
      has no limit on grading or selling.</p>
   <p>The <b>Pay ${{ grading_pass_price }}</b> button on the <a href="/pay">Pay page</a> opens a

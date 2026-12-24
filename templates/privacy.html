@@ -106,10 +106,11 @@
         hashes of the photos you graded that day, any month pass end time and any old
         paid minutes left. We use it to give {{ free_cards }} free cards each day and to
         apply the ${{ grading_pass_price }} for {{ grading_pass_days }} days of grading and
-        selling rule. A photo you send again is not counted twice. When the month pass
+        selling rule and the ${{ grading_trial_price }} for {{ grading_trial_days }} days trial.
+        A photo you send again is not counted twice. When the month pass or trial
         is active, grading and selling are included.</li>
     <li><b>Month pass and payment records.</b> We keep the time you paid for the
-        ${{ grading_pass_price }} month pass and the pass end time. If you paid the old
+        ${{ grading_pass_price }} month pass or the ${{ grading_trial_price }} trial and the pass end time. If you paid the old
         monthly seller fee, we keep the month you paid, the time and the PayPal order
         number. For a paid card sale we keep a record of the buyer and seller
         accounts, the card, the amount and the PayPal payment details. We do not keep
@@ -185,8 +186,8 @@
     <li><b>CardSight</b> gives the card data and the prices. A photo is sent to
         CardSight only when you press <b>Read card</b>. The card name and number are
         sent when you open a card page.</li>
-    <li><b>PayPal</b> handles payments for the ${{ grading_pass_price }} month pass and
-        card sales. When you press <b>Pay</b>, you go to PayPal's payment page. For a
+    <li><b>PayPal</b> handles payments for the ${{ grading_pass_price }} month pass,
+        the ${{ grading_trial_price }} trial and card sales. When you press <b>Pay</b>, you go to PayPal's payment page. For a
         card sale, the seller's PayPal email and the card amount are sent to PayPal so
         the seller gets the payment. If card payments are not active yet, a signed-in
         member can see the seller's PayPal email and a payment QR code on the

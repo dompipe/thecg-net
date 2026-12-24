@@ -173,13 +173,19 @@ def _stamp(now=None) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(current))
 
 
-def send_new_member(member, email="", until="", order_id="", when="", timeout=15) -> bool:
-    """Tell both owners that one person paid for a membership pass."""
+def send_new_member(member, email="", until="", order_id="", when="", timeout=15,
+                    trial_days=0) -> bool:
+    """Tell both owners that one person paid for a membership pass or trial."""
     if not configured():
         return False
     member = " ".join(str(member or "").split())[:80] or "A new member"
     email = " ".join(str(email or "").split())[:120]
-    lines = ["%s paid for a new membership pass." % member, ""]
+    if trial_days:
+        from . import usage
+        lines = ["%s paid for the $%d %d-day trial."
+                 % (member, usage.TRIAL_PRICE_USD, int(trial_days)), ""]
+    else:
+        lines = ["%s paid for a new membership pass." % member, ""]
     if email:
         lines.append("Email: %s" % email)
     if until:

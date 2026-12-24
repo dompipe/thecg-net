@@ -1,6 +1,6 @@
 """Add a 30-day month pass (grading and selling) to a signed-in account.
 
-After a $15 payment for 30 days of grading and selling, run this on the server:
+After a $10 payment for 30 days of grading and selling, run this on the server:
 
     py -3 tools/add_pass.py --email user@example.com
 

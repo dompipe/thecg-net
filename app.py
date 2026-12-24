@@ -273,6 +273,8 @@ def _grading_pricing():
         "free_cards": usage.FREE_CARDS,
         "grading_pass_days": usage.PASS_DAYS,
         "grading_pass_price": usage.PASS_PRICE_USD,
+        "grading_trial_days": usage.TRIAL_DAYS,
+        "grading_trial_price": usage.TRIAL_PRICE_USD,
         "site_owner": _private_owner(_signed_in()),
     }
 
@@ -380,7 +382,7 @@ def _trade_pay_url(paypal_email: str) -> str:
 
 
 def _pay_url() -> str:
-    """The address of the fallback payment page for the $15 month pass."""
+    """The address of the fallback payment page for the $10 month pass."""
     return (os.environ.get("CARDER_PAY_URL")
             or "https://paypal.me/thexiv").strip()
 
@@ -554,6 +556,8 @@ def index():
         "owner": "Your owner account has unlimited grading and selling. You do not need a month pass.",
         "pass": "Payment received. %d days of grading and selling were added to your account."
                 % usage.PASS_DAYS,
+        "trial": "Payment received. Your %d-day trial of grading and selling is active."
+                 % usage.TRIAL_DAYS,
         "minutes": "Payment received. Your old paid minutes were added to your account.",
         "cancel": "The PayPal payment was cancelled.",
         "error": "The PayPal payment could not be completed. Try again.",
@@ -650,8 +654,8 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/seller", "/store", "/cgstore",
-                    "/shopify", "/forms")
+LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/trial", "/paypal/seller", "/store",
+                    "/cgstore", "/shopify", "/forms")
 
 
 def _login_next(value) -> str:
@@ -1402,7 +1406,7 @@ def _legal() -> dict:
 
 @app.get("/pay")
 def pay_page():
-    """The public $15 month pass page: 30 days of grading, selling and the shop."""
+    """The public $10 month pass and $1 week trial page."""
     user = _page_user()
     seller = sellers.status(user) if user else None
     return render_template("pay.html", user=user,
@@ -3477,7 +3481,7 @@ def api_profile_contact():
 
 
 def _start_plan_order(user, back: str) -> dict:
-    """Create one PayPal order for the $15 month pass: 30 days of grading and selling."""
+    """Create one PayPal order for the $10 month pass: 30 days of grading and selling."""
     return_url, cancel_url = _paypal_urls()
     my_key = profiles.key(user["id"])
     month = sellers.status(user)["month"]
@@ -3493,7 +3497,7 @@ def _start_plan_order(user, back: str) -> dict:
 
 @app.get("/paypal/seller")
 def paypal_seller():
-    """Start the $15 month pass payment from Trade. The pass includes selling."""
+    """Start the $10 month pass payment from Trade. The pass includes selling."""
     user = _page_user()
     if not user:
         return redirect("/login?next=/paypal/seller")
@@ -3515,7 +3519,7 @@ def paypal_seller():
 @app.get("/paypal/pass")
 @app.get("/paypal/minutes")
 def paypal_pass():
-    """Start the $15 month pass payment: 30 days of grading and selling."""
+    """Start the $10 month pass payment: 30 days of grading and selling."""
     user = _page_user()
     if not user:
         return redirect("/login?next=/paypal/pass")
@@ -3532,6 +3536,39 @@ def paypal_pass():
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the month pass payment: %s", exc)
         return redirect("/cgstore?pay=error" if back == "cgstore" else "/?pay=error")
+    return redirect(order["approve_url"])
+
+
+def _start_trial_order(user) -> dict:
+    """Create one PayPal order for the one-time $1, 7-day trial pass."""
+    return_url, cancel_url = _paypal_urls()
+    my_key = profiles.key(user["id"])
+    month = sellers.status(user)["month"]
+    amount = "%.2f" % float(usage.TRIAL_PRICE_USD)
+    order = paypal.create_order(
+        amount,
+        "%d-day trial of grading and selling" % usage.TRIAL_DAYS,
+        "trial-%s-%s" % (my_key, month), return_url, cancel_url)
+    sellers.save_order({"order_id": order["id"], "user_key": my_key,
+                        "purpose": "trial", "amount": amount, "back": "home"})
+    return order
+
+
+@app.get("/paypal/trial")
+def paypal_trial():
+    """Start the one-time $1 week trial payment."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/paypal/trial")
+    if not usage.trial_available(user):
+        return redirect("/pay?trial=used")
+    if not paypal.configured():
+        return redirect("/pay?trial=notready")
+    try:
+        order = _start_trial_order(user)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the trial payment: %s", exc)
+        return redirect("/pay?trial=error")
     return redirect(order["approve_url"])
 
 
@@ -3581,7 +3618,7 @@ def _store_back(order, code: str = "") -> str:
 
 @app.get("/paypal/store/<token>")
 def paypal_store_seats(token):
-    """Start one PayPal payment for the $15 month pass of every active seat."""
+    """Start one PayPal payment for the $10 month pass of every active seat."""
     user = _page_user()
     if not user:
         return redirect("/login?next=/banner/" + quote(token))
@@ -3607,7 +3644,7 @@ def paypal_store_seats(token):
 
 @app.get("/paypal/seat/<seat_key>")
 def paypal_seat(seat_key):
-    """Start the $15 month pass payment for one seat of a store."""
+    """Start the $10 month pass payment for one seat of a store."""
     user = _page_user()
     if not user:
         return redirect("/login?next=/store")
@@ -3682,7 +3719,7 @@ def pay_card(owner_key, item_id):
     return redirect(order["approve_url"])
 
 
-RETURN_PURPOSES = ("sale", "seller", "pass", "minutes", "seat", "store_seats", "form_fill")
+RETURN_PURPOSES = ("sale", "seller", "pass", "trial", "minutes", "seat", "store_seats", "form_fill")
 
 
 def _sale_detail_url(order: dict) -> str:
@@ -3706,6 +3743,8 @@ def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
         return "/trade?pay=error"
     if purpose == "pass" and order.get("back") in ("cgstore", "shopify"):
         return "/cgstore?pay=error"
+    if purpose == "trial":
+        return "/pay?trial=error"
     return "/?pay=error"
 
 
@@ -3755,7 +3794,7 @@ def _capture_return_order(order_id: str, order: dict, purpose: str):
     return captured, None
 
 
-def _notify_new_membership(user, order_id: str = "") -> None:
+def _notify_new_membership(user, order_id: str = "", trial=False) -> None:
     """Mail both owners about a new paid membership and watch for 10 in 10 minutes."""
     try:
         member = {"id": (user or {}).get("id"), "email": (user or {}).get("email") or "",
@@ -3764,9 +3803,11 @@ def _notify_new_membership(user, order_id: str = "") -> None:
         when = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         quota = usage.status(member)
         notify.send_new_member(member["name"] or member["email"] or "A new member",
-                               member["email"], quota.get("pass_until") or "", order_id, when)
+                               member["email"], quota.get("pass_until") or "", order_id, when,
+                               trial_days=usage.TRIAL_DAYS if trial else 0)
         notify.note_paid_member(user_key)
-        push.send_owner_push("New paid membership: " + (member["name"] or member["email"] or "A new member"),
+        label = "New trial member: " if trial else "New paid membership: "
+        push.send_owner_push(label + (member["name"] or member["email"] or "A new member"),
                              "Tap to open the owner dashboard.", "/dashboard")
     except Exception as exc:
         app.logger.warning("could not send the new membership mail: %s", exc)
@@ -3810,6 +3851,16 @@ def _finish_store_seats_return(user, order: dict, order_id: str, store_usages: l
     session["pay_done"] = _store_back(order)
     session.pop("pay_back", None)
     return redirect(_store_back(order, "seats_ok"))
+
+
+def _finish_trial_return(user, order: dict, order_id: str):
+    """Credit the one-time $1 week trial, claim the archive and return home."""
+    usage.credit_trial(user)
+    _claim_archive(user)
+    sellers.delete_order(order_id)
+    _count_event("trial_paid")
+    _notify_new_membership(user, order_id, trial=True)
+    return redirect("/?pay=trial")
 
 
 def _finish_pass_return(user, order: dict, order_id: str):
@@ -3874,6 +3925,8 @@ def _return_without_order(order) -> str:
     """Return path when the order is missing or belongs to someone else."""
     if order and order.get("purpose") == "form_fill":
         return "/forms?pay=error"
+    if order and order.get("purpose") == "trial":
+        return "/pay?trial=error"
     if order and order.get("store_key"):
         return _store_back(order, "error")
     if not order:
@@ -3896,6 +3949,9 @@ def _prepare_return_order(order: dict, purpose: str):
     if purpose == "minutes" and order.get("amount") != sellers.LEGACY_MINUTES_PRICE_USD:
         return fail, None, [], False
     if purpose in ("pass", "seat") and order.get("amount") != sellers.PLAN_PRICE_USD:
+        return fail, None, [], False
+    if (purpose == "trial"
+            and order.get("amount") != "%.2f" % float(usage.TRIAL_PRICE_USD)):
         return fail, None, [], False
     store_usages = _return_store_usages(order) if purpose == "store_seats" else []
     if purpose == "store_seats" and not store_usages:
@@ -3947,6 +4003,10 @@ def _finish_return(user, my_key: str, order: dict, order_id: str, purpose: str,
         if order.get("amount") != plan_amount:
             return redirect(fail)
         return _finish_pass_return(user, order, order_id)
+    if purpose == "trial":
+        if order.get("amount") != "%.2f" % float(usage.TRIAL_PRICE_USD):
+            return redirect(fail)
+        return _finish_trial_return(user, order, order_id)
     if purpose == "minutes":
         return _finish_minutes_return(user, order_id)
     if purpose == "sale":
@@ -4011,6 +4071,8 @@ def paypal_cancel():
         return redirect("/trade?pay=cancel")
     if purpose == "pass" and order and order.get("back") in ("cgstore", "shopify"):
         return redirect("/cgstore?pay=cancel")
+    if purpose == "trial":
+        return redirect("/pay?trial=cancel")
     return redirect("/?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
 
 

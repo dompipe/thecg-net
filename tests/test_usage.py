@@ -61,7 +61,7 @@ class UsageTest(unittest.TestCase):
             usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
         self.assertFalse(sellers.is_paid(user, now=dec))
-        self.assertEqual(usage.PASS_PRICE_USD, 15)
+        self.assertEqual(usage.PASS_PRICE_USD, 10)
         self.assertEqual(usage.PASS_DAYS, 30)
         self.assertEqual(usage.credit_pass_by_email("U1@example.com", now=dec), 1)
         status = usage.status(user, now=dec)
@@ -173,6 +173,34 @@ class UsageTest(unittest.TestCase):
         status = usage.status(user)
         self.assertTrue(status["pass_active"])
         self.assertEqual(status["pass_days_left"], usage.PASS_DAYS)
+
+    def test_one_dollar_trial_gives_7_days_once(self):
+        user = {"id": "trial-user", "email": "trial@example.com"}
+        dec = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+        self.assertEqual(usage.TRIAL_PRICE_USD, 1)
+        self.assertEqual(usage.TRIAL_DAYS, 7)
+        before = usage.status(user, now=dec)
+        self.assertTrue(before["trial_available"])
+        self.assertFalse(before["trial_used"])
+        status = usage.credit_trial(user, now=dec)
+        self.assertTrue(status["unlimited"])
+        self.assertTrue(status["pass_active"])
+        self.assertEqual(status["unlimited_reason"], "pass")
+        self.assertEqual(status["pass_days_left"], 7)
+        self.assertTrue(status["trial_used"])
+        self.assertFalse(status["trial_available"])
+        self.assertFalse(usage.trial_available(user, now=dec))
+        # After the trial ends, the trial stays used and cannot run again.
+        after = dec + timedelta(days=7, minutes=1)
+        ended = usage.status(user, now=after)
+        self.assertFalse(ended["unlimited"])
+        self.assertFalse(ended["pass_active"])
+        self.assertTrue(ended["trial_used"])
+        self.assertFalse(ended["trial_available"])
+        # An account that has had a pass cannot take the trial.
+        other = {"id": "trial-user2", "email": "t2@example.com"}
+        usage.credit_pass(other, now=dec - timedelta(days=60))
+        self.assertFalse(usage.trial_available(other, now=dec))
 
     def test_account_counts_show_signed_in_and_paying_accounts(self):
         from grader import profiles, sellers, stores

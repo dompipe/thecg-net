@@ -178,7 +178,7 @@ class TradeTest(unittest.TestCase):
         body = res.get_json()
         self.assertTrue(body["for_sale"])
         self.assertTrue(body["fee_due"])
-        self.assertEqual(body["fee"]["fee_usd"], "15.00")
+        self.assertEqual(body["fee"]["fee_usd"], "10.00")
         self.assertEqual(body["pay_url"], "/paypal/seller")
         self.assertTrue(accounts.read(self.alice["id"])[0]["for_sale"])
         self.assertFalse(sellers.is_paid(self.alice))
@@ -507,7 +507,7 @@ class TradeTest(unittest.TestCase):
             res = bob.get("/paypal/seller")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/approve")
-            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][0], "10.00")
             self.assertEqual(create.call_args[0][1], "30 days of grading and selling")
             order = sellers.read_order("ORDERPAY123")
             self.assertEqual(order["purpose"], "pass")
@@ -532,7 +532,7 @@ class TradeTest(unittest.TestCase):
     def test_old_pending_seller_order_still_marks_legacy_month_paid(self):
         bob = self.client_for(self.bob)
         sellers.save_order({"order_id": "ORDERLEGAL1", "user_key": self.bob_key,
-                            "purpose": "seller", "amount": "15.00", "month": "2026-12"})
+                            "purpose": "seller", "amount": "10.00", "month": "2026-12"})
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
                 unittest.mock.patch.object(web.paypal, "capture_order",
                                           return_value={"status": "COMPLETED"}):
@@ -560,7 +560,7 @@ class TradeTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         alice = self.client_for(self.alice)
         sellers.save_order({"order_id": "ORDEROTHER1", "user_key": self.bob_key,
-                            "purpose": "seller", "amount": "15.00", "month": "2026-12"})
+                            "purpose": "seller", "amount": "10.00", "month": "2026-12"})
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
                 unittest.mock.patch.object(web.paypal, "capture_order") as capture:
             res = alice.get("/paypal/return?token=ORDEROTHER1")
@@ -579,7 +579,7 @@ class TradeTest(unittest.TestCase):
                 unittest.mock.patch.object(web.paypal, "api_base", return_value="https://api-m.paypal.com"):
             res = bob.get("/paypal/pass")
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][0], "10.00")
             self.assertEqual(create.call_args[0][1], "30 days of grading and selling")
             order = sellers.read_order("ORDERPASS123")
             self.assertEqual(order["purpose"], "pass")
@@ -606,7 +606,7 @@ class TradeTest(unittest.TestCase):
             res = bob.get("/paypal/minutes")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/pass")
-            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][0], "10.00")
             self.assertEqual(sellers.read_order("ORDERALIAS123")["purpose"], "pass")
 
     def test_paypal_pass_without_paypal_uses_pay_url(self):
@@ -617,6 +617,70 @@ class TradeTest(unittest.TestCase):
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://pay.example/15days")
 
+    def test_paypal_trial_charges_1_dollar_for_7_days_once(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            html = bob.get("/pay").get_data(as_text=True)
+            self.assertIn('id="pay-trial"', html)
+            self.assertIn("Start the $1 7-day trial", html)
+            html = self.client_for().get("/pay").get_data(as_text=True)
+            self.assertIn("/login?next=/paypal/trial", html)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                          return_value={"id": "ORDERTRIAL1", "approve_url": "https://paypal.test/trial"}) as create, \
+                unittest.mock.patch.object(web.paypal, "capture_order",
+                                          return_value={"status": "COMPLETED"}), \
+                unittest.mock.patch.object(web.paypal, "api_base",
+                                          return_value="https://api-m.paypal.com"):
+            res = bob.get("/paypal/trial")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://paypal.test/trial")
+            self.assertEqual(create.call_args[0][0], "1.00")
+            order = sellers.read_order("ORDERTRIAL1")
+            self.assertEqual(order["purpose"], "trial")
+            self.assertEqual(order["amount"], "1.00")
+            res = bob.get("/paypal/return?token=ORDERTRIAL1")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/?pay=trial")
+            self.assertIsNone(sellers.read_order("ORDERTRIAL1"))
+        status = usage.status(self.bob)
+        self.assertTrue(status["pass_active"])
+        self.assertEqual(status["pass_days_left"], usage.TRIAL_DAYS)
+        self.assertTrue(status["trial_used"])
+        self.assertFalse(status["trial_available"])
+        self.assertTrue(sellers.is_paid(self.bob))
+        # The account cannot start a second trial.
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            res = bob.get("/paypal/trial")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "/pay?trial=used")
+        html = bob.get("/?pay=trial").get_data(as_text=True)
+        self.assertIn("7-day trial", html)
+        html = bob.get("/pay?trial=used").get_data(as_text=True)
+        self.assertIn("trial is not open", html)
+
+    def test_paypal_trial_cancel_and_wrong_amount(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order",
+                                          return_value={"id": "ORDERTRIALC", "approve_url": "https://paypal.test/t"}):
+            res = bob.get("/paypal/trial")
+            self.assertEqual(res.status_code, 302)
+        res = bob.get("/paypal/cancel?token=ORDERTRIALC")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/pay?trial=cancel")
+        self.assertFalse(usage.status(self.bob)["pass_active"])
+        sellers.save_order({"order_id": "ORDERTRIALBAD", "user_key": self.bob_key,
+                            "purpose": "trial", "amount": "10.00"})
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "capture_order") as capture:
+            res = bob.get("/paypal/return?token=ORDERTRIALBAD")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("trial=error", res.headers["Location"])
+        capture.assert_not_called()
+        self.assertFalse(usage.status(self.bob)["pass_active"])
+        self.assertFalse(usage.status(self.bob)["trial_used"])
+
     def test_pay_page_shows_one_15_dollar_month_pass_with_selling(self):
         anon = self.client_for()
         bob = self.client_for(self.bob)
@@ -626,10 +690,10 @@ class TradeTest(unittest.TestCase):
             self.assertEqual(res.status_code, 200)
             html = res.get_data(as_text=True)
             plain = " ".join(html.split())
-            for text in ("Pay $15 for one month of grading, selling and the shop",
+            for text in ("Pay $10 for one month of grading, selling and the shop",
                          "30 days of grading, selling on Trade and buying in The CG Store",
                          "one pass for all of them, not separate fees",
-                         "No tokens. For $15 you get unlimited cards every day, for 30 days.",
+                         "No tokens. For $10 you get unlimited cards every day, for 30 days.",
                          "Included in the month pass",
                          "site-footer", "/login?next=/paypal/pass",
                          "Sign in with Google first"):
@@ -707,7 +771,7 @@ class TradeTest(unittest.TestCase):
     def test_unknown_or_wrong_pass_order_is_refused_before_capture(self):
         bob = self.client_for(self.bob)
         for order_id, purpose, amount in (
-            ("ORDERWEIRD1", "weird", "15.00"),
+            ("ORDERWEIRD1", "weird", "10.00"),
             ("ORDERPASSBAD", "pass", "14.00"),
         ):
             sellers.save_order({"order_id": order_id, "user_key": self.bob_key,
@@ -829,7 +893,7 @@ class TradeTest(unittest.TestCase):
         mail_link = 'href="mailto:alice@example.com"'
 
         # A signed-in member sees Trade information with the email button, with
-        # or without the $15 month pass.
+        # or without the $10 month pass.
         self.assertFalse(sellers.is_paid(self.bob))
         for path in ("/trade", card_url, chat_url):
             html = bob.get(path).get_data(as_text=True)
@@ -838,7 +902,7 @@ class TradeTest(unittest.TestCase):
             self.assertIn(mail_link, html, path)
             self.assertIn("trade-email-btn", html, path)
             self.assertIn("Email Alice", html, path)
-            self.assertNotIn("The $15 month pass includes Trade information", html, path)
+            self.assertNotIn("The $10 month pass includes Trade information", html, path)
             self.assertNotIn("Contact details are hidden", html, path)
 
         # Visitors who are not signed in cannot see the email or the button.
@@ -1035,7 +1099,7 @@ class TradeTest(unittest.TestCase):
         terms = " ".join(anon.get("/terms").get_data(as_text=True).split())
         self.assertIn('id="photo-permission"', terms)
         self.assertIn("5 free cards", terms)
-        self.assertIn("$15 and gives 30 days of unlimited grading and selling", terms)
+        self.assertIn("$10 and gives 30 days of unlimited grading and selling", terms)
         self.assertIn('href="/pay"', terms)
         self.assertIn("opens a PayPal payment page", terms)
         self.assertIn("A live counter in the top bar shows the cards left today", terms)
@@ -1068,7 +1132,7 @@ class TradeTest(unittest.TestCase):
 
         privacy = " ".join(anon.get("/privacy").get_data(as_text=True).split())
         self.assertIn("5 free cards each day", privacy)
-        self.assertIn("$15 for 30 days of grading and selling", privacy)
+        self.assertIn("$10 for 30 days of grading and selling", privacy)
         self.assertIn("Month pass and payment records", privacy)
         self.assertIn("content hashes of the photos you graded that day", privacy)
         self.assertIn("you go to PayPal's payment page", privacy)

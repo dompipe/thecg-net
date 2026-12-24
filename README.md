@@ -119,7 +119,7 @@ Pages return HTML. API routes return JSON unless noted:
   off sale, plus Delete picture controls for card pictures and saved pictures not on a card.
 - `POST /api/card/details/<id>`, `POST /api/sell/<id>`, `POST /api/card/sold/<id>`,
   `POST /api/profile/paypal`, `POST /api/profile/contact`.
-- PayPal: `GET /paypal/pass`, `GET /paypal/seller`, `GET /paypal/store/<token>`,
+- PayPal: `GET /paypal/pass`, `GET /paypal/trial`, `GET /paypal/seller`, `GET /paypal/store/<token>`,
   `GET /paypal/seat/<key>`, `GET /pay/<owner_key>/<id>`, `GET /paypal/return`,
   `GET /paypal/cancel`.
 - Pages: `/`, `/card`, `/trade`, `/search`, `/cgstore` (old `/shopify` and `/shop`
@@ -134,13 +134,13 @@ Pages return HTML. API routes return JSON unless noted:
 - The Shopify section shows cards for sale with search, game filter, sort, product
   pages with front and back pictures, and a browser cart. Every visitor can see
   the cards, pictures and prices. Only signed-in site members (accounts that
-  agreed to the Terms) with an active $15 a month pass can buy from The CG Store
+  agreed to the Terms) with an active $10 a month pass can buy from The CG Store
   section. It is the same pass that covers selling on Trade and grading. Visitors see "Sign in to buy" and "Join to buy" links in place of Add
   to cart and PayPal Wallet controls. Signed-in members without the pass see a
-  pass note and a "Pay $15 for 30 days" link in place of the buy controls. The
+  pass note and a "Pay $10 for 30 days" link in place of the buy controls. The
   checkout page sends signed-out people to sign-in, so a purchase needs a site
   account.
-- The Shopify checkout needs an active $15 a month membership pass (30 days).
+- The Shopify checkout needs an active $10 a month membership pass (30 days).
   Signed-in members without the pass can open the checkout, but it shows a pass
   gate and no pay links. The gate starts `/paypal/pass?next=cgstore`, and a paid
   pass returns to `/cgstore?pay=pass`. The cart's PayPal Wallet button opens the
@@ -154,7 +154,7 @@ Pages return HTML. API routes return JSON unless noted:
   with the Shopify Storefront API (`grader/shopify_store.py`) when
   `SHOPIFY_STOREFRONT_TOKEN` is set.   Every visitor sees the products, prices
   and pictures. All store links stay off until the account has joined and has
-  an active $15 pass: only then do the product links and the Buy button (which
+  an active $10 pass: only then do the product links and the Buy button (which
   opens Shopify checkout, where Shop Pay is available) show. Other viewers see
   plain text instead of links. Every product image is pre-downloaded on the
   server (`tools/shopify_images.py`, saved in `data/shopify_images`) and served
@@ -162,11 +162,11 @@ Pages return HTML. API routes return JSON unless noted:
   Shopify CDN address. The tool keeps saved images and only fetches missing
   ones, unless `--refresh` is given. Run it from cron to pick up new pictures.
 - Buying on thecg.net Trade and card pages is free for signed-in members: no
-  $15 pass is needed. They see the seller's email, other contact info and, while
+  $10 pass is needed. They see the seller's email, other contact info and, while
   card payments are off, the seller's PayPal email and payment QR code. Signed-out
   visitors see the cards and prices and a sign-in link, but contact details stay
   hidden. `/pay/card/<owner key>/<card id>` needs only a signed-in joined member.
-  Trade and search buy buttons show only to members. The $15 pass is still for
+  Trade and search buy buttons show only to members. The $10 pass is still for
   grading and selling, and the same pass lets a member buy in the Shopify shop
   (there is no separate selling pass; without it, a pass popup asks to pay when
   a card is listed).
@@ -220,9 +220,11 @@ Data is stored as small files under `CARDER_DATA` (default `data/`):
 accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
 chat, analytics, presence and paid or pending form fills. Each signed-in account
 and each visitor gets 5 free cards per UTC day (one card is one photo; the same
-photo sent again does not use another free card), then a $15 pass gives 30 days
+photo sent again does not use another free card), then a $10 pass gives 30 days
 of unlimited grading and selling (one active pass per account; buying again
-extends it). Accounts in `UNLIMITED_EMAILS` in `grader/usage.py` have no limit.
+extends it). A new account can take one trial: $1 for 7 days (`/paypal/trial`);
+it is marked used so the account cannot take it again. Accounts in
+`UNLIMITED_EMAILS` in `grader/usage.py` have no limit.
 
 ## Tools
 

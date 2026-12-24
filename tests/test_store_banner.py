@@ -1,4 +1,4 @@
-"""Tests for store banners: one store name, invite-only seats, head approval and $15 seat passes."""
+"""Tests for store banners: one store name, invite-only seats, head approval and $10 seat passes."""
 
 import json
 import os
@@ -202,7 +202,7 @@ class StoreBannerTest(unittest.TestCase):
         self.assertEqual(stores.seat_of(stores.find_by_invite(token), self.bob_key)["status"], "active")
         html = bob.get("/banner/" + token).get_data(as_text=True)
         plain = " ".join(html.split())
-        for text in ("Seats", "Bob", "Not paid", "Pay $15 for 30 days", "Head"):
+        for text in ("Seats", "Bob", "Not paid", "Pay $10 for 30 days", "Head"):
             self.assertIn(text, plain, text)
         self.assertNotIn('id="invite"', html)
         self.assertNotIn("Requests to join", html)
@@ -290,7 +290,7 @@ class StoreBannerTest(unittest.TestCase):
             res = alice.get("/paypal/seat/" + self.bob_key)
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/seat")
-            self.assertEqual(create.call_args[0][0], "15.00")
+            self.assertEqual(create.call_args[0][0], "10.00")
             self.assertEqual(create.call_args[0][1], "Main Street Cards seat: Bob")
             order = sellers.read_order("ORDERSEAT01")
             self.assertEqual(order["purpose"], "seat")
@@ -349,7 +349,7 @@ class StoreBannerTest(unittest.TestCase):
         self.assertEqual(res.headers["Location"], "/banner/" + token + "?pay=cancel")
         self.assertIsNone(sellers.read_order("ORDERSEATC1"))
         self.assertFalse(usage.status(self.bob)["pass_active"])
-        # An order whose amount is not $15 credits nothing.
+        # An order whose amount is not $10 credits nothing.
         sellers.save_order({"order_id": "ORDERSEATBAD", "user_key": self.alice_key,
                             "purpose": "seat", "amount": "5.00", "store_key": store["key"],
                             "seat_usage": usage.key(self.bob["id"])})
@@ -368,7 +368,7 @@ class StoreBannerTest(unittest.TestCase):
         alice.post("/banner/" + token + "/approve", data={"seat": self.bob_key})
         html = alice.get("/banner/" + token).get_data(as_text=True)
         plain = " ".join(html.split())
-        self.assertIn("Pay $30 for all 2 seats (30 days each)", plain)
+        self.assertIn("Pay $20 for all 2 seats (30 days each)", plain)
         self.assertIn("/paypal/store/" + token, html)
         # Only the head can pay for the whole store.
         self.assertEqual(bob.get("/paypal/store/" + token).status_code, 403)
@@ -381,7 +381,7 @@ class StoreBannerTest(unittest.TestCase):
             res = alice.get("/paypal/store/" + token)
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/store")
-            self.assertEqual(create.call_args[0][0], "30.00")
+            self.assertEqual(create.call_args[0][0], "20.00")
             self.assertIn("Main Street Cards", create.call_args[0][1])
             self.assertIn("2 seats", create.call_args[0][1])
             order = sellers.read_order("ORDERSTORE1")
@@ -399,7 +399,7 @@ class StoreBannerTest(unittest.TestCase):
         self.assertIn("month pass of every seat", html)
         # A tampered amount never reaches PayPal capture and credits nothing.
         sellers.save_order({"order_id": "ORDERSTOREBAD", "user_key": self.alice_key,
-                            "purpose": "store_seats", "amount": "30.00", "store_key": store["key"],
+                            "purpose": "store_seats", "amount": "20.00", "store_key": store["key"],
                             "seat_usages": [usage.key(self.bob["id"])]})
         usage_before = usage.status(self.bob)["pass_days_left"]
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
@@ -530,7 +530,7 @@ class StoreBannerTest(unittest.TestCase):
             self.assertIn("no paid month", body["error"], path)
             self.assertTrue(body["seat_blocked"], path)
             self.assertEqual(body["pay_url"], "/paypal/seat/" + self.bob_key, path)
-            self.assertIn("Pay $15 for 30 days", body["error"], path)
+            self.assertIn("Pay $10 for 30 days", body["error"], path)
         # No free cards and no open listing for an unpaid seat.
         card = self.add_card(self.bob)
         res = bob.post("/api/sell/%s" % card["id"], json={"for_sale": True})

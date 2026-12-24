@@ -1,6 +1,6 @@
-"""Mark a legacy $15 seller month as paid for one account's current month.
+"""Mark a legacy $10 seller month as paid for one account's current month.
 
-The $15 month pass now includes selling; add one with tools/add_pass.py.
+The $10 month pass now includes selling; add one with tools/add_pass.py.
 PayPal payments do this automatically on return. Use this tool only for an old
 seller fee payment that came in another way, or when PayPal is not set up:
 

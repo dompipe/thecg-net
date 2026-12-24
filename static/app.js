@@ -393,7 +393,7 @@
   }
 
   function quotaPassTerms(q) {
-    const price = q.pass_price != null ? q.pass_price : 15;
+    const price = q.pass_price != null ? q.pass_price : 10;
     const days = Math.round(Number(q.pass_days) || 30);
     return { price, days };
   }
@@ -556,13 +556,13 @@
     const q = window.QUOTA;
     if (!q || q.unlimited) return;
     if (q.seat_blocked) {
-      const price = q.pass_price != null ? q.pass_price : 15;
+      const price = q.pass_price != null ? q.pass_price : 10;
       const days = Math.round(Number(q.pass_days) || 30);
       toast(`Your store seat has no paid month. Pay $${price} for ${days} days to grade and sell again.`);
       return;
     }
     const free = Number(q.free_cards) || 5;
-    const price = q.pass_price != null ? q.pass_price : 15;
+    const price = q.pass_price != null ? q.pass_price : 10;
     const days = Math.round(Number(q.pass_days) || 30);
     if (q.guest) {
       toast(`You used your ${free} free cards today. Sign in and pay $${price} for ${days} days of grading and selling. `

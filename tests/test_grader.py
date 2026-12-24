@@ -2114,7 +2114,7 @@ class TestApi(unittest.TestCase):
         self.assertEqual(res.status_code, 402)
         body = res.get_json()
         self.assertIn("5 free cards", body["error"])
-        self.assertIn("$15 gives you 30 days of grading and selling", body["error"])
+        self.assertIn("$10 gives you 30 days of grading and selling", body["error"])
         self.assertEqual(body["quota"]["remaining_cards"], 0)
         self.assertTrue(body["pay_url"])
 
