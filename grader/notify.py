@@ -13,9 +13,11 @@ on /id-checks.
 from __future__ import annotations
 
 import email.utils
+import hashlib
 import json
 import os
 import smtplib
+import time
 import urllib.request
 from email.message import EmailMessage
 
@@ -25,6 +27,9 @@ DEFAULT_FROM = "CG Store <onboarding@resend.dev>"
 SMTP_FROM = "CG Store <verify@thecg.net>"
 SENDER_DOMAIN = "thecg.net"
 NOTE_MAX = 400
+BURST_WINDOW = 600       # 10 minutes, in seconds
+BURST_COUNT = 10         # different paid members in that window
+_PULSE_LOCK = hashlib.sha256(b"carder-pass-pulse").hexdigest()[:32]
 
 
 def _env(name: str) -> str:
@@ -126,6 +131,15 @@ def _send_resend(subject: str, text: str, timeout: int = 15) -> bool:
         return False
 
 
+def _send_owner_mail(subject: str, text: str, timeout: int = 15) -> bool:
+    """Send one mail to both owner addresses. True when the mail server took it."""
+    if not configured():
+        return False
+    if smtp_configured():
+        return _send_smtp(subject, text, timeout=timeout)
+    return _send_resend(subject, text, timeout=timeout)
+
+
 def send_change_request(member, note, when="", timeout=15) -> bool:
     """Send one short mail to the owner. True when the mail server took it."""
     if not configured():
@@ -134,6 +148,105 @@ def send_change_request(member, note, when="", timeout=15) -> bool:
     note = " ".join(str(note or "").split())[:NOTE_MAX]
     subject = "License check change request: %s" % member
     text = _text(member, note, str(when or "").strip())
-    if smtp_configured():
-        return _send_smtp(subject, text, timeout=timeout)
-    return _send_resend(subject, text, timeout=timeout)
+    return _send_owner_mail(subject, text, timeout=timeout)
+
+
+def _stamp(now=None) -> str:
+    current = time.time() if now is None else float(now)
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(current))
+
+
+def send_new_member(member, email="", until="", order_id="", when="", timeout=15) -> bool:
+    """Tell both owners that one person paid for a membership pass."""
+    if not configured():
+        return False
+    member = " ".join(str(member or "").split())[:80] or "A new member"
+    email = " ".join(str(email or "").split())[:120]
+    lines = ["%s paid for a new membership pass." % member, ""]
+    if email:
+        lines.append("Email: %s" % email)
+    if until:
+        lines.append("Pass active until: %s" % str(until).strip())
+    if order_id:
+        lines.append("Order: %s" % str(order_id).strip()[:80])
+    when = str(when or "").strip() or _stamp()
+    lines.append("Paid: %s UTC" % when)
+    return _send_owner_mail("New paid membership: %s" % member, "\n".join(lines), timeout=timeout)
+
+
+def send_member_burst(count, minutes=10, when="", timeout=15) -> bool:
+    """Tell both owners the number of paid members in the last 10 minutes."""
+    if not configured():
+        return False
+    try:
+        count = int(count)
+        minutes = max(1, int(minutes))
+    except (TypeError, ValueError):
+        return False
+    lines = ["%d different members paid for a membership pass in the last %d minutes." % (count, minutes)]
+    when = str(when or "").strip() or _stamp()
+    lines.extend(["", "Time: %s UTC" % when])
+    return _send_owner_mail("%d new paid memberships in %d minutes" % (count, minutes),
+                            "\n".join(lines), timeout=timeout)
+
+
+def _pulse_path():
+    from . import accounts
+    folder = accounts.root() / "alerts"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "membership_pulse.json"
+
+
+def _read_pulse(target) -> dict:
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    events = []
+    for item in data.get("events") if isinstance(data.get("events"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = float(item.get("t"))
+        except (TypeError, ValueError):
+            continue
+        events.append({"t": stamp, "u": str(item.get("u") or "")})
+    try:
+        last_alert = float(data.get("last_alert") or 0.0)
+    except (TypeError, ValueError):
+        last_alert = 0.0
+    return {"events": events, "last_alert": last_alert}
+
+
+def note_paid_member(user_key, now=None, timeout=15) -> int:
+    """Record one paid member for the 10-in-10-minutes alert.
+
+    Returns the number of different members who paid in the last 10 minutes.
+    When that number reaches 10, one mail with the count goes to both owners.
+    A second mail goes out only after 10 quiet minutes.
+    """
+    from . import accounts
+    current = time.time() if now is None else float(now)
+    user_key = str(user_key or "")[:64]
+    start = current - BURST_WINDOW
+    count = 0
+    with accounts._user_lock(_PULSE_LOCK):
+        target = _pulse_path()
+        data = _read_pulse(target)
+        kept = {}
+        for item in data["events"]:
+            if item["t"] > start and item["t"] <= current:
+                kept[item["u"] or ("anon-%s" % item["t"])] = item["t"]
+        kept[user_key or ("anon-now-%s" % current)] = current
+        count = len(kept)
+        if count >= BURST_COUNT and data["last_alert"] <= start:
+            if send_member_burst(count, BURST_WINDOW // 60, when=_stamp(current), timeout=timeout):
+                data["last_alert"] = current
+        data["events"] = [{"t": stamp, "u": key} for key, stamp in
+                          sorted(kept.items(), key=lambda pair: pair[1])]
+        temp = target.with_name(target.name + ".%d.tmp" % os.getpid())
+        temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(temp, target)
+    return count

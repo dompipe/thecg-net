@@ -3632,15 +3632,31 @@ def _capture_return_order(order_id: str, order: dict, purpose: str):
     return captured, None
 
 
+def _notify_new_membership(user, order_id: str = "") -> None:
+    """Mail both owners about a new paid membership and watch for 10 in 10 minutes."""
+    try:
+        member = {"id": (user or {}).get("id"), "email": (user or {}).get("email") or "",
+                  "name": (user or {}).get("name") or ""}
+        user_key = profiles.key(str(member["id"] or ""))
+        when = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        quota = usage.status(member)
+        notify.send_new_member(member["name"] or member["email"] or "A new member",
+                               member["email"], quota.get("pass_until") or "", order_id, when)
+        notify.note_paid_member(user_key)
+    except Exception as exc:
+        app.logger.warning("could not send the new membership mail: %s", exc)
+
+
 def _finish_seller_return(user, order: dict, order_id: str):
     """Legacy seller month paid: unlock selling for the current month."""
     sellers.mark_paid(user, order_id)
     sellers.delete_order(order_id)
     _count_event("seller_fee_paid")
+    _notify_new_membership(user, order_id)
     return redirect("/trade?pay=success")
 
 
-def _finish_seat_return(order: dict, order_id: str):
+def _finish_seat_return(user, order: dict, order_id: str):
     """Credit one seat's month pass and return to its store banner."""
     try:
         usage.credit_pass_by_key(str(order.get("seat_usage") or ""))
@@ -3649,12 +3665,13 @@ def _finish_seat_return(order: dict, order_id: str):
         return None
     sellers.delete_order(order_id)
     _count_event("seat_paid")
+    _notify_new_membership(user, order_id)
     session["pay_done"] = _store_back(order)
     session.pop("pay_back", None)
     return redirect(_store_back(order, "seat_ok"))
 
 
-def _finish_store_seats_return(order: dict, order_id: str, store_usages: list):
+def _finish_store_seats_return(user, order: dict, order_id: str, store_usages: list):
     """Credit every active seat's month pass and return to the store banner."""
     try:
         for seat_usage in store_usages:
@@ -3664,6 +3681,7 @@ def _finish_store_seats_return(order: dict, order_id: str, store_usages: list):
         return None
     sellers.delete_order(order_id)
     _count_event("store_seats_paid")
+    _notify_new_membership(user, order_id)
     session["pay_done"] = _store_back(order)
     session.pop("pay_back", None)
     return redirect(_store_back(order, "seats_ok"))
@@ -3675,6 +3693,7 @@ def _finish_pass_return(user, order: dict, order_id: str):
     _claim_archive(user)
     sellers.delete_order(order_id)
     _count_event("pass_paid")
+    _notify_new_membership(user, order_id)
     if order.get("back") == "trade":
         return redirect("/trade?pay=success")
     if order.get("back") in ("cgstore", "shopify"):
@@ -3796,9 +3815,9 @@ def _finish_return(user, my_key: str, order: dict, order_id: str, purpose: str,
     if purpose == "seat":
         if order.get("amount") != plan_amount:
             return redirect(fail)
-        return _finish_seat_return(order, order_id) or redirect(fail)
+        return _finish_seat_return(user, order, order_id) or redirect(fail)
     if purpose == "store_seats":
-        return _finish_store_seats_return(order, order_id, store_usages) or redirect(fail)
+        return _finish_store_seats_return(user, order, order_id, store_usages) or redirect(fail)
     if purpose == "pass":
         if order.get("amount") != plan_amount:
             return redirect(fail)

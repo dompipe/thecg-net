@@ -6,6 +6,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 import unittest.mock
 import urllib.error
@@ -177,6 +178,93 @@ class NotifyTest(unittest.TestCase):
 
             with unittest.mock.patch.object(notify.smtplib, "SMTP", BadLogin):
                 self.assertFalse(notify.send_change_request("Alice", "Change"))
+
+
+class MembershipNotifyTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        old = os.environ.get("CARDER_DATA")
+        os.environ["CARDER_DATA"] = self._temp.name
+
+        def restore():
+            if old is None:
+                os.environ.pop("CARDER_DATA", None)
+            else:
+                os.environ["CARDER_DATA"] = old
+        self.addCleanup(restore)
+
+    def test_new_member_mail_goes_to_both_owners(self):
+        env = clean_env(RESEND_API_KEY="re_key")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            with unittest.mock.patch.object(notify.urllib.request, "urlopen",
+                                            return_value=FakeResponse(200)) as urlopen:
+                sent = notify.send_new_member(
+                    "Alice Smith", "alice@example.com", "2027-01-23T12:00:00Z",
+                    "ORDERABC123", "2026-12-24T10:00:00Z")
+        self.assertTrue(sent)
+        body = json.loads(urlopen.call_args[0][0].data.decode("utf-8"))
+        self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
+        self.assertIn("Alice Smith", body["subject"])
+        self.assertIn("Alice Smith", body["text"])
+        self.assertIn("alice@example.com", body["text"])
+        self.assertIn("2027-01-23T12:00:00Z", body["text"])
+        self.assertIn("ORDERABC123", body["text"])
+        self.assertIn("2026-12-24T10:00:00Z", body["text"])
+
+    def test_burst_mail_gives_the_number_to_both_owners(self):
+        env = clean_env(RESEND_API_KEY="re_key")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            with unittest.mock.patch.object(notify.urllib.request, "urlopen",
+                                            return_value=FakeResponse(200)) as urlopen:
+                sent = notify.send_member_burst(12, 10, "2026-12-24T10:10:00Z")
+        self.assertTrue(sent)
+        body = json.loads(urlopen.call_args[0][0].data.decode("utf-8"))
+        self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
+        self.assertIn("12", body["subject"])
+        self.assertIn("12 different members", body["text"])
+        self.assertIn("10 minutes", body["text"])
+
+    def test_ten_members_in_ten_minutes_sends_one_number_mail(self):
+        env = clean_env(CARDER_SMTP_USER="verify", CARDER_SMTP_PASSWORD="pw_test")
+        made = []
+
+        class Recorder(FakeSMTP):
+            def __init__(self, host, port, timeout=None):
+                super().__init__(host, port, timeout)
+                made.append(self)
+
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            with unittest.mock.patch.object(notify.smtplib, "SMTP", Recorder):
+                for n in range(9):
+                    self.assertEqual(notify.note_paid_member("member%02d" % n, now=1000 + n), n + 1)
+                self.assertEqual(len(made), 0)
+                self.assertEqual(notify.note_paid_member("member09", now=1010), 10)
+                self.assertEqual(len(made), 1)
+                msg, from_addr, to_addrs = made[0].sent
+                self.assertEqual(from_addr, "verify@thecg.net")
+                self.assertEqual(to_addrs, ["baboonxiv@gmail.com", "inland14@live.com"])
+                self.assertIn("10 new paid memberships in 10 minutes", msg["Subject"])
+                self.assertIn("10 different members", msg.get_content())
+                # The same member paying again does not count twice or mail again.
+                self.assertEqual(notify.note_paid_member("member09", now=1015), 10)
+                self.assertEqual(len(made), 1)
+                # One more new member in the same burst does not send a second mail.
+                self.assertEqual(notify.note_paid_member("member10", now=1020), 11)
+                self.assertEqual(len(made), 1)
+                # After 10 quiet minutes the old members drop out of the count.
+                self.assertEqual(notify.note_paid_member("member11", now=1700), 1)
+                self.assertEqual(len(made), 1)
+                # A new burst of 10 in 10 minutes sends one more mail.
+                for n in range(9):
+                    notify.note_paid_member("burst2-%02d" % n, now=1701 + n)
+                self.assertEqual(len(made), 2)
+
+    def test_burst_tracking_without_mail_still_counts(self):
+        with unittest.mock.patch.dict(os.environ, clean_env(), clear=True):
+            for n in range(9):
+                self.assertEqual(notify.note_paid_member("member%02d" % n, now=2000 + n), n + 1)
+            self.assertEqual(notify.note_paid_member("member09", now=2010), 10)
 
 
 if __name__ == "__main__":
