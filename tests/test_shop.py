@@ -885,5 +885,50 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn('src="' + url + '"', html)
 
 
+    def test_site_owner_shop_card_and_checkout_show_pay_later(self):
+        owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        owner_key = profiles.key(owner["id"])
+        card, _front, _back = self.add_card(owner, "Site Card", "300", "sports", "300.00")
+        bob = self.client_for(self.bob)
+        sellers.mark_paid_key(self.bob_key)
+        env = {
+            "PAYPAL_ENV": "live", "PAYPAL_API_BASE": "",
+            "PAYPAL_CLIENT_ID": "test-client-id", "CARDER_PAYPAL_CLIENT_ID": "",
+            "PAYPAL_CLIENT_SECRET": "test-client-secret", "CARDER_PAYPAL_CLIENT_SECRET": "",
+            "PAYPAL_PARTNER_BN_CODE": "",
+        }
+        card_url = "/cgstore/card/%s/%s" % (owner_key, card["id"])
+        checkout_url = "/cgstore/checkout?item=%s:%s" % (owner_key, card["id"])
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            html = bob.get(card_url).get_data(as_text=True)
+            self.assertIn('id="paylater-card-button"', html)
+            self.assertIn('id="paypal-card-message"', html)
+            self.assertIn("/sdk/js?", html)
+            self.assertIn("client-id=test-client-id", html)
+            self.assertIn("enable-funding=paylater", html)
+            self.assertIn("paypal-bnpl.js", html)
+            self.assertIn("/pay/card/%s/%s" % (owner_key, card["id"]), html)
+            self.assertNotIn("Card payments are not active yet", html)
+            self.assertNotIn("test-client-secret", html)
+            html = bob.get(checkout_url).get_data(as_text=True)
+            self.assertIn('id="paylater-checkout-button-1"', html)
+            self.assertIn('id="paypal-checkout-message-1"', html)
+            self.assertIn("PayPal handles the payment", html)
+            self.assertIn("/pay/card/%s/%s" % (owner_key, card["id"]), html)
+            self.assertIn("/sdk/js?", html)
+            self.assertIn("enable-funding=paylater", html)
+        # A non-owner card still shows the direct-pay fallback on CG Store checkout.
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            alice_card, _, _ = self.add_card(self.alice, "Other Card", "50", "sports", "50.00")
+            profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+            html = bob.get("/cgstore/checkout?item=%s:%s" % (
+                self.alice_key, alice_card["id"])).get_data(as_text=True)
+            self.assertNotIn("paylater-checkout-button", html)
+            self.assertIn("Card payments are not active yet", html)
+
+
 if __name__ == "__main__":
     unittest.main()

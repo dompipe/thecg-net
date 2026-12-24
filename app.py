@@ -2553,8 +2553,15 @@ def card_detail_page(owner_key, item_id):
     member = _shop_member(user)
     contact_visible = bool(is_self or member)
     marketplace_ready = paypal.marketplace_ready()
+    site_seller = _site_card_seller(profile)
+    card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
+    seller_paypal_set = bool(profile.get("paypal_email"))
+    bnpl_ready = bool(member and not is_self and card.get("for_sale")
+                      and not card.get("sold") and card.get("price") is not None
+                      and card_checkout_ready and paypal.configured()
+                      and (site_seller or seller_paypal_set))
     paypal_fields = _seller_paypal_fields(profile, card, contact_visible,
-                                          marketplace_ready, is_self)
+                                          card_checkout_ready, is_self)
     graded_slab = bool(card.get("slab_company") and card.get("cert_number"))
     flaws = [] if graded_slab else (card.get("flaws") or [])
     code = str(request.args.get("pay") or "")
@@ -2575,8 +2582,11 @@ def card_detail_page(owner_key, item_id):
                            seller_contact=profile.get("contact") if contact_visible else "",
                            can_buy=bool(card.get("for_sale") and not is_self),
                            marketplace_ready=marketplace_ready,
+                           card_checkout_ready=card_checkout_ready,
+                           site_seller=site_seller,
+                           paypal_sdk_url=paypal.sdk_url() if bnpl_ready else "",
                            escrow_enabled=paypal.escrow_enabled(),
-                           seller_paypal_set=bool(profile.get("paypal_email")),
+                           seller_paypal_set=seller_paypal_set,
                            buy_url="/pay/card/%s/%s" % (owner_key, card.get("id") or ""),
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
                            **paypal_fields)
@@ -3011,9 +3021,18 @@ def shopify_card_page(owner_key, item_id):
     item["slab_company"] = card.get("slab_company") or ""
     item["cert_number"] = card.get("cert_number") or ""
     pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
+    marketplace_ready = paypal.marketplace_ready()
+    site_seller = _site_card_seller(profile)
+    seller_paypal_set = bool(profile.get("paypal_email"))
+    card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
+    bnpl_ready = bool(member and paid and not is_self
+                      and item.get("price") is not None and card_checkout_ready
+                      and paypal.configured() and (site_seller or seller_paypal_set))
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
-                           marketplace_ready=paypal.marketplace_ready())
+                           marketplace_ready=marketplace_ready,
+                           card_checkout_ready=card_checkout_ready,
+                           paypal_sdk_url=paypal.sdk_url() if bnpl_ready else "")
 
 
 SHOP_CHECKOUT_MAX = 20
@@ -3074,16 +3093,21 @@ def shopify_checkout_page():
     marketplace_ready = paypal.marketplace_ready()
     pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
     items = []
+    checkout_bnpl = []
     total = 0.0
     for row in rows:
         item = row["item"]
         card = row["card"]
         profile = row["profile"]
         is_self = bool(my_key) and row["owner_key"] == my_key
+        site_seller = _site_card_seller(profile)
+        seller_paypal_set = bool(profile.get("paypal_email"))
+        card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
         item["is_self"] = is_self
         item["pay_url"] = ""
         item["seller_paypal_email"] = ""
         item["seller_paypal_qr"] = ""
+        item["bnpl"] = False
         if item["price"] is not None:
             total += item["price"]
         if is_self:
@@ -3092,11 +3116,11 @@ def shopify_checkout_page():
             hint = "noprice"
         elif not paid:
             hint = "pass"
-        elif marketplace_ready:
+        elif card_checkout_ready:
             hint = "marketplace"
             item["pay_url"] = item["buy_url"]
         else:
-            fields = _seller_paypal_fields(profile, card, paid, marketplace_ready, is_self)
+            fields = _seller_paypal_fields(profile, card, paid, card_checkout_ready, is_self)
             if fields["seller_paypal_url"]:
                 hint = "direct"
                 item["pay_url"] = fields["seller_paypal_url"]
@@ -3105,12 +3129,29 @@ def shopify_checkout_page():
             else:
                 hint = "noseller"
         item["pay_hint"] = hint
+        if (hint == "marketplace" and paypal.configured()
+                and (site_seller or seller_paypal_set) and item["price"] is not None):
+            number = len(items) + 1
+            item["bnpl"] = True
+            item["bnpl_message_id"] = "paypal-checkout-message-%d" % number
+            item["bnpl_button_id"] = "paylater-checkout-button-%d" % number
+            item["bnpl_error_id"] = "paylater-checkout-error-%d" % number
+            checkout_bnpl.append({
+                "message_id": item["bnpl_message_id"],
+                "button_id": item["bnpl_button_id"],
+                "error_id": item["bnpl_error_id"],
+                "amount": "%.2f" % item["price"],
+                "owner_key": row["owner_key"], "card_id": item["id"],
+                "cancel_url": "/cgstore/checkout?item=%s:%s" % (row["owner_key"], item["id"]),
+            })
         items.append(item)
     if items:
         _count_event("shop_checkout")
     return render_template("shopify_checkout.html", user=user, items=items, total=total,
                            total_text="$%.2f" % total, skipped=skipped,
                            member=True, marketplace_ready=marketplace_ready, paid=paid,
+                           paypal_sdk_url=(paypal.sdk_url() if checkout_bnpl else ""),
+                           checkout_bnpl=checkout_bnpl,
                            pass_pay_url=pass_pay_url, build=BUILD)
 
 
@@ -3582,8 +3623,18 @@ def api_paypal_order():
         return jsonify({"error": "sign in to pay"}), 401
     payload = request.get_json(silent=True)
     purpose = str(payload.get("purpose") or "").strip() if isinstance(payload, dict) else ""
-    if purpose not in ("pass", "trial"):
+    if purpose not in ("pass", "trial", "card"):
         return jsonify({"error": "bad payment purpose"}), 400
+    if purpose == "card":
+        if not _shop_member(user):
+            return jsonify({"error": "Join to pay with PayPal"}), 403
+        owner_key = str(payload.get("owner_key") or "").strip()
+        card_id = str(payload.get("card_id") or "").strip()
+        order, _detail, code = _start_card_order(user, owner_key, card_id)
+        if code:
+            status = 404 if code == "missing" else (502 if code == "error" else 409)
+            return jsonify({"error": CARD_PAY_ERRORS.get(code, "card payment could not start")}), status
+        return jsonify({"id": order["id"]})
     if not paypal.configured():
         return jsonify({"error": "PayPal is not set up yet"}), 503
     if usage.is_unlimited(user):
@@ -3702,56 +3753,94 @@ def paypal_seat(seat_key):
     return redirect(order["approve_url"])
 
 
-def _pay_card_target(user, owner_key: str, item_id: str):
-    """(profile, card, detail_url, error_response) for starting a card checkout."""
+CARD_PAY_ERRORS = {
+    "missing": "card not found",
+    "own": "this is your own card",
+    "unavailable": "card payments are not active yet",
+    "noprice": "the seller has not set a price for this card yet",
+    "noseller": "the seller has not added a PayPal email for payouts yet",
+    "error": "PayPal could not start the payment",
+}
+
+
+def _site_card_seller(profile) -> bool:
+    """True when the seller is the site owner account: paid through the site PayPal."""
+    return _private_owner(profile)
+
+
+def _checkout_card(user, owner_key: str, item_id: str):
+    """(profile, card, detail_url, error_code) for starting a card checkout."""
     if not profiles.valid_key(owner_key):
-        abort(404)
+        return None, None, "", "missing"
     profile = profiles.read_by_key(owner_key)
     card = accounts.get_by_key(owner_key, item_id)
     if not profile or not card or not card.get("for_sale"):
-        abort(404)
+        return None, None, "", "missing"
     if accounts.paired_other_for_sale(accounts.read_by_key(owner_key), card,
                                       accounts.sold_ledger_by_key(owner_key)) is None:
-        abort(404)
+        return None, None, "", "missing"
     detail = "/trade/card/%s/%s" % (owner_key, item_id)
     if owner_key == profiles.key(user["id"]):
-        return None, None, detail, redirect(detail + "?pay=own")
-    if not paypal.marketplace_ready():
-        return None, None, detail, redirect(detail + "?pay=unavailable")
+        return None, None, detail, "own"
+    site_card = _site_card_seller(profile)
+    if site_card:
+        if not paypal.configured():
+            return None, None, detail, "unavailable"
+    elif not paypal.marketplace_ready():
+        return None, None, detail, "unavailable"
     if card.get("price") is None:
-        return None, None, detail, redirect(detail + "?pay=noprice")
-    if not str(profile.get("paypal_email") or "").strip():
-        return None, None, detail, redirect(detail + "?pay=noseller")
-    return profile, card, detail, None
+        return None, None, detail, "noprice"
+    if not site_card and not str(profile.get("paypal_email") or "").strip():
+        return None, None, detail, "noseller"
+    return profile, card, detail, ""
+
+
+def _start_card_order(user, owner_key: str, item_id: str):
+    """Create a PayPal order for one for-sale card; returns (order, detail, error_code)."""
+    profile, card, detail, code = _checkout_card(user, owner_key, item_id)
+    if code:
+        return None, detail, code
+    seller_email = str(profile.get("paypal_email") or "").strip()
+    amount = "%.2f" % float(card["price"])
+    title = _card_title(card)
+    return_url, cancel_url = _paypal_urls()
+    site_card = _site_card_seller(profile)
+    escrow = False if site_card else paypal.escrow_enabled()
+    payee_email = "" if site_card else seller_email
+    try:
+        if site_card:
+            order = paypal.create_order(
+                amount, title[:PAYPAL_TITLE_MAX],
+                "card-%s-%s" % (owner_key[:12], str(card.get("id"))[:40]),
+                return_url, cancel_url)
+        else:
+            order = paypal.create_order(
+                amount, title[:PAYPAL_TITLE_MAX],
+                "card-%s-%s" % (owner_key[:12], str(card.get("id"))[:40]),
+                return_url, cancel_url, payee_email=payee_email, escrow=escrow)
+        sellers.save_order({
+            "order_id": order["id"], "user_key": profiles.key(user["id"]),
+            "purpose": "sale", "amount": amount, "seller_key": owner_key,
+            "card_id": card["id"], "escrow": escrow, "payee_email": payee_email,
+        })
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the card sale payment: %s", exc)
+        return None, detail, "error"
+    _count_event("sale_started")
+    return order, detail, ""
 
 
 @app.get("/pay/card/<owner_key>/<item_id>")
 def pay_card(owner_key, item_id):
-    """Start a PayPal payment for one card, paid straight to the seller's PayPal."""
+    """Start a PayPal payment for one card, paid to the seller or to the site."""
     user = _page_user()
     if not _shop_member(user):
         return redirect("/login")
-    profile, card, detail, error = _pay_card_target(user, owner_key, item_id)
-    if error:
-        return error
-    seller_email = str(profile.get("paypal_email") or "").strip()
-    amount = "%.2f" % float(card["price"])
-    escrow = paypal.escrow_enabled()
-    title = _card_title(card)
-    return_url, cancel_url = _paypal_urls()
-    try:
-        order = paypal.create_order(
-            amount, title[:PAYPAL_TITLE_MAX], "card-%s-%s" % (owner_key[:12], str(card.get("id"))[:40]),
-            return_url, cancel_url, payee_email=seller_email, escrow=escrow)
-        sellers.save_order({
-            "order_id": order["id"], "user_key": profiles.key(user["id"]),
-            "purpose": "sale", "amount": amount, "seller_key": owner_key,
-            "card_id": card["id"], "escrow": escrow, "payee_email": seller_email,
-        })
-    except (paypal.PayPalError, OSError, ValueError) as exc:
-        app.logger.warning("could not start the card sale payment: %s", exc)
-        return redirect(detail + "?pay=error")
-    _count_event("sale_started")
+    order, detail, code = _start_card_order(user, owner_key, item_id)
+    if code == "missing":
+        abort(404)
+    if code:
+        return redirect(detail + "?pay=" + code)
     return redirect(order["approve_url"])
 
 

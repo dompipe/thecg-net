@@ -787,6 +787,96 @@ class SearchSalesTest(unittest.TestCase):
             self.assertTrue(accounts.get_by_key(self.alice_key, card5["id"])["for_sale"])
             self.assertIsNone(sellers.read_sale("SALEORDERPEND"))
 
+    def test_site_owner_card_checkout_and_pay_later(self):
+        owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        profiles.set_paypal_email(owner, "owner-pay@example.com")
+        owner_key = profiles.key(owner["id"])
+        card = self.add_card(owner, "Site Card", for_sale=True, price=300.0)
+        bob = self.client_for(self.bob)
+        anon = self.client_for()
+        owner_client = self.client_for(owner)
+        env = {
+            "PAYPAL_ENV": "live", "PAYPAL_API_BASE": "",
+            "PAYPAL_CLIENT_ID": "test-client-id", "CARDER_PAYPAL_CLIENT_ID": "",
+            "PAYPAL_CLIENT_SECRET": "test-client-secret", "CARDER_PAYPAL_CLIENT_SECRET": "",
+            "PAYPAL_PARTNER_BN_CODE": "",
+        }
+        # Site owner cards pay through the site PayPal account, without a BN code.
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            html = bob.get("/trade/card/%s/%s" % (owner_key, card["id"])).get_data(as_text=True)
+            self.assertIn('id="paylater-card-button"', html)
+            self.assertIn('id="paypal-card-message"', html)
+            self.assertIn("/sdk/js?", html)
+            self.assertIn("client-id=test-client-id", html)
+            self.assertIn("enable-funding=paylater", html)
+            self.assertIn("paypal-bnpl.js", html)
+            self.assertIn("Pay $300.00 with PayPal", html)
+            self.assertNotIn("Pay the seller directly", html)
+            self.assertNotIn("test-client-secret", html)
+            html = anon.get("/trade/card/%s/%s" % (owner_key, card["id"])).get_data(as_text=True)
+            self.assertIn("Sign in to buy with PayPal", html)
+            self.assertNotIn('id="paylater-card-button"', html)
+            self.assertNotIn("/sdk/js", html)
+            # Signed-out and own-card calls are refused; card orders use the site PayPal.
+            res = anon.post("/api/paypal/order", json={
+                "purpose": "card", "owner_key": owner_key, "card_id": card["id"]})
+            self.assertEqual(res.status_code, 401)
+            res = owner_client.post("/api/paypal/order", json={
+                "purpose": "card", "owner_key": owner_key, "card_id": card["id"]})
+            self.assertEqual(res.status_code, 409)
+            self.assertEqual(res.get_json()["error"], "this is your own card")
+            res = bob.post("/api/paypal/order", json={
+                "purpose": "card", "owner_key": owner_key, "card_id": "missing"})
+            self.assertEqual(res.status_code, 404)
+            with unittest.mock.patch.object(
+                    web.paypal, "create_order",
+                    return_value={"id": "OWNERORDER1", "approve_url": "https://paypal.test/o1"}) as create:
+                res = bob.post("/api/paypal/order", json={
+                    "purpose": "card", "owner_key": owner_key, "card_id": card["id"]})
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_json()["id"], "OWNERORDER1")
+            self.assertEqual(create.call_args[0][0], "300.00")
+            self.assertEqual(create.call_args.kwargs, {})
+            order = sellers.read_order("OWNERORDER1")
+            self.assertEqual(order["purpose"], "sale")
+            self.assertEqual(order["seller_key"], owner_key)
+            self.assertEqual(order["card_id"], card["id"])
+            self.assertFalse(order["escrow"])
+            self.assertEqual(order["payee_email"], "")
+            captured = {"status": "COMPLETED", "purchase_units": [{"payments": {"captures": [{
+                "id": "CAPOWNER1", "status": "COMPLETED"}]}}]}
+            with unittest.mock.patch.object(
+                    web.paypal, "create_order",
+                    return_value={"id": "OWNERORDER2", "approve_url": "https://paypal.test/o2"}), \
+                    unittest.mock.patch.object(web.paypal, "capture_order",
+                                               return_value=captured) as capture:
+                res = bob.get("/pay/card/%s/%s" % (owner_key, card["id"]))
+                self.assertEqual(res.status_code, 302)
+                self.assertEqual(res.headers["Location"], "https://paypal.test/o2")
+                res = bob.get("/paypal/return?token=OWNERORDER2")
+                self.assertEqual(res.status_code, 302)
+                self.assertEqual(res.headers["Location"],
+                                 "/trade/card/%s/%s?pay=success" % (owner_key, card["id"]))
+                capture.assert_called_once_with("OWNERORDER2", payee_email="", escrow=False)
+            sold = accounts.get_by_key(owner_key, card["id"])
+            self.assertFalse(sold["for_sale"])
+            self.assertIsNotNone(sold["sold"])
+            sale = sellers.read_sale("OWNERORDER2")
+            self.assertEqual(sale["seller_key"], owner_key)
+            self.assertEqual(sale["capture_id"], "CAPOWNER1")
+        # Other sellers' cards still need marketplace payments.
+        profiles.set_paypal_email(self.alice, "alice-pay@example.com")
+        alice_card = self.add_card(self.alice, "Alice Card", for_sale=True, price=75.0)
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            html = bob.get("/trade/card/%s/%s" % (
+                self.alice_key, alice_card["id"])).get_data(as_text=True)
+            self.assertNotIn('id="paylater-card-button"', html)
+            self.assertNotIn("/sdk/js", html)
+            self.assertIn("Pay the seller directly", html)
+
     # ---- disclaimer footer on every page ----
 
     def test_every_page_has_the_grade_disclaimer_footer(self):

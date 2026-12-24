@@ -132,13 +132,20 @@
             {% endif %}
           {% elif card.price is none %}
             <p class="detail-note">The seller has not set a price for this card yet.</p>
-          {% elif marketplace_ready %}
+          {% elif card_checkout_ready %}
             {% if member %}
               <p><a class="btn primary buy-btn" href="{{ buy_url }}">Pay ${{ '%.2f'|format(card.price) }} with PayPal</a></p>
-              {% if not seller_paypal_set %}
+              {% if not site_seller and not seller_paypal_set %}
                 <p class="detail-note">This seller cannot take PayPal payments yet.</p>
               {% else %}
-                <p class="tiny">PayPal handles the payment to the seller under PayPal's rules. The card is marked sold after PayPal confirms the payment.</p>
+                <p class="tiny">PayPal handles the payment under PayPal's rules. The card is marked sold after PayPal confirms the payment.</p>
+                {% if paypal_sdk_url %}
+                <div class="paypal-bnpl" id="paypal-bnpl-card" style="margin-top:12px;">
+                  <div id="paypal-card-message"></div>
+                  <div id="paylater-card-button"></div>
+                  <p class="tiny" id="paylater-card-error" hidden></p>
+                </div>
+                {% endif %}
               {% endif %}
             {% else %}
               <p><a class="btn primary" href="/login">Sign in to buy with PayPal</a></p>
@@ -326,5 +333,18 @@
 {% include "_footer.html" %}
 <div class="toast page-toast" id="toast" hidden role="status" aria-live="polite"></div>
 <script src="{{ url_for('static', filename='trade.js') }}?v={{ build }}"></script>
+{% if paypal_sdk_url %}
+<script src="{{ paypal_sdk_url }}"></script>
+<script src="{{ url_for('static', filename='paypal-bnpl.js') }}?v={{ build }}"></script>
+<script>
+(function () {
+  if (!window.CGPayPalBnpl) { return; }
+  window.CGPayPalBnpl.renderCardMessage("#paypal-card-message", {{ "%.2f"|format(card.price) }});
+  window.CGPayPalBnpl.mountCardButton("paylater-card-button", "paylater-card-error",
+    {owner_key: {{ owner_key|tojson }}, card_id: {{ (card.id or '')|tojson }}},
+    {{ ("/trade/card/%s/%s?pay=cancel" % (owner_key, card.id or ''))|tojson }});
+})();
+</script>
+{% endif %}
 </body>
 </html>

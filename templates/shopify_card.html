@@ -81,13 +81,20 @@
             <button class="btn primary shop-add" type="button" data-add-cart
                     data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
                     data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
-                    data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if marketplace_ready else '' }}">Add to cart</button>
+                    data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if card_checkout_ready else '' }}">Add to cart</button>
             <a class="paypal-wallet-btn" href="/cgstore/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
           </div>
-          {% if marketplace_ready %}
+          {% if card_checkout_ready %}
           <p class="tiny">PayPal Wallet opens PayPal to pay the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
           {% else %}
           <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
+          {% endif %}
+          {% if paypal_sdk_url %}
+          <div class="paypal-bnpl" id="paypal-bnpl-card" style="margin-top:12px;">
+            <div id="paypal-card-message"></div>
+            <div id="paylater-card-button"></div>
+            <p class="tiny" id="paylater-card-error" hidden></p>
+          </div>
           {% endif %}
           {% elif member %}
           <p class="tiny shop-pass-note">The ${{ grading_pass_price }} a month membership is needed to buy cards.
@@ -134,6 +141,19 @@
 
 {{ cart_drawer(marketplace_ready=marketplace_ready, member=member) }}
 <script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
+{% if paypal_sdk_url %}
+<script src="{{ paypal_sdk_url }}"></script>
+<script src="{{ url_for('static', filename='paypal-bnpl.js') }}?v={{ build }}"></script>
+<script>
+(function () {
+  if (!window.CGPayPalBnpl) { return; }
+  window.CGPayPalBnpl.renderCardMessage("#paypal-card-message", {{ "%.2f"|format(item.price) }});
+  window.CGPayPalBnpl.mountCardButton("paylater-card-button", "paylater-card-error",
+    {owner_key: {{ item.key|tojson }}, card_id: {{ item.id|tojson }}},
+    {{ ("/cgstore/card/%s/%s" % (item.key, item.id))|tojson }});
+})();
+</script>
+{% endif %}
 {% include "_footer.html" %}
 </body>
 </html>
