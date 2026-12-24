@@ -977,6 +977,33 @@ se M gt 6-03" ees HAZ
         self.assertNotIn("Good standing", alice.get("/dashboard").get_data(as_text=True))
         self.assertNotIn("Good standing", self.client_for().get("/trade").get_data(as_text=True))
 
+    def test_license_pictures_stay_until_owner_approves(self):
+        alice = self.client_for(self.alice)
+        front = small_png()
+        self.scan_front(alice, front)
+        res = alice.post("/verify", data=self.license_form(license_front=(io.BytesIO(front), "front.png")),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        key = profiles.key(self.alice["id"])
+        folder = accounts.root() / "id_checks" / key
+        self.assertTrue((folder / "front.jpg").is_file() and (folder / "back.jpg").is_file())
+        # A rejection keeps both pictures so the owner can look again.
+        self.assertIsNotNone(idcheck.review(key, "rejected", "Picture is blurry"))
+        self.assertTrue((folder / "front.jpg").is_file() and (folder / "back.jpg").is_file())
+        check = idcheck.get(self.alice["id"])
+        self.assertTrue(check["has_front"])
+        self.assertTrue(check["has_back"])
+        # An approval deletes both pictures; only the record stays.
+        self.assertIsNotNone(idcheck.review(key, "verified", "Address matches"))
+        self.assertFalse((folder / "front.jpg").exists())
+        self.assertFalse((folder / "back.jpg").exists())
+        check = idcheck.get(self.alice["id"])
+        self.assertEqual(check["status"], "verified")
+        self.assertFalse(check["has_front"])
+        self.assertFalse(check["has_back"])
+        self.assertEqual(alice.get("/id-check/%s/front" % key).status_code, 404)
+        self.assertEqual(alice.get("/id-check/%s/back" % key).status_code, 404)
+
     def test_list_records_and_review_errors(self):
         alice = self.client_for(self.alice)
         front = small_png()

@@ -3,7 +3,10 @@
 A signed-in member sends the front and back pictures of their driver license
 or state ID and types the address on it. The pictures are resized and stored
 under data/id_checks, never on a public page. The owner account reviews the
-pictures and marks the address check verified or rejected.
+pictures and marks the address check verified or rejected. The pictures are
+kept while the check waits for review and after a rejection, so the owner can
+look again; when the owner approves (verifies) the check, the pictures are
+deleted.
 """
 
 from __future__ import annotations
@@ -510,8 +513,21 @@ def decide_change(user_key: str, allow, reply: str = "") -> dict | None:
         return _view(key, data)
 
 
+def _delete_images(key: str) -> None:
+    """Remove the saved front and back pictures of one check (after approval)."""
+    for side in ("front", "back"):
+        try:
+            image_path(key, side).unlink()
+        except OSError:
+            pass
+
+
 def review(user_key: str, decision: str, note: str = "") -> dict | None:
-    """Owner decision for one pending check: 'verified' or 'rejected'."""
+    """Owner decision for one pending check: 'verified' or 'rejected'.
+
+    An approval (verified) deletes both license pictures: they are kept only
+    until the owner approves the check. A rejection keeps them.
+    """
     key = str(user_key or "")
     if not _valid_key(key):
         return None
@@ -529,6 +545,8 @@ def review(user_key: str, decision: str, note: str = "") -> dict | None:
         temp = target.with_name(target.name + ".tmp")
         temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.replace(temp, target)
+        if choice == "verified":
+            _delete_images(key)
         return _view(key, data)
 
 

@@ -14,6 +14,40 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from grader import notify  # noqa: E402
 
+MAIL_VARS = ("RESEND_API_KEY", "RESEND_FROM", "CARDER_SMTP_HOST", "CARDER_SMTP_PORT",
+             "CARDER_SMTP_USER", "CARDER_SMTP_PASSWORD", "CARDER_SMTP_FROM")
+
+
+def clean_env(**extra):
+    env = {k: v for k, v in os.environ.items() if k not in MAIL_VARS}
+    env.update(extra)
+    return env
+
+
+class FakeSMTP:
+    def __init__(self, host, port, timeout=None):
+        self.host, self.port, self.timeout = host, port, timeout
+        self.logged = None
+        self.sent = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def ehlo(self):
+        pass
+
+    def has_extn(self, name):
+        return False
+
+    def login(self, user, password):
+        self.logged = (user, password)
+
+    def send_message(self, msg, from_addr=None, to_addrs=None):
+        self.sent = (msg, from_addr, to_addrs)
+
 
 class FakeResponse:
     def __init__(self, status=200):
@@ -28,17 +62,15 @@ class FakeResponse:
 
 class NotifyTest(unittest.TestCase):
     def test_no_key_sends_nothing(self):
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("RESEND_API_KEY", "RESEND_FROM")}
-        with unittest.mock.patch.dict(os.environ, env, clear=True):
+        with unittest.mock.patch.dict(os.environ, clean_env(), clear=True):
             self.assertFalse(notify.configured())
             with unittest.mock.patch.object(notify.urllib.request, "urlopen") as urlopen:
                 self.assertFalse(notify.send_change_request("Alice", "My last name changed"))
             urlopen.assert_not_called()
 
     def test_mail_goes_to_the_owner_with_name_and_note(self):
-        env = dict(os.environ, RESEND_API_KEY="re_test_key")
-        with unittest.mock.patch.dict(os.environ, env, clear=False):
+        env = clean_env(RESEND_API_KEY="re_test_key")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertTrue(notify.configured())
             with unittest.mock.patch.object(notify.urllib.request, "urlopen",
                                             return_value=FakeResponse(200)) as urlopen:
@@ -62,8 +94,8 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual(set(body), {"from", "to", "subject", "text"})
 
     def test_from_address_can_be_set(self):
-        env = dict(os.environ, RESEND_API_KEY="re_key", RESEND_FROM="CG Store <alerts@thecg.net>")
-        with unittest.mock.patch.dict(os.environ, env, clear=False):
+        env = clean_env(RESEND_API_KEY="re_key", RESEND_FROM="CG Store <alerts@thecg.net>")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
             with unittest.mock.patch.object(notify.urllib.request, "urlopen",
                                             return_value=FakeResponse(200)) as urlopen:
                 self.assertTrue(notify.send_change_request("Bob", "New address"))
@@ -72,8 +104,8 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
 
     def test_mail_errors_never_raise(self):
-        env = dict(os.environ, RESEND_API_KEY="re_key")
-        with unittest.mock.patch.dict(os.environ, env, clear=False):
+        env = clean_env(RESEND_API_KEY="re_key")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
             with unittest.mock.patch.object(notify.urllib.request, "urlopen",
                                             side_effect=urllib.error.URLError("down")):
                 self.assertFalse(notify.send_change_request("Alice", "Change"))
@@ -82,6 +114,68 @@ class NotifyTest(unittest.TestCase):
                 self.assertFalse(notify.send_change_request("Alice", "Change"))
             bad = urllib.error.HTTPError(notify.RESEND_URL, 422, "bad", {}, io.BytesIO(b"{}"))
             with unittest.mock.patch.object(notify.urllib.request, "urlopen", side_effect=bad):
+                self.assertFalse(notify.send_change_request("Alice", "Change"))
+
+    def test_local_smtp_sends_from_thecg_net_with_verify_login(self):
+        env = clean_env(CARDER_SMTP_USER="verify", CARDER_SMTP_PASSWORD="pw_test")
+        made = []
+
+        class Recorder(FakeSMTP):
+            def __init__(self, host, port, timeout=None):
+                super().__init__(host, port, timeout)
+                made.append(self)
+
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            self.assertTrue(notify.configured())
+            with unittest.mock.patch.object(notify.smtplib, "SMTP", Recorder):
+                sent = notify.send_change_request(
+                    "Alice Smith", "My last name changed", "2026-12-23T20:00:00Z")
+        self.assertTrue(sent)
+        self.assertEqual(len(made), 1)
+        client = made[0]
+        self.assertEqual((client.host, client.port), ("127.0.0.1", 587))
+        self.assertEqual(client.logged, ("verify", "pw_test"))
+        msg, from_addr, to_addrs = client.sent
+        self.assertEqual(from_addr, "verify@thecg.net")
+        self.assertEqual(to_addrs, ["baboonxiv@gmail.com", "inland14@live.com"])
+        self.assertEqual(msg["From"], "CG Store <verify@thecg.net>")
+        self.assertIn("baboonxiv@gmail.com", msg["To"])
+        self.assertIn("inland14@live.com", msg["To"])
+        self.assertIn("Alice Smith", msg["Subject"])
+        body = msg.get_content()
+        self.assertIn("Alice Smith", body)
+        self.assertIn("My last name changed", body)
+        self.assertIn("2026-12-23T20:00:00Z", body)
+        self.assertIn("/id-checks", body)
+
+    def test_smtp_sender_domain_is_always_thecg_net(self):
+        env = clean_env(CARDER_SMTP_USER="verify", CARDER_SMTP_PASSWORD="pw_test",
+                        CARDER_SMTP_FROM="Other <alerts@streetwalk.org>")
+        made = []
+
+        class Recorder(FakeSMTP):
+            def __init__(self, host, port, timeout=None):
+                super().__init__(host, port, timeout)
+                made.append(self)
+
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            with unittest.mock.patch.object(notify.smtplib, "SMTP", Recorder):
+                self.assertTrue(notify.send_change_request("Bob", "New address"))
+        msg, from_addr, _ = made[0].sent
+        self.assertEqual(from_addr, "verify@thecg.net")
+        self.assertEqual(msg["From"], "CG Store <verify@thecg.net>")
+
+    def test_smtp_errors_never_raise(self):
+        env = clean_env(CARDER_SMTP_USER="verify", CARDER_SMTP_PASSWORD="pw_test")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            with unittest.mock.patch.object(notify.smtplib, "SMTP", side_effect=OSError("down")):
+                self.assertFalse(notify.send_change_request("Alice", "Change"))
+
+            class BadLogin(FakeSMTP):
+                def login(self, user, password):
+                    raise notify.smtplib.SMTPAuthenticationError(535, b"bad login")
+
+            with unittest.mock.patch.object(notify.smtplib, "SMTP", BadLogin):
                 self.assertFalse(notify.send_change_request("Alice", "Change"))
 
 
