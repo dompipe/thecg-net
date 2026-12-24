@@ -3,8 +3,10 @@
  * One button readies the phone for each photo. "Take picture of front" opens
  * the camera and holds it ready for the front of the license; the camera takes
  * the photo by itself only when the license is clear: a light card in the
- * guide frame, sharp printed detail, not overexposed, and still for about one
- * second. The server reads the printed name and address and fills the boxes.
+ * guide frame with all four borders found, sharp printed detail, not
+ * overexposed, and still for about 2.4 seconds so the member can line up.
+ * The photo is cut around the detected license border. The server reads the
+ * printed name and address and fills the boxes.
  * The photo is dropped and taken again if the text is not clear. Then "Take
  * picture of back" readies the camera for the turned license and takes it when
  * the back is clear. The two pictures go into the form's file inputs.
@@ -58,7 +60,11 @@
   var scanSeq = 0;          // the front photo number; older scan answers are dropped
   var motionAvg = 0;        // smoothed frame-to-frame change (hand shake)
   var lastGoodAt = 0;       // last clear frame time, for a short grace period
-  var HOLD_SECONDS = 1.0;   // clear and still this long, then the photo is taken
+  var cardBox = null;       // detected license border in small-buffer pixels
+  var HOLD_SECONDS = 2.4;   // clear and still this long, so the member can line up
+  var SHARP_MIN = 0.18;     // sharper than this for the light in the room, less blur
+  var FILL_MIN_W = 0.55;    // the detected card must cover this much of the check area
+  var FILL_MIN_H = 0.40;
   var MOTION_LIMIT = 22;    // smoothed motion a shaky hand can still make
   var GRACE_MS = 650;       // a short jitter or dark frame does not reset the hold
   var small = document.createElement("canvas");
@@ -100,11 +106,11 @@
 
   function holdMessage() {
     if (stage === "back") {
-      return "Turn the license over and show the back inside the frame. " +
-        "The photo is taken by itself only when the license is clear, sharp and still.";
+      return "Turn the license over and show all four edges of the back inside the frame. " +
+        "The photo is taken by itself after about 2 seconds of a clear, sharp, still picture.";
     }
-    return "Hold the front of the license inside the frame. " +
-      "The photo is taken by itself only when the license is clear, sharp and still.";
+    return "Hold the front of the license inside the frame with all four edges in view. " +
+      "The photo is taken by itself after about 2 seconds of a clear, sharp, still picture.";
   }
 
   function stopCamera(message) {
@@ -268,6 +274,26 @@
     return { x: x, y: y, w: w, h: h };
   }
 
+  function cardSourceRect() {
+    /* The detected license border in video pixels, with a small margin. */
+    if (!cardBox) return null;
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    var sx = vw / SW;
+    var sy = vh / SH;
+    var bw = (cardBox.x1 - cardBox.x0 + 1) * sx;
+    var bh = (cardBox.y1 - cardBox.y0 + 1) * sy;
+    if (bw < 48 || bh < 28) return null;
+    var margin = 0.06;
+    var x = Math.max(0, cardBox.x0 * sx - bw * margin);
+    var y = Math.max(0, cardBox.y0 * sy - bh * margin);
+    var w = Math.min(vw - x, bw * (1 + margin * 2));
+    var h = Math.min(vh - y, bh * (1 + margin * 2));
+    if (w < 48 || h < 28) return null;
+    return { x: x, y: y, w: w, h: h };
+  }
+
   function take() {
     if (busy || !stream || !video.videoWidth) return;
     if (stage !== "front" && stage !== "back") return;
@@ -281,7 +307,8 @@
     syncButtons();
     var w = video.videoWidth;
     var h = video.videoHeight;
-    var rect = guideSourceRect();
+    /* Cut out the detected license border; fall back to the guide frame. */
+    var rect = cardSourceRect() || guideSourceRect();
     var outW = rect ? rect.w : w;
     var outH = rect ? rect.h : h;
     var scale = Math.min(1, 1600 / Math.max(outW, outH));
@@ -380,6 +407,10 @@
       if (v > bestVar) { bestVar = v; split = t2; }
     }
 
+    var regW = x1 - x0;
+    var regH = y1 - y0;
+    var rowBright = new Uint16Array(regH);
+    var colBright = new Uint16Array(regW);
     var bright = 0;
     var brightSum = 0;
     var darkSum = 0;
@@ -393,8 +424,12 @@
       for (var x2 = x0; x2 < x1; x2++) {
         var c = y2 * SW + x2;
         var g2 = grey[c];
-        if (g2 > split) { bright += 1; brightSum += g2; }
-        else { darkSum += g2; darkCount += 1; }
+        if (g2 > split) {
+          bright += 1;
+          brightSum += g2;
+          rowBright[y2 - y0] += 1;
+          colBright[x2 - x0] += 1;
+        } else { darkSum += g2; darkCount += 1; }
         var dx = Math.abs(grey[c + 1] - grey[c - 1]);
         var dy = Math.abs(grey[c + SW] - grey[c - SW]);
         if (dx + dy > edgeLimit) edges += 1;
@@ -415,6 +450,44 @@
     motionAvg = motionAvg ? motionAvg * 0.55 + motion * 0.45 : motion;
     prevGrey = grey;
 
+    /* License border detection: the bright card rows and columns are the
+     * lines where most of the line is card, not desk. All four edges must be
+     * inside the check area, and the box must be card shaped (about 1.586:1). */
+    var cardTop = -1;
+    var cardBottom = -1;
+    var cardLeft = -1;
+    var cardRight = -1;
+    var rowNeed = Math.max(1, Math.round(regW * 0.30));
+    var colNeed = Math.max(1, Math.round(regH * 0.30));
+    for (var r = 0; r < regH; r++) {
+      if (rowBright[r] >= rowNeed) {
+        if (cardTop < 0) cardTop = y0 + r;
+        cardBottom = y0 + r;
+      }
+    }
+    for (var q = 0; q < regW; q++) {
+      if (colBright[q] >= colNeed) {
+        if (cardLeft < 0) cardLeft = x0 + q;
+        cardRight = x0 + q;
+      }
+    }
+    cardBox = null;
+    var borderOk = false;
+    if (cardLeft >= 0 && cardRight > cardLeft && cardTop >= 0 && cardBottom > cardTop) {
+      cardBox = { x0: cardLeft, x1: cardRight, y0: cardTop, y1: cardBottom };
+      var fillW = (cardRight - cardLeft + 1) / regW;
+      var fillH = (cardBottom - cardTop + 1) / regH;
+      var vw = video.videoWidth || SW;
+      var vh = video.videoHeight || SH;
+      var realW = (cardRight - cardLeft + 1) * (vw / SW);
+      var realH = (cardBottom - cardTop + 1) * (vh / SH);
+      var aspect = realH > 0 ? realW / realH : 0;
+      var inside = cardLeft >= x0 + 2 && cardTop >= y0 + 2 &&
+        cardRight <= x1 - 3 && cardBottom <= y1 - 3;
+      borderOk = inside && fillW >= FILL_MIN_W && fillH >= FILL_MIN_H &&
+        aspect >= 1.15 && aspect <= 2.35;
+    }
+
     if (stage === "back" && !armed) {
       /* The license must be turned over: wait until the picture changes.
        * The limit follows the light, so a dim room still sees the turn. */
@@ -425,7 +498,7 @@
           change += Math.abs(grey[k] - frontGrey[k]);
           changed += 1;
         }
-        if (changed && change / changed > Math.max(8, contrast * 0.25)) {
+        if (changed && change / changed > Math.max(6, contrast * 0.12)) {
           armed = true;
           say("Back in view. Hold still.");
         }
@@ -433,20 +506,32 @@
       if (!armed) return;
     }
 
-    /* Clear means: a card brighter than the desk, with printed detail that is
-     * sharp for the light in the room, and a picture that holds still. */
-    var good = mean >= 18 && mean <= 245 &&
+    /* Clear means: the license borders are found, the card is brighter than
+     * the desk, the printed detail is sharp for the light in the room, and
+     * the picture holds still long enough to line up. */
+    var lightOk = mean >= 18 && mean <= 245 &&
       contrast >= 12 &&
       brightShare >= 0.22 && brightShare <= 0.92 &&
-      cardMean >= 34 && (cardMean - deskMean) >= 14 &&
-      edgeRate >= 0.09 && sharp >= 0.14 &&
-      motionAvg < MOTION_LIMIT;
+      cardMean >= 34 && (cardMean - deskMean) >= 14;
+    var sharpOk = edgeRate >= 0.09 && sharp >= SHARP_MIN;
+    var good = borderOk && lightOk && sharpOk && motionAvg < MOTION_LIMIT;
+    var problem = "";
+    if (motionAvg >= MOTION_LIMIT) {
+      problem = "Hold still: the photo is taken in a moment.";
+    } else if (!borderOk) {
+      problem = "Show all four edges of the license inside the frame.";
+    } else if (!lightOk) {
+      problem = "Show the license in better light.";
+    } else if (!sharpOk) {
+      problem = "Hold the license flat and keep it sharp: the picture is blurry.";
+    }
     var now = Date.now();
     if (good) {
       if (!heldSince) heldSince = now;
       lastGoodAt = now;
       var held = (now - heldSince) / 1000;
       ready(true);
+      say("Clear. Hold still: the photo is taken in a moment.");
       setProgress(Math.min(1, held / HOLD_SECONDS));
       if (held >= HOLD_SECONDS) {
         heldSince = 0;
@@ -462,6 +547,7 @@
       lastGoodAt = 0;
       ready(false);
       setProgress(0);
+      if (problem && statusEl && statusEl.textContent !== problem) say(problem);
     }
   }
 
