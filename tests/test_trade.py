@@ -709,8 +709,11 @@ class TradeTest(unittest.TestCase):
         with unittest.mock.patch.object(web.paypal, "configured", return_value=False), \
                 unittest.mock.patch.dict(os.environ, {"CARDER_PAY_URL": "https://pay.example/15"}):
             html = anon.get("/pay").get_data(as_text=True)
-            self.assertEqual(html.count('href="https://pay.example/15"'), 1)
+            self.assertEqual(html.count('href="https://pay.example/15"'), 2)
+            self.assertIn("Pay $1 for the 7-day trial", html)
             self.assertNotIn("Sign in with Google first", html)
+            html = bob.get("/pay").get_data(as_text=True)
+            self.assertIn("Pay $1 for the 7-day trial", html)
         usage.credit_pass(self.bob)
         html = bob.get("/pay").get_data(as_text=True)
         self.assertIn("Your pass is active until", html)
