@@ -3021,13 +3021,6 @@ body.photo-viewer-open { overflow: hidden; }
   transition: border-color 0.2s ease;
 }
 .id-cam-guide.hot { border-color: #5cc8ff; border-style: solid; }
-.id-cam-quad {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
 .id-cam-bar {
   position: absolute;
   left: 10px;
