@@ -46,12 +46,21 @@
       </details>
     </nav>
 
+    <a class="pill nav-gold-pill" href="{{ nav_root }}/pay" title="Gold Level Grading membership">Gold Level Grading for ${{ grading_pass_price }}</a>
+
     <div class="site-nav-account">
       {% if nav_user %}
-        <a class="nav-account-link{% if nav_path.startswith(nav_root ~ '/dashboard') %} active{% endif %}" href="{{ nav_root }}/dashboard">Dashboard</a>
-        <a class="nav-account-link{% if nav_path.startswith(nav_root ~ '/list') %} active{% endif %}" href="{{ nav_root }}/list">My list</a>
-        <span class="site-nav-chip" title="{{ nav_user.email }}">{{ nav_user.name or nav_user.email or 'Account' }}</span>
-        <a class="btn ghost btn-sm site-nav-signout" href="{{ nav_root }}/logout">Sign out</a>
+        <details class="nav-user">
+          <summary class="site-nav-chip" title="{{ nav_user.email }}">
+            <span class="site-nav-chip-name">{{ nav_user.name or nav_user.email or 'Account' }}</span>
+            <span class="nav-caret" aria-hidden="true">&#9662;</span>
+          </summary>
+          <div class="nav-user-menu" role="menu">
+            <a class="{% if nav_path.startswith(nav_root ~ '/list') %}active{% endif %}" href="{{ nav_root }}/list">My list</a>
+            <a class="{% if nav_path.startswith(nav_root ~ '/dashboard') %}active{% endif %}" href="{{ nav_root }}/dashboard">Dashboard</a>
+            <a class="nav-user-signout" href="{{ nav_root }}/logout">Sign out</a>
+          </div>
+        </details>
       {% else %}
         <a class="btn google-btn btn-sm site-nav-signin" href="{{ nav_root }}/login">Sign in</a>
         <a class="btn primary btn-sm site-nav-join" href="{{ nav_root }}/join">Join</a>
