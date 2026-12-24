@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1219">
+<title>Phone alerts — TCG Card Grader</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell" id="push-app" data-vapid-public="{{ push_public_key }}">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Owner only</span>
+    <h1>Phone alerts</h1>
+    <p>Get an Android notification on your phone when a member sends a license check
+       or something else needs the owner. Tap the notification to open the check.
+       Only the owner account can open this page.</p>
+    <div class="hero-actions">
+      <a class="btn subtle btn-sm" href="/id-checks">Back to license checks</a>
+    </div>
+  </div>
+
+  <section class="panel accent">
+    <div class="panel-head">
+      <h2>This phone</h2>
+      {# The script turns a phone on or off. No server render is needed. #}
+      <span class="tag amber">Notifications</span>
+    </div>
+    {% if not push_ready %}
+    <p class="alert-box warn">Phone alerts are not set up on the server yet. The owner alerts page
+       opens, but the server has no push keys.</p>
+    {% endif %}
+    <p>Press <b>Turn on phone alerts</b> and allow notifications. The phone then gets a normal
+       Android notification for each new license check.</p>
+    <p class="push-actions">
+      <button class="btn primary" type="button" id="push-on">Turn on phone alerts</button>
+      <button class="btn btn-sm" type="button" id="push-test" hidden>Send a test notification</button>
+      <button class="btn subtle btn-sm" type="button" id="push-off" hidden>Turn off on this phone</button>
+    </p>
+    <p class="tiny" id="push-status" role="status">Checking this phone...</p>
+  </section>
+
+  <section class="panel" style="margin-top:14px;">
+    <div class="panel-head"><h2>Make it an app on the phone</h2></div>
+    <ol style="margin:0;padding-left:20px;color:var(--ink-2);font-size:13.5px;line-height:1.75;">
+      <li>Open this page in <b>Chrome on Android</b>: <b>https://thecg.net/alerts</b>.</li>
+      <li>Press <b>Turn on phone alerts</b> and allow notifications.</li>
+      <li>Open the Chrome menu (three dots) and press <b>Add to Home screen</b> or
+          <b>Install app</b>. The CG Alerts icon then sits on your home screen.</li>
+      <li>When a member sends a license check, a notification arrives. Tap it to open the
+          check with the license and the filled form fields.</li>
+    </ol>
+    <p class="tiny">The alert works through the browser push service on the phone. The phone must
+       have internet access. You can turn alerts off on this page at any time.</p>
+  </section>
+</main>
+
+<script src="{{ url_for('static', filename='push.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>

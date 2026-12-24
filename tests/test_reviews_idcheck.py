@@ -271,7 +271,8 @@ class IdCheckTest(BaseCase):
         alice = self.client_for(self.alice)
         front = small_png()
         self.scan_front(alice, front)
-        with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True) as mail:
+        with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True) as mail, \
+                unittest.mock.patch.object(web.push, "send_owner_push", return_value=1) as alert:
             res = alice.post("/verify", data=self.license_form(
                 license_front=(io.BytesIO(front), "front.png")),
                 content_type="multipart/form-data")
@@ -282,21 +283,27 @@ class IdCheckTest(BaseCase):
         self.assertEqual(member, "Alice")
         self.assertEqual(email, "alice@example.com")
         self.assertTrue(link.endswith("/id-checks/" + key), link)
+        alert.assert_called_once()
+        self.assertIn("New license check: Alice", alert.call_args[0][0])
+        self.assertEqual(alert.call_args[0][2], "/id-checks/" + key)
 
         # The owner account does not mail itself, and a mail error never stops the send.
         owner = self.client_for(self.owner)
         front = small_png()
         self.scan_front(owner, front)
-        with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True) as mail:
+        with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True) as mail, \
+                unittest.mock.patch.object(web.push, "send_owner_push", return_value=1) as alert:
             res = owner.post("/verify", data=self.license_form(
                 license_front=(io.BytesIO(front), "front.png")),
                 content_type="multipart/form-data")
         self.assertEqual(res.status_code, 302)
         mail.assert_not_called()
+        alert.assert_not_called()
         bob = self.client_for(self.bob)
         front = small_png()
         self.scan_front(bob, front)
-        with unittest.mock.patch.object(web.notify, "send_new_id_check", side_effect=OSError("down")):
+        with unittest.mock.patch.object(web.notify, "send_new_id_check", side_effect=OSError("down")), \
+                unittest.mock.patch.object(web.push, "send_owner_push", side_effect=OSError("down")):
             res = bob.post("/verify", data=self.license_form(
                 license_front=(io.BytesIO(front), "front.png")),
                 content_type="multipart/form-data")

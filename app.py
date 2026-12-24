@@ -80,6 +80,7 @@ REQUIRED_MODULES = (
     "postal",
     "presence",
     "profiles",
+    "push",
     "qr",
     "reviews",
     "scales",
@@ -110,7 +111,7 @@ if _missing:
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
                     idcheck, identify, imaging, linking, market, namecheck, notify, passkeys, paypal,
-                    pictures, pipeline, postal, presence, profiles, qr, reviews, scales,
+                    pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
                     sellers, shopify_store, slabs, stores, usage, userreviews, visitors,
                     forms as grading_forms, formpdf)  # noqa: E402
@@ -272,6 +273,7 @@ def _grading_pricing():
         "free_cards": usage.FREE_CARDS,
         "grading_pass_days": usage.PASS_DAYS,
         "grading_pass_price": usage.PASS_PRICE_USD,
+        "site_owner": _private_owner(_signed_in()),
     }
 
 
@@ -1560,6 +1562,11 @@ def verify_change_request():
         idcheck.mark_change_emailed(key, sent)
         if not sent:
             app.logger.warning("owner mail for the change request was not sent")
+        try:
+            push.send_owner_push("License check change request: " + member,
+                                 change["note"], "/id-checks")
+        except Exception:
+            app.logger.warning("owner phone alert for the change request failed", exc_info=True)
     return redirect("/dashboard?verify=change")
 
 
@@ -1599,12 +1606,16 @@ def verify_submit():
     _count_event("id_check_sent", user)
     if not _private_owner(user):
         try:
-            link = _site_base() + "/id-checks/" + profiles.key(user["id"])
+            key = profiles.key(user["id"])
+            link = _site_base() + "/id-checks/" + key
             member = str(user.get("name") or "").strip() or "A member"
             if not notify.send_new_id_check(member, user.get("email") or "", link):
                 app.logger.warning("owner mail for the license check was not sent")
+            push.send_owner_push("New license check: " + member,
+                                 "Tap to see the license and form fields.",
+                                 "/id-checks/" + key)
         except Exception:
-            app.logger.warning("owner mail for the license check failed", exc_info=True)
+            app.logger.warning("owner notice for the license check failed", exc_info=True)
     return redirect("/dashboard?verify=sent")
 
 
@@ -1730,6 +1741,83 @@ def id_check_postal(user_key):
     if idcheck.set_checks(user_key, postal=result, name_check=name_result) is None:
         abort(404)
     return redirect("/id-checks")
+
+
+@app.get("/sw.js")
+def service_worker():
+    """Phone app service worker at the site root, so it controls every page."""
+    response = send_from_directory(app.static_folder, "sw.js", max_age=0)
+    response.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.get("/manifest.webmanifest")
+def web_app_manifest():
+    """Web app manifest: lets the owner add the phone alert app to the home screen."""
+    data = {
+        "name": "CG Owner Alerts",
+        "short_name": "CG Alerts",
+        "description": "Owner alerts for thecg.net: new license checks and payments.",
+        "start_url": "/alerts",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0f1219",
+        "theme_color": "#0f1219",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192",
+             "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512",
+             "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+    response = jsonify(data)
+    response.headers["Content-Type"] = "application/manifest+json"
+    return response
+
+
+@app.get("/alerts")
+def owner_alerts_page():
+    """Owner phone alert setup: turns on Android notifications for new checks."""
+    user = _page_user()
+    _owner_only(user)
+    return render_template("alerts.html", user=user, build=BUILD,
+                           push_ready=push.configured(),
+                           push_public_key=push.public_key(),
+                           push_count=len(push.subscriptions()))
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe():
+    """Save the push subscription of one owner phone."""
+    user = _page_user()
+    _owner_only(user)
+    sub = push.add_subscription(request.get_json(silent=True) or {})
+    if not sub:
+        return jsonify({"ok": False, "error": "That alert setup is not valid."}), 400
+    return jsonify({"ok": True, "count": len(push.subscriptions())})
+
+
+@app.post("/api/push/remove")
+def push_remove():
+    """Forget the push subscription of one owner phone."""
+    user = _page_user()
+    _owner_only(user)
+    data = request.get_json(silent=True) or {}
+    push.remove_subscription(data.get("endpoint") or "")
+    return jsonify({"ok": True, "count": len(push.subscriptions())})
+
+
+@app.post("/api/push/test")
+def push_test():
+    """Send one test alert to every saved owner phone."""
+    user = _page_user()
+    _owner_only(user)
+    sent = push.send_owner_push("CG owner alerts are on",
+                                "This is a test. New license checks will show here.",
+                                "/id-checks")
+    return jsonify({"ok": True, "sent": sent, "configured": push.configured()})
 
 
 @app.get("/users")
@@ -3678,6 +3766,8 @@ def _notify_new_membership(user, order_id: str = "") -> None:
         notify.send_new_member(member["name"] or member["email"] or "A new member",
                                member["email"], quota.get("pass_until") or "", order_id, when)
         notify.note_paid_member(user_key)
+        push.send_owner_push("New paid membership: " + (member["name"] or member["email"] or "A new member"),
+                             "Tap to open the owner dashboard.", "/dashboard")
     except Exception as exc:
         app.logger.warning("could not send the new membership mail: %s", exc)
 
