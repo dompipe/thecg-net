@@ -404,6 +404,59 @@ class IdCheckTest(BaseCase):
         self.assertNotIn("address", fields)
         self.assertEqual(fields.get("city"), "SPRINGFIELD")
 
+    def test_parse_license_text_reads_michigan_id(self):
+        # Real OCR text of a Michigan identification card: first name (and
+        # middle) with a comma and suffix, last name on the next line, and
+        # the state code read as Ml (M + l).
+        full = """ichi IDENTIFICATION
+
+Michigan... nee
+1+ P 420 067 135 475 iss 04/22/2024
+
+vos 06/21/1981 em 06/21/2028
+H F9 ANTHONY DAVID, JR
+» PULSE
+1 3017 FENTON RD
+‘ : FLINT, Ml 48507-1574
+| sox M 4006-03" eyes HAZ
+| bag 4 wat 215 Ib DONOR #
+| bly G~ Sat
+| te 06/21/81
+"""
+        crop = """H H IDENTIFICATION
+
+Michigan... Fee
+
+a iis ge i# P 420 067 135 475 is 04/22/2024
+i 4 vos 06/21/1981 exp 06/21/2028
+= é ms THe DAVID, JR . |
+BD sorrrentonrn
+
+| th FLINT, Ml 48507-1574
+
+se M gt 6-03" ees HAZ
+
+| bia = Wet 215 Ib DONOR
+1 i ' “ic a a
+| thy b~ 06/21/81
+"""
+        merged = idcheck._merge_fields(
+            idcheck.parse_license_text(crop), idcheck.parse_license_text(full))
+        self.assertEqual(merged.get("first_name"), "ANTHONY")
+        self.assertEqual(merged.get("last_name"), "PULSE")
+        self.assertEqual(merged.get("address"), "3017 FENTON RD")
+        self.assertEqual(merged.get("city"), "FLINT")
+        self.assertEqual(merged.get("state"), "MI")
+        self.assertEqual(merged.get("zip"), "48507")
+        self.assertEqual(merged.get("license_state"), "MI")
+        # Without the suffix comma: two names on the first line, one below.
+        plain = idcheck.parse_license_text("ANTHONY DAVID\nPULSE\n12 MAIN ST\nFLINT, MI 48507")
+        self.assertEqual(plain.get("first_name"), "ANTHONY")
+        self.assertEqual(plain.get("last_name"), "PULSE")
+        # The word CARD from IDENTIFICATION CARD is not a last name.
+        card = idcheck.parse_license_text("MICHIGAN\nIDENTIFICATION\nCARD\nPULSE")
+        self.assertNotEqual(card.get("last_name"), "CARD")
+
     def test_merge_fields_joins_two_ocr_passes(self):
         crop = idcheck.parse_license_text(
             "SACRAMENTO, CA 95818\n123 NORTH STREET\nFRANYTOWN, CA 95818")

@@ -569,18 +569,20 @@ STREET_SUFFIX = ("ST", "STREET", "AVE", "AVENUE", "RD", "ROAD", "DR", "DRIVE",
 NAME_SKIP = frozenset(
     list(STATE_NAMES) + """
     USA UNITED STATES AMERICA STATE OF DRIVER DRIVERS LICENSE LICENCE
-    IDENTIFICATION IDENTIFICATION CARD DEPARTMENT MOTOR VEHICLES DMV
+    IDENTIFICATION CARD DEPARTMENT MOTOR VEHICLES DMV
     COMMERCIAL MOTORCYCLE INSTRUCTION PERMIT PROVISIONAL BASIC STANDARD
     ENHANCED DOB EXP EXPIRES EXPIRATION ISSUED ISS CLASS REST RESTRICTIONS
     END ENDORSEMENTS SEX HGT WGT EYES HAIR ORGAN DONOR VETERAN SAMPLE VOID
     DUPLICATE LIMITED TERM INTERIM TEMPORARY REAL FEDERAL LIMITS APPLIES
-    NOT A NONE SAFE UNDER DL CDL ID
+    NOT A NONE SAFE UNDER DL CDL ID CARD
     DRIVERLICENSE DRIVERSLICENSE IDENTIFICATIONCARD CARDHOLDER
     """.split()
 )
 CITY_STATE_ZIP_RE = re.compile(
-    r"\b([A-Z][A-Z.' -]{1,30}?)\s*,?\s+([A-Z]{2})\.?,?\s+(\d{5})(?:-\d{4})?\b"
+    r"\b([A-Z][A-Z.' -]{1,30}?)\s*,?\s+([A-Z0-9]{2})\.?,?\s+(\d{5})(?:-\d{4})?\b"
 )
+_STATE_OCR_FIX = str.maketrans({"0": "O", "1": "I", "5": "S", "8": "B", "L": "I"})
+NAME_SUFFIX = frozenset(("JR", "SR", "II", "III", "IV", "V"))
 ADDRESS_RE = re.compile(
     r"\b(\d{1,6}\s+(?:[NSEW]\.?\s+)?[A-Z0-9][A-Z0-9 .'-]{1,40}?\s+(?:"
     + "|".join(STREET_SUFFIX)
@@ -656,6 +658,26 @@ def _ocr_lines(text: str) -> list:
     return lines
 
 
+def _state_code(value) -> str:
+    """Two-letter state code; fixes common OCR swaps such as Ml (M + l) for MI."""
+    code = re.sub(r"[^A-Z]", "", str(value or "").upper())
+    if code in STATES:
+        return code
+    fixed = code.translate(_STATE_OCR_FIX)
+    return fixed if fixed in STATES else ""
+
+
+def _name_words(value) -> list:
+    """Upper-case name words on one line without OCR noise (digits, symbols, single letters)."""
+    words = []
+    for token in str(value or "").upper().split():
+        word = re.sub(r"[^A-Z'-]", "", token).strip("'-")
+        if len(word) < 2 or word in NAME_SKIP:
+            continue
+        words.append(word)
+    return words
+
+
 def _clean_name(value: str) -> str:
     value = str(value or "").upper()
     value = LABEL_STOP_RE.split(value)[0]
@@ -706,8 +728,8 @@ def parse_license_text(text: str) -> dict:
     city_at = -1
     for index, line in enumerate(lines):
         for match in CITY_STATE_ZIP_RE.finditer(line):
-            state = match.group(2)
-            if state not in STATES:
+            state = _state_code(match.group(2))
+            if not state:
                 continue
             words = match.group(1).strip(" .,-").split()
             last_street = -1
@@ -784,6 +806,33 @@ def parse_license_text(text: str) -> dict:
             if left and right:
                 last, first = last or left, first or right
                 break
+    # Layout like the Michigan ID: "ANTHONY DAVID, JR" on one line and the last
+    # name "PULSE" on the next line.
+    if not (first and last):
+        for index, line in enumerate(lines):
+            if "," not in line:
+                continue
+            head, tail = line.split(",", 1)
+            tail_words = _name_words(tail)
+            if not tail_words or tail_words[0] not in NAME_SUFFIX:
+                continue
+            head_words = _name_words(head)
+            if not head_words:
+                continue
+            last_words = []
+            for nxt in lines[index + 1:index + 3]:
+                words = _name_words(nxt)
+                if not words:
+                    continue
+                if last_words == [] and len(words) == 1 and words[0] in NAME_SUFFIX:
+                    continue
+                last_words = words
+                break
+            if len(last_words) != 1:
+                continue
+            first = first or head_words[0]
+            last = last or last_words[0]
+            break
     if not (first and last) and (address or found.get("city")):
         limit = city_index if city_index is not None else len(lines)
         pool = []
@@ -797,8 +846,14 @@ def parse_license_text(text: str) -> dict:
                 continue
             pool.append(line)
         if len(pool) >= 2:
-            last = last or _clean_name(pool[0])
-            first = first or _clean_name(pool[1])
+            words0, words1 = pool[0].split(), pool[1].split()
+            if len(words0) >= 2 and len(words1) == 1:
+                # First name (and middle) on the first line, last name below.
+                first = first or _clean_name(pool[0])
+                last = last or _clean_name(pool[1])
+            else:
+                last = last or _clean_name(pool[0])
+                first = first or _clean_name(pool[1])
         elif len(pool) == 1:
             last = last or _clean_name(pool[0])
     if first:
