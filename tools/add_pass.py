@@ -4,7 +4,7 @@ After a $10 payment for 30 days of grading and selling, run this on the server:
 
     py -3 tools/add_pass.py --email user@example.com
 
-For a $1 one-week trial, use --trial. It adds 7 days and marks the trial used:
+For the $1 one-week trial, use --trial. It adds 7 days and marks it as a paid $1 trial:
 
     py -3 tools/add_pass.py --trial --email user@example.com
 
@@ -29,7 +29,7 @@ def main() -> int:
                         help="days to add (default: %d, or %d for a trial)"
                              % (usage.PASS_DAYS, usage.TRIAL_DAYS))
     parser.add_argument("--trial", action="store_true",
-                        help="add the one-time $%d %d-day trial and mark it used"
+                        help="add the one-time $%d %d-day trial and mark it as a paid trial"
                              % (usage.TRIAL_PRICE_USD, usage.TRIAL_DAYS))
     parser.add_argument("--list", action="store_true", help="list the usage records")
     args = parser.parse_args()
@@ -41,9 +41,13 @@ def main() -> int:
             return 0
         for row in rows:
             pass_text = row["pass_until"][:10] if row.get("pass_days_left") else "-"
-            print("%s | %s | used %s cards | pass until %s (%s days left)" % (
+            trial_text = ""
+            if row.get("trial_used"):
+                trial_text = " | $%g trial paid" % (row.get("trial_paid") or usage.TRIAL_PRICE_USD)
+            print("%s | %s | used %s cards | pass until %s (%s days left)%s" % (
                 row["email"] or "(no email)", row["day"],
-                row["cards_used"], pass_text, row.get("pass_days_left") or 0))
+                row["cards_used"], pass_text, row.get("pass_days_left") or 0,
+                trial_text))
         return 0
 
     if not args.email:
@@ -54,8 +58,9 @@ def main() -> int:
             print("No trial was added. There is no account with that email, the trial "
                   "was already used, or the account has had a pass.")
             return 1
-        print("Added the %d-day trial to %s and marked the trial used."
-              % (usage.TRIAL_DAYS, args.email))
+        print("Added the $%d %d-day trial to %s and marked it as a $%d paid trial."
+              % (usage.TRIAL_PRICE_USD, usage.TRIAL_DAYS, args.email,
+                 usage.TRIAL_PRICE_USD))
         return 0
     days = args.days if args.days is not None else float(usage.PASS_DAYS)
     if days <= 0:

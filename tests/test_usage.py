@@ -188,6 +188,9 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(status["unlimited_reason"], "pass")
         self.assertEqual(status["pass_days_left"], 7)
         self.assertTrue(status["trial_used"])
+        self.assertTrue(status["trial_active"])
+        self.assertEqual(status["trial_paid"], 1)
+        self.assertTrue(status["trial_until"])
         self.assertFalse(status["trial_available"])
         self.assertFalse(usage.trial_available(user, now=dec))
         # After the trial ends, the trial stays used and cannot run again.
@@ -196,6 +199,7 @@ class UsageTest(unittest.TestCase):
         self.assertFalse(ended["unlimited"])
         self.assertFalse(ended["pass_active"])
         self.assertTrue(ended["trial_used"])
+        self.assertFalse(ended["trial_active"])
         self.assertFalse(ended["trial_available"])
         # An account that has had a pass cannot take the trial.
         other = {"id": "trial-user2", "email": "t2@example.com"}
@@ -213,11 +217,14 @@ class UsageTest(unittest.TestCase):
             capture_output=True, text=True, env=env,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("7-day trial", result.stdout)
+        self.assertIn("$1 7-day trial", result.stdout)
+        self.assertIn("$1 paid trial", result.stdout)
         status = usage.status(user)
         self.assertTrue(status["pass_active"])
         self.assertEqual(status["pass_days_left"], usage.TRIAL_DAYS)
         self.assertTrue(status["trial_used"])
+        self.assertTrue(status["trial_active"])
+        self.assertEqual(status["trial_paid"], 1)
         again = subprocess.run(
             [sys.executable, os.path.join(root, "tools", "add_pass.py"),
              "--trial", "--email", "trial-tool@example.com"],

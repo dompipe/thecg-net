@@ -556,8 +556,8 @@ def index():
         "owner": "Your owner account has unlimited grading and selling. You do not need a month pass.",
         "pass": "Payment received. %d days of grading and selling were added to your account."
                 % usage.PASS_DAYS,
-        "trial": "Payment received. Your %d-day trial of grading and selling is active."
-                 % usage.TRIAL_DAYS,
+        "trial": "Payment received. Your $%d %d-day trial of grading and selling is active."
+                 % (usage.TRIAL_PRICE_USD, usage.TRIAL_DAYS),
         "minutes": "Payment received. Your old paid minutes were added to your account.",
         "cancel": "The PayPal payment was cancelled.",
         "error": "The PayPal payment could not be completed. Try again.",
@@ -3547,7 +3547,7 @@ def _start_trial_order(user) -> dict:
     amount = "%.2f" % float(usage.TRIAL_PRICE_USD)
     order = paypal.create_order(
         amount,
-        "%d-day trial of grading and selling" % usage.TRIAL_DAYS,
+        "$%d %d-day trial of grading and selling" % (usage.TRIAL_PRICE_USD, usage.TRIAL_DAYS),
         "trial-%s-%s" % (my_key, month), return_url, cancel_url)
     sellers.save_order({"order_id": order["id"], "user_key": my_key,
                         "purpose": "trial", "amount": amount, "back": "home"})
@@ -3806,7 +3806,8 @@ def _notify_new_membership(user, order_id: str = "", trial=False) -> None:
                                member["email"], quota.get("pass_until") or "", order_id, when,
                                trial_days=usage.TRIAL_DAYS if trial else 0)
         notify.note_paid_member(user_key)
-        label = "New trial member: " if trial else "New paid membership: "
+        label = (("New $%d trial member: " % usage.TRIAL_PRICE_USD)
+                 if trial else "New paid membership: ")
         push.send_owner_push(label + (member["name"] or member["email"] or "A new member"),
                              "Tap to open the owner dashboard.", "/dashboard")
     except Exception as exc:
@@ -3855,7 +3856,7 @@ def _finish_store_seats_return(user, order: dict, order_id: str, store_usages: l
 
 def _finish_trial_return(user, order: dict, order_id: str):
     """Credit the one-time $1 week trial, claim the archive and return home."""
-    usage.credit_trial(user)
+    usage.credit_trial(user, order_id=order_id)
     _claim_archive(user)
     sellers.delete_order(order_id)
     _count_event("trial_paid")

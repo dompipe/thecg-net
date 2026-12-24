@@ -53,7 +53,7 @@
       {% elif quota.unlimited %}
         <div class="stat-value amber">Unlimited</div>
         <div class="stat-label">Grading</div>
-        <div class="stat-note">{% if quota.unlimited_reason == 'seller' %}Included with your paid month{% elif quota.unlimited_reason == 'pass' %}Month pass · {{ quota.pass_days_left }} days left{% else %}Owner account{% endif %}</div>
+        <div class="stat-note">{% if quota.unlimited_reason == 'seller' %}Included with your paid month{% elif quota.unlimited_reason == 'pass' %}{% if quota.trial_active %}${{ quota.trial_price }} trial · {{ quota.pass_days_left }} days left{% else %}Month pass · {{ quota.pass_days_left }} days left{% endif %}{% else %}Owner account{% endif %}</div>
       {% else %}
         <div class="stat-value">{{ quota.cards_left }} cards</div>
         <div class="stat-label">Free cards left today</div>
@@ -177,6 +177,7 @@
           <h2>Seller account</h2>
           {% if quota.seat_blocked %}<span class="tag amber">Seat not paid</span>
           {% elif seller.owner %}<span class="tag green">Owner · unlimited</span>
+          {% elif seller.plan_active and quota.trial_active %}<span class="tag amber">${{ quota.trial_price }} trial · until {{ seller.until[:10] }}</span>
           {% elif seller.plan_active %}<span class="tag green">Active · until {{ seller.until[:10] }}</span>
           {% elif seller.paid %}<span class="tag green">Paid · {{ month_label }}</span>
           {% else %}<span class="tag amber">Not active</span>{% endif %}
@@ -191,9 +192,15 @@
           <p><b>Your owner account has unlimited grading and selling.</b> The pass popup is
              skipped, and you can grade without a limit.</p>
         {% elif seller.plan_active %}
+          {% if quota.trial_active %}
+          <p><b>Grading and selling are unlocked with your ${{ quota.trial_price }} trial until {{ seller.until[:10] }} (UTC).</b>
+             The trial gives {{ quota.trial_days }} days of grading, selling and the shop. The trial popup is skipped when you list a card.</p>
+          <p class="tiny">Your ${{ quota.trial_price }} trial runs for {{ quota.trial_days }} days. When it ends, the ${{ grading_pass_price }} month pass gives {{ quota.pass_days }} days.</p>
+          {% else %}
           <p><b>Grading and selling are unlocked with your month pass until {{ seller.until[:10] }} (UTC).</b>
              The pass popup is skipped when you list a card. The same pass lets you buy cards in The CG Store.</p>
           <p class="tiny">The month pass runs for {{ quota.pass_days }} days from the time it is added. Buying again adds {{ quota.pass_days }} days to the end.</p>
+          {% endif %}
         {% elif seller.paid %}
           <p><b>Your seller month is paid for {{ month_label }}.</b> The fee popup is
              skipped, and <b>grading is included for this month</b>.</p>
@@ -204,9 +211,9 @@
              pass lets you buy cards in The CG Store. Without the pass, a pass popup
              asks you to pay when you list a card.</p>
           <p><a class="btn primary btn-sm" href="/pay">Get the month pass</a>
-             {% if quota.trial_available %}<a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/trial{% else %}/pay{% endif %}">Try {{ quota.trial_days }} days for ${{ quota.trial_price }}</a>{% endif %}
+             {% if quota.trial_available %}<a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/trial{% else %}/pay{% endif %}">Start the ${{ quota.trial_price }} {{ quota.trial_days }}-day trial</a>{% endif %}
              <a class="btn subtle btn-sm" href="/trade#seller-fee">Seller details</a></p>
-          {% if quota.trial_available %}<p class="tiny">One-time trial for new accounts: ${{ quota.trial_price }} for {{ quota.trial_days }} days of grading, selling and the shop.</p>{% endif %}
+          {% if quota.trial_available %}<p class="tiny">One-time ${{ quota.trial_price }} trial for new accounts: {{ quota.trial_days }} days of grading, selling and the shop.</p>{% endif %}
           {% if not paypal_ready %}<p class="tiny">PayPal is not set up yet. Open the <a href="/pay">Pay page</a> to see how to pay.</p>{% endif %}
         {% endif %}
         <p class="tiny"><a href="/trade#seller-fee">Manage seller account</a> · <a href="/seller-protection">Seller protection</a></p>
@@ -226,9 +233,15 @@
             <p><b>Unlimited grading with your paid month.</b></p>
             <p class="tiny">Your seller month is paid for {{ month_label }}. Grading through this site is included until the month ends.</p>
           {% elif quota.unlimited_reason == 'pass' %}
+            {% if quota.trial_active %}
+            <p><b>Unlimited grading with your ${{ quota.trial_price }} trial.</b></p>
+            <p class="tiny">Your ${{ quota.trial_price }} trial is active until {{ quota.pass_until[:10] }} (UTC). {{ quota.pass_days_left }} days left. Selling is included.</p>
+            <p class="tiny">When the trial ends, the ${{ quota.pass_price }} month pass gives {{ quota.pass_days }} days.</p>
+            {% else %}
             <p><b>Unlimited grading with your month pass.</b></p>
             <p class="tiny">Your ${{ quota.pass_price }} month pass is active until {{ quota.pass_until[:10] }} (UTC). {{ quota.pass_days_left }} days left. Selling is included.</p>
             <p class="tiny">Buying again adds {{ quota.pass_days }} days to the end.</p>
+            {% endif %}
             <p><a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Add {{ quota.pass_days }} more days for ${{ quota.pass_price }}</a></p>
           {% else %}
             <p><b>Unlimited grading and selling for the owner account.</b></p>
@@ -245,8 +258,8 @@
           <p class="tiny">No tokens. For ${{ quota.pass_price }} you get unlimited cards every day, for {{ quota.pass_days }} days.</p>
           <p><a class="btn primary btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Get {{ quota.pass_days }} days for ${{ quota.pass_price }}</a></p>
           {% if quota.trial_available %}
-          <p><a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/trial{% else %}/pay{% endif %}">Try {{ quota.trial_days }} days for ${{ quota.trial_price }}</a></p>
-          <p class="tiny">One-time trial for new accounts.</p>
+          <p><a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/trial{% else %}/pay{% endif %}">Start the ${{ quota.trial_price }} {{ quota.trial_days }}-day trial</a></p>
+          <p class="tiny">One-time ${{ quota.trial_price }} trial for new accounts.</p>
           {% endif %}
         {% endif %}
       </section>

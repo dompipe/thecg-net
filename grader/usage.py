@@ -101,12 +101,16 @@ def _clean(data, day: str) -> dict:
             if text and text not in cards and len(cards) < MAX_CARDS_KEPT:
                 cards.append(text)
     pass_until = _parse_until(data.get("pass_until"))
+    trial_until = _parse_until(data.get("trial_until"))
     return {
         "day": day,
         "cards": cards,
         "paid_seconds": _clean_seconds(data.get("paid_seconds")),
         "pass_until": _until_text(pass_until) if pass_until else "",
         "trial_used": str(data.get("trial_used") or ""),
+        "trial_paid": _clean_seconds(data.get("trial_paid")),
+        "trial_until": _until_text(trial_until) if trial_until else "",
+        "trial_order": str(data.get("trial_order") or ""),
         "email": str(data.get("email") or ""),
     }
 
@@ -252,6 +256,11 @@ def status(user, now=None) -> dict:
     pass_active = bool(pass_until and pass_until > now)
     unlimited = owner or seller_paid or pass_active
     trial_used = bool(data.get("trial_used"))
+    trial_paid = data["trial_paid"]
+    trial_until = _parse_until(data.get("trial_until"))
+    trial_active = bool(pass_active and trial_used and trial_paid > 0
+                        and trial_until and trial_until > now
+                        and pass_until and pass_until <= trial_until)
     trial_available = bool(not owner and not seller_paid and not pass_active
                            and not pass_until and not trial_used)
     if owner:
@@ -276,6 +285,9 @@ def status(user, now=None) -> dict:
         "pass_price": PASS_PRICE_USD,
         "trial_available": trial_available,
         "trial_used": trial_used,
+        "trial_active": trial_active,
+        "trial_paid": trial_paid,
+        "trial_until": data["trial_until"],
         "trial_days": TRIAL_DAYS,
         "trial_price": TRIAL_PRICE_USD,
         "day": day,
@@ -350,8 +362,8 @@ def trial_available(user, now=None) -> bool:
     return bool(status(user, now).get("trial_available"))
 
 
-def credit_trial(user, now=None) -> dict:
-    """Add the one-time 7-day trial pass and mark the trial as used."""
+def credit_trial(user, order_id: str = "", now=None) -> dict:
+    """Add the one-time $1 7-day trial and mark it as a paid $1 trial."""
     now = _as_utc(now)
     day = _day(now)
     user_id = str((user or {}).get("id") or "")
@@ -361,7 +373,10 @@ def credit_trial(user, now=None) -> dict:
         data = _read(user_id, day)
         _stamp_email(data, user)
         data["trial_used"] = _until_text(now)
+        data["trial_paid"] = float(TRIAL_PRICE_USD)
+        data["trial_order"] = str(order_id or "manual")
         _extend_pass(data, now, TRIAL_DAYS)
+        data["trial_until"] = data["pass_until"]
         _write(user_id, data)
     return status(user, now)
 
@@ -396,6 +411,8 @@ def _account_row(target: Path, now: datetime) -> dict | None:
         "paid_seconds": round(clean["paid_seconds"], 1),
         "pass_until": clean["pass_until"],
         "pass_days_left": _pass_days_left(end, now),
+        "trial_used": clean["trial_used"],
+        "trial_paid": clean["trial_paid"],
     }
 
 
@@ -475,7 +492,7 @@ def account_counts(now=None) -> dict:
 
 
 def credit_trial_by_email(email: str, now=None) -> int:
-    """Credit the one-time trial and mark it used for one mail address."""
+    """Credit the one-time $1 trial and mark it paid and used for one mail address."""
     wanted = str(email or "").strip().lower()
     if not wanted:
         raise ValueError("an email address is needed")
@@ -496,7 +513,10 @@ def credit_trial_by_email(email: str, now=None) -> int:
             if clean.get("trial_used") or clean.get("pass_until"):
                 continue
             clean["trial_used"] = _until_text(now)
+            clean["trial_paid"] = float(TRIAL_PRICE_USD)
+            clean["trial_order"] = "manual"
             _extend_pass(clean, now, TRIAL_DAYS)
+            clean["trial_until"] = clean["pass_until"]
             _write_target(target, clean)
             changed += 1
     return changed

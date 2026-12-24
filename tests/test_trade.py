@@ -653,15 +653,21 @@ class TradeTest(unittest.TestCase):
         self.assertTrue(status["pass_active"])
         self.assertEqual(status["pass_days_left"], usage.TRIAL_DAYS)
         self.assertTrue(status["trial_used"])
+        self.assertTrue(status["trial_active"])
+        self.assertEqual(status["trial_paid"], 1)
         self.assertFalse(status["trial_available"])
         self.assertTrue(sellers.is_paid(self.bob))
+        html = bob.get("/dashboard").get_data(as_text=True)
+        self.assertIn("$1 trial", html)
+        html = bob.get("/pay").get_data(as_text=True)
+        self.assertIn("Active $1 trial", html)
         # The account cannot start a second trial.
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
             res = bob.get("/paypal/trial")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/pay?trial=used")
         html = bob.get("/?pay=trial").get_data(as_text=True)
-        self.assertIn("7-day trial", html)
+        self.assertIn("$1 7-day trial", html)
         html = bob.get("/pay?trial=used").get_data(as_text=True)
         self.assertIn("trial is not open", html)
 
