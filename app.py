@@ -2788,11 +2788,12 @@ def shopify_store_buy(variant_number):
             raise shopify_store.ShopifyError("Unknown product.")
         if not stock["available"] or stock["quantity"] == 0:
             return redirect("/cgstore?store=soldout#shopify-store")
-        if stock["quantity"] is None:
-            count = min(count, shopify_store.UNKNOWN_QUANTITY_MAX)
-        else:
+        if stock["quantity"] is not None:
             count = min(count, stock["quantity"])
         url = shopify_store.checkout_url(variant_id, count)
+    except shopify_store.StockError as exc:
+        app.logger.warning("Shopify checkout stock refused: %s", exc)
+        return redirect("/cgstore?store=soldout#shopify-store")
     except shopify_store.ShopifyError as exc:
         app.logger.warning("Shopify checkout failed: %s", exc)
         return redirect("/cgstore?store=error#shopify-store")
@@ -2833,9 +2834,7 @@ def shopify_store_cart():
             return redirect("/cgstore?store=error#shopify-store")
         if stock is None or not stock["available"] or stock["quantity"] == 0:
             continue
-        if stock["quantity"] is None:
-            count = min(count, shopify_store.UNKNOWN_QUANTITY_MAX)
-        else:
+        if stock["quantity"] is not None:
             count = min(count, stock["quantity"])
         if count < 1:
             continue
@@ -2846,6 +2845,9 @@ def shopify_store_cart():
         return redirect("/cgstore?store=soldout#shopify-store")
     try:
         url = shopify_store.checkout_lines(lines)
+    except shopify_store.StockError as exc:
+        app.logger.warning("Shopify cart stock refused: %s", exc)
+        return redirect("/cgstore?store=soldout#shopify-store")
     except shopify_store.ShopifyError as exc:
         app.logger.warning("Shopify cart checkout failed: %s", exc)
         return redirect("/cgstore?store=error#shopify-store")

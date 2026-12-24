@@ -103,7 +103,8 @@
           var qtyInput = document.createElement("input");
           qtyInput.type = "number";
           qtyInput.min = "1";
-          if (entry.max > 0) qtyInput.max = String(entry.max);
+          // 0 = the stock count is not known here; Shopify checks it at checkout.
+          qtyInput.max = String(entry.max > 0 ? entry.max : 1000);
           qtyInput.value = String(entry.qty);
           qtyInput.setAttribute("data-cart-qty", entry.cart_id);
           qtyInput.setAttribute("aria-label", "Amount of " + entry.title);

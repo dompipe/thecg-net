@@ -549,8 +549,10 @@ class ShopTest(unittest.TestCase):
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"],
                              "https://thecardgrader.myshopify.com/cart/c/abc")
+            # Unknown stock is not cut to 10; Shopify checks the real stock
+            # when the checkout starts.
             checkout.assert_called_once_with(
-                "gid://shopify/ProductVariant/53682769297624", 10)
+                "gid://shopify/ProductVariant/53682769297624", 25)
             with unittest.mock.patch.object(
                     web.shopify_store, "variant_stock", return_value=stock), \
                     unittest.mock.patch.object(

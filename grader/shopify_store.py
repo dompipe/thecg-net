@@ -35,7 +35,6 @@ IMAGE_MAX_BYTES = 20 * 1024 * 1024
 IMAGE_TIMEOUT = 25
 IMAGE_HOST = "cdn.shopify.com"
 MAX_QUANTITY = 1000
-UNKNOWN_QUANTITY_MAX = 10
 
 # The token that already refused the stock count fields (missing scope).
 _stock_denied_for = ""
@@ -43,6 +42,18 @@ _stock_denied_for = ""
 
 class ShopifyError(Exception):
     """The Shopify store could not be reached or refused the request."""
+
+
+class StockError(ShopifyError):
+    """Shopify said there is not enough stock for the amount asked."""
+
+
+def _stock_shortage(message: str) -> bool:
+    """True when a Shopify checkout error is about stock or amount."""
+    text = str(message or "").lower()
+    return any(word in text for word in (
+        "inventory", "stock", "sold out", "unavailable", "available quantity",
+        "not enough", "exceeds", "quantity"))
 
 
 def configured() -> bool:
@@ -431,6 +442,8 @@ def checkout_lines(lines: list) -> str:
     problems = result.get("userErrors") or []
     if problems:
         message = str((problems[0] or {}).get("message") or "Shopify could not start checkout.")
+        if _stock_shortage(message):
+            raise StockError(message)
         raise ShopifyError(message)
     url = str((result.get("cart") or {}).get("checkoutUrl") or "")
     parts = urllib.parse.urlsplit(url)
