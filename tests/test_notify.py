@@ -212,6 +212,22 @@ class MembershipNotifyTest(unittest.TestCase):
         self.assertIn("ORDERABC123", body["text"])
         self.assertIn("2026-12-24T10:00:00Z", body["text"])
 
+    def test_new_license_check_mail_has_details_link(self):
+        env = clean_env(RESEND_API_KEY="re_key")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            with unittest.mock.patch.object(notify.urllib.request, "urlopen",
+                                            return_value=FakeResponse(200)) as urlopen:
+                sent = notify.send_new_id_check(
+                    "Alice Smith", "alice@example.com",
+                    "https://thecg.net/id-checks/abc123", "2026-12-24T11:00:00Z")
+        self.assertTrue(sent)
+        body = json.loads(urlopen.call_args[0][0].data.decode("utf-8"))
+        self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
+        self.assertIn("Alice Smith", body["subject"])
+        self.assertIn("alice@example.com", body["text"])
+        self.assertIn("https://thecg.net/id-checks/abc123", body["text"])
+        self.assertIn("2026-12-24T11:00:00Z", body["text"])
+
     def test_burst_mail_gives_the_number_to_both_owners(self):
         env = clean_env(RESEND_API_KEY="re_key")
         with unittest.mock.patch.dict(os.environ, env, clear=True):

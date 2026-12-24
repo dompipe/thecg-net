@@ -31,6 +31,7 @@
         {% elif item.status == 'rejected' %}<span class="tag amber">Not verified</span>
         {% else %}<span class="tag">Waiting for review</span>{% endif %}
         {% if item.change_request and item.change_request.state == 'pending' %}<span class="tag amber">Change request waiting</span>{% endif %}
+        <a class="btn subtle btn-sm" href="{{ item.detail_url }}">Open details</a>
       </div>
       <table class="data-table">
         <tbody>

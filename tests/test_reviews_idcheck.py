@@ -267,6 +267,55 @@ class IdCheckTest(BaseCase):
         self.assertNotIn("/id-checks", dash)
         self.assertIn("/id-checks", owner.get("/dashboard").get_data(as_text=True))
 
+    def test_owner_gets_mail_and_details_page_for_a_new_license_check(self):
+        alice = self.client_for(self.alice)
+        front = small_png()
+        self.scan_front(alice, front)
+        with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True) as mail:
+            res = alice.post("/verify", data=self.license_form(
+                license_front=(io.BytesIO(front), "front.png")),
+                content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        key = profiles.key(self.alice["id"])
+        mail.assert_called_once()
+        member, email, link = mail.call_args[0][:3]
+        self.assertEqual(member, "Alice")
+        self.assertEqual(email, "alice@example.com")
+        self.assertTrue(link.endswith("/id-checks/" + key), link)
+
+        # The owner account does not mail itself, and a mail error never stops the send.
+        owner = self.client_for(self.owner)
+        front = small_png()
+        self.scan_front(owner, front)
+        with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True) as mail:
+            res = owner.post("/verify", data=self.license_form(
+                license_front=(io.BytesIO(front), "front.png")),
+                content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        mail.assert_not_called()
+        bob = self.client_for(self.bob)
+        front = small_png()
+        self.scan_front(bob, front)
+        with unittest.mock.patch.object(web.notify, "send_new_id_check", side_effect=OSError("down")):
+            res = bob.post("/verify", data=self.license_form(
+                license_front=(io.BytesIO(front), "front.png")),
+                content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(idcheck.get(self.bob["id"])["status"], "pending")
+
+        # Only the owner opens the details page with the license and the filled fields.
+        page = owner.get("/id-checks/" + key)
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        for text in ("Alice", "Smith", "12 Main St", "Austin", "TX", "78701",
+                     "/id-check/%s/front" % key, "/id-check/%s/back" % key,
+                     "Mark verified", "Form fields filled by the member"):
+            self.assertIn(text, html)
+        self.assertIn("/id-checks/" + key, owner.get("/id-checks").get_data(as_text=True))
+        self.assertEqual(self.client_for(self.bob).get("/id-checks/" + key).status_code, 404)
+        self.assertEqual(self.client_for().get("/id-checks/" + key).status_code, 404)
+        self.assertEqual(owner.get("/id-checks/not-a-key").status_code, 404)
+
     def _check_item(self, html, step):
         return html.split('data-step="%s"' % step, 1)[1].split("</li>", 1)[0]
 

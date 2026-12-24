@@ -1597,6 +1597,14 @@ def verify_submit():
         return _verify_render(user, values=values, error=str(exc), code=400, again=True)
     session.pop("id_scan", None)
     _count_event("id_check_sent", user)
+    if not _private_owner(user):
+        try:
+            link = _site_base() + "/id-checks/" + profiles.key(user["id"])
+            member = str(user.get("name") or "").strip() or "A member"
+            if not notify.send_new_id_check(member, user.get("email") or "", link):
+                app.logger.warning("owner mail for the license check was not sent")
+        except Exception:
+            app.logger.warning("owner mail for the license check failed", exc_info=True)
     return redirect("/dashboard?verify=sent")
 
 
@@ -1646,6 +1654,17 @@ def id_checks_page():
     _owner_only(user)
     return render_template("id_checks.html", user=user, checks=idcheck.list_records(),
                            build=BUILD)
+
+
+@app.get("/id-checks/<user_key>")
+def id_check_detail(user_key):
+    """Owner details of one address check: license pictures and the filled fields."""
+    user = _page_user()
+    _owner_only(user)
+    item = idcheck.owner_record(user_key)
+    if not item or not item.get("submitted_at"):
+        abort(404)
+    return render_template("id_check_detail.html", user=user, item=item, build=BUILD)
 
 
 @app.post("/id-checks/<user_key>")

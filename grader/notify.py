@@ -151,6 +151,23 @@ def send_change_request(member, note, when="", timeout=15) -> bool:
     return _send_owner_mail(subject, text, timeout=timeout)
 
 
+def send_new_id_check(member, email="", link="", when="", timeout=15) -> bool:
+    """Tell both owners a member sent a new license check, with a link to its details."""
+    if not configured():
+        return False
+    member = " ".join(str(member or "").split())[:80] or "A member"
+    email = " ".join(str(email or "").split())[:120]
+    lines = ["%s sent a new license check for review." % member, ""]
+    if email:
+        lines.append("Email: %s" % email)
+    when = str(when or "").strip() or _stamp()
+    lines.append("Sent: %s UTC" % when)
+    link = str(link or "").strip()
+    if link:
+        lines.extend(["", "Open the details page to see the license pictures and the filled form fields:", link])
+    return _send_owner_mail("New license check: %s" % member, "\n".join(lines), timeout=timeout)
+
+
 def _stamp(now=None) -> str:
     current = time.time() if now is None else float(now)
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(current))

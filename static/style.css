@@ -2985,6 +2985,17 @@ body.photo-viewer-open { overflow: hidden; }
   border-radius: 10px;
 }
 .id-check-list { display: grid; gap: 16px; }
+.id-check-detail-photos { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 18px; }
+.id-check-detail-photos figure { margin: 0; flex: 1 1 320px; min-width: 0; }
+.id-check-detail-photos a { display: block; }
+.id-check-detail-photos img {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
 
 /* ---- License camera on /verify ---- */
 .id-cam { margin: 0 0 16px; }

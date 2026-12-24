@@ -1007,23 +1007,31 @@ def set_name_confirmed(user_key: str, confirmed: bool) -> dict | None:
         return _view(key, data)
 
 
+def owner_record(user_key: str) -> dict | None:
+    """One saved check with its account name, email and picture links, for the owner."""
+    key = str(user_key or "")
+    if not _valid_key(key):
+        return None
+    raw = _raw(key)
+    if not raw:
+        return None
+    view = _view(key, raw)
+    profile = profiles.read_by_key(key) or {}
+    view["key"] = key
+    view["name"] = _clean(profile.get("name"), 80)
+    view["email"] = _clean(profile.get("email"), 120)
+    view["front_url"] = "/id-check/%s/front" % key if view["has_front"] else ""
+    view["back_url"] = "/id-check/%s/back" % key if view["has_back"] else ""
+    view["detail_url"] = "/id-checks/%s" % key
+    return view
+
+
 def list_records() -> list:
     """Every address check, newest first, for the owner review page."""
     rows = []
     for target in folder().glob("*.json"):
-        key = target.stem
-        if not _valid_key(key):
-            continue
-        raw = _raw(key)
-        if not raw:
-            continue
-        view = _view(key, raw)
-        profile = profiles.read_by_key(key) or {}
-        view["key"] = key
-        view["name"] = _clean(profile.get("name"), 80)
-        view["email"] = _clean(profile.get("email"), 120)
-        view["front_url"] = "/id-check/%s/front" % key if view["has_front"] else ""
-        view["back_url"] = "/id-check/%s/back" % key if view["has_back"] else ""
-        rows.append(view)
+        row = owner_record(target.stem)
+        if row:
+            rows.append(row)
     rows.sort(key=lambda row: row.get("submitted_at") or "", reverse=True)
     return rows
