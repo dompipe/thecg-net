@@ -388,6 +388,39 @@ class IdCheckTest(BaseCase):
         self.assertEqual(idcheck.parse_license_text(""), {})
         self.assertEqual(idcheck.parse_license_text("hello world"), {})
 
+    def test_parse_license_text_cleans_ocr_noise(self):
+        fields = idcheck.parse_license_text(
+            "8 123 NORTH STREET\nA CE SACRAMENTO, CA 00000-1234")
+        self.assertEqual(fields.get("address"), "123 NORTH STREET")
+        self.assertEqual(fields.get("city"), "SACRAMENTO")
+        self.assertEqual(fields.get("state"), "CA")
+        self.assertEqual(fields.get("zip"), "00000")
+        fields = idcheck.parse_license_text("E- Y TALLAHASSEE, FL. 32317\n921 GETAWAY LANE")
+        self.assertEqual(fields.get("city"), "TALLAHASSEE")
+        self.assertEqual(fields.get("state"), "FL")
+        self.assertEqual(fields.get("address"), "921 GETAWAY LANE")
+        # A document number line is not a street address.
+        fields = idcheck.parse_license_text("5 DD 20160210993DT0328\nSPRINGFIELD, IL 62723")
+        self.assertNotIn("address", fields)
+        self.assertEqual(fields.get("city"), "SPRINGFIELD")
+
+    def test_merge_fields_joins_two_ocr_passes(self):
+        crop = idcheck.parse_license_text(
+            "SACRAMENTO, CA 95818\n123 NORTH STREET\nFRANYTOWN, CA 95818")
+        full = idcheck.parse_license_text(
+            "CALIFORNIA DRIVER LICENSE\nLN SMITH\nFN ALICE\n2570 24TH STREET\nANYTOWN, CA 95818")
+        merged = idcheck._merge_fields(crop, full)
+        self.assertEqual(merged.get("first_name"), "ALICE")
+        self.assertEqual(merged.get("last_name"), "SMITH")
+        self.assertEqual(merged.get("address"), "123 NORTH STREET")
+        self.assertEqual(merged.get("city"), "SACRAMENTO")
+        self.assertEqual(merged.get("zip"), "95818")
+        self.assertEqual(merged.get("license_state"), "CA")
+        # The shorter city wins when one city carries noise in front.
+        noisy = idcheck.parse_license_text("ANYTOWN, CA 95818")
+        wrong = {"city": "FRANYTOWN", "state": "CA", "zip": "95818"}
+        self.assertEqual(idcheck._merge_fields(wrong, noisy).get("city"), "ANYTOWN")
+
     def test_text_reader_is_found_when_the_service_path_is_bare(self):
         real_isfile = os.path.isfile
         with unittest.mock.patch.dict(os.environ, {"PATH": "/var/www/thecg.net/.venv/bin"}, clear=False):

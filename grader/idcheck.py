@@ -575,10 +575,11 @@ NAME_SKIP = frozenset(
     END ENDORSEMENTS SEX HGT WGT EYES HAIR ORGAN DONOR VETERAN SAMPLE VOID
     DUPLICATE LIMITED TERM INTERIM TEMPORARY REAL FEDERAL LIMITS APPLIES
     NOT A NONE SAFE UNDER DL CDL ID
+    DRIVERLICENSE DRIVERSLICENSE IDENTIFICATIONCARD CARDHOLDER
     """.split()
 )
 CITY_STATE_ZIP_RE = re.compile(
-    r"\b([A-Z][A-Z.' -]{1,30}?)\s*,?\s+([A-Z]{2})\s+(\d{5})(?:-\d{4})?\b"
+    r"\b([A-Z][A-Z.' -]{1,30}?)\s*,?\s+([A-Z]{2})\.?,?\s+(\d{5})(?:-\d{4})?\b"
 )
 ADDRESS_RE = re.compile(
     r"\b(\d{1,6}\s+(?:[NSEW]\.?\s+)?[A-Z0-9][A-Z0-9 .'-]{1,40}?\s+(?:"
@@ -673,6 +674,27 @@ def _guess_state(lines: list) -> str:
     return best
 
 
+def _clean_city(value: str) -> str:
+    """Drop short noise words OCR puts in front of a city name."""
+    words = " ".join(str(value or "").upper().split()).strip(" .,-").split()
+    while words and len(words[0].strip(".,-")) <= 2:
+        words = words[1:]
+    city = " ".join(words).strip(" .,-")
+    if len(city) < 2 or not re.match(r"^[A-Z][A-Z .'-]+$", city):
+        return ""
+    return city[:120]
+
+
+def _clean_street(value: str) -> str:
+    """Drop noise numbers OCR puts in front of a street address."""
+    text = " ".join(str(value or "").upper().split()).strip(" .,-")
+    tokens = text.split()
+    numbers = [pos for pos, tok in enumerate(tokens) if tok.isdigit() and 1 <= len(tok) <= 6]
+    if len(numbers) > 1:
+        tokens = tokens[numbers[-1]:]
+    return " ".join(tokens)[:120]
+
+
 def parse_license_text(text: str) -> dict:
     """Pull the printed name and address out of license text. Missing keys stay out."""
     lines = _ocr_lines(text)
@@ -696,10 +718,10 @@ def parse_license_text(text: str) -> dict:
                 words = words[last_street + 1:]
             while words and not re.match(r"^[A-Z]", words[0]):
                 words = words[1:]
-            city = " ".join(words).strip(" .,-")
-            if len(city) < 2 or not re.match(r"^[A-Z][A-Z .'-]+$", city):
+            city = _clean_city(" ".join(words).strip(" .,-"))
+            if not city:
                 continue
-            found["city"] = city[:120]
+            found["city"] = city
             found["state"] = state
             found["zip"] = match.group(3)
             city_index = index
@@ -723,17 +745,25 @@ def parse_license_text(text: str) -> dict:
         street = pick[2]
         if city_at >= 0 and pick[0] == city_index and city_at > pick[1]:
             street = street[:max(0, city_at - pick[1])].strip(" .,-")
-        address = street
+        address = _clean_street(street)
     if not address:
         for index, line in enumerate(lines):
             if DATE_RE.search(line):
                 continue
             match = re.match(r"^\d{1,6}\s+[A-Z][A-Z0-9 .'-]{3,60}$", line)
-            if match and not re.search(r"\b(?:DOB|EXP|ISS|DL|CLASS)\b", line):
-                address = line.strip(" .,-")
-                break
+            if not match or re.search(r"\b(?:DOB|EXP|ISS|DL|CLASS)\b", line):
+                continue
+            # A street line has letters in its name; a number with digits only
+            # (a license or document number) is not an address.
+            words = line.split()
+            if any(re.search(r"\d{4,}", word) for word in words[1:]):
+                continue
+            if not any(re.search(r"[A-Z]{2,}", word) for word in words[1:]):
+                continue
+            address = line.strip(" .,-")
+            break
     if address:
-        found["address"] = address[:120]
+        found["address"] = _clean_street(address)
 
     first = last = ""
     for line in lines:
@@ -761,7 +791,9 @@ def parse_license_text(text: str) -> dict:
             if not re.match(r"^[A-Z][A-Z' -]{1,29}$", line):
                 continue
             words = line.split()
-            if len(words) > 3 or any(word in NAME_SKIP for word in words):
+            if len(words) > 3 or any(word in NAME_SKIP or word.endswith("CARDHOLDER") for word in words):
+                continue
+            if DATE_RE.search(line) or re.search(r"\b(?:DOB|EXP|ISS|DL|CLASS|REST|SEX|HGT|WGT|EYES|HAIR|END|NONE)\b", line):
                 continue
             pool.append(line)
         if len(pool) >= 2:
@@ -780,14 +812,66 @@ def parse_license_text(text: str) -> dict:
     return {key: found[key] for key in OCR_FIELDS if found.get(key)}
 
 
+def _plain_image(raw) -> bytes:
+    """The whole picture as a JPEG, without the card crop, for a second OCR pass."""
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            picture = ImageOps.exif_transpose(img).convert("RGB")
+    except Exception:
+        return b""
+    picture.thumbnail((MAX_SIDE_PX, MAX_SIDE_PX))
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
+def _merge_fields(*parses) -> dict:
+    """Join the fields of several OCR passes; the first good value of each wins."""
+    merged = {}
+    names = [item for item in parses if item.get("first_name") or item.get("last_name")]
+    pair = next((item for item in names if item.get("first_name") and item.get("last_name")), None)
+    if pair:
+        merged["first_name"] = pair["first_name"]
+        merged["last_name"] = pair["last_name"]
+    for field in ("city", "address"):
+        values = [item[field] for item in parses if item.get(field)]
+        if values:
+            pick = values[0]
+            for other in values[1:]:
+                if other != pick and other in pick:
+                    pick = other  # the longer value carries OCR noise in front
+            merged[field] = pick
+    for field in OCR_FIELDS:
+        if merged.get(field):
+            continue
+        for item in parses:
+            if item.get(field):
+                merged[field] = item[field]
+                break
+    return {key: merged[key] for key in OCR_FIELDS if merged.get(key)}
+
+
 def scan_license_with_digest(front_raw) -> tuple:
-    """(printed name and address, SHA-256 of the cleaned picture) for one front photo."""
+    """(printed name and address, SHA-256 of the cleaned picture) for one front photo.
+
+    The text is read twice: on the card crop that is saved, and on the whole
+    photo, so a bad crop or a noisy corner does not lose the name and address.
+    """
     if not front_raw:
         raise ValueError("send the front picture of the license")
     if len(front_raw) > MAX_IMAGE_BYTES:
         raise ValueError("each license picture must be 12 MB or less")
     picture = prepare_image(front_raw)
-    return parse_license_text(_ocr_text(picture)), hashlib.sha256(picture).hexdigest()
+    parses = [parse_license_text(_ocr_text(picture))]
+    full = _plain_image(front_raw)
+    if full and full != picture:
+        try:
+            parses.append(parse_license_text(_ocr_text(full)))
+        except OcrUnavailable:
+            raise
+        except ValueError:
+            pass
+    return _merge_fields(*parses), hashlib.sha256(picture).hexdigest()
 
 
 def scan_license(front_raw) -> dict:
