@@ -119,7 +119,7 @@ class ListControlsTest(unittest.TestCase):
         self.assertIn(">Sell this card</button>", html)
         self.assertNotIn("Add the back side to sell", html)
 
-    def test_list_page_has_search_and_15_card_pagination(self):
+    def test_list_page_has_search_and_20_card_pagination(self):
         for index in range(45):
             self.add_card(self.alice, number=str(index + 1), name="List Card %02d" % index)
         alice = self.client_for(self.alice)
@@ -127,15 +127,15 @@ class ListControlsTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertEqual(html.count('class="ebay-card trade-card'), 45)
-        for token in ('id="list-search"', 'id="list-load-more"', 'Load more',
+        for token in ('id="list-search"', 'id="list-load-more"', 'Show next 20',
                       'id="list-pager"', 'id="list-page-status"', 'data-search="'):
             self.assertIn(token, html)
-        # The first 15 cards show; cards after 15 start hidden for paging.
+        # The first 20 cards show; cards after 20 start hidden for paging.
         self.assertRegex(html, r'data-id="[^"]+"[^>]*data-search="[^"]*"[^>]*hidden>')
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "static", "trade.js"), encoding="utf-8") as fh:
             js = fh.read()
-        for token in ("PAGE_SIZE = 15", "Load more", "list-search", "list-pager",
+        for token in ("PAGE_SIZE = 20", "Show next 20", "list-search", "list-pager",
                       "list-load-more", "aria-current", "dataset.page"):
             self.assertIn(token, js)
 

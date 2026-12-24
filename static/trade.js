@@ -15,14 +15,14 @@
     toast._t = setTimeout(function () { el.hidden = true; }, 6500);
   }
 
-  // My list paging and search: show 15 cards at a time. "Load more" adds
+  // My list paging and search: show 20 cards at a time. "Show next 20" adds
   // the next page below without moving the page; the number buttons skip to
   // one page.
   let refreshListPaging = function () {};
   (function setupListPaging() {
     const list = $("#list");
     if (!list) return;
-    const PAGE_SIZE = 15;
+    const PAGE_SIZE = 20;
     const search = $("#list-search");
     const searchStatus = $("#list-search-status");
     const loadMore = $("#list-load-more");
@@ -77,7 +77,7 @@
       }
       if (loadMore) {
         loadMore.hidden = lastPage >= pages;
-        loadMore.textContent = "Load more";
+        loadMore.textContent = "Show next 20";
       }
       if (pager) {
         pager.textContent = "";
