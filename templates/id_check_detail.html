@@ -23,6 +23,12 @@
     </div>
   </div>
 
+  <nav class="id-check-pager" aria-label="Page through license checks">
+    <span class="tiny">Check <b>{{ position }}</b> of <b>{{ total }}</b>{% if waiting %} · {{ waiting }} waiting for review{% endif %}</span>
+    {% if prev_url %}<a class="btn btn-sm" href="{{ prev_url }}">&larr; Previous</a>{% endif %}
+    {% if next_url %}<a class="btn btn-sm" href="{{ next_url }}">Next &rarr;</a>{% endif %}
+  </nav>
+
   <section class="panel id-check-card">
     <div class="panel-head">
       <h2>License check</h2>
@@ -119,15 +125,22 @@
     {% endif %}
 
     <form class="join-form" method="post" action="/id-checks/{{ item.key }}">
+      <input type="hidden" name="next" value="1">
       <label for="note-{{ item.key }}">Note for the member (optional)</label>
       <input id="note-{{ item.key }}" name="note" type="text" maxlength="200" value="{{ item.note }}">
       <label class="owner-name-ok"><input type="checkbox" name="name_confirmed" value="1"{% if item.name_check and item.name_check.confirmed %} checked{% endif %}> Confirm the name by review: the owner of record at the address has another name (a renter, a family home, a care home or a foster home)</label>
       <p>
-        <button class="btn primary btn-sm" type="submit" name="decision" value="verified">Mark verified</button>
-        <button class="btn subtle btn-sm" type="submit" name="decision" value="rejected">Mark not verified</button>
+        <button class="btn primary btn-sm" type="submit" name="decision" value="verified">Accept</button>
+        <button class="btn subtle btn-sm" type="submit" name="decision" value="rejected">Revoke</button>
       </p>
     </form>
   </section>
+
+  <nav class="id-check-pager" aria-label="Page through license checks">
+    <span class="tiny">Check <b>{{ position }}</b> of <b>{{ total }}</b>{% if waiting %} · {{ waiting }} waiting for review{% endif %}</span>
+    {% if prev_url %}<a class="btn btn-sm" href="{{ prev_url }}">&larr; Previous</a>{% endif %}
+    {% if next_url %}<a class="btn btn-sm" href="{{ next_url }}">Next &rarr;</a>{% endif %}
+  </nav>
 </main>
 {% include "_footer.html" %}
 </body>

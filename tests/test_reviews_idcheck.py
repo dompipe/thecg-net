@@ -309,12 +309,52 @@ class IdCheckTest(BaseCase):
         html = page.get_data(as_text=True)
         for text in ("Alice", "Smith", "12 Main St", "Austin", "TX", "78701",
                      "/id-check/%s/front" % key, "/id-check/%s/back" % key,
-                     "Mark verified", "Form fields filled by the member"):
+                     ">Accept</button>", ">Revoke</button>",
+                     "Form fields filled by the member"):
             self.assertIn(text, html)
         self.assertIn("/id-checks/" + key, owner.get("/id-checks").get_data(as_text=True))
         self.assertEqual(self.client_for(self.bob).get("/id-checks/" + key).status_code, 404)
         self.assertEqual(self.client_for().get("/id-checks/" + key).status_code, 404)
         self.assertEqual(owner.get("/id-checks/not-a-key").status_code, 404)
+
+    def test_owner_pages_through_checks_and_accepts_or_revokes_in_one_click(self):
+        for user, color in ((self.alice, (180, 40, 40)), (self.bob, (40, 80, 180))):
+            client = self.client_for(user)
+            front = small_png(color)
+            self.scan_front(client, front)
+            with unittest.mock.patch.object(web.notify, "send_new_id_check", return_value=True):
+                res = client.post("/verify", data=self.license_form(
+                    license_front=(io.BytesIO(front), "front.png"),
+                    license_back=(io.BytesIO(small_png((40, 80, 180))), "back.png")),
+                    content_type="multipart/form-data")
+            self.assertEqual(res.status_code, 302)
+        alice_key = profiles.key(self.alice["id"])
+        bob_key = profiles.key(self.bob["id"])
+        owner = self.client_for(self.owner)
+        page_a = owner.get("/id-checks/" + alice_key).get_data(as_text=True)
+        page_b = owner.get("/id-checks/" + bob_key).get_data(as_text=True)
+        self.assertIn("of <b>2</b>", page_a)
+        self.assertIn("of <b>2</b>", page_b)
+        if "Check <b>1</b> of <b>2</b>" in page_a:
+            first_key, second_key = alice_key, bob_key
+            first_page, second_page = page_a, page_b
+        else:
+            first_key, second_key = bob_key, alice_key
+            first_page, second_page = page_b, page_a
+        self.assertIn("Check <b>1</b> of <b>2</b>", first_page)
+        self.assertIn("Next", first_page)
+        self.assertNotIn("Previous", first_page)
+        self.assertIn("Check <b>2</b> of <b>2</b>", second_page)
+        self.assertIn("Previous", second_page)
+        self.assertNotIn("Next", second_page)
+        # Accept the first one: the page moves on to the next waiting check.
+        res = owner.post("/id-checks/" + first_key, data={"decision": "verified", "next": "1"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/id-checks/" + second_key)
+        # Revoke the second one: no check waits, so back to the list.
+        res = owner.post("/id-checks/" + second_key, data={"decision": "rejected", "next": "1"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/id-checks")
 
     def _check_item(self, html, step):
         return html.split('data-step="%s"' % step, 1)[1].split("</li>", 1)[0]

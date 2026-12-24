@@ -1658,13 +1658,24 @@ def id_checks_page():
 
 @app.get("/id-checks/<user_key>")
 def id_check_detail(user_key):
-    """Owner details of one address check: license pictures and the filled fields."""
+    """Owner details of one address check, with paging through all checks."""
     user = _page_user()
     _owner_only(user)
-    item = idcheck.owner_record(user_key)
-    if not item or not item.get("submitted_at"):
+    rows = idcheck.list_records()
+    keys = [row["key"] for row in rows]
+    if user_key not in keys:
         abort(404)
-    return render_template("id_check_detail.html", user=user, item=item, build=BUILD)
+    position = keys.index(user_key)
+    item = rows[position]
+    if not item.get("submitted_at"):
+        abort(404)
+    prev_url = ("/id-checks/" + keys[position - 1]) if position > 0 else ""
+    next_url = ("/id-checks/" + keys[position + 1]) if position + 1 < len(keys) else ""
+    waiting = sum(1 for row in rows if row.get("status") == "pending")
+    return render_template("id_check_detail.html", user=user, item=item,
+                           prev_url=prev_url, next_url=next_url,
+                           position=position + 1, total=len(keys), waiting=waiting,
+                           build=BUILD)
 
 
 @app.post("/id-checks/<user_key>")
@@ -1681,6 +1692,11 @@ def id_check_review(user_key):
     if record is None:
         abort(404)
     idcheck.set_name_confirmed(user_key, bool(request.form.get("name_confirmed")))
+    if request.form.get("next") == "1":
+        # From the details page: jump to the next check that still waits for review.
+        for row in idcheck.list_records():
+            if row.get("status") == "pending" and row["key"] != user_key:
+                return redirect("/id-checks/" + row["key"])
     return redirect("/id-checks")
 
 
