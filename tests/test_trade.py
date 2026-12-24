@@ -617,6 +617,73 @@ class TradeTest(unittest.TestCase):
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://pay.example/15days")
 
+    def test_paypal_sdk_url_has_paylater_and_messages(self):
+        with unittest.mock.patch.dict(os.environ, {
+                "PAYPAL_ENV": "live", "PAYPAL_API_BASE": "",
+                "PAYPAL_CLIENT_ID": "test-client-id", "CARDER_PAYPAL_CLIENT_ID": ""}):
+            url = web.paypal.sdk_url()
+        self.assertTrue(url.startswith("https://www.paypal.com/sdk/js?"))
+        self.assertIn("client-id=test-client-id", url)
+        self.assertIn("enable-funding=paylater", url)
+        self.assertIn("components=buttons%2Cmessages%2Cfunding-eligibility", url)
+        self.assertIn("intent=capture", url)
+        self.assertIn("currency=USD", url)
+        with unittest.mock.patch.dict(os.environ, {
+                "PAYPAL_ENV": "sandbox", "PAYPAL_API_BASE": "",
+                "PAYPAL_CLIENT_ID": "test-client-id", "CARDER_PAYPAL_CLIENT_ID": ""}):
+            self.assertTrue(web.paypal.sdk_url().startswith(
+                "https://www.sandbox.paypal.com/sdk/js?"))
+        with unittest.mock.patch.dict(os.environ, {
+                "PAYPAL_CLIENT_ID": "", "CARDER_PAYPAL_CLIENT_ID": ""}):
+            self.assertEqual(web.paypal.sdk_url(), "")
+
+    def test_pay_page_shows_paypal_pay_later_button_for_signed_in_user(self):
+        bob = self.client_for(self.bob)
+        env = {
+            "PAYPAL_ENV": "live", "PAYPAL_API_BASE": "",
+            "PAYPAL_CLIENT_ID": "test-client-id", "CARDER_PAYPAL_CLIENT_ID": "",
+            "PAYPAL_CLIENT_SECRET": "test-secret", "CARDER_PAYPAL_CLIENT_SECRET": "",
+        }
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            html = bob.get("/pay").get_data(as_text=True)
+            self.assertIn('id="paylater-pass-button"', html)
+            self.assertIn('id="paylater-trial-button"', html)
+            self.assertIn('id="paypal-pass-message"', html)
+            self.assertIn("/api/paypal/order", html)
+            self.assertIn("client-id=test-client-id", html)
+            self.assertIn("enable-funding=paylater", html)
+            self.assertIn("Pay in 4 with PayPal Pay Later", html)
+            self.assertNotIn("test-secret", html)
+            anon = self.client_for().get("/pay").get_data(as_text=True)
+            self.assertNotIn('id="paylater-pass-button"', anon)
+            self.assertNotIn("/sdk/js", anon)
+
+    def test_paypal_paylater_api_creates_orders_and_checks_sign_in(self):
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True), \
+                unittest.mock.patch.object(web.paypal, "create_order", side_effect=[
+                    {"id": "ORDERBNPLPASS", "approve_url": "https://paypal.test/pass"},
+                    {"id": "ORDERBNPLTRIAL", "approve_url": "https://paypal.test/trial"}]) as create:
+            res = bob.post("/api/paypal/order", json={"purpose": "pass"})
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_json()["id"], "ORDERBNPLPASS")
+            self.assertEqual(create.call_args_list[0][0][0], "10.00")
+            order = sellers.read_order("ORDERBNPLPASS")
+            self.assertEqual(order["purpose"], "pass")
+            self.assertEqual(order["amount"], "10.00")
+            res = bob.post("/api/paypal/order", json={"purpose": "trial"})
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_json()["id"], "ORDERBNPLTRIAL")
+            self.assertEqual(create.call_args_list[1][0][0], "1.00")
+            order = sellers.read_order("ORDERBNPLTRIAL")
+            self.assertEqual(order["purpose"], "trial")
+            self.assertEqual(order["amount"], "1.00")
+        res = self.client_for().post("/api/paypal/order", json={"purpose": "pass"})
+        self.assertEqual(res.status_code, 401)
+        res = bob.post("/api/paypal/order", json={"purpose": "other"})
+        self.assertEqual(res.status_code, 400)
+
     def test_paypal_trial_charges_1_dollar_for_7_days_once(self):
         bob = self.client_for(self.bob)
         anon = self.client_for()

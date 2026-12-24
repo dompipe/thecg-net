@@ -88,6 +88,14 @@
       {% if not (seller and seller.owner) %}
       {% if paypal_ready %}
       <p><a class="btn primary" id="pay-pass" href="{% if user %}{% if quota and quota.seat_blocked %}{{ quota.seat_pay_url }}{% else %}/paypal/pass{% endif %}{% else %}/login?next=/paypal/pass{% endif %}">{% if user %}Pay ${{ grading_pass_price }} for {{ grading_pass_days }} days{% else %}Sign in and pay ${{ grading_pass_price }}{% endif %}</a></p>
+      {% if user and not (quota and quota.seat_blocked) and not (quota and quota.unlimited) %}
+      <div class="paypal-bnpl" id="paypal-bnpl-pass" style="margin-top:12px;">
+        <div id="paypal-pass-message"></div>
+        <div id="paylater-pass-button" style="margin-top:8px;"></div>
+        <p class="tiny" id="paylater-pass-error" hidden></p>
+        <p class="tiny">Pay in 4 with PayPal Pay Later. Availability depends on your PayPal account and country.</p>
+      </div>
+      {% endif %}
       {% else %}
       <p><a class="btn primary" id="pay-pass" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_pass_price }}</a></p>
       <p class="tiny">PayPal checkout is not set up yet. After you pay, send the receipt to
@@ -120,6 +128,11 @@
       {% elif quota and quota.trial_available %}
         {% if paypal_ready %}
         <p><a class="btn primary" id="pay-trial" href="/paypal/trial">Start the ${{ grading_trial_price }} {{ grading_trial_days }}-day trial</a></p>
+        <div class="paypal-bnpl" id="paypal-bnpl-trial" style="margin-top:12px;">
+          <div id="paylater-trial-button"></div>
+          <p class="tiny" id="paylater-trial-error" hidden></p>
+          <p class="tiny">Pay Later with PayPal. Availability depends on your PayPal account and country.</p>
+        </div>
         <p class="tiny">One trial for each account. After the trial, the month pass adds {{ grading_pass_days }} days for ${{ grading_pass_price }}.</p>
         {% else %}
         <p><a class="btn primary" id="pay-trial" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_trial_price }} for the {{ grading_trial_days }}-day trial</a></p>
@@ -161,5 +174,65 @@
   {% endif %}
 </main>
 {% include "_footer.html" %}
+{% if paypal_sdk_url %}
+<script src="{{ paypal_sdk_url }}"></script>
+<script>
+(function () {
+  if (!window.paypal) { return; }
+  function createOrderFor(purpose) {
+    return fetch("/api/paypal/order", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({purpose: purpose})
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok || !body.id) {
+          throw new Error(body.error || "PayPal could not start the payment.");
+        }
+        return body.id;
+      });
+    });
+  }
+  function showError(targetId, err) {
+    var el = document.getElementById(targetId);
+    if (!el) { return; }
+    el.hidden = false;
+    el.textContent = (err && err.message) ? err.message : "PayPal could not start the payment.";
+  }
+  function mountPayLater(containerId, purpose, errorId) {
+    var target = document.getElementById(containerId);
+    if (!target || !paypal.FUNDING || !paypal.FUNDING.PAYLATER) { return; }
+    var button = paypal.Buttons({
+      fundingSource: paypal.FUNDING.PAYLATER,
+      createOrder: function () { return createOrderFor(purpose); },
+      onApprove: function (data) {
+        window.location.href = "/paypal/return?token=" + encodeURIComponent(data.orderID || data.orderId || "");
+      },
+      onCancel: function () {
+        window.location.href = purpose === "trial" ? "/pay?trial=cancel" : "/pay";
+      },
+      onError: function (err) { showError(errorId, err); }
+    });
+    if (button.isEligible && !button.isEligible()) {
+      var wrap = target.closest(".paypal-bnpl");
+      if (wrap) { wrap.hidden = true; }
+      return;
+    }
+    button.render(target);
+  }
+  var message = document.getElementById("paypal-pass-message");
+  if (message && paypal.Messages) {
+    paypal.Messages({
+      amount: {{ "%.2f"|format(grading_pass_price) }},
+      pageType: "checkout",
+      style: {layout: "text", logo: {type: "inline"}, text: {color: "white"}}
+    }).render("#paypal-pass-message");
+  }
+  mountPayLater("paylater-pass-button", "pass", "paylater-pass-error");
+  mountPayLater("paylater-trial-button", "trial", "paylater-trial-error");
+})();
+</script>
+{% endif %}
 </body>
 </html>

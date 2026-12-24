@@ -1409,12 +1409,14 @@ def pay_page():
     """The public $10 month pass and $1 week trial page."""
     user = _page_user()
     seller = sellers.status(user) if user else None
+    paypal_ready = paypal.configured()
     return render_template("pay.html", user=user,
                            quota=_quota(user) if user else None,
                            seller=seller,
                            month_label=_month_label(seller["month"]) if seller else "",
-                           paypal_ready=paypal.configured(), pay_url=_pay_url(),
-                           **_legal())
+                           paypal_ready=paypal_ready,
+                           paypal_sdk_url=(paypal.sdk_url() if (paypal_ready and user) else ""),
+                           pay_url=_pay_url(), **_legal())
 
 
 @app.get("/privacy")
@@ -3570,6 +3572,40 @@ def paypal_trial():
         app.logger.warning("could not start the trial payment: %s", exc)
         return redirect("/pay?trial=error")
     return redirect(order["approve_url"])
+
+
+@app.post("/api/paypal/order")
+def api_paypal_order():
+    """Create one PayPal order for the Pay Later button on the pay page."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to pay"}), 401
+    payload = request.get_json(silent=True)
+    purpose = str(payload.get("purpose") or "").strip() if isinstance(payload, dict) else ""
+    if purpose not in ("pass", "trial"):
+        return jsonify({"error": "bad payment purpose"}), 400
+    if not paypal.configured():
+        return jsonify({"error": "PayPal is not set up yet"}), 503
+    if usage.is_unlimited(user):
+        return jsonify({"error": "this account does not need a pass"}), 409
+    if purpose == "trial":
+        if not usage.trial_available(user):
+            return jsonify({"error": "the trial is not open"}), 409
+        try:
+            order = _start_trial_order(user)
+        except (paypal.PayPalError, OSError, ValueError) as exc:
+            app.logger.warning("could not start the Pay Later trial order: %s", exc)
+            return jsonify({"error": "PayPal could not start the payment"}), 502
+        return jsonify({"id": order["id"]})
+    store, seat = stores.find_for_key(profiles.key(user["id"]))
+    if store and seat and seat.get("status") == "active":
+        return jsonify({"error": "pay for your store seat from the store banner"}), 409
+    try:
+        order = _start_plan_order(user, "home")
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the Pay Later pass order: %s", exc)
+        return jsonify({"error": "PayPal could not start the payment"}), 502
+    return jsonify({"id": order["id"]})
 
 
 def _start_seat_order(user, store: dict, seat: dict) -> dict:
