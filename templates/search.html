@@ -111,6 +111,16 @@
       {{ card_item(row.card, photo_url=row.photo_url, owner_key=row.key, is_self=row.card.is_self, uid='search-' ~ loop.index, view=prefs.view, buy_url=row.card.buy_url, seller_trust=row.trust) }}
     {% endfor %}
   </ol>
+  <nav class="list-pagination search-pagination" id="search-pagination" aria-label="Search result pages">
+    <p class="tiny" id="search-page-status" role="status">Page {{ page }} of {{ pages }} · {{ count }} match{{ '' if count == 1 else 'es' }} · {{ search_page_size }} per page</p>
+    {% if prev_url %}<a class="btn btn-sm" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
+    {% if next_url %}<a class="btn btn-sm" href="{{ next_url }}" rel="next">Next</a>{% endif %}
+    <div class="list-pages">
+      {% for link in page_links %}
+      <a class="btn btn-sm list-page-btn{% if link.current %} primary{% endif %}" href="{{ link.url }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.number }}</a>
+      {% endfor %}
+    </div>
+  </nav>
   {% else %}
   <p class="daily-empty">No cards match these filters. <a href="/search?reset=1">Reset the search</a>.</p>
   {% endif %}

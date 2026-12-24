@@ -2215,22 +2215,41 @@ def trade_page():
 
 SLAB_FILTER_OPTIONS = (("", "Any slab"), ("raw", "Raw card (no slab)"),
                        ("PSA", "PSA slab"), ("BGS", "BGS slab"), ("CGC", "CGC slab"))
+SEARCH_PAGE_SIZE = 15
+
+
+def _search_page_url(prefs: dict, page: int) -> str:
+    """Card search link for one result page, with the current filters kept."""
+    keys = ("q", "game", "scale", "min_grade", "max_grade", "min_price", "max_price",
+            "seller", "slab", "sort", "view")
+    pairs = [(key, prefs[key]) for key in keys if prefs.get(key) not in (None, "")]
+    pairs.append(("page", page))
+    return "/search?" + urlencode(pairs)
 
 
 @app.get("/search")
 def search_page():
-    """Public card search with saved filters, sort orders and view modes."""
+    """Public card search with saved filters, sort orders, view modes and pages of 15."""
     user = _page_user()
     if request.args.get("reset") == "1":
         search_prefs.clear_for(user, session)
         return redirect("/search")
-    if request.args:
-        prefs = search_prefs.save_for(user, session, request.args)
+    filters = {key: value for key, value in request.args.items() if key != "page"}
+    if filters:
+        prefs = search_prefs.save_for(user, session, filters)
     else:
         prefs = search_prefs.load_for(user, session)
     rows = browse.listings()
     trust_by_key = {}
-    results = browse.filter_sort(rows, prefs)
+    matched = browse.filter_sort(rows, prefs)
+    pages = max(1, (len(matched) + SEARCH_PAGE_SIZE - 1) // SEARCH_PAGE_SIZE)
+    try:
+        page = int(request.args.get("page") or 1)
+    except (TypeError, ValueError):
+        page = 1
+    page = min(max(page, 1), pages)
+    start = (page - 1) * SEARCH_PAGE_SIZE
+    results = matched[start:start + SEARCH_PAGE_SIZE]
     my_key = profiles.key(user["id"]) if user else ""
     member = _shop_member(user)
     for row in results:
@@ -2244,8 +2263,13 @@ def search_page():
                                and not card["is_self"]) else "")
     if any(str(request.args.get(k) or "").strip() for k in ("q", "game", "slab", "seller")):
         _count_event("search", user)
+    page_links = [{"number": number, "url": _search_page_url(prefs, number),
+                   "current": number == page} for number in range(1, pages + 1)]
     return render_template("search.html", user=user, prefs=prefs, results=results,
-                           total=len(rows), count=len(results),
+                           total=len(rows), count=len(matched), page=page, pages=pages,
+                           page_links=page_links, search_page_size=SEARCH_PAGE_SIZE,
+                           prev_url=_search_page_url(prefs, page - 1) if page > 1 else "",
+                           next_url=_search_page_url(prefs, page + 1) if page < pages else "",
                            sellers=browse.seller_options(rows),
                            sort_options=search_prefs.SORT_OPTIONS,
                            view_options=search_prefs.VIEW_OPTIONS,
