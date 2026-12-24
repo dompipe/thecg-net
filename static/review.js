@@ -1,10 +1,14 @@
-/* Site review prompt on the 3rd graded card and every 50 cards after that,
-   plus the review page star buttons. */
+/* Site review prompt: once on the 3rd graded card, then once every 50 graded
+   cards (50, 100, 150...). Each user has their own count in this browser.
+   Plus the review page star buttons. */
 (function () {
   "use strict";
 
-  var COUNT_KEY = "cg_review_card_count_v1";
-  var SHOWN_KEY = "cg_review_shown_count_v1";
+  var OWNER = String(window.USER_KEY || "guest");
+  var COUNT_KEY = "cg_review_v2:" + OWNER + ":count";
+  var SHOWN_KEY = "cg_review_v2:" + OWNER + ":shown";
+  var SEEN_KEY = "cg_review_v2:" + OWNER + ":seen";
+  var SEEN_MAX = 5000;
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) {
@@ -22,6 +26,22 @@
 
   function writeInt(key, value) {
     try { window.localStorage.setItem(key, String(value)); } catch (err) {}
+  }
+
+  function readSeen() {
+    try {
+      var raw = window.localStorage.getItem(SEEN_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function writeSeen(list) {
+    try {
+      window.localStorage.setItem(SEEN_KEY, JSON.stringify(list.slice(-SEEN_MAX)));
+    } catch (err) {}
   }
 
   function promptDue(count) {
@@ -61,7 +81,15 @@
     if (thanks) thanks.hidden = false;
   }
 
-  window.cgNoteGradedCard = function () {
+  window.cgNoteGradedCard = function (group) {
+    // The same card is graded again on every edit. Count it only once.
+    var tag = String(group || "");
+    if (!tag) return;
+    var seen = readSeen();
+    if (seen.indexOf(tag) !== -1) return;
+    seen.push(tag);
+    writeSeen(seen);
+
     var count = readInt(COUNT_KEY) + 1;
     writeInt(COUNT_KEY, count);
     if (!promptDue(count)) return;

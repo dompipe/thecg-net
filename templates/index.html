@@ -16,6 +16,7 @@
 <body class="grader-page">
 <script>window.APP_BASE = {{ (request.script_root or '')|tojson }};</script>
 <script>window.USER = {{ ((user.name or user.email or user.id) if user else '')|tojson }};</script>
+<script>window.USER_KEY = {{ (user_key or '')|tojson }};</script>
 <script>window.QUOTA = {{ quota|tojson }};</script>
 <script>window.PAY_URL = {{ (pay_url or '')|tojson }};</script>
 <script>window.CONTACT = {{ (contact or '')|tojson }};</script>

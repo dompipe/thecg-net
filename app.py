@@ -561,7 +561,7 @@ def index():
     # A visitor who is not signed in grades with the visitor archive, so the page
     # has the same countdown and controls as a signed-in account.
     grader = user or visitors.guest_user(_visitor_hash(create=True))
-    return render_template("index.html", build=BUILD, user=user,
+    return render_template("index.html", build=BUILD, user=user, user_key=grader["id"],
                            google_ready=googleauth.configured(),
                            list_count=len(accounts.merged_cards(
                                accounts.graded_cards(accounts.read(grader["id"])))),

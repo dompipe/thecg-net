@@ -161,6 +161,7 @@ class ReviewsTest(BaseCase):
         html = self.client_for().get("/").get_data(as_text=True)
         self.assertIn('id="review-prompt"', html)
         self.assertIn("review.js", html)
+        self.assertIn("window.USER_KEY", html)
         with open("static/app.js", encoding="utf-8") as fh:
             self.assertIn("cgNoteGradedCard", fh.read())
 
