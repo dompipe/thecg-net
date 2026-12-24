@@ -58,12 +58,12 @@
     </div>
     <ol class="ebay-list" id="list">
     {% for card in cards %}
-      {{ card_item(card, photo_url=card.photo_url, owner_key=my_key, is_self=true, trade=true, uid='list-' ~ loop.index, show_remove=true, show_edit=true, show_select=true, show_photo_delete=true, page_hidden=loop.index > 20) }}
+      {{ card_item(card, photo_url=card.photo_url, owner_key=my_key, is_self=true, trade=true, uid='list-' ~ loop.index, show_remove=true, show_edit=true, show_select=true, show_photo_delete=true, page_hidden=loop.index > 15) }}
     {% endfor %}
     </ol>
     <nav class="list-pagination" id="list-pagination" aria-label="My list pages">
       <p class="tiny" id="list-page-status" role="status"></p>
-      <button class="btn btn-sm" type="button" id="list-load-more">Show next 20</button>
+      <button class="btn btn-sm" type="button" id="list-load-more">Load more</button>
       <div class="list-pages" id="list-pager"></div>
     </nav>
   {% else %}
