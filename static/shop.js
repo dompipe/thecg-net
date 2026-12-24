@@ -416,8 +416,8 @@
     if (next) next.addEventListener("click", function () { show(current + 1); });
   })();
 
-  // CG Store grids: show 15 cards at a time. "Load more" adds the next 15 below.
-  var SHOP_PAGE = 15;
+  // CG Store grids: show 16 cards at a time. "Load more" adds the next 16 below.
+  var SHOP_PAGE = 16;
   $all("[data-shop-load-more]").forEach(function (button) {
     var grid = document.getElementById(button.getAttribute("data-shop-load-more") || "");
     if (!grid) { button.hidden = true; return; }
