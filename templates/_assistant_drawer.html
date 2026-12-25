@@ -25,17 +25,6 @@
       </div>
     </div>
     <div class="assistant-suggestions" aria-live="polite"></div>
-    <form class="assistant-form">
-      <label class="sr-only" for="help-drawer-input">Your question</label>
-      <textarea class="assistant-input" id="help-drawer-input" rows="2" maxlength="600" placeholder="e.g. How do I make an offer on a card?" required></textarea>
-      <div class="assistant-form-row">
-        <button class="btn primary assistant-send" type="submit">Ask</button>
-        <button class="btn subtle assistant-reset" type="button">Start over</button>
-        <button class="btn subtle assistant-close" type="button">Close chat</button>
-        <span class="tiny assistant-status" role="status"></span>
-      </div>
-    </form>
-    <p class="tiny">I only remember the last topic while this page is open.</p>
     <section class="assistant-feedback" hidden aria-live="polite">
       <h2>Chat closed. Was this helpful?</h2>
       {% if drawer_user %}
@@ -67,6 +56,19 @@
       </p>
       {% endif %}
     </section>
+  </div>
+  <div class="assistant-drawer-foot">
+    <form class="assistant-form">
+      <label class="sr-only" for="help-drawer-input">Your question</label>
+      <textarea class="assistant-input" id="help-drawer-input" rows="2" maxlength="600" placeholder="e.g. How do I make an offer on a card?" required></textarea>
+      <div class="assistant-form-row">
+        <button class="btn primary assistant-send" type="submit">Ask</button>
+        <button class="btn subtle assistant-reset" type="button">Start over</button>
+        <button class="btn subtle assistant-close" type="button">Close chat</button>
+        <span class="tiny assistant-status" role="status"></span>
+      </div>
+    </form>
+    <p class="tiny">I only remember the last topic while this page is open.</p>
   </div>
 </aside>
 <script src="{{ url_for('static', filename='assistant.js') }}?v={{ build }}" defer></script>

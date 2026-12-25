@@ -62,6 +62,17 @@
     var asides = root.querySelectorAll(".assistant-examples-panel, .assistant-examples-inline");
     var busy = false;
 
+    function hasUserQuestion() {
+      return state.messages.some(function (m) {
+        return m && m.role === "user" && String(m.text || "").trim().toLowerCase() !== "reset";
+      });
+    }
+
+    function updateExamples() {
+      var show = !state.closed && !hasUserQuestion();
+      for (var a = 0; a < asides.length; a += 1) asides[a].hidden = !show;
+    }
+
     function addMessage(role, text, links, record) {
       var wrap = document.createElement("div");
       wrap.className = "assistant-msg assistant-msg-" + role;
@@ -101,6 +112,7 @@
         if (state.messages.length > 60) state.messages = state.messages.slice(-60);
         saveState();
       }
+      updateExamples();
     }
 
     function setSuggestions(list, record) {
@@ -169,10 +181,12 @@
       });
     }
 
+    var footEl = root.querySelector(".assistant-drawer-foot");
     function applyClosed(closed) {
       log.hidden = closed;
       form.hidden = closed;
-      for (var a = 0; a < asides.length; a += 1) asides[a].hidden = closed;
+      if (footEl) footEl.hidden = closed;
+      updateExamples();
       if (suggestionsEl) suggestionsEl.hidden = closed || !state.suggestions.length;
       if (feedbackPanel) feedbackPanel.hidden = !closed;
     }
