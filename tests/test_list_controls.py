@@ -117,15 +117,40 @@ class ListControlsTest(unittest.TestCase):
         accounts.add(self.alice["id"], payload, side="front")
         stored = next(row for row in accounts.read(self.alice["id"]) if row.get("photo"))
         self.assertEqual(stored["photo_quad"], quad)
-        html = self.client_for(self.alice).get("/list").get_data(as_text=True)
+        alice = self.client_for(self.alice)
+        html = alice.get("/list").get_data(as_text=True)
         self.assertIn("data-crop-quad='[[1.5, 2.0], [11.5, 2.0], [11.0, 15.5], [1.0, 15.0]]'", html)
-        # An older card with no saved outline falls back to its guide outline.
+        self.assertIn("data-guide-frame='", html)
+        self.assertIn("inner-guides-toggle", html)
+        self.assertIn("Hide inner guides", html)
+        # An older card with no saved frame falls back to its centering widths
+        # and to its guide outline.
         guide_quad = [[2.0, 2.0], [10.0, 2.0], [10.0, 14.0], [2.0, 14.0]]
         old_photo = pictures.save(self.alice["id"], small_png((20, 200, 30)), "back")
-        accounts.add(self.alice["id"], dict(payload, side="back", photo=old_photo.name,
-                                             guide={"quad": guide_quad}, photo_quad=None), side="back")
-        html = self.client_for(self.alice).get("/list").get_data(as_text=True)
+        old_payload = dict(payload, side="back", photo=old_photo.name,
+                           guide={"quad": guide_quad}, photo_quad=None,
+                           breakdown={"centering": {"left_px": 100, "right_px": 80,
+                                                   "top_px": 120, "bottom_px": 60}})
+        accounts.add(self.alice["id"], old_payload, side="back")
+        html = alice.get("/list").get_data(as_text=True)
         self.assertIn("data-crop-quad='[[2.0, 2.0], [10.0, 2.0], [10.0, 14.0], [2.0, 14.0]]'", html)
+        self.assertIn('"left": 100.0', html)
+        self.assertIn('"right": 1000.0', html)
+        # The card page shows the same guide overlay switch.
+        detail = alice.get("/trade/card/%s/%s" % (self.alice_key, stored["id"]))
+        self.assertEqual(detail.status_code, 200)
+        detail_html = detail.get_data(as_text=True)
+        self.assertIn("data-guide-quad=", detail_html)
+        self.assertIn("data-guide-frame=", detail_html)
+        self.assertIn("inner-guides-toggle", detail_html)
+        # Trade and Search have the switch too, and the public card photo
+        # carries its guide frame.
+        accounts.set_for_sale(self.alice["id"], stored["id"], True)
+        anon = self.client_for()
+        for path in ("/trade", "/search"):
+            public = anon.get(path).get_data(as_text=True)
+            self.assertIn("inner-guides-toggle", public, path)
+            self.assertIn("data-guide-frame='", public, path)
         # The kept photo is not cropped or changed.
         self.assertEqual(pictures.read(self.alice["id"], photo.name), raw)
         self.assertEqual(pictures.read(self.alice["id"], old_photo.name),

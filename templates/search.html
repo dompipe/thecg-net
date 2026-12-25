@@ -103,6 +103,7 @@
     <span class="pill blue">View: {{ dict(view_options).get(prefs.view, prefs.view) }}</span>
     <span class="pill">Order: {{ dict(sort_options).get(prefs.sort, prefs.sort) }}</span>
     {% if not marketplace_ready %}<span class="pill amber">Card payments are not active yet.</span>{% endif %}
+    <button class="btn btn-sm inner-guides-toggle" type="button" aria-pressed="true">Hide inner guides</button>
   </p>
 
   {% if results %}

@@ -9,30 +9,36 @@
   // file stays whole: the view is cut to the four saved outline points in
   // photo pixels. object-view-box makes the view tight to the card; without
   // it, clip-path alone hides the background around the card.
-  function clipCardPhoto(img) {
-    const raw = img.getAttribute("data-crop-quad");
-    if (!raw) return;
+  function cardQuad(raw, width, height) {
     let quad;
-    try { quad = JSON.parse(raw); } catch (_) { return; }
-    if (!Array.isArray(quad) || quad.length !== 4) return;
-    const width = Number(img.naturalWidth);
-    const height = Number(img.naturalHeight);
-    if (!width || !height) return;
+    try { quad = JSON.parse(raw); } catch (_) { return null; }
+    if (!Array.isArray(quad) || quad.length !== 4) return null;
     const points = [];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < 4; i++) {
       const point = quad[i];
-      if (!Array.isArray(point) || point.length < 2) return;
+      if (!Array.isArray(point) || point.length < 2) return null;
       const x = Math.max(0, Math.min(width, Number(point[0])));
       const y = Math.max(0, Math.min(height, Number(point[1])));
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       points.push([x, y]);
       x0 = Math.min(x0, x); y0 = Math.min(y0, y);
       x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
-    if (x1 - x0 < 2 || y1 - y0 < 2) return;
+    if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+    return { points: points, x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+
+  function clipCardPhoto(img) {
+    const raw = img.getAttribute("data-crop-quad");
+    if (!raw) return;
+    const width = Number(img.naturalWidth);
+    const height = Number(img.naturalHeight);
+    if (!width || !height) return;
+    const box = cardQuad(raw, width, height);
+    if (!box) return;
     const polygonFor = function (baseX, baseY, baseW, baseH) {
-      return "polygon(" + points.map(function (p) {
+      return "polygon(" + box.points.map(function (p) {
         const x = Math.max(0, Math.min(100, ((p[0] - baseX) / baseW) * 100));
         const y = Math.max(0, Math.min(100, ((p[1] - baseY) / baseH) * 100));
         return x.toFixed(3) + "% " + y.toFixed(3) + "%";
@@ -40,16 +46,16 @@
     };
     let polygon;
     if (window.CSS && CSS.supports && CSS.supports("object-view-box", "inset(0px)")) {
-      const aspect = (x1 - x0) / (y1 - y0);
-      const inset = [y0 / height * 100, (width - x1) / width * 100,
-                     (height - y1) / height * 100, x0 / width * 100];
+      const aspect = (box.x1 - box.x0) / (box.y1 - box.y0);
+      const inset = [box.y0 / height * 100, (width - box.x1) / width * 100,
+                     (height - box.y1) / height * 100, box.x0 / width * 100];
       img.style.objectViewBox = "inset(" + inset.map(function (value) {
         return value.toFixed(4) + "%";
       }).join(" ") + ")";
       img.style.aspectRatio = aspect.toFixed(4);
       img.style.setProperty("--card-crop-aspect", aspect.toFixed(4));
       img.classList.add("card-photo-crop");
-      polygon = polygonFor(x0, y0, x1 - x0, y1 - y0);
+      polygon = polygonFor(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
     } else {
       polygon = polygonFor(0, 0, width, height);
     }
@@ -57,16 +63,164 @@
     img.style.webkitClipPath = polygon;
   }
 
+  // Inner guides: the amber centering frame lines from the grader, drawn over
+  // the card. The saved frame is in the rectified card (1080 x 1512); the
+  // saved outline maps it back onto the photo.
+  const GUIDE_W = 1080;
+  const GUIDE_H = 1512;
+
+  function frameLines(quad, frame) {
+    const lines = [];
+    function project(u, v) {
+      const topX = quad[0][0] + (quad[1][0] - quad[0][0]) * u;
+      const topY = quad[0][1] + (quad[1][1] - quad[0][1]) * u;
+      const botX = quad[3][0] + (quad[2][0] - quad[3][0]) * u;
+      const botY = quad[3][1] + (quad[2][1] - quad[3][1]) * u;
+      return [topX + (botX - topX) * v, topY + (botY - topY) * v];
+    }
+    function add(u0, v0, u1, v1) {
+      if (![u0, v0, u1, v1].every(Number.isFinite)) return;
+      if (u0 < 0 || u0 > 1 || u1 < 0 || u1 > 1 || v0 < 0 || v0 > 1 || v1 < 0 || v1 > 1) return;
+      lines.push([project(u0, v0), project(u1, v1)]);
+    }
+    const left = Number(frame.left) / GUIDE_W;
+    const right = Number(frame.right) / GUIDE_W;
+    const top = Number(frame.top) / GUIDE_H;
+    const bottom = Number(frame.bottom) / GUIDE_H;
+    if (left > 0 && left < 1) add(left, 0, left, 1);
+    if (right > 0 && right < 1) add(right, 0, right, 1);
+    if (top > 0 && top < 1) add(0, top, 1, top);
+    if (bottom > 0 && bottom < 1) add(0, bottom, 1, bottom);
+    return lines;
+  }
+
+  function svgNode(name) {
+    return document.createElementNS("http://www.w3.org/2000/svg", name);
+  }
+
+  function fillGuideSvg(svg, lines) {
+    lines.forEach(function (line) {
+      ["guide-under", "guide-line"].forEach(function (cls) {
+        const el = svgNode("line");
+        el.setAttribute("x1", line[0][0].toFixed(2));
+        el.setAttribute("y1", line[0][1].toFixed(2));
+        el.setAttribute("x2", line[1][0].toFixed(2));
+        el.setAttribute("y2", line[1][1].toFixed(2));
+        el.setAttribute("class", cls);
+        svg.appendChild(el);
+      });
+    });
+  }
+
+  function addGuideOverlay(img) {
+    if (img.dataset.guideAdded) return;
+    const frameRaw = img.getAttribute("data-guide-frame");
+    if (!frameRaw) return;
+    const width = Number(img.naturalWidth);
+    const height = Number(img.naturalHeight);
+    if (!width || !height) return;
+    let frame;
+    try { frame = JSON.parse(frameRaw); } catch (_) { return; }
+    if (!frame || typeof frame !== "object") return;
+    const box = cardQuad(img.getAttribute("data-crop-quad"), width, height);
+    if (!box) return;
+    const lines = frameLines(box.points, frame);
+    if (!lines.length) return;
+    const cropped = !!img.style.objectViewBox;
+    let wrap = img.parentNode;
+    if (!(wrap && wrap.classList && wrap.classList.contains("card-crop-wrap"))) {
+      wrap = document.createElement("span");
+      wrap.className = "card-crop-wrap";
+      img.parentNode.insertBefore(wrap, img);
+      wrap.appendChild(img);
+    }
+    if (cropped) {
+      wrap.style.aspectRatio = img.style.aspectRatio;
+      wrap.style.setProperty("--card-crop-aspect", img.style.getPropertyValue("--card-crop-aspect"));
+    }
+    const svg = svgNode("svg");
+    svg.setAttribute("class", "card-guide-overlay");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("preserveAspectRatio", "none");
+    if (cropped) {
+      svg.setAttribute("viewBox", [box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0]
+        .map(function (value) { return value.toFixed(2); }).join(" "));
+    } else {
+      svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    }
+    fillGuideSvg(svg, lines);
+    wrap.appendChild(svg);
+    img.dataset.guideAdded = "1";
+  }
+
   function setupCardPhotoCrop() {
     $all("img[data-crop-quad]").forEach(function (img) {
       if (img.dataset.cropBound) return;
       img.dataset.cropBound = "1";
-      const run = function () { clipCardPhoto(img); };
+      const run = function () { clipCardPhoto(img); addGuideOverlay(img); };
       if (img.complete && img.naturalWidth) run();
       img.addEventListener("load", run);
     });
   }
   setupCardPhotoCrop();
+
+  // Card detail page: the inner guides sit on the full saved photo.
+  function setupDetailGuides() {
+    const stage = $("#detail-photo-stage");
+    const img = $("#detail-photo-img");
+    if (!stage || !img) return;
+    const frameRaw = stage.getAttribute("data-guide-frame");
+    const quadRaw = stage.getAttribute("data-guide-quad");
+    if (!frameRaw || !quadRaw) return;
+    const build = function () {
+      if (stage.dataset.guideAdded) return;
+      const width = Number(img.naturalWidth);
+      const height = Number(img.naturalHeight);
+      if (!width || !height) return;
+      let frame;
+      try { frame = JSON.parse(frameRaw); } catch (_) { return; }
+      if (!frame || typeof frame !== "object") return;
+      const box = cardQuad(quadRaw, width, height);
+      if (!box) return;
+      const lines = frameLines(box.points, frame);
+      if (!lines.length) return;
+      const svg = svgNode("svg");
+      svg.setAttribute("class", "card-guide-overlay detail-guide-overlay");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+      fillGuideSvg(svg, lines);
+      const flaws = $("#flaw-overlay");
+      if (flaws && flaws.parentNode === stage) stage.insertBefore(svg, flaws);
+      else stage.appendChild(svg);
+      stage.dataset.guideAdded = "1";
+    };
+    if (img.complete && img.naturalWidth) build();
+    img.addEventListener("load", build);
+  }
+  setupDetailGuides();
+
+  // One switch on the page turns the inner guides on or off.
+  (function setupInnerGuideToggle() {
+    const buttons = $all(".inner-guides-toggle");
+    if (!buttons.length) return;
+    function sync() {
+      const on = document.body.classList.contains("inner-guides-on");
+      buttons.forEach(function (button) {
+        button.setAttribute("aria-pressed", on ? "true" : "false");
+        button.textContent = on ? "Hide inner guides" : "Show inner guides";
+      });
+    }
+    // Guides start on, so a listing shows its centering frame.
+    document.body.classList.add("inner-guides-on");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.body.classList.toggle("inner-guides-on");
+        sync();
+      });
+    });
+    sync();
+  })();
 
   function toast(text, kind) {
     const el = $("#toast");

@@ -6,6 +6,11 @@
 <meta name="color-scheme" content="dark">
 {% set bd = card.breakdown or {} %}
 {% set cent = bd.get('centering') or {} %}
+{% set detail_quad = card.photo_quad or ((card.guide or {}).get('quad')) %}
+{% set detail_frame = (card.guide or {}).get('frame') %}
+{% if not detail_frame and cent.get('left_px') is not none and cent.get('right_px') is not none and cent.get('top_px') is not none and cent.get('bottom_px') is not none %}
+  {% set detail_frame = {'left': cent.get('left_px'), 'right': 1080 - cent.get('right_px'), 'top': cent.get('top_px'), 'bottom': 1512 - cent.get('bottom_px')} %}
+{% endif %}
 {% set title = [card.year, card.set, card.name]|select|list %}
 <title>{{ title|join(' ') or 'Card' }}{% if card.number %} #{{ card.number }}{% endif %} — TCG Card Grader</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -43,6 +48,9 @@
         <button class="btn btn-sm active" type="button" data-detail-zoom="1">Fit</button>
         <button class="btn btn-sm" type="button" data-detail-zoom="2">2×</button>
         <button class="btn btn-sm" type="button" data-detail-zoom="3">3×</button>
+        {% if detail_quad and detail_frame %}
+        <button class="btn btn-sm inner-guides-toggle" type="button" aria-pressed="true">Hide inner guides</button>
+        {% endif %}
         {% if not graded_slab and flaws %}
         <button class="btn btn-sm" type="button" id="flaw-toggle" aria-expanded="true">Hide flaw outlines</button>
         {% endif %}
@@ -51,7 +59,7 @@
         {% endif %}
       </div>
       <div class="detail-photo-frame zoom-1" id="detail-photo-frame" title="Drag the photo to move around after zooming in" aria-label="Card photo frame. Zoom in, then drag the photo to move around.">
-        <div class="detail-photo-stage" id="detail-photo-stage">
+        <div class="detail-photo-stage" id="detail-photo-stage"{% if detail_quad and detail_frame %} data-guide-quad='{{ detail_quad|tojson }}' data-guide-frame='{{ detail_frame|tojson }}'{% endif %}>
           <img src="{{ photo_url }}" alt="Saved photo of {{ card.name or 'the card' }}, {{ card.side or 'front' }} side" id="detail-photo-img" draggable="false">
           {% if not graded_slab and flaws %}
           <div class="flaw-overlay" id="flaw-overlay">
