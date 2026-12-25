@@ -968,6 +968,97 @@ def scan_license(front_raw) -> dict:
     return fields
 
 
+VERIFY_LABELS = (("first_name", "First name"), ("last_name", "Last name"),
+                 ("address", "Street address"), ("city", "City"),
+                 ("state", "State"), ("zip", "ZIP"),
+                 ("license_state", "License state"))
+_ADDRESS_WORDS = {"ROAD": "RD", "STREET": "ST", "AVENUE": "AVE", "AV": "AVE",
+                  "DRIVE": "DR", "BOULEVARD": "BLVD", "LANE": "LN",
+                  "COURT": "CT", "PLACE": "PL", "TRAIL": "TRL",
+                  "HIGHWAY": "HWY", "NORTH": "N", "SOUTH": "S",
+                  "EAST": "E", "WEST": "W"}
+
+
+def _norm_text(value) -> str:
+    text = re.sub(r"[^A-Z0-9]+", " ", str(value or "").upper())
+    return " ".join(_ADDRESS_WORDS.get(part, part) for part in text.split())
+
+
+def compare_license_fields(saved: dict, read: dict) -> list:
+    """Compare the saved license fields with the text read on the front picture.
+
+    One row per field with ``field``, ``label``, ``saved``, ``read`` and a
+    ``result`` of ``match``, ``different`` or ``not_read``. The token compare
+    accepts a short typed field inside the longer printed line (for example
+    the typed first name Anthony inside the printed ANTHONY DAVID).
+    """
+    saved = saved if isinstance(saved, dict) else {}
+    read = read if isinstance(read, dict) else {}
+    rows = []
+    for field, label in VERIFY_LABELS:
+        saved_text = _clean(saved.get(field))
+        read_text = _clean(read.get(field))
+        if not read_text:
+            result = "not_read"
+        else:
+            saved_norm, read_norm = _norm_text(saved_text), _norm_text(read_text)
+            if saved_norm == read_norm:
+                result = "match"
+            else:
+                a, b = set(saved_norm.split()), set(read_norm.split())
+                result = "match" if (a and b and (a <= b or b <= a)) else "different"
+        rows.append({"field": field, "label": label, "saved": saved_text,
+                     "read": read_text, "result": result})
+    return rows
+
+
+def verify_license(user_key: str) -> dict:
+    """Read the saved license front again and check it against the saved fields.
+
+    The owner page calls this to show the saved fields side by side with the
+    text read on the license. Nothing is saved by this check.
+    """
+    key = str(user_key or "")
+    out = {"checked": False, "ok": False, "read": {}, "rows": [], "note": ""}
+    record = _raw(key)
+    if not record or not record.get("submitted_at"):
+        out["rows"] = compare_license_fields({}, {})
+        out["note"] = "No saved license check was found."
+        return out
+    front = image_path(key, "front") if _valid_key(key) else None
+    if front is None or not front.is_file():
+        out["rows"] = compare_license_fields(record, {})
+        out["note"] = "No license front picture is saved. Check the saved fields another way."
+        return out
+    try:
+        read = scan_license(front.read_bytes())
+    except OcrUnavailable:
+        out["rows"] = compare_license_fields(record, {})
+        out["note"] = ("The text reader (tesseract) is not available on this server. "
+                       "Check the license picture by eye.")
+        return out
+    except Exception:
+        out["rows"] = compare_license_fields(record, {})
+        out["note"] = "The license front picture could not be read. Check the picture by eye."
+        return out
+    rows = compare_license_fields(record, read)
+    out["read"] = read
+    out["rows"] = rows
+    if not read:
+        out["note"] = "No printed text was read on the front picture. Check the picture by eye."
+        return out
+    out["checked"] = True
+    bad = [row for row in rows if row["result"] != "match"]
+    out["ok"] = not bad
+    if not bad:
+        out["note"] = "All saved fields match the text read on the license front."
+    else:
+        names = ", ".join("%s (%s)" % (row["label"], "not read" if row["result"] == "not_read"
+                                       else "different") for row in bad)
+        out["note"] = "Check these fields by eye: %s." % names
+    return out
+
+
 def image_digest(raw) -> str:
     """SHA-256 of the cleaned picture, the same value a camera scan returns."""
     return hashlib.sha256(prepare_image(raw)).hexdigest()

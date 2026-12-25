@@ -29,6 +29,48 @@
     {% if next_url %}<a class="btn btn-sm" href="{{ next_url }}">Next &rarr;</a>{% endif %}
   </nav>
 
+  <section class="panel id-verify-panel">
+    <div class="panel-head">
+      <h2>License verification</h2>
+      {% if verify.checked and verify.ok %}<span class="tag green">Matches</span>
+      {% elif verify.checked %}<span class="tag amber">Check by eye</span>
+      {% else %}<span class="tag">Not checked</span>{% endif %}
+    </div>
+    <p class="tiny">{{ verify.note }}</p>
+    <div class="id-verify-grid">
+      <figure class="id-verify-photo">
+        {% if item.front_url %}
+        <a href="{{ item.front_url }}" target="_blank" rel="noopener"><img src="{{ item.front_url }}" alt="License front of {{ item.first_name }} {{ item.last_name }}"></a>
+        <figcaption class="tiny">License front · click to open full size</figcaption>
+        {% else %}
+        <p class="tiny">No front picture saved.</p>
+        {% endif %}
+        {% if item.back_url %}
+        <a href="{{ item.back_url }}" target="_blank" rel="noopener"><img class="id-verify-back" src="{{ item.back_url }}" alt="License back of {{ item.first_name }} {{ item.last_name }}"></a>
+        <figcaption class="tiny">License back · click to open full size</figcaption>
+        {% endif %}
+      </figure>
+      <div class="id-verify-table">
+        <table class="data-table">
+          <thead>
+            <tr><th>Field</th><th>Saved field</th><th>Read on license</th><th>Result</th></tr>
+          </thead>
+          <tbody>
+            {% for row in verify.rows %}
+            <tr>
+              <th>{{ row.label }}</th>
+              <td>{{ row.saved or '—' }}</td>
+              <td>{% if row.result == 'not_read' %}<span class="tiny">Not read</span>{% else %}{{ row.read }}{% endif %}</td>
+              <td>{% if row.result == 'match' %}<span class="tag green">Match</span>{% elif row.result == 'different' %}<span class="tag amber">Different</span>{% else %}<span class="tag">Not read</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="tiny">The automatic check reads the text on the front picture again and compares it with the saved fields. Look at the picture yourself before you accept or revoke.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="panel id-check-card">
     <div class="panel-head">
       <h2>License check</h2>

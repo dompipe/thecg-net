@@ -1710,6 +1710,7 @@ def id_check_detail(user_key):
     next_url = ("/id-checks/" + keys[position + 1]) if position + 1 < len(keys) else ""
     waiting = sum(1 for row in rows if row.get("status") == "pending")
     return render_template("id_check_detail.html", user=user, item=item,
+                           verify=idcheck.verify_license(user_key),
                            prev_url=prev_url, next_url=next_url,
                            position=position + 1, total=len(keys), waiting=waiting,
                            build=BUILD)

@@ -200,6 +200,56 @@ class IdCheckTest(BaseCase):
         self.assertNotIn("paused for now", page)
         self.assertIn('id="id-cam"', page)
 
+    def test_verification_page_compares_license_with_saved_fields(self):
+        saved = {"first_name": "Anthony", "last_name": "Pulse",
+                 "address": "3017 Fenton Road", "city": "FLINT", "state": "MI",
+                 "zip": "48507", "license_state": "MI"}
+        read = {"first_name": "ANTHONY DAVID", "last_name": "PULSE",
+                "address": "3017 FENTON RD", "city": "FLINT", "state": "MI",
+                "zip": "48507", "license_state": "MI"}
+        rows = idcheck.compare_license_fields(saved, read)
+        self.assertEqual([row["result"] for row in rows], ["match"] * len(rows))
+        self.assertEqual(rows[2]["label"], "Street address")
+        self.assertEqual(rows[2]["read"], "3017 FENTON RD")
+        rows = {row["field"]: row["result"] for row in idcheck.compare_license_fields(saved, {})}
+        self.assertEqual(set(rows.values()), {"not_read"})
+        rows = {row["field"]: row["result"]
+                for row in idcheck.compare_license_fields(saved, dict(read, zip="48508"))}
+        self.assertEqual(rows["zip"], "different")
+        self.assertEqual(rows["city"], "match")
+
+        # The owner verification page shows the photo, saved fields, read text and result.
+        key = profiles.key(self.alice["id"])
+        folder = idcheck.folder()
+        (folder / (key + ".json")).write_text(json.dumps(dict(
+            saved, status="pending", submitted_at="2026-12-24T00:00:00Z")), encoding="utf-8")
+        (folder / key).mkdir(exist_ok=True)
+        (folder / key / "front.jpg").write_bytes(small_png())
+        with unittest.mock.patch.object(idcheck, "scan_license", return_value=read):
+            result = idcheck.verify_license(key)
+        self.assertTrue(result["checked"])
+        self.assertTrue(result["ok"])
+        self.assertIn("All saved fields match", result["note"])
+        with unittest.mock.patch.object(idcheck, "scan_license", return_value=dict(read, zip="48508")):
+            result = idcheck.verify_license(key)
+        self.assertFalse(result["ok"])
+        self.assertIn("ZIP (different)", result["note"])
+        with unittest.mock.patch.object(idcheck, "scan_license", return_value={}):
+            result = idcheck.verify_license(key)
+        self.assertFalse(result["checked"])
+        self.assertIn("No printed text", result["note"])
+
+        owner = self.client_for(self.owner)
+        with unittest.mock.patch.object(idcheck, "scan_license", return_value=read):
+            page = owner.get("/id-checks/" + key)
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        for text in ("License verification", "Matches", "Saved field", "Read on license",
+                     "3017 Fenton Road", "3017 FENTON RD", "Match", "Accept", "Revoke"):
+            self.assertIn(text, html)
+        anon = self.client_for()
+        self.assertNotEqual(anon.get("/id-checks/" + key).status_code, 200)
+
     def test_verify_requires_sign_in(self):
         client = self.client_for()
         res = client.get("/verify")
