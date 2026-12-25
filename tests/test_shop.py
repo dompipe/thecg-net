@@ -280,6 +280,51 @@ class ShopTest(unittest.TestCase):
         self.assertIn("pill pristine", card_html)
         self.assertNotIn("pill black-label", card_html)
 
+    def test_shop_card_mark_follows_the_bgs_label_rules(self):
+        def pair(name, number, scale, front_subs, back_subs, color):
+            front_saved = pictures.save(self.alice["id"], small_png(color), "front")
+            back_saved = pictures.save(self.alice["id"], small_png((color[2], color[0], color[1])), "back")
+            base = {
+                "game": "sports", "set": "Base Set", "number": number, "name": name,
+                "year": "1999", "scale": scale, "breakdown": {},
+            }
+            accounts.add(self.alice["id"], dict(
+                base, side="back", photo=back_saved.name, grade=10.0,
+                subgrades=back_subs), side="back")
+            front = accounts.add(self.alice["id"], dict(
+                base, side="front", photo=front_saved.name, grade=10.0,
+                subgrades=front_subs), side="front")[0]
+            accounts.set_details(self.alice["id"], front["id"], price="50.00")
+            accounts.set_for_sale(self.alice["id"], front["id"], True)
+            return front
+
+        all_tens = {"centering": 10.0, "corners": 10.0, "edges": 10.0, "surface": 10.0}
+        three_tens = {"centering": 10.0, "corners": 10.0, "edges": 10.0, "surface": 9.5}
+        low = {"centering": 9.5, "corners": 9.5, "edges": 9.5, "surface": 9.5}
+        black = pair("Black Card", "61", "bgs", all_tens, all_tens, (10, 40, 90))
+        pristine = pair("Pristine Card", "62", "bgs", all_tens, three_tens, (60, 90, 20))
+        none = pair("Low Card", "63", "bgs", low, low, (120, 60, 30))
+        psa = pair("PSA Card", "64", "psa", all_tens, all_tens, (90, 20, 120))
+        anon = self.client_for()
+
+        list_html = anon.get("/cgstore").get_data(as_text=True)
+        self.assertEqual(list_html.count('pill black-label">Black Label'), 1)
+        self.assertEqual(list_html.count('pill pristine">Pristine'), 1)
+
+        def page(card):
+            return anon.get("/cgstore/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True)
+
+        black_html = page(black)
+        self.assertIn('pill black-label">Black Label', black_html)
+        self.assertNotIn('pill pristine', black_html)
+        pristine_html = page(pristine)
+        self.assertIn('pill pristine">Pristine', pristine_html)
+        self.assertNotIn('pill black-label', pristine_html)
+        for card in (none, psa):
+            html = page(card)
+            self.assertNotIn('pill pristine', html)
+            self.assertNotIn('pill black-label', html)
+
     def test_shop_search_game_filter_and_sort(self):
         self.add_card(self.alice, "Michael Jordan", "57", "sports", "125.50")
         self.add_card(self.bob, "Pikachu", "58", "pokemon", "20.00")

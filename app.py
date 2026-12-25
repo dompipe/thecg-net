@@ -3206,6 +3206,22 @@ def _shop_title(card: dict) -> str:
     return text or "Card"
 
 
+def _shop_designation(card: dict, rubric: dict, scale: str) -> str:
+    """BGS label mark for a shop card: Black Label, Pristine, or empty."""
+    tier = (rubric or {}).get("designation") or ""
+    if tier:
+        return tier
+    if str(scale or "").strip().lower() != "bgs":
+        return ""
+    told = scales.known_designation(card.get("designation"))
+    if told:
+        return told
+    subs = card.get("subgrades")
+    if isinstance(subs, dict):
+        return scales.bgs_designation(subs)
+    return ""
+
+
 def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
                member: bool = False, paid: bool = False) -> dict:
     """One shop product built from a public card (a merged listing or one side)."""
@@ -3248,8 +3264,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "rubric": rubric,
         "slab_company": card.get("slab_company") or "",
         "cert_number": card.get("cert_number") or "",
-        "designation": ((rubric.get("designation") or "") if rubric
-                        else (card.get("designation") or "")),
+        "designation": _shop_designation(card, rubric, scale),
         "price": price,
         "price_text": ("$%.2f" % price) if price is not None else "",
         "photo_url": sides[0]["photo_url"] if sides else "",
@@ -3633,10 +3648,8 @@ def shopify_card_page(owner_key, item_id):
     item["subgrades"] = card.get("subgrades") or {}
     item["grade"] = card.get("grade")
     item["scale"] = card.get("scale") or "bgs"
-    if item.get("rubric"):
-        item["designation"] = item["rubric"].get("designation") or ""
-    else:
-        item["designation"] = card.get("designation") or ""
+    item["designation"] = _shop_designation(
+        card, item.get("rubric"), card.get("scale") or "bgs")
     item["slab_company"] = card.get("slab_company") or ""
     item["cert_number"] = card.get("cert_number") or ""
     pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
