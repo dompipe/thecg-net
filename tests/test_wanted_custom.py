@@ -1,0 +1,145 @@
+"""The wanted page accepts cards with no page on the site and a minimum grade."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as web  # noqa: E402
+from grader import agreements, profiles, wanted  # noqa: E402
+
+ALICE = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+BOB = {"id": "bob-id", "email": "bob@example.com", "name": "Bob"}
+
+
+class WantedCustomTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._env = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+        for user in (ALICE, BOB):
+            profiles.save_profile(user)
+            agreements.record(user)
+        self.alice_key = profiles.key(ALICE["id"])
+        self.bob_key = profiles.key(BOB["id"])
+
+    def client_for(self, user=None):
+        client = web.app.test_client()
+        if user:
+            with client.session_transaction() as sess:
+                sess["user"] = user
+                sess["agreed"] = agreements.JOIN_VERSION
+        return client
+
+    def test_anonymous_visitors_see_the_form_but_must_sign_in_to_add(self):
+        anon = self.client_for()
+        res = anon.get("/wanted")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("Want a card that is not on the site?", html)
+        self.assertIn("does not need a card page on The Card Game", html)
+        self.assertIn('href="/login?next=/wanted"', html)
+        self.assertNotIn('action="/wanted/custom"', html)
+        res = anon.post("/wanted/custom", data={"name": "Hidden Card"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/login?next=/wanted")
+        self.assertEqual(wanted.list_for(self.alice_key), [])
+
+    def test_member_adds_an_unregistered_card_with_a_minimum_grade(self):
+        alice = self.client_for(ALICE)
+        html = alice.get("/wanted").get_data(as_text=True)
+        self.assertIn('action="/wanted/custom"', html)
+        self.assertIn("Add to wanted cards", html)
+        res = alice.post("/wanted/custom", data={
+            "name": "  Prototype Test Card  ", "year": " 2024 ",
+            "set": " Promo Set ", "number": " P-07 ", "min_grade": "9.5",
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/wanted?custom=saved")
+        rows = wanted.list_for(self.alice_key)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["name"], "Prototype Test Card")
+        self.assertEqual(row["year"], "2024")
+        self.assertEqual(row["set"], "Promo Set")
+        self.assertEqual(row["number"], "P-07")
+        self.assertEqual(row["min_grade"], 9.5)
+        self.assertEqual(row["label"], "2024 Promo Set Prototype Test Card #P-07")
+        self.assertEqual(row["image_source"], "")
+        self.assertFalse(wanted.has_image(row["id"]))
+        # The card matches a later card with the same details.
+        self.assertTrue(wanted.matches({
+            "name": "Prototype Test Card", "year": "2024",
+            "set": "Promo Set", "number": "P-07",
+        }, row))
+
+        page = alice.get("/wanted?custom=saved").get_data(as_text=True)
+        self.assertIn("Your wanted card was added to the list.", page)
+        self.assertIn("Prototype Test Card", page)
+        self.assertIn("Promo Set", page)
+        self.assertIn("Grade 9.5+: 1 want", page)
+        self.assertIn("You want this", page)
+        public = self.client_for().get("/wanted").get_data(as_text=True)
+        self.assertIn("Prototype Test Card", public)
+        self.assertIn("Grade 9.5+: 1 want", public)
+        self.assertNotIn("alice@example.com", public)
+
+    def test_name_only_card_shows_any_grade_and_updates_keep_one_wish(self):
+        alice = self.client_for(ALICE)
+        res = alice.post("/wanted/custom", data={"name": "Mystery Promo"})
+        self.assertEqual(res.status_code, 302)
+        page = self.client_for().get("/wanted").get_data(as_text=True)
+        self.assertIn("Mystery Promo", page)
+        self.assertIn("Any grade: 1 want", page)
+
+        # The same card again updates the minimum grade and does not make a duplicate.
+        res = alice.post("/wanted/custom", data={
+            "name": "Mystery Promo", "min_grade": "10",
+        })
+        self.assertEqual(res.status_code, 302)
+        rows = wanted.list_for(self.alice_key)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["min_grade"], 10.0)
+        page = self.client_for().get("/wanted").get_data(as_text=True)
+        self.assertIn("Grade 10+: 1 want", page)
+        self.assertNotIn("Any grade: 1 want", page)
+
+        # Another member adds the same card: the public list counts two people.
+        bob = self.client_for(BOB)
+        bob.post("/wanted/custom", data={"name": "Mystery Promo"})
+        rows = wanted.list_for(self.bob_key)
+        self.assertEqual(len(rows), 1)
+        page = self.client_for().get("/wanted").get_data(as_text=True)
+        self.assertIn("2 wants in all", page)
+
+    def test_bad_min_grade_and_missing_name_show_errors_without_saving(self):
+        alice = self.client_for(ALICE)
+        res = alice.post("/wanted/custom", data={
+            "name": "", "year": "2024", "min_grade": "9",
+        })
+        self.assertEqual(res.status_code, 400)
+        html = res.get_data(as_text=True)
+        self.assertIn("Enter the card name.", html)
+        self.assertIn('value="2024"', html)
+        self.assertEqual(wanted.list_for(self.alice_key), [])
+
+        for bad in ("9.3", "0", "11", "abc"):
+            res = alice.post("/wanted/custom", data={
+                "name": "Bad Grade Card", "min_grade": bad,
+            })
+            self.assertEqual(res.status_code, 400, bad)
+            html = res.get_data(as_text=True)
+            self.assertIn("The minimum grade must be a number from 1 to 10 in steps of 0.5.", html)
+            self.assertIn('value="Bad Grade Card"', html)
+            self.assertEqual(wanted.list_for(self.alice_key), [], bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

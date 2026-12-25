@@ -792,8 +792,9 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/", "/grader", "/requests", "/paypal/pass", "/paypal/trial",
-                    "/paypal/seller", "/store", "/cgstore", "/shopify", "/forms")
+LOGIN_NEXT_PATHS = ("/", "/grader", "/requests", "/wanted", "/paypal/pass",
+                    "/paypal/trial", "/paypal/seller", "/store", "/cgstore",
+                    "/shopify", "/forms")
 
 
 def _login_next(value) -> str:
@@ -2196,17 +2197,55 @@ def wanted_image_file(want_id):
     return send_from_directory(str(target.parent), target.name, max_age=3600)
 
 
-@app.get("/wanted")
-def wanted_page():
-    """Public, searchable list of cards members want, so sellers can list them."""
-    user = _page_user()
-    query = " ".join(str(request.args.get("q") or "").split())[:80]
+def _wanted_form_default() -> dict:
+    return {"name": "", "year": "", "set": "", "number": "", "min_grade": ""}
+
+
+def _wanted_render(user, query="", custom_error="", custom_form=None,
+                   custom_saved=False, status=200):
+    """Render the public wanted list with the add-a-card form for members."""
     rows = wanted.summary(query)
     my_ids = wanted.ids_for(profiles.key(user["id"])) if user else set()
     for row in rows:
         row["mine"] = str(row.get("id") or "") in my_ids
     return render_template("wanted.html", user=user, build=BUILD,
-                           query=query, rows=rows)
+                           query=query, rows=rows, custom_error=custom_error,
+                           custom_form=custom_form or _wanted_form_default(),
+                           custom_saved=custom_saved), status
+
+
+@app.get("/wanted")
+def wanted_page():
+    """Public, searchable list of cards members want, so sellers can list them."""
+    user = _page_user()
+    query = " ".join(str(request.args.get("q") or "").split())[:80]
+    return _wanted_render(user, query=query,
+                          custom_saved=str(request.args.get("custom") or "") == "saved")
+
+
+@app.post("/wanted/custom")
+def wanted_custom_add():
+    """Add a wanted card by hand, even when the card has no page on this site."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/wanted")
+    form = {
+        "name": " ".join(str(request.form.get("name") or "").split())[:100],
+        "year": " ".join(str(request.form.get("year") or "").split())[:20],
+        "set": " ".join(str(request.form.get("set") or "").split())[:80],
+        "number": " ".join(str(request.form.get("number") or "").split())[:30],
+        "min_grade": str(request.form.get("min_grade") or "").strip()[:10],
+    }
+    if not form["name"]:
+        return _wanted_render(user, custom_error="name", custom_form=form, status=400)
+    min_grade = wanted.clean_min_grade(form["min_grade"])
+    if form["min_grade"] and min_grade is None:
+        return _wanted_render(user, custom_error="grade", custom_form=form, status=400)
+    card = {"name": form["name"], "year": form["year"], "set": form["set"],
+            "number": form["number"]}
+    added, _row = wanted.add(profiles.key(user["id"]), card, min_grade=min_grade)
+    _count_event("card_wanted" if added else "card_wanted_updated", user)
+    return redirect("/wanted?custom=saved")
 
 
 def _card_title(card: dict) -> str:

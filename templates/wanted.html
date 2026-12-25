@@ -16,19 +16,63 @@
   <div class="page-hero">
     <span class="hero-eyebrow">Wanted cards</span>
     <h1>Cards people want</h1>
-    <p>Members mark cards they want from any card page with <b>I want this card</b>.
-       Each wanted card gets a copy of the Sports Card Pro card picture. The member checks
-       the picture before adding the card, and can set an optional minimum grade.
-       Every grade people look for is listed with its own count. When a member buys a
-       matching card, their wish is removed from the list.
-       When a matching card goes up for sale, every member who wants it gets a phone push
-       with the picture of the card that was listed. Sellers can search this list to see
-       what cards to get out for sale next. The list shows card details only, not member names.</p>
+    <p>Members mark cards they want from any card page with <b>I want this card</b>,
+       or add a card below by hand when it has no page on the site yet.
+       A wanted card can have an optional minimum grade. Every grade people look for is
+       listed with its own count. When a member buys a matching card, their wish is
+       removed from the list. When a matching card goes up for sale, every member who
+       wants it gets a phone push with the picture of the card that was listed.
+       Sellers can search this list to see what cards to get out for sale next. The list
+       shows card details only, not member names.</p>
     <div class="hero-actions">
       <a class="btn subtle btn-sm" href="/alerts">Your phone alerts</a>
       <a class="btn subtle btn-sm" href="/trade">Browse cards for sale</a>
     </div>
   </div>
+
+  <section class="panel" id="add-wanted">
+    <div class="panel-head">
+      <h2>Want a card that is not on the site?</h2>
+    </div>
+    <p>Add any card by its name. The card does not need a card page on The Card Game
+       or a Sports Card Pro picture. Add the year, set and card number if you know them,
+       so sellers can match the right card. You can also set a minimum grade.</p>
+    {% if custom_saved %}
+    <p class="tag green" role="status">Your wanted card was added to the list.</p>
+    {% endif %}
+    {% if custom_error == "name" %}
+    <p class="form-error" role="alert">Enter the card name.</p>
+    {% elif custom_error == "grade" %}
+    <p class="form-error" role="alert">The minimum grade must be a number from 1 to 10 in steps of 0.5. Leave it empty for any grade.</p>
+    {% endif %}
+    {% if user %}
+    <form class="wanted-custom-form" method="post" action="/wanted/custom">
+      <label>Card name (required)
+        <input name="name" maxlength="100" required value="{{ custom_form.name }}">
+      </label>
+      <label>Year (optional)
+        <input name="year" maxlength="20" value="{{ custom_form.year }}" placeholder="1986-87">
+      </label>
+      <label>Set (optional)
+        <input name="set" maxlength="80" value="{{ custom_form['set'] }}" placeholder="Fleer">
+      </label>
+      <label>Card number (optional)
+        <input name="number" maxlength="30" value="{{ custom_form.number }}" placeholder="57">
+      </label>
+      <label>Minimum grade (optional)
+        <input name="min_grade" type="number" min="1" max="10" step="0.5"
+               inputmode="decimal" value="{{ custom_form.min_grade }}" placeholder="9.5">
+      </label>
+      <div class="wanted-custom-actions">
+        <button class="btn primary btn-sm" type="submit">Add to wanted cards</button>
+      </div>
+      <p class="tiny">Leave the minimum grade empty for any grade. A card listed below
+        this grade will not alert you. The grade is the number on the card's grading label.</p>
+    </form>
+    {% else %}
+    <p><a class="btn primary btn-sm" href="/login?next=/wanted">Sign in to add a wanted card</a></p>
+    {% endif %}
+  </section>
 
   <section class="panel">
     <form class="wanted-search" method="get" action="/wanted" role="search">
