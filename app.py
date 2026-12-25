@@ -55,6 +55,7 @@ REQUIRED_MODULES = (
     "borders",
     "browse",
     "calibration",
+    "card_prices",
     "chat",
     "cleanup",
     "defects",
@@ -110,7 +111,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, assistant, browse, chat, feedback, games, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, feedback, games, googleauth,
                     idcheck, imaging, linking, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
@@ -3265,6 +3266,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "slab_company": card.get("slab_company") or "",
         "cert_number": card.get("cert_number") or "",
         "designation": _shop_designation(card, rubric, scale),
+        "market": card_prices.for_card(card),
         "price": price,
         "price_text": ("$%.2f" % price) if price is not None else "",
         "photo_url": sides[0]["photo_url"] if sides else "",
