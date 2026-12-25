@@ -1,0 +1,73 @@
+{% if not hide_help_drawer %}
+{% set drawer_user = user if user is defined else none %}
+<button type="button" class="help-drawer-tab" id="help-drawer-open" aria-controls="help-drawer" aria-expanded="false" title="Open help">Help</button>
+<div class="help-drawer-backdrop" id="help-drawer-backdrop" hidden></div>
+<aside class="assistant-drawer assistant-root" id="help-drawer" aria-hidden="true" aria-label="Site help">
+  <div class="assistant-drawer-head">
+    <div>
+      <span class="hero-eyebrow">Site guide</span>
+      <h2>Help</h2>
+    </div>
+    <button class="assistant-drawer-x" type="button" id="help-drawer-x" aria-label="Close help drawer">×</button>
+  </div>
+  <div class="assistant-drawer-body">
+    <div class="assistant-log" aria-live="polite">
+      <div class="assistant-msg assistant-msg-bot">
+        <p>Hi! Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or site counts.</p>
+      </div>
+    </div>
+    <div class="assistant-examples-inline">
+      <div class="assistant-examples">
+        <button type="button" class="assistant-example" data-question="How do I grade a card?">How do I grade a card?</button>
+        <button type="button" class="assistant-example" data-question="Where do I buy cards?">Where do I buy cards?</button>
+        <button type="button" class="assistant-example" data-question="How do I make an offer on a card?">How do I make an offer on a card?</button>
+        <button type="button" class="assistant-example" data-question="How much is the month pass and the trial?">How much is the month pass and the trial?</button>
+      </div>
+    </div>
+    <div class="assistant-suggestions" aria-live="polite"></div>
+    <form class="assistant-form">
+      <label class="sr-only" for="help-drawer-input">Your question</label>
+      <textarea class="assistant-input" id="help-drawer-input" rows="2" maxlength="600" placeholder="e.g. How do I make an offer on a card?" required></textarea>
+      <div class="assistant-form-row">
+        <button class="btn primary assistant-send" type="submit">Ask</button>
+        <button class="btn subtle assistant-reset" type="button">Start over</button>
+        <button class="btn subtle assistant-close" type="button">Close chat</button>
+        <span class="tiny assistant-status" role="status"></span>
+      </div>
+    </form>
+    <p class="tiny">I only remember the last topic while this page is open.</p>
+    <section class="assistant-feedback" hidden aria-live="polite">
+      <h2>Chat closed. Was this helpful?</h2>
+      {% if drawer_user %}
+      <form class="assistant-feedback-form" method="post" action="/feedback">
+        <fieldset>
+          <legend>1. Stars</legend>
+          {% for star in [5, 4, 3, 2, 1] %}
+          <label><input type="radio" name="stars" value="{{ star }}" required> {{ star }} ★</label>
+          {% endfor %}
+        </fieldset>
+        <label for="help-drawer-feedback-note"><b>2. Note</b></label>
+        <textarea id="help-drawer-feedback-note" name="note" rows="3" maxlength="1000" required placeholder="What was good or bad?"></textarea>
+        <fieldset>
+          <legend>3. Positive or Negative</legend>
+          <p class="tiny">Did the stars and note get your feelings correctly?</p>
+          <label><input type="radio" name="feeling" value="positive" required> <b>Positive</b> — the stars and note get my feelings correctly.</label>
+          <label><input type="radio" name="feeling" value="negative"> <b>Negative</b> — the stars and note do not get my feelings correctly.</label>
+        </fieldset>
+        <div class="assistant-form-row">
+          <button class="btn primary" type="submit">Send feedback</button>
+          <button class="btn subtle assistant-reopen" type="button">Open chat again</button>
+        </div>
+      </form>
+      {% else %}
+      <p>Feedback needs a signed-in account.</p>
+      <p class="assistant-form-row">
+        <a class="btn primary" href="/login?next=/feedback">Sign in and give feedback</a>
+        <button class="btn subtle assistant-reopen" type="button">Open chat again</button>
+      </p>
+      {% endif %}
+    </section>
+  </div>
+</aside>
+<script src="{{ url_for('static', filename='assistant.js') }}?v={{ build }}" defer></script>
+{% endif %}

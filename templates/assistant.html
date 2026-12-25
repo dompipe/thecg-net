@@ -24,24 +24,24 @@
     </div>
   </div>
 
-  <section class="panel assistant-panel">
+  <section class="panel assistant-panel assistant-root">
     <div class="assistant-log" id="assistant-log" aria-live="polite">
       <div class="assistant-msg assistant-msg-bot">
         <p>Hi! Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or site counts.</p>
       </div>
     </div>
-    <form class="assistant-form" id="assistant-form">
+    <form class="assistant-form">
       <label class="sr-only" for="assistant-input">Your question</label>
-      <textarea id="assistant-input" rows="2" maxlength="600" placeholder="e.g. How do I make an offer on a card?" required></textarea>
+      <textarea class="assistant-input" id="assistant-input" rows="2" maxlength="600" placeholder="e.g. How do I make an offer on a card?" required></textarea>
       <div class="assistant-form-row">
-        <button class="btn primary" type="submit" id="assistant-send">Ask</button>
-        <button class="btn subtle" type="button" id="assistant-reset">Start over</button>
-        <button class="btn subtle" type="button" id="assistant-close">Close chat</button>
-        <span class="tiny" id="assistant-status" role="status"></span>
+        <button class="btn primary assistant-send" type="submit">Ask</button>
+        <button class="btn subtle assistant-reset" type="button">Start over</button>
+        <button class="btn subtle assistant-close" type="button">Close chat</button>
+        <span class="tiny assistant-status" role="status"></span>
       </div>
     </form>
     <p class="tiny">I only remember the last topic while this page is open.</p>
-    <section class="assistant-feedback" id="assistant-feedback" hidden aria-live="polite">
+    <section class="assistant-feedback" hidden aria-live="polite">
       <h2>Chat closed. Was this helpful?</h2>
       {% if user %}
       <form class="assistant-feedback-form" method="post" action="/feedback">
@@ -61,14 +61,14 @@
         </fieldset>
         <div class="assistant-form-row">
           <button class="btn primary" type="submit">Send feedback</button>
-          <button class="btn subtle" type="button" id="assistant-reopen">Open chat again</button>
+          <button class="btn subtle assistant-reopen" type="button">Open chat again</button>
         </div>
       </form>
       {% else %}
       <p>Feedback needs a signed-in account.</p>
       <p class="assistant-form-row">
         <a class="btn primary" href="/login?next=/feedback">Sign in and give feedback</a>
-        <button class="btn subtle" type="button" id="assistant-reopen">Open chat again</button>
+        <button class="btn subtle assistant-reopen" type="button">Open chat again</button>
       </p>
       {% endif %}
     </section>
@@ -81,9 +81,10 @@
       <button type="button" class="assistant-example" data-question="{{ q }}">{{ q }}</button>
       {% endfor %}
     </div>
-    <div class="assistant-suggestions" id="assistant-suggestions" aria-live="polite"></div>
+    <div class="assistant-suggestions" aria-live="polite"></div>
   </section>
 </main>
+{% set hide_help_drawer = true %}
 {% include "_footer.html" %}
 <script>window.ASSISTANT_EXAMPLES = {{ examples|tojson }};</script>
 <script src="{{ url_for('static', filename='assistant.js') }}?v={{ build }}"></script>

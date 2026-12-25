@@ -252,6 +252,37 @@ class AssistantTest(unittest.TestCase):
         self.assertNotEqual(payload["route"], "/id-checks")
         self.assertNotIn("/id-checks", payload["reply"])
 
+    def test_help_drawer_renders_on_site_pages(self):
+        for path in ("/", "/guide", "/search"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200, path)
+            html = res.get_data(as_text=True)
+            for text in ('id="help-drawer"', 'id="help-drawer-open"',
+                         'id="help-drawer-x"', 'id="help-drawer-backdrop"',
+                         'class="assistant-drawer assistant-root"', "assistant.js",
+                         "data-help-open", "Ask me about grading",
+                         "assistant-form", "assistant-log"):
+                self.assertIn(text, html, path)
+            self.assertNotIn("site-guide.json", html)
+
+        # The /assistant page keeps the full page and does not duplicate the drawer.
+        page = self.client.get("/assistant")
+        self.assertEqual(page.status_code, 200)
+        page_html = page.get_data(as_text=True)
+        self.assertIn('class="panel assistant-panel assistant-root"', page_html)
+        self.assertNotIn('id="help-drawer"', page_html)
+
+        # Signed-in users get the feedback form in the drawer too.
+        with unittest.mock.patch.object(web, "_page_user", return_value={
+                "id": "u1", "name": "Test", "email": "test@example.com"}):
+            signed = self.client.get("/guide")
+            self.assertEqual(signed.status_code, 200)
+            signed_html = signed.get_data(as_text=True)
+            self.assertIn('action="/feedback"', signed_html)
+            self.assertIn('name="stars"', signed_html)
+            self.assertIn("Send feedback", signed_html)
+            self.assertNotIn("Feedback needs a signed-in account", signed_html)
+
     def test_why_questions_return_channel_and_link_reasons(self):
         res = self.client.post("/api/assistant", json={"message": "Why do I need to verify my ID?"})
         self.assertEqual(res.status_code, 200)
