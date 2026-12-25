@@ -5,6 +5,69 @@
   function $(sel) { return document.querySelector(sel); }
   function $all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 
+  // Saved card photos show only the card inside its outer border. The photo
+  // file stays whole: the view is cut to the four saved outline points in
+  // photo pixels. object-view-box makes the view tight to the card; without
+  // it, clip-path alone hides the background around the card.
+  function clipCardPhoto(img) {
+    const raw = img.getAttribute("data-crop-quad");
+    if (!raw) return;
+    let quad;
+    try { quad = JSON.parse(raw); } catch (_) { return; }
+    if (!Array.isArray(quad) || quad.length !== 4) return;
+    const width = Number(img.naturalWidth);
+    const height = Number(img.naturalHeight);
+    if (!width || !height) return;
+    const points = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const point = quad[i];
+      if (!Array.isArray(point) || point.length < 2) return;
+      const x = Math.max(0, Math.min(width, Number(point[0])));
+      const y = Math.max(0, Math.min(height, Number(point[1])));
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      points.push([x, y]);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    if (x1 - x0 < 2 || y1 - y0 < 2) return;
+    const polygonFor = function (baseX, baseY, baseW, baseH) {
+      return "polygon(" + points.map(function (p) {
+        const x = Math.max(0, Math.min(100, ((p[0] - baseX) / baseW) * 100));
+        const y = Math.max(0, Math.min(100, ((p[1] - baseY) / baseH) * 100));
+        return x.toFixed(3) + "% " + y.toFixed(3) + "%";
+      }).join(", ") + ")";
+    };
+    let polygon;
+    if (window.CSS && CSS.supports && CSS.supports("object-view-box", "inset(0px)")) {
+      const aspect = (x1 - x0) / (y1 - y0);
+      const inset = [y0 / height * 100, (width - x1) / width * 100,
+                     (height - y1) / height * 100, x0 / width * 100];
+      img.style.objectViewBox = "inset(" + inset.map(function (value) {
+        return value.toFixed(4) + "%";
+      }).join(" ") + ")";
+      img.style.aspectRatio = aspect.toFixed(4);
+      img.style.setProperty("--card-crop-aspect", aspect.toFixed(4));
+      img.classList.add("card-photo-crop");
+      polygon = polygonFor(x0, y0, x1 - x0, y1 - y0);
+    } else {
+      polygon = polygonFor(0, 0, width, height);
+    }
+    img.style.clipPath = polygon;
+    img.style.webkitClipPath = polygon;
+  }
+
+  function setupCardPhotoCrop() {
+    $all("img[data-crop-quad]").forEach(function (img) {
+      if (img.dataset.cropBound) return;
+      img.dataset.cropBound = "1";
+      const run = function () { clipCardPhoto(img); };
+      if (img.complete && img.naturalWidth) run();
+      img.addEventListener("load", run);
+    });
+  }
+  setupCardPhotoCrop();
+
   function toast(text, kind) {
     const el = $("#toast");
     if (!el) { if (text) console.log(text); return; }
@@ -710,7 +773,17 @@
       if (!items.length) return;
       index = (next + items.length) % items.length;
       const item = items[index];
+      img.style.clipPath = "";
+      img.style.webkitClipPath = "";
+      img.style.objectViewBox = "";
+      img.style.aspectRatio = "";
+      img.style.removeProperty("--card-crop-aspect");
+      img.classList.remove("card-photo-crop");
+      if (item.quad) img.setAttribute("data-crop-quad", item.quad);
+      else img.removeAttribute("data-crop-quad");
+      img.onload = function () { clipCardPhoto(img); };
       img.src = item.url;
+      if (img.complete && img.naturalWidth) clipCardPhoto(img);
       img.alt = item.side + " side picture";
       caption.textContent = item.side.charAt(0).toUpperCase() + item.side.slice(1) + " side" +
         (items.length > 1 ? " \u00b7 " + (index + 1) + " of " + items.length : "");
@@ -724,7 +797,8 @@
         return group === document || group.contains(el);
       });
       const list = buttons.map(function (el) {
-        return { url: el.dataset.cardPhoto || "", side: el.dataset.side || "front", el: el };
+        return { url: el.dataset.cardPhoto || "", side: el.dataset.side || "front",
+                 quad: el.dataset.cropQuad || "", el: el };
       }).filter(function (row) { return row.url; });
       if (!list.length) return;
       items = list;

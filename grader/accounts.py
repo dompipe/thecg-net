@@ -57,7 +57,7 @@ _BREAKDOWN_SURFACE_NUM = ("grade", "severity", "count", "specks", "area_pct")
 _FLAW_NUM = ("grade", "damage_pct", "severity", "length", "thickness", "area")
 _CARRIED_FIELDS = (
     "price", "slab_company", "cert_number", "flaws", "guide", "sold",
-    "photo_permission",
+    "photo_permission", "photo_quad",
 )
 CARD_INFO_FIELDS = ("name", "year", "maker", "set", "number")
 
@@ -440,6 +440,24 @@ def _clean_frame(raw):
     return rows or None
 
 
+def _clean_photo_quad(raw):
+    """Four outline points in photo pixels, for a cropped view of the card photo."""
+    if not isinstance(raw, (list, tuple)) or len(raw) != 4:
+        return None
+    points = []
+    for point in raw:
+        if not isinstance(point, (list, tuple)) or len(point) != 2:
+            return None
+        x = _guide_num(point[0], -100000.0, 100000.0)
+        y = _guide_num(point[1], -100000.0, 100000.0)
+        if x is None or y is None:
+            return None
+        points.append([x, y])
+    area = abs(sum(points[i][0] * points[(i + 1) % 4][1]
+                   - points[(i + 1) % 4][0] * points[i][1] for i in range(4))) * 0.5
+    return points if area >= 1.0 else None
+
+
 def _clean_guide(raw) -> dict | None:
     """The guide (outline request and centering frame) reused to regrade a card."""
     if not isinstance(raw, dict):
@@ -477,6 +495,7 @@ def _card_base(payload: dict, side: str) -> dict:
         "cert_number": _clean_cert(payload.get("cert_number")),
         "flaws": _clean_flaws(payload.get("flaws")),
         "guide": _clean_guide(payload.get("guide")),
+        "photo_quad": _clean_photo_quad(payload.get("photo_quad")),
         "sold": payload.get("sold") if isinstance(payload.get("sold"), dict) else None,
         "breakdown": _clean_breakdown(payload.get("breakdown")),
         "added": time.strftime(STAMP_FORMAT),

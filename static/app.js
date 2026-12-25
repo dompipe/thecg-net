@@ -5534,9 +5534,14 @@
     const flaws = collectFlaws(res, sideData);
     const guide = collectGuide(side);
     const designation = shownDesignation(hero, grades);
+    // The card outline on this photo, in photo pixels. A list page clips the
+    // photo view to it without changing the kept photo.
+    const photoQuad = res && Array.isArray(res.edge_quad) && res.edge_quad.length === 4
+      ? res.edge_quad
+      : (res && Array.isArray(res.quad) && res.quad.length === 4 ? res.quad : null);
     return {
       card: { ...panelCard(), game: state.game, side, photo, breakdown, flaws, guide, designation,
-              group: state.group },
+              photo_quad: photoQuad, group: state.group },
       side,
       scale: state.scale,
       grade: hero ? hero.grade : null,

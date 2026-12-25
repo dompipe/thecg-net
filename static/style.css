@@ -2859,6 +2859,14 @@ body.photo-viewer-open { overflow: hidden; }
 .flaw-fisheye { border-color: #2dd4bf; }
 .flaw-fisheye b { background: #2dd4bf; }
 
+/* Saved card photos show only the card inside its outline; the kept photo is
+   not cropped. trade.js cuts the view and sizes it tight to the card. */
+.graded-slab img.card-photo-crop { width: auto; height: auto; }
+.breakdown-pic img.card-photo-crop { max-width: min(100%, calc(70vh * var(--card-crop-aspect, 0.714))); height: auto; }
+.trade-side img.card-photo-crop { width: 100%; height: auto; }
+.flaw-wrap-sm img.card-photo-crop { width: 100%; height: auto; }
+.pv-figure img.card-photo-crop { width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 100px); }
+
 /* ---- One card under complete scrutiny ---- */
 .card-detail-main { max-width: 1080px; }
 .detail-head h1 { margin-bottom: 4px; }

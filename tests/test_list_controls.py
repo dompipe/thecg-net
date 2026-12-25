@@ -102,6 +102,35 @@ class ListControlsTest(unittest.TestCase):
                       "list-select-all", "method: \"DELETE\"", "reloadAfterFee"):
             self.assertIn(token, js)
 
+    def test_list_photo_view_uses_saved_outline_without_cropping_the_file(self):
+        raw = small_png((200, 30, 30))
+        photo = pictures.save(self.alice["id"], raw, "front")
+        quad = [[1.5, 2.0], [11.5, 2.0], [11.0, 15.5], [1.0, 15.0]]
+        payload = {
+            "game": "pokemon", "set": "Base Set", "number": "4", "name": "Charizard",
+            "year": "1999", "scale": "bgs", "grade": 9.5, "side": "front",
+            "subgrades": {"centering": 9.5, "corners": 9.5, "edges": 9.5, "surface": 9.5},
+            "photo": photo.name, "flaws": [], "breakdown": {},
+            "guide": {"frame": {"left": 10, "right": 20, "top": 30, "bottom": 40}},
+            "photo_quad": quad,
+        }
+        accounts.add(self.alice["id"], payload, side="front")
+        stored = next(row for row in accounts.read(self.alice["id"]) if row.get("photo"))
+        self.assertEqual(stored["photo_quad"], quad)
+        html = self.client_for(self.alice).get("/list").get_data(as_text=True)
+        self.assertIn("data-crop-quad='[[1.5, 2.0], [11.5, 2.0], [11.0, 15.5], [1.0, 15.0]]'", html)
+        # An older card with no saved outline falls back to its guide outline.
+        guide_quad = [[2.0, 2.0], [10.0, 2.0], [10.0, 14.0], [2.0, 14.0]]
+        old_photo = pictures.save(self.alice["id"], small_png((20, 200, 30)), "back")
+        accounts.add(self.alice["id"], dict(payload, side="back", photo=old_photo.name,
+                                             guide={"quad": guide_quad}, photo_quad=None), side="back")
+        html = self.client_for(self.alice).get("/list").get_data(as_text=True)
+        self.assertIn("data-crop-quad='[[2.0, 2.0], [10.0, 2.0], [10.0, 14.0], [2.0, 14.0]]'", html)
+        # The kept photo is not cropped or changed.
+        self.assertEqual(pictures.read(self.alice["id"], photo.name), raw)
+        self.assertEqual(pictures.read(self.alice["id"], old_photo.name),
+                         small_png((20, 200, 30)))
+
     def test_single_side_card_cannot_be_listed_and_says_why(self):
         front = self.add_card(self.alice, photo="", price="600.00")
         alice = self.client_for(self.alice)

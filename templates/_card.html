@@ -8,7 +8,8 @@
 {% set side_names = [] %}{% for side_name in ('front', 'back') %}{% if side_cards.get(side_name) %}{% set _ = side_names.append(side_name) %}{% endif %}{% endfor %}
 {% set has_side_photo = side_cards.values()|selectattr('photo')|list|length > 0 %}
 {% set photo_side_ids = [] %}{% for side_name in ('front', 'back') %}{% set _sc = side_cards.get(side_name) %}{% if _sc and _sc.photo %}{% set _ = photo_side_ids.append(_sc.id) %}{% endif %}{% endfor %}
-{% set pic_sides = [] %}{% for side_name in ('front', 'back') %}{% set _sc = side_cards.get(side_name) %}{% if _sc and _sc.photo_url %}{% set _ = pic_sides.append([side_name, _sc.photo_url]) %}{% endif %}{% endfor %}{% if not pic_sides and photo_url %}{% set _ = pic_sides.append([card.side or 'front', photo_url]) %}{% endif %}
+{% set card_quad = card.photo_quad or ((card.guide or {}).get('quad')) %}
+{% set pic_sides = [] %}{% for side_name in ('front', 'back') %}{% set _sc = side_cards.get(side_name) %}{% if _sc and _sc.photo_url %}{% set _ = pic_sides.append([side_name, _sc.photo_url, _sc.photo_quad or ((_sc.guide or {}).get('quad'))]) %}{% endif %}{% endfor %}{% if not pic_sides and photo_url %}{% set _ = pic_sides.append([card.side or 'front', photo_url, card_quad]) %}{% endif %}
 {% set search_text = [card.name, card.set, card.number, card.year, card.game, card.maker, card.release, card.slab_company, card.cert_number]|select|join(' ')|lower %}
 <li class="ebay-card trade-card view-{{ view }}" data-id="{{ card.id }}" data-owner="{{ owner_key }}" data-search="{{ search_text|e }}"{% if page_hidden %} hidden{% endif %}>
   <div class="trade-card-head">
@@ -57,7 +58,8 @@
       <div class="trade-side merged-side-{{ side_name }}">
         <b>{{ side_name|capitalize }}</b>
         {% if side_card.photo_url %}
-          <img src="{{ side_card.photo_url }}" alt="{{ side_name|capitalize }} side photo" loading="lazy">
+          {% set side_quad = side_card.photo_quad or ((side_card.guide or {}).get('quad')) %}
+          <img src="{{ side_card.photo_url }}" alt="{{ side_name|capitalize }} side photo" loading="lazy"{% if side_quad %} data-crop-quad='{{ side_quad|tojson }}'{% endif %}>
         {% else %}
           <span class="tiny">No saved photo for this side.</span>
         {% endif %}
@@ -219,8 +221,8 @@
       <h4>Card pictures</h4>
       <div class="breakdown-pics">
         {% for pic in pic_sides %}
-        <button class="breakdown-pic" type="button" data-card-photo="{{ pic[1]|e }}" data-side="{{ pic[0] }}" aria-label="Open the full page {{ pic[0] }} picture">
-          <img src="{{ pic[1] }}" alt="{{ card.name or 'The card' }} {{ pic[0] }} side picture" loading="lazy">
+        <button class="breakdown-pic" type="button" data-card-photo="{{ pic[1]|e }}" data-side="{{ pic[0] }}"{% if pic[2] %} data-crop-quad='{{ pic[2]|tojson }}'{% endif %} aria-label="Open the full page {{ pic[0] }} picture">
+          <img src="{{ pic[1] }}" alt="{{ card.name or 'The card' }} {{ pic[0] }} side picture" loading="lazy"{% if pic[2] %} data-crop-quad='{{ pic[2]|tojson }}'{% endif %}>
           <span class="tiny">{{ pic[0]|capitalize }} side</span>
         </button>
         {% endfor %}
@@ -235,7 +237,7 @@
         <p class="tiny">Flaw outlines are off for graded slabs ({{ card.slab_company }} #{{ card.cert_number }}).</p>
       {% elif photo_url %}
         <div class="flaw-wrap-sm">
-          <img src="{{ photo_url }}" alt="Card photo with flaw outlines" loading="lazy">
+          <img src="{{ photo_url }}" alt="Card photo with flaw outlines" loading="lazy"{% if card_quad %} data-crop-quad='{{ card_quad|tojson }}'{% endif %}>
           {% if card.flaws %}
           {% for flaw in card.flaws %}
             {% set fb = flaw.box %}
@@ -266,7 +268,7 @@
   <div class="graded-preview" id="graded-{{ _uid }}" hidden>
     <div class="graded-slab{% if not photo_url %} no-photo{% endif %}">
       {% if photo_url %}
-        <img src="{{ photo_url }}" alt="Saved card photo" loading="lazy">
+        <img src="{{ photo_url }}" alt="Saved card photo" loading="lazy"{% if card_quad %} data-crop-quad='{{ card_quad|tojson }}'{% endif %}>
       {% else %}
         <div class="graded-no-photo">No saved photo for this card yet.</div>
       {% endif %}
