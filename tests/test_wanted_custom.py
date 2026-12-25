@@ -65,12 +65,13 @@ class WantedCustomTest(unittest.TestCase):
         html = alice.get("/wanted").get_data(as_text=True)
         self.assertIn('action="/wanted/custom"', html)
         self.assertIn("Add to wanted cards", html)
-        ref = {"product_id": "999001", "product": "Prototype Test Card",
-               "set": "2024 Promo Set", "image": "https://images.sportscardspro.com/p-999001.jpg",
-               "url": "https://www.sportscardspro.com/game/x/prototype-test-card-999001",
-               "note": ""}
-        with unittest.mock.patch.object(web.card_prices, "wanted_reference",
-                                        return_value=ref) as ref_lookup, \
+        guide = {"product_id": "999001", "product": "Prototype Test Card",
+                 "set": "2024 Promo Set", "image": "https://images.sportscardspro.com/p-999001.jpg",
+                 "url": "https://www.sportscardspro.com/game/x/prototype-test-card-999001",
+                 "prices": {"Ungraded": 12.5, "Grade 9": 45.0, "Grade 9.5": 100.0},
+                 "raw": 12.5, "updated": "2026-12-25T00:00:00Z", "note": ""}
+        with unittest.mock.patch.object(web.card_prices, "wanted_price_guide",
+                                        return_value=guide) as guide_lookup, \
                 unittest.mock.patch.object(web.card_prices, "wanted_image",
                                            return_value=small_png()) as image_lookup:
             res = alice.post("/wanted/custom", data={
@@ -79,11 +80,11 @@ class WantedCustomTest(unittest.TestCase):
             })
         self.assertEqual(res.status_code, 302)
         self.assertEqual(res.headers["Location"], "/wanted?custom=saved")
-        self.assertEqual(ref_lookup.call_args[0][0], {
+        self.assertEqual(guide_lookup.call_args[0][0], {
             "name": "Prototype Test Card", "year": "2024",
             "set": "Promo Set", "number": "P-07",
         })
-        self.assertEqual(image_lookup.call_args[0][0], ref["image"])
+        self.assertEqual(image_lookup.call_args[0][0], guide["image"])
         rows = wanted.list_for(self.alice_key)
         self.assertEqual(len(rows), 1)
         row = rows[0]
@@ -95,8 +96,10 @@ class WantedCustomTest(unittest.TestCase):
         self.assertEqual(row["label"], "2024 Promo Set Prototype Test Card #P-07")
         self.assertEqual(row["image_source"], "sportscardspro")
         self.assertEqual(row["scp_product"], "Prototype Test Card")
-        self.assertEqual(row["scp_url"], ref["url"])
+        self.assertEqual(row["scp_url"], guide["url"])
         self.assertTrue(wanted.has_image(row["id"]))
+        self.assertEqual(row["price_guide"]["prices"]["Ungraded"], 12.5)
+        self.assertEqual(row["price_guide"]["prices"]["Grade 9.5"], 100.0)
         # The card matches a later card with the same details.
         self.assertTrue(wanted.matches({
             "name": "Prototype Test Card", "year": "2024",
@@ -109,6 +112,8 @@ class WantedCustomTest(unittest.TestCase):
         self.assertIn("Prototype Test Card", page)
         self.assertIn("Promo Set", page)
         self.assertIn("Grade 9.5+: 1 want", page)
+        self.assertIn("Raw: $12.50", page)
+        self.assertIn("Grade 9.5+: $100.00", page)
         self.assertIn("You want this", page)
         self.assertIn('src="/wanted/image/%s.jpg"' % row["id"], page)
         public = self.client_for().get("/wanted").get_data(as_text=True)
@@ -148,12 +153,46 @@ class WantedCustomTest(unittest.TestCase):
         page = self.client_for().get("/wanted").get_data(as_text=True)
         self.assertIn("2 wants in all", page)
 
+    def test_wanted_list_shows_raw_and_graded_price_for_each_minimum(self):
+        card_a = {"name": "Price Test Card", "number": "77", "year": "1990",
+                  "set": "Base Set"}
+        card_b = {"name": "Nine Price Card", "number": "8", "year": "1991",
+                  "set": "Base Set"}
+        guide_a = {"url": "https://www.sportscardspro.com/game/77",
+                   "product": "Price Test Card", "updated": "2026-12-25T00:00:00Z",
+                   "note": "",
+                   "prices": {"Ungraded": 31.0, "Grade 9.5": 120.0,
+                              "BGS 10": 500.0}}
+        guide_b = {"url": "https://www.sportscardspro.com/game/8",
+                   "product": "Nine Price Card", "updated": "2026-12-25T00:00:00Z",
+                   "note": "", "prices": {"Ungraded": 5.0, "Grade 9": 22.5}}
+        wanted.add(self.alice_key, card_a, min_grade=9.5, price_guide=guide_a)
+        wanted.add(self.bob_key, card_a, min_grade=10, price_guide=guide_a)
+        wanted.add(self.alice_key, card_b, min_grade=9, price_guide=guide_b)
+        page = self.client_for().get("/wanted").get_data(as_text=True)
+        self.assertIn("Raw: $31.00", page)
+        self.assertIn("Grade 9.5+: $120.00", page)
+        self.assertIn("Grade 10+: $500.00", page)
+        self.assertIn("Raw: $5.00", page)
+        self.assertIn("Grade 9+: $22.50", page)
+        self.assertNotIn("alice@example.com", page)
+        self.assertNotIn("No Sports Card Pro prices saved", page)
+
+        # Updating only the minimum grade keeps the saved price guide.
+        wanted.add(self.alice_key, card_a, min_grade=10)
+        rows = [row for row in wanted.list_for(self.alice_key)
+                if row.get("name") == "Price Test Card"]
+        self.assertEqual(rows[0]["min_grade"], 10.0)
+        self.assertEqual(rows[0]["price_guide"]["prices"]["Ungraded"], 31.0)
+
     def test_no_sports_card_pro_match_still_adds_the_card_without_a_picture(self):
         alice = self.client_for(ALICE)
-        ref = {"product_id": "", "product": "", "set": "", "image": "",
-               "url": "", "note": "No matching card was found on Sports Card Pro."}
-        with unittest.mock.patch.object(web.card_prices, "wanted_reference",
-                                        return_value=ref), \
+        guide = {"product_id": "", "product": "", "set": "", "image": "",
+                 "url": "", "prices": {}, "raw": None,
+                 "updated": "2026-12-25T00:00:00Z",
+                 "note": "No matching card was found on Sports Card Pro."}
+        with unittest.mock.patch.object(web.card_prices, "wanted_price_guide",
+                                        return_value=guide), \
                 unittest.mock.patch.object(web.card_prices, "wanted_image") as image_lookup:
             res = alice.post("/wanted/custom", data={
                 "name": "Unknown Proof Card", "number": "ZZ-99", "min_grade": "8",
@@ -173,7 +212,7 @@ class WantedCustomTest(unittest.TestCase):
 
     def test_sports_card_pro_network_failure_still_adds_the_card(self):
         alice = self.client_for(ALICE)
-        with unittest.mock.patch.object(web.card_prices, "wanted_reference",
+        with unittest.mock.patch.object(web.card_prices, "wanted_price_guide",
                                         side_effect=RuntimeError("network down")):
             res = alice.post("/wanted/custom", data={
                 "name": "Offline Card", "number": "OFF-1",

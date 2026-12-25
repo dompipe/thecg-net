@@ -183,8 +183,11 @@ class PushTest(unittest.TestCase):
         detail = "/trade/card/%s/%s" % (self.alice_key, first["id"])
         page = bob.get(detail).get_data(as_text=True)
         self.assertIn("I want this card", page)
-        res = bob.post("/wanted/toggle", data={"owner_key": self.alice_key,
-                                               "item_id": first["id"], "back": detail})
+        with unittest.mock.patch.object(web.card_prices, "wanted_price_guide",
+                                        return_value={}):
+            res = bob.post("/wanted/toggle", data={"owner_key": self.alice_key,
+                                                   "item_id": first["id"],
+                                                   "back": detail})
         self.assertEqual(res.status_code, 302)
         self.assertTrue(wanted.has(self.bob_key, first))
         self.assertIn("Remove from cards I want", bob.get(detail).get_data(as_text=True))
@@ -292,8 +295,14 @@ class PushTest(unittest.TestCase):
                "image": "https://storage.googleapis.com/images.pricecharting.com/x/240.jpg",
                "url": "https://www.sportscardspro.com/game/72584", "note": ""}
         check = "/wanted/new?owner_key=%s&item_id=%s" % (self.alice_key, first["id"])
+        guide = {"product_id": "72584", "product": "Michael Jordan #57",
+                 "set": "Basketball Cards 1986 Fleer",
+                 "image": ref["image"], "url": ref["url"],
+                 "prices": {"Ungraded": 50.0, "Grade 9.5": 300.0},
+                 "raw": 50.0, "updated": "2026-12-25T00:00:00Z", "note": ""}
         with unittest.mock.patch.object(web.card_prices, "wanted_reference", return_value=ref), \
-                unittest.mock.patch.object(web.card_prices, "wanted_image", return_value=small_png()):
+                unittest.mock.patch.object(web.card_prices, "wanted_image", return_value=small_png()), \
+                unittest.mock.patch.object(web.card_prices, "wanted_price_guide", return_value=guide):
             page = bob.get(check)
             self.assertEqual(page.status_code, 200)
             html = page.get_data(as_text=True)
@@ -335,6 +344,8 @@ class PushTest(unittest.TestCase):
         html = page.get_data(as_text=True)
         self.assertIn('src="/wanted/image/%s.jpg"' % ident, html)
         self.assertIn("Grade 9.5+: 1 want<", html)
+        self.assertIn("Raw: $50.00", html)
+        self.assertIn("Grade 9.5+: $300.00", html)
         self.assertIn("Sports Card Pro page", html)
         # A second member wants the same card with any grade.
         wanted.add(self.alice_key, first)

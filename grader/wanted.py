@@ -242,7 +242,53 @@ def has(user_key: str, card: dict) -> bool:
     return bool(card) and card_row(card)["id"] in ids_for(user_key)
 
 
-def _stored_row(card: dict, min_grade=None, scp=None, image_bytes: bytes = b"") -> dict:
+def clean_price_guide(guide) -> dict:
+    """Clean a saved Sports Card Pro price guide for one wanted card."""
+    if not isinstance(guide, dict):
+        return {}
+    prices = {}
+    raw_prices = guide.get("prices")
+    if isinstance(raw_prices, dict):
+        for label, value in raw_prices.items():
+            label = str(label or "").strip()[:60]
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if label and number == number and number >= 0:
+                prices[label] = round(number, 2)
+    out = {
+        "prices": prices,
+        "url": str(guide.get("url") or "")[:300],
+        "product": str(guide.get("product") or "")[:160],
+        "updated": str(guide.get("updated") or "")[:30],
+        "note": str(guide.get("note") or "")[:200],
+    }
+    if not prices and not out["note"] and not out["url"]:
+        return {}
+    return out
+
+
+def _price_text(value) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if number != number or number < 0:
+        return ""
+    return "$%s" % "{:,.2f}".format(number)
+
+
+def _graded_column(grade) -> str:
+    try:
+        from . import card_prices
+        return card_prices.grade_column(grade, "bgs")
+    except Exception:
+        return ""
+
+
+def _stored_row(card: dict, min_grade=None, scp=None, image_bytes: bytes = b"",
+                price_guide=None) -> dict:
     row = card_row(card, min_grade=min_grade)
     if not row["id"]:
         return row
@@ -254,15 +300,54 @@ def _stored_row(card: dict, min_grade=None, scp=None, image_bytes: bytes = b"") 
         row["scp_set"] = str(ref.get("set") or "")[:160]
         row["scp_url"] = str(ref.get("url") or "")[:300]
         row["scp_id"] = str(ref.get("product_id") or "")[:40]
+    guide = clean_price_guide(price_guide)
+    if guide:
+        row["price_guide"] = guide
     row["image_source"] = "sportscardspro" if has_image(row["id"]) else ""
     return row
 
 
+def set_price_guide(user_key: str, want_id: str, guide) -> bool:
+    """Save Sports Card Pro raw and graded prices on one wanted row."""
+    user_key = str(user_key or "")
+    want_id = str(want_id or "")
+    clean = clean_price_guide(guide)
+    if not _valid_key(user_key) or not want_id or not clean:
+        return False
+    with accounts._user_lock(_LOCK_KEY):
+        rows = list_for(user_key)
+        found = False
+        for row in rows:
+            if str(row.get("id") or "") == want_id:
+                row["price_guide"] = clean
+                found = True
+        if found:
+            _save(user_key, rows)
+        return found
+
+
+def price_rows() -> list:
+    """Every (user_key, wanted row) pair, for the price refresh tool."""
+    out = []
+    try:
+        files = sorted(folder().glob("*.json"))
+    except OSError:
+        return out
+    for target in files:
+        user_key = str(target.stem or "")
+        if not _valid_key(user_key):
+            continue
+        for row in list_for(user_key):
+            out.append((user_key, row))
+    return out
+
+
 def toggle(user_key: str, card: dict, min_grade=None, scp=None,
-           image_bytes: bytes = b"") -> tuple:
+           image_bytes: bytes = b"", price_guide=None) -> tuple:
     """Add or remove one wanted card. Returns (added, row)."""
     user_key = str(user_key or "")
-    row = _stored_row(card, min_grade=min_grade, scp=scp, image_bytes=image_bytes)
+    row = _stored_row(card, min_grade=min_grade, scp=scp, image_bytes=image_bytes,
+                      price_guide=price_guide)
     if not _valid_key(user_key) or not row["name"] or not row["id"]:
         return False, row
     with accounts._user_lock(_LOCK_KEY):
@@ -278,16 +363,20 @@ def toggle(user_key: str, card: dict, min_grade=None, scp=None,
 
 
 def add(user_key: str, card: dict, min_grade=None, scp=None,
-        image_bytes: bytes = b"") -> tuple:
+        image_bytes: bytes = b"", price_guide=None) -> tuple:
     """Add or update one wanted card after the picture check. Returns (added, row)."""
     user_key = str(user_key or "")
-    row = _stored_row(card, min_grade=min_grade, scp=scp, image_bytes=image_bytes)
+    row = _stored_row(card, min_grade=min_grade, scp=scp, image_bytes=image_bytes,
+                      price_guide=price_guide)
     if not _valid_key(user_key) or not row["name"] or not row["id"]:
         return False, row
     with accounts._user_lock(_LOCK_KEY):
         rows = list_for(user_key)
         old = next((item for item in rows if str(item.get("id") or "") == row["id"]), None)
         kept = [item for item in rows if str(item.get("id") or "") != row["id"]]
+        if (old and not row.get("price_guide")
+                and isinstance(old.get("price_guide"), dict)):
+            row["price_guide"] = old["price_guide"]
         row["added"] = str((old or {}).get("added") or "") or time.strftime(STAMP_FORMAT, time.gmtime())
         kept.append(row)
         _save(user_key, kept)
@@ -310,7 +399,7 @@ def remove(user_key: str, want_id: str) -> bool:
 
 
 def summary(query: str = "") -> list:
-    """Public list of wanted cards: card details and how many members want each."""
+    """Public list of wanted cards with counts and Sports Card Pro prices."""
     groups = {}
     try:
         files = sorted(folder().glob("*.json"))
@@ -329,7 +418,7 @@ def summary(query: str = "") -> list:
                 "number": row.get("number") or "", "year": row.get("year") or "",
                 "set": row.get("set") or "", "label": row.get("label") or "",
                 "count": 0, "last_added": "", "min_grade": None,
-                "grade_counts": {},
+                "grade_counts": {}, "grade_values": {}, "price_guide": {},
                 "scp_url": str(row.get("scp_url") or ""),
             })
             group["count"] += 1
@@ -339,10 +428,19 @@ def summary(query: str = "") -> list:
             grade = clean_min_grade(row.get("min_grade"))
             label = ("Grade " + _grade_text(grade)) if _grade_text(grade) else "Any grade"
             group["grade_counts"][label] = group["grade_counts"].get(label, 0) + 1
-            if grade is not None and (group["min_grade"] is None or grade < group["min_grade"]):
-                group["min_grade"] = grade
+            if grade is not None:
+                group["grade_values"][label] = grade
+                if group["min_grade"] is None or grade < group["min_grade"]:
+                    group["min_grade"] = grade
             if not group.get("scp_url") and row.get("scp_url"):
                 group["scp_url"] = str(row.get("scp_url"))[:300]
+            guide = row.get("price_guide")
+            if isinstance(guide, dict) and isinstance(guide.get("prices"), dict):
+                old_guide = group.get("price_guide") or {}
+                old_updated = str(old_guide.get("updated") or "")
+                new_updated = str(guide.get("updated") or "")
+                if not old_guide or new_updated >= old_updated:
+                    group["price_guide"] = guide
     tokens = _words(query)
     rows = []
     for group in groups.values():
@@ -350,11 +448,27 @@ def summary(query: str = "") -> list:
             words = _words(group.get("label") or "%s %s" % (group.get("name"), group.get("number")))
             if not all(any(token in word for word in words) for token in tokens):
                 continue
-        group["has_image"] = has_image(ident)
+        group["has_image"] = has_image(str(group.get("id") or ""))
         group["min_grade_text"] = _grade_text(group.get("min_grade"))
         grades = sorted(group.pop("grade_counts", {}).items(),
                         key=lambda pair: (pair[0] == "Any grade", -pair[1], pair[0]))
+        grade_values = group.pop("grade_values", {})
         group["grades"] = [{"label": label, "count": count} for label, count in grades]
+        guide = group.pop("price_guide", {}) or {}
+        prices = guide.get("prices") if isinstance(guide.get("prices"), dict) else {}
+        raw_value = prices.get("Ungraded")
+        group["has_prices"] = bool(prices)
+        group["raw_price_text"] = _price_text(raw_value)
+        min_prices = []
+        for grade in sorted(set(grade_values.values()), reverse=True):
+            column = _graded_column(grade)
+            value = prices.get(column) if column else None
+            min_prices.append({
+                "label": "Grade %g+" % grade,
+                "column": column,
+                "price_text": _price_text(value) if value is not None else "",
+            })
+        group["min_prices"] = min_prices
         rows.append(group)
     rows.sort(key=lambda row: (-int(row.get("count") or 0), (row.get("label") or "").lower()))
     return rows

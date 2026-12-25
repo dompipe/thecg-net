@@ -2101,7 +2101,11 @@ def wanted_toggle():
     _profile, card, _my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
     if is_self:
         return redirect(back)
-    added, _row = wanted.toggle(profiles.key(user["id"]), card)
+    added, row = wanted.toggle(profiles.key(user["id"]), card)
+    if added:
+        guide = _wanted_price_lookup(card)
+        if guide:
+            wanted.set_price_guide(profiles.key(user["id"]), str(row.get("id") or ""), guide)
     _count_event("card_wanted" if added else "card_unwanted", user)
     return redirect(back)
 
@@ -2178,8 +2182,9 @@ def wanted_add():
     image_bytes = b""
     if ref.get("image") and not wanted.has_image(ident):
         image_bytes = card_prices.wanted_image(ref["image"])
+    guide = _wanted_price_lookup(card, ref=ref)
     added, _row = wanted.add(my_key, card, min_grade=min_grade, scp=ref,
-                             image_bytes=image_bytes)
+                             image_bytes=image_bytes, price_guide=guide)
     if added:
         _count_event("card_wanted", user)
     return redirect(back)
@@ -2199,6 +2204,15 @@ def wanted_image_file(want_id):
 
 def _wanted_form_default() -> dict:
     return {"name": "", "year": "", "set": "", "number": "", "min_grade": ""}
+
+
+def _wanted_price_lookup(card, ref=None) -> dict:
+    """Sports Card Pro raw and graded prices for a wanted card, or {}."""
+    try:
+        return card_prices.wanted_price_guide(card, ref=ref) or {}
+    except Exception:
+        app.logger.warning("wanted card price lookup failed", exc_info=True)
+        return {}
 
 
 def _wanted_render(user, query="", custom_error="", custom_form=None,
@@ -2246,22 +2260,17 @@ def wanted_custom_add():
         return _wanted_render(user, custom_error="grade", custom_form=form, status=400)
     card = {"name": form["name"], "year": form["year"], "set": form["set"],
             "number": form["number"]}
-    ref = {"product_id": "", "product": "", "set": "", "image": "",
-           "url": "", "note": ""}
+    guide = {}
     image_bytes = b""
     # Sports Card Pro needs a card number to find the right printed card.
     if form["number"]:
-        try:
-            ref = card_prices.wanted_reference(card)
-            if ref.get("image"):
-                image_bytes = card_prices.wanted_image(ref["image"])
-        except Exception:
-            app.logger.warning("wanted card Sports Card Pro lookup failed", exc_info=True)
-            ref = {"product_id": "", "product": "", "set": "", "image": "",
-                   "url": "", "note": ""}
-    scp = ref if (ref.get("product_id") or ref.get("url") or ref.get("image")) else None
+        guide = _wanted_price_lookup(card)
+        if guide.get("image"):
+            image_bytes = card_prices.wanted_image(guide["image"])
+    scp = guide if (guide.get("product_id") or guide.get("url")
+                    or guide.get("image")) else None
     added, row = wanted.add(profiles.key(user["id"]), card, min_grade=min_grade,
-                            scp=scp, image_bytes=image_bytes)
+                            scp=scp, image_bytes=image_bytes, price_guide=guide)
     _count_event("card_wanted" if added else "card_wanted_updated", user)
     ident = str((row or {}).get("id") or wanted.card_row(card)["id"])
     return redirect("/wanted?custom=" + ("saved" if wanted.has_image(ident)

@@ -274,6 +274,45 @@ def wanted_image(url: str, image_fetch=None) -> bytes:
         return b""
 
 
+def wanted_price_guide(card: dict, fetch=None, ref=None, now=None) -> dict:
+    """Sports Card Pro raw and graded price table for one wanted card.
+
+    Uses the same product match as ``wanted_reference``, then reads the card
+    page and saves every price column in the guide. ``raw`` is the Ungraded
+    price; the full ``prices`` map is kept so each wanted minimum grade can
+    show its own graded price. A missing match or network error returns a
+    note instead of raising.
+    """
+    result = {"product_id": "", "product": "", "set": "", "image": "",
+              "url": "", "prices": {}, "raw": None,
+              "updated": _stamp(now), "note": ""}
+    base = ref if isinstance(ref, dict) else wanted_reference(card, fetch=fetch)
+    for field in ("product_id", "product", "set", "image", "url"):
+        result[field] = str(base.get(field) or "")
+    if not result["product_id"] or not result["url"]:
+        result["note"] = str(base.get("note")
+                              or "No matching card was found on Sports Card Pro.")
+        return result
+    try:
+        page = (fetch or _fetch)(result["url"])
+    except PriceError as exc:
+        result["note"] = str(exc)
+        return result
+    prices = {}
+    for label, value in parse_prices(page).items():
+        number = _grade(value)
+        if number is not None and number >= 0:
+            prices[str(label)[:60]] = round(number, 2)
+    result["prices"] = prices
+    raw = prices.get("Ungraded")
+    result["raw"] = raw if raw is not None else None
+    if not prices:
+        result["note"] = "Sports Card Pro has no prices on this card page."
+    elif raw is None:
+        result["note"] = "Sports Card Pro has no raw price on this card page."
+    return result
+
+
 def _stamp(now=None) -> str:
     moment = now or dt.datetime.now(dt.timezone.utc)
     if isinstance(moment, dt.datetime) and moment.tzinfo is None:

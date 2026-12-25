@@ -107,6 +107,18 @@
             {% endfor %}
           </div>
           {% endif %}
+          {% if row.has_prices %}
+          <div class="wanted-prices">
+            <span class="tag">Raw: {{ row.raw_price_text or 'no price' }}</span>
+            {% for gp in row.min_prices %}
+            <span class="tag">{{ gp.label }}: {{ gp.price_text or 'no price' }}</span>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="wanted-prices">
+            <span class="tiny">No Sports Card Pro prices saved for this card.</span>
+          </div>
+          {% endif %}
         </div>
         <div class="wanted-side">
           <span class="tag">{{ row.count }} want{{ '' if row.count == 1 else 's' }} in all</span>
