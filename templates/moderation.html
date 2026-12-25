@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Moderation — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='moderation.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell mod-page">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Staff only</span>
+    <h1>Moderation</h1>
+    <p>Only the admin account and the moderators the admin appoints can open this page.
+       Suspend, revoke, ban or reinstate an account. Pick the complaint at hand or any
+       other account in the user selector. Every action keeps its decision marker and
+       outcome.</p>
+  </div>
+
+  {% if notice %}<p class="mod-banner mod-banner-ok" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="mod-banner mod-banner-error" role="alert">{{ error }}</p>{% endif %}
+
+  <h2 class="section-title" id="mod-complaints">Complaints</h2>
+  {% if complaints %}
+  <div class="mod-complaint-list">
+    {% for item in complaints %}
+    <section class="panel mod-complaint" id="complaint-{{ item.id }}">
+      <div class="mod-complaint-head">
+        <div>
+          <h3>Complaint #{{ item.id }}</h3>
+          <p class="tiny">
+            <b>{{ item.reporter_name }}</b> about <b>{{ item.target_name }}</b>
+            · {{ item.created[:16]|replace('T', ' ') }} UTC
+          </p>
+        </div>
+        <span class="tag{% if item.status == 'open' %} amber{% elif item.status == 'reviewing' %} amber{% elif item.status == 'resolved' %} green{% endif %}">{{ status_labels.get(item.status, item.status) }}</span>
+      </div>
+      <p class="mod-complaint-text">{{ item.text }}</p>
+      <p class="tiny mod-others">
+        <b>Other users on this complaint:</b>
+        {% if item.other_users %}
+          {% for other in item.other_users %}<span class="mod-chip">{{ other.name }}</span>{% endfor %}
+        {% else %}None named{% endif %}
+        {% if item.other_text %}<span class="tiny">· named in complaint: {{ item.other_text }}</span>{% endif %}
+      </p>
+
+      {% if item.actions %}
+      <div class="mod-decisions">
+        <span class="tiny"><b>Team decisions:</b></span>
+        {% for entry in item.actions %}
+        <div class="mod-decision-row">
+          <span class="mod-chip mod-chip-action">{{ action_labels.get(entry.action, entry.action) }}</span>
+          {% if entry.decision %}<span class="mod-decision-note">{{ entry.decision }}</span>{% endif %}
+          <span class="mod-outcome">Outcome: {{ entry.outcome }}</span>
+          <span class="tiny">· {{ entry.user_name }} · {{ entry.by_name }} · {{ entry.at[:16]|replace('T', ' ') }} UTC</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if item.decision %}
+      <div class="mod-closed">
+        <span class="tag{% if item.decision == 'upheld' %} green{% endif %}">Decision: {{ decision_labels.get(item.decision, item.decision) }}</span>
+        {% if item.outcome %}<span class="mod-outcome">Outcome: {{ item.outcome }}</span>{% endif %}
+        <span class="tiny">· {{ item.decided_by_name }} · {{ item.decided_at[:16]|replace('T', ' ') }} UTC</span>
+      </div>
+      {% endif %}
+
+      <div class="mod-complaint-actions">
+        <button class="btn primary btn-sm" type="button" data-open-complaint="{{ item.id }}">Select user &amp; act</button>
+      </div>
+
+      <details class="mod-details">
+        <summary>Add another user to this complaint</summary>
+        <form class="mod-inline-form" method="post" action="/moderation/complaint/{{ item.id }}/others">
+          <label class="tiny" for="other-{{ item.id }}">Other account</label>
+          <select id="other-{{ item.id }}" name="user_key" required>
+            <option value="">Choose an account</option>
+            {% for row in accounts %}
+            {% if not row.admin and row.key != item.target_key and row.key != item.reporter_key %}
+            <option value="{{ row.key }}">{{ row.name }}{% if row.email %} · {{ row.email }}{% endif %}</option>
+            {% endif %}
+            {% endfor %}
+          </select>
+          <button class="btn subtle btn-sm" type="submit">Add other user</button>
+        </form>
+      </details>
+
+      <details class="mod-details">
+        <summary>Close complaint with decision marker and outcome</summary>
+        <form class="mod-close-form" method="post" action="/moderation/complaint/{{ item.id }}/close">
+          <label class="tiny" for="decision-{{ item.id }}">Decision marker</label>
+          <select id="decision-{{ item.id }}" name="decision" required>
+            <option value="">Choose a decision</option>
+            <option value="upheld"{% if item.decision == 'upheld' %} selected{% endif %}>Upheld</option>
+            <option value="dismissed"{% if item.decision == 'dismissed' %} selected{% endif %}>Dismissed</option>
+            <option value="no_action"{% if item.decision == 'no_action' %} selected{% endif %}>No action</option>
+          </select>
+          <label class="tiny" for="outcome-{{ item.id }}">Outcome / result</label>
+          <input id="outcome-{{ item.id }}" name="outcome" type="text" maxlength="300" value="{{ item.outcome }}" placeholder="e.g. Buyer refunded; seller suspended for 30 days">
+          <button class="btn primary btn-sm" type="submit">Save decision</button>
+        </form>
+      </details>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">No complaints have been filed yet.</div>
+  {% endif %}
+
+  <h2 class="section-title" id="mod-accounts">Accounts</h2>
+  <p><label class="tiny" for="mod-account-search">Search accounts</label>
+     <input class="mod-search" id="mod-account-search" type="search" placeholder="Search name, email or account key" autocomplete="off"></p>
+  <div class="mod-table-wrap">
+    <table class="data-table mod-account-table">
+      <thead><tr><th>Account</th><th>Role</th><th>State</th><th>Last decision / outcome</th><th></th></tr></thead>
+      <tbody>
+        {% for row in accounts %}
+        <tr data-account-row data-search="{{ (row.name ~ ' ' ~ row.email ~ ' ' ~ row.key)|lower }}">
+          <td><b>{{ row.name }}</b>{% if row.email %}<br><span class="tiny">{{ row.email }}</span>{% endif %}<br><span class="tiny mod-key">{{ row.key }}</span></td>
+          <td>{% if row.admin %}<span class="tag green">Admin</span>{% elif row.moderator %}<span class="tag amber">Moderator</span>{% else %}<span class="tiny">Member</span>{% endif %}</td>
+          <td>
+            {% if row.status == 'suspended' %}<span class="tag amber">Suspended</span>
+            {% elif row.status == 'banned' %}<span class="tag mod-tag-red">Banned</span>
+            {% else %}<span class="tag green">Active</span>{% endif %}
+            {% if row.state.reason %}<br><span class="tiny">{{ row.state.reason }}</span>{% endif %}
+          </td>
+          <td>
+            {% if row.last_action %}
+            <span class="mod-chip mod-chip-action">{{ action_labels.get(row.last_action.action, row.last_action.action) }}</span>
+            {% if row.last_action.decision %}<span class="mod-decision-note">{{ row.last_action.decision }}</span>{% endif %}
+            <br><span class="mod-outcome">Outcome: {{ row.last_action.outcome }}</span>
+            <br><span class="tiny">{{ row.last_action.by_name }} · {{ row.last_action.at[:16]|replace('T', ' ') }} UTC</span>
+            {% else %}<span class="tiny">No decisions yet</span>{% endif %}
+          </td>
+          <td>
+            {% if not row.admin and row.key != my_key %}
+            <button class="btn subtle btn-sm" type="button" data-open-user="{{ row.key }}">Select &amp; act</button>
+            {% elif row.admin %}<span class="tiny">Admin account</span>{% else %}<span class="tiny">You</span>{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">No accounts yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title" id="mod-moderators">Moderators</h2>
+  <p class="tiny">Only the admin account can add or remove moderators. Moderators can use every control on this page except moderator management and actions on the admin or another moderator.</p>
+  {% if moderators %}
+  <ul class="mod-moderator-list">
+    {% for row in moderators %}
+    <li class="panel mod-moderator-row">
+      <div><b>{{ row.name }}</b>{% if row.email %} <span class="tiny">· {{ row.email }}</span>{% endif %}
+        <br><span class="tiny">{{ row.key }} · added {{ row.added_at[:16]|replace('T', ' ') }} UTC{% if row.added_by_name %} by {{ row.added_by_name }}{% endif %}</span></div>
+      {% if is_admin %}
+      <form method="post" action="/moderation/moderators/remove">
+        <input type="hidden" name="user_key" value="{{ row.key }}">
+        <button class="btn subtle btn-sm" type="submit">Remove moderator</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state">No moderators appointed yet.</div>
+  {% endif %}
+  {% if is_admin %}
+  <form class="mod-inline-form mod-add-moderator" method="post" action="/moderation/moderators/add">
+    <label class="tiny" for="moderator-add">Make an account a moderator</label>
+    <select id="moderator-add" name="user_key" required>
+      <option value="">Choose an account</option>
+      {% for row in accounts %}
+      {% if not row.admin and not row.moderator %}
+      <option value="{{ row.key }}">{{ row.name }}{% if row.email %} · {{ row.email }}{% endif %}</option>
+      {% endif %}
+      {% endfor %}
+    </select>
+    <button class="btn primary btn-sm" type="submit">Add moderator</button>
+  </form>
+  {% endif %}
+
+  <h2 class="section-title" id="mod-history">Decision history and outcomes</h2>
+  {% if history %}
+  <div class="mod-table-wrap">
+    <table class="data-table mod-history-table">
+      <thead><tr><th>When</th><th>Moderator</th><th>Marker</th><th>Account</th><th>Decision</th><th>Outcome</th><th>Complaint</th></tr></thead>
+      <tbody>
+        {% for entry in history %}
+        <tr>
+          <td class="tiny">{{ entry.at[:16]|replace('T', ' ') }} UTC</td>
+          <td>{{ entry.by_name }}</td>
+          <td><span class="mod-chip mod-chip-action">{{ action_labels.get(entry.action, entry.action) }}</span></td>
+          <td>{{ entry.user_name }}</td>
+          <td>{{ entry.decision or '—' }}</td>
+          <td>{{ entry.outcome }}</td>
+          <td>{% if entry.complaint_id %}<a href="#complaint-{{ entry.complaint_id }}">#{{ entry.complaint_id }}</a>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No moderation actions yet.</div>
+  {% endif %}
+</main>
+
+<div class="mod-modal" id="mod-action-modal" hidden role="dialog" aria-modal="true" aria-labelledby="mod-modal-title">
+  <div class="mod-modal-card">
+    <div class="mod-modal-head">
+      <h2 id="mod-modal-title">Select a user</h2>
+      <button type="button" class="mod-modal-x" id="mod-modal-close" aria-label="Close">&times;</button>
+    </div>
+
+    <label class="mod-field" for="mod-complaint-select">Complaint at hand
+      <select id="mod-complaint-select">
+        <option value="">No complaint</option>
+        {% for item in complaints %}
+        <option value="{{ item.id }}">#{{ item.id }} · {{ item.target_name }} ({{ status_labels.get(item.status, item.status) }})</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div class="mod-complaint-box" id="mod-complaint-box" hidden></div>
+
+    <fieldset class="mod-complaint-users" id="mod-complaint-users" hidden>
+      <legend>Users on this complaint</legend>
+      <div class="mod-radio-list" id="mod-complaint-users-list"></div>
+    </fieldset>
+
+    <label class="mod-field" for="mod-user-search">Or select any other user
+      <input id="mod-user-search" type="search" placeholder="Search name, email or account key" autocomplete="off">
+      <select id="mod-user-select" size="6"></select>
+    </label>
+
+    <label class="mod-field" for="mod-action">Action
+      <select id="mod-action">
+        <option value="suspend">Suspend (temporary block)</option>
+        <option value="revoke">Revoke membership and paid pass</option>
+        <option value="ban">Ban (permanent block)</option>
+        <option value="reinstate">Reinstate (lift suspension or ban)</option>
+      </select>
+    </label>
+
+    <label class="mod-field" for="mod-decision">Decision marker / note
+      <input id="mod-decision" type="text" maxlength="500" placeholder="e.g. Upheld complaint: buyer showed a fake slab">
+    </label>
+
+    <label class="mod-field" for="mod-outcome">Outcome / result
+      <input id="mod-outcome" type="text" maxlength="300" placeholder="e.g. Suspended for 30 days; buyer refunded">
+    </label>
+
+    <p class="tiny" id="mod-selected-summary" role="status"></p>
+    <p class="mod-modal-error" id="mod-modal-error" role="alert" hidden></p>
+    <p class="mod-modal-buttons">
+      <button class="btn primary" type="button" id="mod-submit">Apply action</button>
+      <button class="btn subtle" type="button" id="mod-cancel">Cancel</button>
+    </p>
+  </div>
+</div>
+
+<script id="moderation-data" type="application/json">{{ modal_data|tojson }}</script>
+<script src="{{ url_for('static', filename='moderation.js') }}?v={{ build }}"></script>
+{% include "_footer.html" %}
+</body>
+</html>

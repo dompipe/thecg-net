@@ -5,7 +5,7 @@ from __future__ import annotations
 import unicodedata
 from urllib.parse import quote
 
-from . import accounts, games, pictures, profiles, search_prefs
+from . import accounts, games, moderation, pictures, profiles, search_prefs
 
 CORNER_WORDS = {"tl": "top left", "tr": "top right", "bl": "bottom left", "br": "bottom right"}
 WORD_PUNCT = ".,;:!?()[]{}'\""
@@ -76,7 +76,10 @@ def _profile_rows(profile: dict) -> list[dict]:
 def listings() -> list:
     """Every card marked for sale, with its public display links."""
     rows = []
+    blocked = moderation.blocked_keys()
     for profile in profiles.list_profiles():
+        if str(profile.get("key") or "") in blocked:
+            continue
         rows.extend(_profile_rows(profile))
     return rows
 

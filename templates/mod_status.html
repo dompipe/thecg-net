@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Account status — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Account status</span>
+    <h1>{{ message }}</h1>
+    <p>Your account cannot use the site while it is {{ state.status }}. You can still sign out.</p>
+  </div>
+  <section class="panel">
+    <table class="data-table">
+      <tbody>
+        <tr><th>Account</th><td>{{ user.name or user.email or 'Account' }}</td></tr>
+        <tr><th>Status</th><td>{{ 'Banned' if state.status == 'banned' else 'Suspended' }}</td></tr>
+        {% if state.reason %}<tr><th>Reason</th><td>{{ state.reason }}</td></tr>{% endif %}
+        {% if state.updated_at %}<tr><th>Since</th><td>{{ state.updated_at[:16]|replace('T', ' ') }} UTC</td></tr>{% endif %}
+      </tbody>
+    </table>
+    <p><a class="btn primary" href="/logout">Sign out</a></p>
+  </section>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

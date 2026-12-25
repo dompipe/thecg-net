@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Report a user — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='moderation.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+<main class="daily-main page-shell mod-page">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Moderation team</span>
+    <h1>Report a user</h1>
+    <p>Tell the moderation team what happened. Your name and account are shown to the
+       admin and moderators. False complaints can lead to action on your account.</p>
+  </div>
+
+  {% if sent %}<p class="mod-banner mod-banner-ok" role="status">Complaint sent to the moderation team.</p>{% endif %}
+  {% if error %}<p class="mod-banner mod-banner-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if target_key and target and target.key %}
+  <section class="panel mod-report-card">
+    <p><b>Account this complaint is about:</b> {{ target.name or 'User' }}
+       {% if target.email %}<span class="tiny">· {{ target.email }}</span>{% endif %}</p>
+    <form class="join-form" method="post" action="/report">
+      <input type="hidden" name="user" value="{{ target.key }}">
+      <label for="report-text">What happened?</label>
+      <textarea id="report-text" name="text" rows="5" maxlength="2000" required placeholder="Describe the card, sale, chat or conduct. Include dates and amounts when you can.">{{ text }}</textarea>
+      <label for="report-others">Other people involved (optional)</label>
+      <input id="report-others" name="others" type="text" maxlength="400" value="{{ others }}" placeholder="Names or emails, separated by commas">
+      <p class="tiny">Only accounts already on the site can be matched by name or email. Staff can add others later.</p>
+      <p><button class="btn primary" type="submit">Send complaint</button>
+         <a class="btn subtle" href="/trade">Back to Trade</a></p>
+    </form>
+  </section>
+  {% else %}
+  <p><a class="btn subtle" href="/trade">Back to Trade</a></p>
+  {% endif %}
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

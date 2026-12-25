@@ -29,6 +29,7 @@
     <div class="trade-user-head">
       <h2>{{ partner.name }}</h2>
       <a class="btn btn-sm" href="/trade">Trade page</a>
+      <a class="btn subtle btn-sm" href="/report?user={{ partner.key }}">Report user</a>
     </div>
     {{ trade_info(partner.name, role="Trader", email=partner.email, contact=partner.contact, paypal_email=partner.paypal_email, paypal_url=partner.paypal_url, locked=partner.locked, signed_in=user, box_id="trade-information") }}
     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>

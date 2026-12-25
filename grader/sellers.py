@@ -128,6 +128,21 @@ def mark_paid(user: dict, order_id: str, now=None) -> dict:
     return mark_paid_key(key((user or {}).get("id")), order_id, now)
 
 
+def revoke_month(user_key: str) -> bool:
+    """Remove the legacy paid seller month of one account key."""
+    user_key = str(user_key or "")
+    if not _valid_key(user_key):
+        return False
+    target = folder() / (user_key + ".json")
+    data = _read_json(target)
+    if not data.get("month"):
+        return False
+    data["month"] = ""
+    data["revoked_at"] = _now_text()
+    _write_json(target, data)
+    return True
+
+
 def _month_record(user_key: str) -> dict:
     if not _valid_key(user_key):
         return {}

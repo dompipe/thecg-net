@@ -522,6 +522,34 @@ def credit_trial_by_email(email: str, now=None) -> int:
     return changed
 
 
+def revoke_pass_by_email(email: str, now=None) -> int:
+    """Remove the active month pass and trial from every record with this email."""
+    wanted = str(email or "").strip().lower()
+    if not wanted:
+        return 0
+    now = _as_utc(now)
+    day = _day(now)
+    changed = 0
+    with _LOCK:
+        for target in sorted(folder().glob("*.json")):
+            try:
+                data = json.loads(target.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            if str(data.get("email") or "").strip().lower() != wanted:
+                continue
+            clean = _clean(data, day)
+            if not clean.get("pass_until") and not clean.get("trial_until"):
+                continue
+            clean["pass_until"] = ""
+            clean["trial_until"] = ""
+            _write_target(target, clean)
+            changed += 1
+    return changed
+
+
 def credit_pass_by_email(email: str, days: float | None = None, now=None) -> int:
     """Add pass days to every usage record with this mail address."""
     wanted = str(email or "").strip().lower()

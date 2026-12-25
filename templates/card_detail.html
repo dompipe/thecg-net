@@ -241,7 +241,7 @@
       {% set info_note = "Signed-in members see this. Pay with PayPal Goods and Services." if seller_paypal_email else "" %}
       {{ trade_info(profile.name or "User", email=seller_email, contact=seller_contact, paypal_email=seller_paypal_email, locked=not contact_visible, signed_in=user, trade_link=true, box_id="trade-information", note=info_note) }}
       {% if user %}
-      <p class="tiny"><a href="/chat?with={{ owner_key }}">Chat with the seller</a> · <a href="/trade#user-{{ owner_key }}">All cards from this seller</a> · <a href="/buyer-protection">Buyer protection</a></p>
+      <p class="tiny"><a href="/chat?with={{ owner_key }}">Chat with the seller</a> · <a href="/trade#user-{{ owner_key }}">All cards from this seller</a> · <a href="/buyer-protection">Buyer protection</a> · <a href="/report?user={{ owner_key }}">Report seller</a></p>
       {% endif %}
       {% endif %}
 

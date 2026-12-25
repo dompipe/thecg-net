@@ -244,6 +244,23 @@ def mark_paid(offer_id: str) -> dict | None:
         return row
 
 
+def close_for_buyer(buyer_key: str) -> None:
+    """Close open and accepted offers from one buyer (suspended or banned)."""
+    buyer_key = str(buyer_key or "")
+    with accounts._user_lock(_LOCK_KEY):
+        rows = _read()
+        changed = False
+        stamp = _stamp()
+        for row in rows:
+            if (row.get("buyer_key") == buyer_key
+                    and row.get("status") in (OPEN, ACCEPTED)):
+                row["status"] = CLOSED
+                row["updated"] = stamp
+                changed = True
+        if changed:
+            _write(rows)
+
+
 def close_for_card(owner_key: str, card_id: str, keep_id: str = "") -> None:
     """Close open and accepted offers on one card that is sold or off sale."""
     owner_key = str(owner_key or "")

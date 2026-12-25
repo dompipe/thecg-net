@@ -69,6 +69,7 @@ REQUIRED_MODULES = (
     "imaging",
     "linking",
     "market",
+    "moderation",
     "namecheck",
     "notify",
     "offers",
@@ -111,7 +112,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
-                    idcheck, identify, imaging, linking, market, namecheck, notify, passkeys, paypal,
+                    idcheck, identify, imaging, linking, market, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
                     sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors,
@@ -236,6 +237,21 @@ def _owner_only(user) -> None:
         abort(404)
 
 
+def _staff(user) -> bool:
+    """True for the admin account and the moderators the admin appointed."""
+    if not isinstance(user, dict) or not user.get("id"):
+        return False
+    if _private_owner(user):
+        return True
+    return moderation.is_moderator(profiles.key(user["id"]))
+
+
+def _staff_only(user) -> None:
+    """Stop the request with 404 unless the signed-in person is moderation staff."""
+    if not _staff(user):
+        abort(404)
+
+
 def _count_event(name: str, user=None) -> None:
     """Count one named action, except for the owner account."""
     if user is None:
@@ -277,6 +293,7 @@ def _grading_pricing():
         "grading_trial_days": usage.TRIAL_DAYS,
         "grading_trial_price": usage.TRIAL_PRICE_USD,
         "site_owner": _private_owner(_signed_in()),
+        "site_staff": _staff(_signed_in()),
     }
 
 
@@ -356,6 +373,8 @@ def _trade_sections(user=None) -> list:
     member = _shop_member(user)
     sections = []
     for profile in profiles.list_profiles():
+        if moderation.blocked_key(str(profile.get("key") or "")):
+            continue
         section = _trade_section(profile, my_key, show_direct_pay, member)
         if section:
             sections.append(section)
@@ -489,6 +508,15 @@ def _require_join_agreement():
     if not user:
         return None
     path = request.path or "/"
+    state = moderation.state_of(profiles.key(user["id"]))
+    if (state.get("status") in moderation.BLOCKED_STATUSES
+            and not _private_owner(user)):
+        if not (path.startswith("/static/") or path.startswith("/auth/")
+                or path in ("/logout", "/mod-status", "/terms", "/privacy")):
+            if path.startswith("/api/") or request.method != "GET":
+                return jsonify({"error": moderation.blocked_message(state),
+                                "moderation": state.get("status")}), 403
+            return redirect("/mod-status")
     if (path.startswith("/static/") or path.startswith("/auth/")
             or path in JOIN_OPEN_PATHS):
         return None
@@ -1843,6 +1871,329 @@ def users_api():
     return jsonify(data)
 
 
+MODERATION_NOTICES = {
+    "action-saved": "Moderation action saved with its decision marker and outcome.",
+    "complaint-closed": "Complaint closed with its decision marker and outcome.",
+    "other-added": "Other account added to the complaint.",
+    "moderator-added": "Moderator added.",
+    "moderator-removed": "Moderator removed.",
+}
+MODERATION_ERRORS = {
+    "choose-decision": "Choose a decision marker for the complaint.",
+    "choose-account": "Choose a valid account.",
+    "complaint-not-found": "That complaint no longer exists.",
+    "already-other": "That account is already on this complaint.",
+    "already-moderator": "That account is already a moderator.",
+    "own-account": "Use your own account menu for your own account.",
+    "not-moderator": "That account is not a moderator.",
+}
+
+
+def _actor_name(user, actor_key: str) -> str:
+    """Display name of the signed-in staff account."""
+    profile = profiles.read_by_key(actor_key) or {}
+    return profile.get("name") or user.get("name") or user.get("email") or "Staff"
+
+
+def _owner_target(profile) -> bool:
+    """True for the admin account, which moderation cannot change."""
+    email = str((profile or {}).get("email") or "").strip().lower()
+    return bool(email) and email in usage.UNLIMITED_EMAILS
+
+
+def _resolve_other_users(text: str, skip_keys=()) -> list:
+    """Profiles named in the optional other-people field of a complaint."""
+    wanted = [part.strip() for part in str(text or "").replace("\n", ",")
+              .replace(";", ",").split(",")]
+    wanted = [part[:120] for part in wanted if part][:20]
+    if not wanted:
+        return []
+    by_email, by_name, by_key = {}, {}, {}
+    for profile in profiles.list_profiles():
+        key = str(profile.get("key") or "")
+        by_key[key] = profile
+        email = str(profile.get("email") or "").strip().lower()
+        if email:
+            by_email[email] = profile
+        name = str(profile.get("name") or "").strip().lower()
+        if name:
+            by_name[name] = profile
+    skip = {str(key or "") for key in skip_keys}
+    rows, seen = [], set()
+    for part in wanted:
+        low = part.lower()
+        found = by_email.get(low) or by_key.get(low) or by_name.get(low)
+        if not found:
+            continue
+        key = str(found.get("key") or "")
+        if key in skip or key in seen:
+            continue
+        seen.add(key)
+        rows.append({"key": key, "name": found.get("name") or "User"})
+    return rows
+
+
+@app.get("/mod-status")
+def moderation_status_page():
+    """Page shown to a suspended or banned account."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    my_key = profiles.key(user["id"])
+    state = moderation.state_of(my_key)
+    if _private_owner(user) or state.get("status") not in moderation.BLOCKED_STATUSES:
+        return redirect("/")
+    return render_template("mod_status.html", user=user, state=state,
+                           message=moderation.blocked_message(state), build=BUILD)
+
+
+@app.route("/report", methods=["GET", "POST"])
+def report_user_page():
+    """Signed-in members file a complaint about another account."""
+    user = _page_user()
+    if not user:
+        return redirect("/login")
+    my_key = profiles.key(user["id"])
+    my_name = _actor_name(user, my_key)
+    if request.method == "POST":
+        target_key = str(request.form.get("user") or "").strip()
+        text = str(request.form.get("text") or "")
+        other_text = str(request.form.get("others") or "")
+        target = profiles.read_by_key(target_key) if profiles.valid_key(target_key) else None
+        error = ""
+        if not target or target_key == my_key:
+            error = "Choose the account this complaint is about."
+        elif _owner_target(target):
+            error = "The admin account cannot be reported here."
+        elif moderation.blocked_key(target_key):
+            error = "This account is already blocked by moderation."
+        if not error:
+            others = _resolve_other_users(other_text, (my_key, target_key))
+            try:
+                complaint = moderation.file_complaint(
+                    my_key, my_name, target_key, target.get("name") or "User",
+                    text, other_text=other_text, other_users=others)
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                _count_event("complaint", user)
+                try:
+                    push.send_owner_push(
+                        "New complaint against " + (target.get("name") or "User"),
+                        "%s: %s" % (my_name, complaint.get("text") or ""),
+                        "/moderation")
+                except Exception as exc:
+                    app.logger.debug("complaint push skipped: %s", exc)
+                return redirect("/report?user=%s&sent=1" % target_key)
+        target = target or {}
+        return render_template("report_user.html", user=user, target=target,
+                               target_key=target_key, text=text, others=other_text,
+                               error=error, sent=False, build=BUILD), 400
+    target_key = str(request.args.get("user") or "").strip()
+    target = profiles.read_by_key(target_key) if profiles.valid_key(target_key) else None
+    error = ""
+    if not target or target_key == my_key:
+        error = "Open a card or a chat with the person and choose Report a user."
+    elif _owner_target(target):
+        error = "The admin account cannot be reported here."
+    elif moderation.blocked_key(target_key):
+        error = "This account is already blocked by moderation."
+    return render_template("report_user.html", user=user, target=target or {},
+                           target_key=target_key, text="", others="",
+                           error=error, sent=bool(request.args.get("sent")),
+                           build=BUILD)
+
+
+@app.get("/moderation")
+def moderation_page():
+    """Staff page: complaints, user selection, actions, markers and outcomes."""
+    user = _page_user()
+    _staff_only(user)
+    my_key = profiles.key(user["id"])
+    is_admin = _private_owner(user)
+    actions = moderation.recent_actions(500)
+    last_by_user = {}
+    for row in actions:
+        last_by_user.setdefault(row.get("user_key") or "", row)
+    moderator_rows = moderation.moderators()
+    moderator_keys = {row.get("key") for row in moderator_rows}
+    complaints = moderation.list_complaints()
+    for item in complaints:
+        item["actions"] = moderation.actions_for_complaint(item.get("id") or "")
+    accounts_view = []
+    modal_accounts = []
+    for profile in profiles.list_profiles():
+        key = str(profile.get("key") or "")
+        admin = _owner_target(profile)
+        state = moderation.state_of(key)
+        row = {
+            "key": key,
+            "name": profile.get("name") or "User",
+            "email": profile.get("email") or "",
+            "admin": admin,
+            "moderator": key in moderator_keys,
+            "status": state.get("status") or moderation.STATUS_ACTIVE,
+            "state": state,
+            "last_action": last_by_user.get(key),
+        }
+        accounts_view.append(row)
+        if not admin and key != my_key:
+            modal_accounts.append({"key": key, "name": row["name"],
+                                   "email": row["email"],
+                                   "moderator": row["moderator"],
+                                   "status": row["status"]})
+    personnel = {}
+    for profile in profiles.list_profiles():
+        personnel[str(profile.get("key") or "")] = profile
+    for row in moderator_rows:
+        person = personnel.get(row.get("key") or "") or {}
+        row["email"] = person.get("email") or ""
+        row["name"] = person.get("name") or row.get("name") or "Moderator"
+    modal_data = {
+        "complaints": [{
+            "id": item.get("id") or "",
+            "target_key": item.get("target_key") or "",
+            "target_name": item.get("target_name") or "User",
+            "reporter_key": item.get("reporter_key") or "",
+            "reporter_name": item.get("reporter_name") or "Member",
+            "other_users": item.get("other_users") or [],
+            "text": item.get("text") or "",
+            "status": item.get("status") or "",
+        } for item in complaints],
+        "accounts": modal_accounts,
+        "myKey": my_key,
+    }
+    notice = MODERATION_NOTICES.get(str(request.args.get("notice") or ""), "")
+    error = MODERATION_ERRORS.get(str(request.args.get("error") or ""), "")
+    return render_template(
+        "moderation.html", user=user, complaints=complaints, accounts=accounts_view,
+        moderators=moderator_rows, history=actions, is_admin=is_admin, my_key=my_key,
+        modal_data=modal_data, action_labels=moderation.ACTION_LABELS,
+        decision_labels=moderation.COMPLAINT_DECISION_LABELS,
+        status_labels={"active": "Active", "suspended": "Suspended", "banned": "Banned",
+                       "open": "Open", "reviewing": "Reviewing", "resolved": "Resolved",
+                       "dismissed": "Dismissed"},
+        default_outcomes=moderation.DEFAULT_OUTCOMES,
+        notice=notice, error=error, build=BUILD)
+
+
+@app.post("/api/moderation/action")
+def api_moderation_action():
+    """Apply one moderation action with its decision note and outcome."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in first", "signed_in": False}), 401
+    if not _staff(user):
+        abort(404)
+    data = request.get_json(silent=True) or {}
+    target_key = str(data.get("user_key") or "").strip()
+    profile = profiles.read_by_key(target_key) if profiles.valid_key(target_key) else None
+    if not profile:
+        return jsonify({"error": "Choose a valid account."}), 404
+    action = str(data.get("action") or "").strip().lower()
+    if action not in moderation.ACTIONS:
+        return jsonify({"error": "Choose suspend, revoke, ban or reinstate."}), 400
+    actor_key = profiles.key(user["id"])
+    actor_name = _actor_name(user, actor_key)
+    is_admin = _private_owner(user)
+    if _owner_target(profile):
+        return jsonify({"error": "The admin account cannot be changed here."}), 403
+    if target_key == actor_key:
+        return jsonify({"error": "You cannot take moderation action on your own account."}), 400
+    if moderation.is_moderator(target_key) and not is_admin:
+        return jsonify({"error": "Only the admin can act on a moderator account."}), 403
+    complaint_id = str(data.get("complaint_id") or "").strip()
+    if complaint_id and not moderation.get_complaint(complaint_id):
+        return jsonify({"error": "That complaint no longer exists."}), 404
+    try:
+        entry = moderation.record_action(
+            target_key, profile.get("name") or "User", action, actor_key, actor_name,
+            decision=str(data.get("decision") or data.get("note") or ""),
+            outcome=str(data.get("outcome") or ""), complaint_id=complaint_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    if action in ("suspend", "ban"):
+        try:
+            offers.close_for_buyer(target_key)
+        except Exception as exc:
+            app.logger.debug("offer close skipped: %s", exc)
+    if not is_admin:
+        try:
+            push.send_owner_push(
+                "Moderation: %s %s" % (action, profile.get("name") or "User"),
+                entry.get("decision") or entry.get("outcome") or "", "/moderation")
+        except Exception as exc:
+            app.logger.debug("moderation push skipped: %s", exc)
+    return jsonify({"ok": True, "action": entry,
+                    "state": moderation.state_of(target_key)})
+
+
+@app.post("/moderation/complaint/<complaint_id>/close")
+def moderation_complaint_close(complaint_id):
+    """Close one complaint with a decision marker and outcome."""
+    user = _page_user()
+    _staff_only(user)
+    if not moderation.get_complaint(complaint_id):
+        return redirect("/moderation?error=complaint-not-found")
+    actor_key = profiles.key(user["id"])
+    decision = str(request.form.get("decision") or "").strip().lower()
+    outcome = str(request.form.get("outcome") or "")
+    try:
+        moderation.close_complaint(complaint_id, decision, outcome,
+                                   actor_key, _actor_name(user, actor_key))
+    except ValueError:
+        return redirect("/moderation?error=choose-decision")
+    return redirect("/moderation?notice=complaint-closed")
+
+
+@app.post("/moderation/complaint/<complaint_id>/others")
+def moderation_complaint_other(complaint_id):
+    """Add another account to a complaint's list of other users."""
+    user = _page_user()
+    _staff_only(user)
+    target_key = str(request.form.get("user_key") or "").strip()
+    profile = profiles.read_by_key(target_key) if profiles.valid_key(target_key) else None
+    if not profile:
+        return redirect("/moderation?error=choose-account")
+    try:
+        found = moderation.add_complaint_other(complaint_id, target_key,
+                                               profile.get("name") or "User")
+    except ValueError:
+        return redirect("/moderation?error=already-other")
+    if not found:
+        return redirect("/moderation?error=complaint-not-found")
+    return redirect("/moderation?notice=other-added")
+
+
+@app.post("/moderation/moderators/add")
+def moderation_moderator_add():
+    """Admin only: make one account a moderator."""
+    user = _page_user()
+    _owner_only(user)
+    target_key = str(request.form.get("user_key") or "").strip()
+    profile = profiles.read_by_key(target_key) if profiles.valid_key(target_key) else None
+    if not profile or _owner_target(profile):
+        return redirect("/moderation?error=choose-account")
+    actor_key = profiles.key(user["id"])
+    try:
+        moderation.add_moderator(target_key, profile.get("name") or "Moderator",
+                                 actor_key, _actor_name(user, actor_key))
+    except ValueError:
+        return redirect("/moderation?error=already-moderator")
+    return redirect("/moderation?notice=moderator-added")
+
+
+@app.post("/moderation/moderators/remove")
+def moderation_moderator_remove():
+    """Admin only: remove one moderator."""
+    user = _page_user()
+    _owner_only(user)
+    target_key = str(request.form.get("user_key") or "").strip()
+    if not moderation.remove_moderator(target_key):
+        return redirect("/moderation?error=not-moderator")
+    return redirect("/moderation?notice=moderator-removed")
+
+
 def _decorate_own_cards(cards: list, my_key: str) -> list:
     """Add photo and public detail URLs to the user's own cards and their sides."""
     for card in cards:
@@ -2297,7 +2648,8 @@ def my_photo(filename):
 @app.get("/trade/photo/<owner_key>/<filename>")
 def trade_photo(owner_key, filename):
     """A photo of a card that its owner put up for sale. Anyone can view it."""
-    if not profiles.valid_key(owner_key) or not _photo_ok(filename):
+    if (not profiles.valid_key(owner_key) or not _photo_ok(filename)
+            or moderation.blocked_key(owner_key)):
         return jsonify({"error": "no such photo"}), 404
     shown = False
     for card in accounts.active_for_sale(accounts.read_by_key(owner_key),
@@ -2567,6 +2919,8 @@ def _card_for_detail_page(user, owner_key: str, item_id: str):
         abort(404)
     my_key = profiles.key(user["id"]) if user else ""
     is_self = bool(my_key) and my_key == owner_key
+    if not is_self and moderation.blocked_key(owner_key):
+        abort(404)
     sold = card.get("sold") if isinstance(card.get("sold"), dict) else None
     is_buyer = bool(my_key and sold and sold.get("buyer_key") == my_key)
     if not card.get("for_sale") and not is_self and not is_buyer:
@@ -4517,6 +4871,8 @@ def _chat_partner(user, other_key: str):
         return None
     partner = profiles.read_by_key(other_key)
     if not partner or not _trade_with(my_key, other_key):
+        return None
+    if moderation.blocked_key(other_key):
         return None
     return partner
 
