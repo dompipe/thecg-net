@@ -2202,7 +2202,7 @@ def _wanted_form_default() -> dict:
 
 
 def _wanted_render(user, query="", custom_error="", custom_form=None,
-                   custom_saved=False, status=200):
+                   custom_saved=False, custom_picture=False, status=200):
     """Render the public wanted list with the add-a-card form for members."""
     rows = wanted.summary(query)
     my_ids = wanted.ids_for(profiles.key(user["id"])) if user else set()
@@ -2211,7 +2211,8 @@ def _wanted_render(user, query="", custom_error="", custom_form=None,
     return render_template("wanted.html", user=user, build=BUILD,
                            query=query, rows=rows, custom_error=custom_error,
                            custom_form=custom_form or _wanted_form_default(),
-                           custom_saved=custom_saved), status
+                           custom_saved=custom_saved,
+                           custom_picture=custom_picture), status
 
 
 @app.get("/wanted")
@@ -2219,8 +2220,10 @@ def wanted_page():
     """Public, searchable list of cards members want, so sellers can list them."""
     user = _page_user()
     query = " ".join(str(request.args.get("q") or "").split())[:80]
+    custom = str(request.args.get("custom") or "")
     return _wanted_render(user, query=query,
-                          custom_saved=str(request.args.get("custom") or "") == "saved")
+                          custom_saved=custom in ("saved", "saved_nopic"),
+                          custom_picture=custom == "saved")
 
 
 @app.post("/wanted/custom")
@@ -2243,9 +2246,26 @@ def wanted_custom_add():
         return _wanted_render(user, custom_error="grade", custom_form=form, status=400)
     card = {"name": form["name"], "year": form["year"], "set": form["set"],
             "number": form["number"]}
-    added, _row = wanted.add(profiles.key(user["id"]), card, min_grade=min_grade)
+    ref = {"product_id": "", "product": "", "set": "", "image": "",
+           "url": "", "note": ""}
+    image_bytes = b""
+    # Sports Card Pro needs a card number to find the right printed card.
+    if form["number"]:
+        try:
+            ref = card_prices.wanted_reference(card)
+            if ref.get("image"):
+                image_bytes = card_prices.wanted_image(ref["image"])
+        except Exception:
+            app.logger.warning("wanted card Sports Card Pro lookup failed", exc_info=True)
+            ref = {"product_id": "", "product": "", "set": "", "image": "",
+                   "url": "", "note": ""}
+    scp = ref if (ref.get("product_id") or ref.get("url") or ref.get("image")) else None
+    added, row = wanted.add(profiles.key(user["id"]), card, min_grade=min_grade,
+                            scp=scp, image_bytes=image_bytes)
     _count_event("card_wanted" if added else "card_wanted_updated", user)
-    return redirect("/wanted?custom=saved")
+    ident = str((row or {}).get("id") or wanted.card_row(card)["id"])
+    return redirect("/wanted?custom=" + ("saved" if wanted.has_image(ident)
+                                        else "saved_nopic"))
 
 
 def _card_title(card: dict) -> str:

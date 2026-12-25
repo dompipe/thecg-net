@@ -34,11 +34,12 @@
     <div class="panel-head">
       <h2>Want a card that is not on the site?</h2>
     </div>
-    <p>Add any card by its name. The card does not need a card page on The Card Game
-       or a Sports Card Pro picture. Add the year, set and card number if you know them,
-       so sellers can match the right card. You can also set a minimum grade.</p>
+    <p>Add any card by its name. The card does not need a card page on The Card Game.
+       Add the year, set and card number if you know them. The card number lets the
+       site find the card picture on Sports Card Pro and helps sellers match the right
+       card. You can also set a minimum grade.</p>
     {% if custom_saved %}
-    <p class="tag green" role="status">Your wanted card was added to the list.</p>
+    <p class="tag green" role="status">{% if custom_picture %}Your wanted card was added to the list with the Sports Card Pro picture.{% else %}Your wanted card was added to the list. No Sports Card Pro picture was saved.{% endif %}</p>
     {% endif %}
     {% if custom_error == "name" %}
     <p class="form-error" role="alert">Enter the card name.</p>
@@ -56,7 +57,7 @@
       <label>Set (optional)
         <input name="set" maxlength="80" value="{{ custom_form['set'] }}" placeholder="Fleer">
       </label>
-      <label>Card number (optional)
+      <label>Card number (optional, needed for the Sports Card Pro picture)
         <input name="number" maxlength="30" value="{{ custom_form.number }}" placeholder="57">
       </label>
       <label>Minimum grade (optional)
