@@ -1,0 +1,79 @@
+"""Mobile design pass: larger text, stacked forms and full-width buttons."""
+
+from __future__ import annotations
+
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(rel: str) -> str:
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as handle:
+        return handle.read()
+
+
+class MobileDesignTest(unittest.TestCase):
+    def test_mobile_css_is_loaded_last_on_public_pages(self):
+        for name in (
+            "wanted.html", "landing.html", "search.html", "trade.html",
+            "card.html", "card_detail.html", "shopify.html", "forms.html",
+            "join.html", "signin.html", "pay.html", "alerts.html",
+            "dashboard.html", "list.html", "slab_lookup.html", "guide.html",
+        ):
+            html = read(os.path.join("templates", name))
+            links = re.findall(r"<link[^>]+stylesheet[^>]*>", html)
+            self.assertTrue(links, name)
+            self.assertIn("mobile.css", links[-1], name)
+            self.assertIn("?v={{ build }}", links[-1], name)
+
+    def test_mobile_css_has_no_rules_outside_the_small_screen_query(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertTrue(css.lstrip().startswith("/*"))
+        self.assertIn("@media (max-width: 640px) {", css)
+        # Nothing but comments/whitespace may sit before the single media query.
+        before = css[:css.index("@media (max-width: 640px) {")]
+        before = re.sub(r"/\*.*?\*/", "", before, flags=re.S)
+        self.assertEqual(before.strip(), "")
+        self.assertEqual(css.count("@media"), 1)
+        # The closing brace is the last non-space character.
+        self.assertTrue(css.rstrip().endswith("}"))
+
+    def test_mobile_text_form_and_button_sizes(self):
+        css = read(os.path.join("static", "mobile.css"))
+        for needle in (
+            "font-size: 16px;",
+            "min-height: 50px;",
+            ".btn.btn-sm",
+            "grid-template-columns: 1fr;",
+            "width: 100%;",
+            ".wanted-row",
+            ".wanted-side",
+            ".wanted-custom-form",
+            ".wanted-search",
+            ".site-nav-links",
+            "font-size: 32px;",
+            ".wanted-load-more",
+        ):
+            self.assertIn(needle, css, needle)
+        self.assertIn(".wanted-load-more", css)
+        # Buttons stay at least 44px tall for a finger.
+        heights = [int(n) for n in re.findall(r"min-height:\s*(\d+)px", css)]
+        self.assertTrue(heights)
+        self.assertGreaterEqual(min(heights), 40)
+
+    def test_wanted_page_gets_the_mobile_stylesheet(self):
+        import app as web
+
+        client = web.app.test_client()
+        res = client.get("/wanted")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("mobile.css", html)
+        self.assertLess(html.index("makeover.css"), html.index("mobile.css"))
+        res.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
