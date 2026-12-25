@@ -462,7 +462,7 @@ def answer(message, memory=None) -> dict:
     if best_channel is None or (not used_memory and best_score < MIN_SCORE):
         reply = ("I do not have a page match for that yet. Try one of these "
                  "questions:\n- " + "\n- ".join(data.get("example_questions") or [])[:5] +
-                 "\nYou can also open /assistant or /site-guide.json.")
+                 "\nTry another question about a site page.")
         new_mem = dict(mem)
         new_mem["turns"] = (mem.get("turns") or []) + [{
             "q": raw[:120], "channel": "", "step": 0, "at": now}]

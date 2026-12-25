@@ -2160,14 +2160,6 @@ def api_assistant():
     return jsonify(result)
 
 
-@app.get("/site-guide.json")
-def site_guide_json():
-    """The full nested site guide JSON used by the tiny assistant."""
-    response = jsonify(assistant.guide())
-    response.headers["Cache-Control"] = "no-store"
-    return response
-
-
 @app.get("/moderation")
 def moderation_page():
     """Staff page: complaints, user selection, actions, markers and outcomes."""

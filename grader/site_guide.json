@@ -1405,9 +1405,9 @@
     {
       "id": "assistant",
       "channel": "Site assistant",
-      "title": "Site assistant and site guide JSON",
+      "title": "Site assistant",
       "route": "/assistant",
-      "where_it_goes": "A chat page where you ask questions about every part of the site. The public guide is available at /site-guide.json.",
+      "where_it_goes": "A chat page where you ask questions about every public part of the site.",
       "purpose": "Answer any question about a page, link or action in small nested steps and keep a short memory of the conversation.",
       "who": "Anyone. No account is needed.",
       "keywords": [
@@ -1435,8 +1435,8 @@
       "questions": [
         "what can you do",
         "how does the assistant work",
-        "where is the site guide json",
-        "do you remember my last question"
+        "do you remember my last question",
+        "what can i ask"
       ],
       "steps": [
         {
@@ -1445,7 +1445,7 @@
           "do": "Press Site assistant in More -> Your site, or open /assistant.",
           "details": [
             "The page works without an account.",
-            "The same page shows example questions and a button to open /site-guide.json."
+            "The page shows example questions."
           ]
         },
         {
@@ -1455,7 +1455,8 @@
           "details": [
             "The assistant expands your words with the prompt thesaurus.",
             "The Lichtenstein pass links your words to the words used on the site.",
-            "It picks the page that fits best. On a tie, the first page in the list wins."
+            "It picks the page that fits best. On a tie, the first page in the list wins.",
+            "Why questions show the reason for the page and each link."
           ],
           "substeps": [
             {
@@ -1496,14 +1497,6 @@
             "A new clear topic replaces the last channel.",
             "Press Start over or send reset to clear memory."
           ]
-        },
-        {
-          "step": 5,
-          "title": "Open the raw guide",
-          "do": "Press Open the site guide JSON or open /site-guide.json.",
-          "details": [
-            "The guide lists the public pages, nested steps, links and help words."
-          ]
         }
       ],
       "links": [
@@ -1513,13 +1506,6 @@
           "goes_to": "This chat page",
           "what_to_do": "Type a question about any part of the site.",
           "why": "This link is here so you can type a question about any part of the site."
-        },
-        {
-          "text": "Open the site guide JSON",
-          "href": "/site-guide.json",
-          "goes_to": "The full nested JSON guide",
-          "what_to_do": "Read or copy the channel map, thesaurus and links.",
-          "why": "This link is here so you can read or copy the channel map, thesaurus and links."
         },
         {
           "text": "How to use",
@@ -5014,7 +5000,7 @@
           "title": "Ask the assistant",
           "do": "For one exact page or action, open /assistant and type your question.",
           "details": [
-            "The assistant gives nested steps and links from the site guide JSON."
+            "The assistant gives nested steps and links from its site guide."
           ]
         }
       ],

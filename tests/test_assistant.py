@@ -89,7 +89,7 @@ class AssistantTest(unittest.TestCase):
         for secret in ("api_endpoints", "/api/", "baboonxiv@", "inland14@", "site.env",
                        "vapid", "/moderation", "/mod-status", "/id-checks", "/alerts",
                        "admin account", "moderation team", "owner email", "server supports",
-                       "passkey support"):
+                       "passkey support", "/site-guide.json", "site guide json"):
             self.assertNotIn(secret, blob, secret)
         for channel in data["channels"]:
             for link in channel["links"]:
@@ -160,21 +160,20 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(lost["channel"], "")
         self.assertIn("I do not have a page match", lost["reply"])
 
-    def test_assistant_page_api_and_guide_endpoint(self):
+    def test_assistant_page_api_and_no_json_link(self):
         page = self.client.get("/assistant")
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
         for text in ("Site assistant", "assistant-form", "assistant.js",
-                     "Open the site guide JSON", "How do I grade a card?",
-                     "Lichtenstein pass", "assistant-input"):
+                     "How do I grade a card?", "Lichtenstein pass", "assistant-input"):
             self.assertIn(text, html)
+        self.assertNotIn("site-guide.json", html)
+        self.assertNotIn("guide JSON", html)
 
+        # The JSON stays internal to the assistant and is not served.
         guide_res = self.client.get("/site-guide.json")
-        self.assertEqual(guide_res.status_code, 200)
-        body = guide_res.get_json()
-        self.assertEqual(body["name"], "TCG Card Grader site guide")
-        self.assertGreaterEqual(len(body["channels"]), 30)
-        self.assertIn("no-store", guide_res.headers.get("Cache-Control", ""))
+        self.assertEqual(guide_res.status_code, 404)
+        self.assertEqual(self.client.get("/assistant").status_code, 200)
 
         res = self.client.post("/api/assistant", json={"message": "How do I grade a card?"})
         self.assertEqual(res.status_code, 200)
