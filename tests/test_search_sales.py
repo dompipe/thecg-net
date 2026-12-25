@@ -426,7 +426,7 @@ class SearchSalesTest(unittest.TestCase):
         res = anon.get("/trade/card/%s/%s" % (self.alice_key, raw["id"]))
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         html = res.get_data(as_text=True)
-        for text in ("Raw Scrutiny", "Complete scrutiny", "flaw-overlay", "flaw-box",
+        for text in ("Raw Scrutiny", "Full details", "flaw-overlay", "flaw-box",
                      "left:9.259%", "top:13.228%", "long scratch", "top-left corner",
                      "Flaw outlines", "not exact", "Sign in to buy with PayPal"):
             self.assertIn(text, html)
@@ -479,10 +479,10 @@ class SearchSalesTest(unittest.TestCase):
         self.assertNotIn("Pay the seller directly", html)
         self.assertNotIn("seller-paypal@example.com", trade_html)
 
-        # Trade page also links each card to its complete scrutiny page.
+        # Trade page also links each card to its full details page.
         html = anon.get("/trade").get_data(as_text=True)
         self.assertIn("/trade/card/%s/%s" % (self.alice_key, raw["id"]), html)
-        self.assertIn("Complete scrutiny", html)
+        self.assertIn("Full details", html)
 
     # ---- slab lookup ----
 

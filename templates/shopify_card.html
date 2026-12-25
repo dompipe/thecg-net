@@ -15,7 +15,7 @@
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-card-main">
-  <p class="tiny detail-back"><a href="/cgstore">← Back to the shop</a> · <a href="{{ item.card_url }}">Open the full scrutiny page</a></p>
+  <p class="tiny detail-back"><a href="/cgstore">← Back to the shop</a> · <a href="{{ item.card_url }}">Open the full details page</a></p>
 
   {% set design = item.designation %}
   {% set desig_ok = design == 'Black Label' or design == 'Pristine' %}
@@ -199,7 +199,7 @@
       {% endif %}
 
       <div class="shop-product-panels">
-        <p class="tiny">Every grade is an estimate from photos. <a href="{{ item.card_url }}">Open the complete scrutiny page</a> for the full breakdown, flaw outlines and slab tools.</p>
+        <p class="tiny">Every grade is an estimate from photos. <a href="{{ item.card_url }}">Open the full details page</a> for the full breakdown, flaw outlines and slab tools.</p>
         <p class="tiny">Read <a href="/buyer-protection">buyer protection</a> and <a href="/seller-protection">seller protection</a> before you pay.</p>
       </div>
     </section>

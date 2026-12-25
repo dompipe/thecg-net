@@ -107,6 +107,11 @@
     {% endfor %}
   </div>
   {% endif %}
+  {% if actions_menu and is_self and owner_key and card.id %}
+  <div class="card-detail-row">
+    <a class="btn subtle btn-sm inspect-link" href="/trade/card/{{ owner_key }}/{{ card.id }}">Full details</a>
+  </div>
+  {% endif %}
   {% if actions_menu and is_self %}
   <details class="card-actions-menu">
     <summary class="btn btn-sm">Actions</summary>
@@ -121,7 +126,9 @@
       <button class="btn btn-sm graded-toggle" type="button" data-target="graded-{{ _uid }}" aria-expanded="false">Show graded version</button>
     {% endif %}
     {% if owner_key and card.id %}
-      <a class="btn subtle btn-sm inspect-link" href="/trade/card/{{ owner_key }}/{{ card.id }}">Complete scrutiny</a>
+      {% if not (actions_menu and is_self) %}
+      <a class="btn subtle btn-sm inspect-link" href="/trade/card/{{ owner_key }}/{{ card.id }}">Full details</a>
+      {% endif %}
       {% if not is_self and card.for_sale and not card.sold %}
       <a class="btn subtle btn-sm" href="/trade/card/{{ owner_key }}/{{ card.id }}#make-offer">Make offer</a>
       {% endif %}

@@ -462,8 +462,8 @@
   }
 
   // Sell a card. Other accounts can list before the fee is paid; an unpaid store seat gets the pass popup.
-  const SELL_CONFIRM = "By marking this card for sale, you confirm that you took the photo or have the right to share it, and you give this site permission to show its photo on the Trade page, card search and the card's own scrutiny page, and to use it to promote this site and its Trade page. You keep whatever ownership and copyright you have in the photo. Continue?";
-  const BULK_SELL_CONFIRM = "By marking the selected cards for sale, you confirm that you took their photos or have the right to share them, and you give this site permission to show their photos on the Trade page, card search and each card's own scrutiny page, and to use them to promote this site and its Trade page. You keep whatever ownership and copyright you have in the photos. Continue?";
+  const SELL_CONFIRM = "By marking this card for sale, you confirm that you took the photo or have the right to share it, and you give this site permission to show its photo on the Trade page, card search and the card's own full details page, and to use it to promote this site and its Trade page. You keep whatever ownership and copyright you have in the photo. Continue?";
+  const BULK_SELL_CONFIRM = "By marking the selected cards for sale, you confirm that you took their photos or have the right to share them, and you give this site permission to show their photos on the Trade page, card search and each card's own full details page, and to use them to promote this site and its Trade page. You keep whatever ownership and copyright you have in the photos. Continue?";
   const DELETE_PICTURE_CONFIRM = "Delete the saved picture of this card? The card and its grade stay in your list. If the card is for sale, it and its saved other side are taken off sale. This cannot be undone.";
   const BULK_DELETE_PICTURE_CONFIRM = "Delete the saved pictures of the selected cards? The cards and grades stay in your list. Any for-sale cards and their saved other sides are taken off sale. This cannot be undone.";
   $all(".sell-btn").forEach(function (button) {

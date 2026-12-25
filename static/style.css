@@ -2730,6 +2730,8 @@ body.daily-page { height: auto; min-height: 100%; overflow-x: hidden; overflow-y
 }
 .trade-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
 .trade-actions .list-remove { font-family: inherit; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.card-detail-row { display: flex; margin: 10px 0 0; }
+.card-detail-row .inspect-link { font-weight: 600; padding: 6px 14px; }
 .card-actions-menu { margin: 10px 0 0; }
 .card-actions-menu > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
 .card-actions-menu > summary::-webkit-details-marker { display: none; }

@@ -1195,7 +1195,7 @@ class TradeTest(unittest.TestCase):
                      "store, copy, resize, crop and display",
                      "public <a href=\"/trade\">Trade page</a>",
                      "in <a href=\"/search\">card search</a> results",
-                     "card's own scrutiny page", "to show the card for sale",
+                     "card's own full details page", "to show the card for sale",
                      "promote this site and its Trade page",
                      "ads, social media posts, banners, emails and previews",
                      "We keep a record of the date and the terms version of this permission",
