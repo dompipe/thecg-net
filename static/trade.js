@@ -200,17 +200,26 @@
   }
   setupDetailGuides();
 
-  // One switch on the page turns the inner guides on or off.
+  // One switch on the page turns the inner guides on or off. My list uses
+  // small cropped picture files: one with guides and one without, for both
+  // sides of the card. The switch swaps the picture files.
   (function setupInnerGuideToggle() {
     const buttons = $all(".inner-guides-toggle");
-    if (!buttons.length) return;
+    function syncImages(on) {
+      $all("img[data-crop-plain][data-crop-guides]").forEach(function (img) {
+        const next = on ? img.getAttribute("data-crop-guides") : img.getAttribute("data-crop-plain");
+        if (next && img.getAttribute("src") !== next) img.setAttribute("src", next);
+      });
+    }
     function sync() {
       const on = document.body.classList.contains("inner-guides-on");
       buttons.forEach(function (button) {
         button.setAttribute("aria-pressed", on ? "true" : "false");
         button.textContent = on ? "Hide inner guides" : "Show inner guides";
       });
+      syncImages(on);
     }
+    if (!buttons.length) return;
     // Guides start on, so a listing shows its centering frame.
     document.body.classList.add("inner-guides-on");
     buttons.forEach(function (button) {

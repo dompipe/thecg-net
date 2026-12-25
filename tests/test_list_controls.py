@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -119,10 +120,23 @@ class ListControlsTest(unittest.TestCase):
         self.assertEqual(stored["photo_quad"], quad)
         alice = self.client_for(self.alice)
         html = alice.get("/list").get_data(as_text=True)
-        self.assertIn("data-crop-quad='[[1.5, 2.0], [11.5, 2.0], [11.0, 15.5], [1.0, 15.0]]'", html)
-        self.assertIn("data-guide-frame='", html)
+        # My list uses small cropped picture files: one with guides and one
+        # without, for each side. The guide frame rides on the picture.
+        self.assertIn("card-crop-file", html)
+        self.assertIn("data-crop-guides=\"/my-photo/crop/", html)
+        self.assertIn("data-crop-plain=\"/my-photo/crop/", html)
         self.assertIn("inner-guides-toggle", html)
         self.assertIn("Hide inner guides", html)
+        front_urls = sorted(set(re.findall(
+            r'/my-photo/crop/%s/(?:plain|guides)\?v=[0-9a-f]+' % stored["id"], html)))
+        self.assertEqual(len(front_urls), 2, front_urls)
+        images = []
+        for url in front_urls:
+            res = alice.get(url)
+            self.assertEqual(res.status_code, 200, url)
+            self.assertEqual(res.mimetype, "image/webp")
+            images.append(res.get_data())
+        self.assertNotEqual(images[0], images[1])
         # An older card with no saved frame falls back to its centering widths
         # and to its guide outline.
         guide_quad = [[2.0, 2.0], [10.0, 2.0], [10.0, 14.0], [2.0, 14.0]]
@@ -133,9 +147,19 @@ class ListControlsTest(unittest.TestCase):
                                                    "top_px": 120, "bottom_px": 60}})
         accounts.add(self.alice["id"], old_payload, side="back")
         html = alice.get("/list").get_data(as_text=True)
-        self.assertIn("data-crop-quad='[[2.0, 2.0], [10.0, 2.0], [10.0, 14.0], [2.0, 14.0]]'", html)
+        old = next(row for row in accounts.read(self.alice["id"])
+                   if row.get("photo") == old_photo.name)
+        old_urls = sorted(set(re.findall(
+            r'/my-photo/crop/%s/(?:plain|guides)\?v=[0-9a-f]+' % old["id"], html)))
+        self.assertEqual(len(old_urls), 2, old_urls)
+        for url in old_urls:
+            res = alice.get(url)
+            self.assertEqual(res.status_code, 200, url)
+            self.assertEqual(res.mimetype, "image/webp")
         self.assertIn('"left": 100.0', html)
         self.assertIn('"right": 1000.0', html)
+        # Another account cannot get the cropped file.
+        self.assertEqual(self.client_for(self.bob).get(old_urls[0]).status_code, 404)
         # The card page shows the same guide overlay switch.
         detail = alice.get("/trade/card/%s/%s" % (self.alice_key, stored["id"]))
         self.assertEqual(detail.status_code, 200)

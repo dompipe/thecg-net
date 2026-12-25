@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import math
 import os
+import shutil
 import time
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageOps
 
 from . import accounts
 
@@ -25,6 +28,10 @@ FALLBACK_EXTENSION = "img"
 DIGEST_LEN = 16
 HEX_CHARS = frozenset("0123456789abcdef")
 TMP_SUFFIX = ".tmp"
+CROP_FOLDER = "crops"
+CROP_MAX_SIDE = 720
+CROP_GUIDE_W = 1080
+CROP_GUIDE_H = 1512
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
 NAME_CHARS = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
@@ -128,6 +135,8 @@ def delete(user_id: str, name: str) -> bool:
         if not path.is_file():
             return False
         path.unlink()
+        shutil.rmtree(folder(user_id) / CROP_FOLDER / name.rsplit(".", 1)[0],
+                      ignore_errors=True)
         return True
     except OSError:
         return False
@@ -141,7 +150,7 @@ def _existing_photo(target_folder: Path, content_hash: str) -> Path | None:
 
 
 def _store_photo(target: Path, raw: bytes) -> None:
-    temp = target.with_name(target.name + TMP_SUFFIX)
+    temp = target.with_name(target.name + "." + os.urandom(4).hex() + TMP_SUFFIX)
     try:
         temp.write_bytes(raw)
         os.replace(temp, target)
@@ -164,4 +173,132 @@ def save(user_id: str, raw: bytes, side: str = "") -> Path:
     name = "%s_%s_%s.%s" % (stamp, side_name, content_hash, _extension(raw))
     target = target_folder / name
     _store_photo(target, raw)
+    return target
+
+
+def _crop_frame_lines(quad: list, frame: dict | None) -> list:
+    """Guide lines in photo pixels: the frame mapped through the four corners."""
+    if not isinstance(frame, dict):
+        return []
+    try:
+        left = float(frame.get("left")) / CROP_GUIDE_W
+        right = float(frame.get("right")) / CROP_GUIDE_W
+        top = float(frame.get("top")) / CROP_GUIDE_H
+        bottom = float(frame.get("bottom")) / CROP_GUIDE_H
+    except (TypeError, ValueError):
+        return []
+    if not all(value == value for value in (left, right, top, bottom)):
+        return []
+
+    def project(u: float, v: float):
+        top_x = quad[0][0] + (quad[1][0] - quad[0][0]) * u
+        top_y = quad[0][1] + (quad[1][1] - quad[0][1]) * u
+        bot_x = quad[3][0] + (quad[2][0] - quad[3][0]) * u
+        bot_y = quad[3][1] + (quad[2][1] - quad[3][1]) * u
+        return (top_x + (bot_x - top_x) * v, top_y + (bot_y - top_y) * v)
+
+    lines = []
+    for u in (left, right):
+        if 0 < u < 1:
+            lines.append((project(u, 0), project(u, 1)))
+    for v in (top, bottom):
+        if 0 < v < 1:
+            lines.append((project(0, v), project(1, v)))
+    return lines
+
+
+def _draw_guides(base: Image.Image, quad: list, frame: dict | None,
+                 left: int, top: int, crop_w: int, crop_h: int) -> Image.Image:
+    lines = _crop_frame_lines(quad, frame)
+    if not lines:
+        return base
+    out_w, out_h = base.size
+    work = 2
+    overlay = Image.new("RGBA", (out_w * work, out_h * work), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    factor = max(1.0, out_w / 300.0)
+
+    def on_canvas(point):
+        x = (point[0] - left) * out_w / float(crop_w) * work
+        y = (point[1] - top) * out_h / float(crop_h) * work
+        return (x, y)
+
+    strokes = (
+        (int(round(3.4 * factor * work)), (8, 9, 12, 184)),
+        (int(round(1.8 * factor * work)), (245, 158, 11, 255)),
+    )
+    for width, color in strokes:
+        width = max(1, width)
+        for start, end in lines:
+            a, b = on_canvas(start), on_canvas(end)
+            draw.line([a, b], fill=color, width=width)
+            radius = width / 2.0
+            for cx, cy in (a, b):
+                draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=color)
+    overlay = overlay.resize((out_w, out_h), Image.Resampling.LANCZOS)
+    return Image.alpha_composite(base, overlay)
+
+
+def crop(user_id: str, name: str, quad, frame: dict | None = None,
+         guides: bool = False) -> Path:
+    """A small cropped card picture of one kept photo, made once and kept.
+
+    The kept photo is not changed. ``guides`` adds the amber inner guide lines.
+    """
+    if not isinstance(quad, (list, tuple)) or len(quad) != 4:
+        raise ValueError("a four-point outline is needed")
+    points = []
+    for point in quad:
+        try:
+            x, y = float(point[0]), float(point[1])
+        except (TypeError, ValueError, IndexError):
+            raise ValueError("bad outline point") from None
+        if not (x == x and y == y):
+            raise ValueError("bad outline point")
+        points.append((x, y))
+    source = folder(user_id) / name
+    if not name or not source.is_file():
+        raise ValueError("no such photo")
+    key = hashlib.sha1(json.dumps(
+        [name, points, frame if guides else None, bool(guides), CROP_MAX_SIDE],
+        sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+    target_dir = folder(user_id) / CROP_FOLDER / name.rsplit(".", 1)[0]
+    target = target_dir / ("%s_%s.webp" % (key, "guides" if guides else "plain"))
+    if target.is_file():
+        return target
+    with Image.open(source) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGBA")
+    width, height = image.size
+    clamped = [(min(max(x, 0.0), float(width)), min(max(y, 0.0), float(height)))
+               for x, y in points]
+    xs = [p[0] for p in clamped]
+    ys = [p[1] for p in clamped]
+    left = max(0, int(min(xs)))
+    top = max(0, int(min(ys)))
+    right = min(width, int(math.ceil(max(xs))))
+    bottom = min(height, int(math.ceil(max(ys))))
+    if right - left < 2 or bottom - top < 2:
+        raise ValueError("outline too small")
+    crop_w, crop_h = right - left, bottom - top
+    scale = min(1.0, float(CROP_MAX_SIDE) / float(max(crop_w, crop_h)))
+    out_w = max(2, int(round(crop_w * scale)))
+    out_h = max(2, int(round(crop_h * scale)))
+    piece = image.crop((left, top, right, bottom)).resize(
+        (out_w, out_h), Image.Resampling.LANCZOS)
+    mask = Image.new("L", (out_w, out_h), 0)
+    poly = [((x - left) * out_w / float(crop_w), (y - top) * out_h / float(crop_h))
+            for x, y in clamped]
+    ImageDraw.Draw(mask).polygon(poly, fill=255)
+    piece.putalpha(mask)
+    if guides:
+        piece = _draw_guides(piece, clamped, frame, left, top, crop_w, crop_h)
+    buf = io.BytesIO()
+    piece.save(buf, "WEBP", quality=80, method=4)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        _store_photo(target, buf.getvalue())
+    except OSError:
+        # Another request may have just made the same file and be serving it.
+        if not target.is_file():
+            raise
     return target

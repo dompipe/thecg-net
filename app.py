@@ -7,6 +7,7 @@ restarts. Free grading time and the month pass live in ``grader.usage``.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import math
@@ -18,7 +19,7 @@ from contextlib import nullcontext
 from urllib.parse import quote, urlencode
 
 from flask import (Flask, Response, abort, g, jsonify, redirect, render_template,
-                   request, send_from_directory, session)
+                   request, send_file, send_from_directory, session)
 from werkzeug.exceptions import NotFound
 
 def _load_env_file() -> str:
@@ -562,9 +563,15 @@ def _headers(resp):
     # The look and the features must not stay in a cache. A page, a style sheet
     # or a script is asked for again every time, so an update shows at once.
     # Flask gives static files their own long cache time, so this overrides it.
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    resp.headers["Pragma"] = "no-cache"
-    resp.headers["Expires"] = "0"
+    # Small cropped list pictures may stay in the browser's private cache.
+    if request.path.startswith("/my-photo/crop/") and resp.status_code == 200:
+        resp.headers["Cache-Control"] = "private, max-age=86400"
+        resp.headers.pop("Pragma", None)
+        resp.headers.pop("Expires", None)
+    else:
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     fresh = getattr(g, "visitor_new", "")
     if fresh and request.cookies.get(visitors.COOKIE) != fresh:
@@ -2319,6 +2326,47 @@ def moderation_moderator_remove():
     return redirect("/moderation?notice=moderator-removed")
 
 
+def _card_photo_quad(card: dict):
+    """The saved outline of one card side in photo pixels, or None."""
+    quad = card.get("photo_quad") or ((card.get("guide") or {}).get("quad"))
+    return quad if isinstance(quad, list) and len(quad) == 4 else None
+
+
+def _card_photo_frame(card: dict) -> dict | None:
+    """The saved centering frame, or one built from the saved centering widths."""
+    frame = (card.get("guide") or {}).get("frame")
+    if isinstance(frame, dict):
+        return frame
+    centering = ((card.get("breakdown") or {}).get("centering")) or {}
+    names = ("left_px", "right_px", "top_px", "bottom_px")
+    if all(centering.get(name) is not None for name in names):
+        try:
+            return {"left": float(centering["left_px"]),
+                    "right": 1080.0 - float(centering["right_px"]),
+                    "top": float(centering["top_px"]),
+                    "bottom": 1512.0 - float(centering["bottom_px"])}
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _add_crop_urls(card: dict, my_key: str) -> None:
+    """Add the two cropped picture URLs for My list to one card side."""
+    name = str(card.get("photo") or "")
+    quad = _card_photo_quad(card)
+    card_id = str(card.get("id") or "")
+    if not name or not card_id or not quad or not _photo_ok(name):
+        return
+    if not pictures.exists_by_key(my_key, name):
+        return
+    frame = _card_photo_frame(card)
+    signature = hashlib.sha1(json.dumps(
+        [name, quad, frame], sort_keys=True, default=str).encode("utf-8")).hexdigest()[:10]
+    base = "/my-photo/crop/%s/" % quote(card_id)
+    card["crop_plain_url"] = base + "plain?v=" + signature
+    card["crop_guides_url"] = base + "guides?v=" + signature
+
+
 def _decorate_own_cards(cards: list, my_key: str) -> list:
     """Add photo and public detail URLs to the user's own cards and their sides."""
     for card in cards:
@@ -2328,6 +2376,7 @@ def _decorate_own_cards(cards: list, my_key: str) -> list:
             photo = ""
         card["photo_url"] = ("/my-photo/" + quote(photo)) if photo else ""
         card["detail_url"] = "/trade/card/%s/%s" % (my_key, card.get("id") or "")
+        _add_crop_urls(card, my_key)
         for side_card in (card.get("sides") or {}).values():
             side_photo = str(side_card.get("photo") or "")
             if side_photo and not pictures.exists_by_key(my_key, side_photo):
@@ -2336,6 +2385,7 @@ def _decorate_own_cards(cards: list, my_key: str) -> list:
             side_card["photo_url"] = (("/my-photo/" + quote(side_photo))
                                       if side_photo else "")
             side_card["detail_url"] = "/trade/card/%s/%s" % (my_key, side_card.get("id") or "")
+            _add_crop_urls(side_card, my_key)
     return cards
 
 
@@ -2681,6 +2731,34 @@ def my_photo(filename):
     if not os.path.isfile(os.path.join(str(folder), filename)):
         return jsonify({"error": "no such photo"}), 404
     return send_from_directory(str(folder), filename)
+
+
+@app.get("/my-photo/crop/<card_id>/<variant>")
+def my_photo_crop(card_id, variant):
+    """A small cropped picture of one saved card side for My list: plain or with guides."""
+    if variant not in ("plain", "guides"):
+        return jsonify({"error": "no such photo"}), 404
+    user = _page_user()
+    if not user:
+        return jsonify({"error": "no such photo"}), 404
+    card = next((row for row in accounts.read(user["id"])
+                 if str(row.get("id") or "") == str(card_id or "")), None)
+    if not card:
+        return jsonify({"error": "no such photo"}), 404
+    name = str(card.get("photo") or "")
+    if not name or not _photo_ok(name) or not pictures.exists_by_key(profiles.key(user["id"]), name):
+        return jsonify({"error": "no such photo"}), 404
+    quad = _card_photo_quad(card)
+    if not quad:
+        return redirect("/my-photo/" + quote(name))
+    try:
+        path = pictures.crop(user["id"], name, quad, _card_photo_frame(card),
+                             guides=(variant == "guides"))
+    except (ValueError, OSError):
+        return redirect("/my-photo/" + quote(name))
+    response = send_file(str(path), mimetype="image/webp", conditional=True, max_age=86400)
+    response.cache_control.private = True
+    return response
 
 
 @app.get("/trade/photo/<owner_key>/<filename>")
