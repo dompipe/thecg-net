@@ -29,7 +29,7 @@ MAX_TURNS = 5
 MIN_SCORE = 2.5
 FOLLOW_SCORE = 8.0
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-PRONOUNS = frozenset({"it", "that", "this", "there", "them", "those", "one", "page", "there"})
+PRONOUNS = frozenset({"it", "that", "this", "there", "them", "those", "one"})
 
 
 @lru_cache(maxsize=1)

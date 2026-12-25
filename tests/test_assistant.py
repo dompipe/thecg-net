@@ -1,5 +1,6 @@
 """Tests for the site guide JSON and the tiny site assistant."""
 
+import json
 import os
 import sys
 import tempfile
@@ -32,15 +33,18 @@ class AssistantTest(unittest.TestCase):
         self.assertGreaterEqual(len(data["example_questions"]), 10)
         self.assertGreaterEqual(len(data["navigation"]), 4)
 
+        self.assertNotIn("api_endpoints", data)
         routes = {row["route"] for row in data["channels"]}
         for route in ("/", "/card", "/search", "/trade", "/chat", "/cgstore",
                       "/slab-lookup", "/forms", "/join", "/login", "/dashboard",
-                      "/list", "/pay", "/verify", "/id-checks", "/store", "/moderation",
+                      "/list", "/pay", "/verify", "/store",
                       "/report", "/report-transaction", "/feedback", "/review",
-                      "/mod-status", "/users", "/analytics", "/alerts",
+                      "/users", "/analytics",
                       "/buyer-protection", "/seller-protection", "/privacy",
                       "/terms", "/guide", "/assistant"):
             self.assertIn(route, routes, route)
+        for hidden in ("/moderation", "/mod-status", "/alerts", "/id-checks"):
+            self.assertNotIn(hidden, routes)
 
         nested = 0
         links_total = 0
@@ -64,7 +68,7 @@ class AssistantTest(unittest.TestCase):
         self.assertGreaterEqual(nested, 8)
         self.assertGreaterEqual(links_total, 100)
 
-        # Every nav link is a route or is listed in a channel or the nav menu itself.
+        # Every nav link is a public route or is listed in the nav menu itself.
         hrefs = set()
         for menu in data["navigation"]:
             for link in menu["links"]:
@@ -73,10 +77,22 @@ class AssistantTest(unittest.TestCase):
                 self.assertTrue(link["what_to_do"])
         for href in ("/", "/search", "/trade", "/cgstore", "/slab-lookup", "/pay",
                      "/login", "/join", "/dashboard", "/verify", "/store", "/analytics",
-                     "/users", "/moderation", "/guide", "/assistant", "/forms",
+                     "/users", "/guide", "/assistant", "/forms",
                      "/buyer-protection", "/seller-protection", "/review", "/feedback",
                      "/privacy", "/terms", "/list", "/logout"):
             self.assertIn(href, hrefs)
+
+        # Public guide must not expose backend routes, staff tools or owner details.
+        blob = json.dumps(data).lower()
+        for secret in ("api_endpoints", "/api/", "baboonxiv@", "inland14@", "site.env",
+                       "vapid", "/moderation", "/mod-status", "/id-checks", "/alerts",
+                       "admin account", "moderation team", "owner email", "server supports",
+                       "passkey support"):
+            self.assertNotIn(secret, blob, secret)
+        for channel in data["channels"]:
+            for link in channel["links"]:
+                self.assertFalse(str(link.get("href")).startswith((
+                    "/api/", "/moderation", "/mod-status", "/id-checks", "/alerts")))
 
     def test_thesaurus_expansion_and_channel_matching(self):
         expanded = assistant.analyze_prompt("how do I get my card checked")
@@ -94,8 +110,6 @@ class AssistantTest(unittest.TestCase):
             "How do I chat with a seller?": "chat",
             "How much is the month pass and the trial?": "pay",
             "How do I create a store banner?": "store-banner",
-            "How do I turn on phone alerts?": "alerts",
-            "What does the moderation page do?": "moderation",
             "How do I report a seller?": "report-user",
             "where is my list": "list",
         }
@@ -192,6 +206,18 @@ class AssistantTest(unittest.TestCase):
         self.assertFalse(lost["ok"] and lost["channel"])
         self.assertIn("I do not have a page match", lost["reply"])
         self.assertTrue(lost["suggestions"])
+
+        # Removed private topics do not match hidden pages.
+        for hidden in ("What does the moderation page do?", "How do I turn on phone alerts?"):
+            res = self.client.post("/api/assistant", json={"message": hidden})
+            self.assertEqual(res.status_code, 200)
+            payload = res.get_json()
+            self.assertEqual(payload["channel"], "", hidden)
+        res = self.client.post("/api/assistant", json={"message": "How do I review license checks?"})
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertNotEqual(payload["route"], "/id-checks")
+        self.assertNotIn("/id-checks", payload["reply"])
 
     def test_assistant_answers_problem_tips_and_is_public(self):
         res = self.client.post("/api/assistant", json={
