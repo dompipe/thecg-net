@@ -87,6 +87,12 @@ class CardPricesUnitTest(unittest.TestCase):
         self.assertEqual(card_prices.grade_column(6, "psa"), "Grade 6")
         self.assertEqual(card_prices.grade_column(10, "bgs"), "BGS 10")
         self.assertEqual(card_prices.grade_column(10, "bgs", "Black Label"), "BGS 10 Black")
+        self.assertEqual(card_prices.grade_column(10, "bgs", "Pristine"), "BGS 10")
+        self.assertEqual(card_prices.grade_column(10, "cgc"), "CGC 10")
+        self.assertEqual(card_prices.special_columns("bgs", "Black Label"), ["BGS 10 Black"])
+        self.assertEqual(card_prices.special_columns("cgc", "Pristine"),
+                         ["CGC 10 Pristine", "CGC Pristine 10"])
+        self.assertEqual(card_prices.special_columns("psa", ""), [])
         self.assertEqual(card_prices.grade_column(9.5, "bgs"), "Grade 9.5")
         self.assertEqual(card_prices.grade_column(7.5, "bgs"), "Grade 7")
         self.assertEqual(card_prices.grade_column(8.5, "bgs"), "Grade 8")
@@ -130,10 +136,61 @@ class CardPricesUnitTest(unittest.TestCase):
         black = dict(card, grade=10, scale="bgs", designation="Black Label")
         missing = card_prices.price_record(black, fetch=fake_fetch)
         self.assertIsNone(missing["price"])
-        self.assertIn("no BGS 10 Black price", missing["note"])
+        self.assertIn("no BGS 10 Black", missing["note"])
 
         low = dict(card, grade=5.5)
         self.assertIn("below 6", card_prices.price_record(low, fetch=fake_fetch)["note"])
+
+    def test_black_label_and_pristine_columns_apply_by_card(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 10, "scale": "bgs"}
+        extra = PAGE.replace(
+            "<tr><td>BGS 10 Black</td><td class=\"price js-price\">-</td></tr>",
+            "<tr><td>BGS 10</td><td class=\"price js-price\">$9,999.00</td></tr>\n"
+            "<tr><td>BGS 10 Black</td><td class=\"price js-price\">$144,950.00</td></tr>\n"
+            "<tr><td>BGS 10 Pristine</td><td class=\"price js-price\">$120,000.00</td></tr>\n"
+            "<tr><td>CGC 10 Pristine</td><td class=\"price js-price\">$70,000.00</td></tr>")
+
+        def fetch(url):
+            if "/api/search" in url:
+                return SEARCH
+            return extra
+
+        black = dict(card, designation="Black Label")
+        record = card_prices.price_record(black, fetch=fetch)
+        self.assertEqual(record["grade_label"], "BGS 10 Black")
+        self.assertEqual(record["price"], 144950.0)
+        self.assertEqual(record["note"], "")
+
+        pristine = dict(card, designation="Pristine")
+        record = card_prices.price_record(pristine, fetch=fetch)
+        self.assertEqual(record["grade_label"], "BGS 10 Pristine")
+        self.assertEqual(record["price"], 120000.0)
+
+        cgc = dict(card, scale="cgc", designation="Pristine")
+        record = card_prices.price_record(cgc, fetch=fetch)
+        self.assertEqual(record["grade_label"], "CGC 10 Pristine")
+        self.assertEqual(record["price"], 70000.0)
+
+        # Without a special column on the page, the BGS 10 price is the fallback.
+        plain = PAGE.replace(
+            "<tr><td>BGS 10 Black</td><td class=\"price js-price\">-</td></tr>",
+            "<tr><td>BGS 10</td><td class=\"price js-price\">$9,999.00</td></tr>\n"
+            "<tr><td>BGS 10 Black</td><td class=\"price js-price\">-</td></tr>\n"
+            "<tr><td>CGC 10 Pristine</td><td class=\"price js-price\">$70,000.00</td></tr>")
+
+        def fetch_plain(url):
+            if "/api/search" in url:
+                return SEARCH
+            return plain
+
+        record = card_prices.price_record(pristine, fetch=fetch_plain)
+        self.assertEqual(record["grade_label"], "BGS 10")
+        self.assertEqual(record["price"], 9999.0)
+        self.assertIn("no BGS 10 Pristine price", record["note"])
+        record = card_prices.price_record(black, fetch=fetch_plain)
+        self.assertEqual(record["grade_label"], "BGS 10")
+        self.assertEqual(record["price"], 9999.0)
 
     def test_weekly_scrub_reuses_a_right_picture_for_seven_days(self):
         import datetime as dt

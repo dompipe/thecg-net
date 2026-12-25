@@ -63,27 +63,48 @@ def _grade(value):
     return number if number == number else None
 
 
+def _company(scale) -> str:
+    """Sports Card Pro grader name for a card scale."""
+    scale = str(scale or "bgs").strip().lower()
+    if scale == "psa":
+        return "PSA"
+    if scale == "cgc":
+        return "CGC"
+    if scale == "sgc":
+        return "SGC"
+    return "BGS"
+
+
+def special_columns(scale="bgs", designation="") -> list:
+    """Sports Card Pro columns for a Black Label or Pristine card."""
+    tier = str(designation or "").strip().lower()
+    company = _company(scale)
+    if tier == "black label":
+        return ["%s 10 Black" % company]
+    if tier == "pristine":
+        return ["%s 10 Pristine" % company, "%s Pristine 10" % company]
+    return []
+
+
 def grade_column(grade, scale="bgs", designation="") -> str:
     """The Sports Card Pro price column for a card's grade, or empty.
 
     Sports Card Pro groups grades in half points: Grade 7 is 7 or 7.5, Grade 8
     is 8 or 8.5, Grade 9 is 9, Grade 9.5 is a BGS 9.5, PSA 10 is a PSA 10 and
     BGS 10 is a BGS 10. A BGS Black Label card uses the BGS 10 Black column.
-    Cards below grade 6 have no column here.
+    Cards below grade 6 have no column here. A Pristine card uses its Pristine
+    column first when Sports Card Pro has one (see special_columns).
     """
     value = _grade(grade)
     if value is None or value < MIN_GRADE:
         return ""
-    if str(scale or "").strip().lower() == "psa":
-        if value >= 10:
-            return "PSA 10"
-    else:
-        if value >= 10:
-            if str(designation or "").strip().lower() == "black label":
-                return "BGS 10 Black"
-            return "BGS 10"
-        if value >= 9.5:
-            return "Grade 9.5"
+    company = _company(scale)
+    if value >= 10:
+        if company == "BGS" and str(designation or "").strip().lower() == "black label":
+            return "BGS 10 Black"
+        return "%s 10" % company
+    if company == "BGS" and value >= 9.5:
+        return "Grade 9.5"
     if value >= 9:
         return "Grade 9"
     if value >= 8:
@@ -418,7 +439,9 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
     grade = _grade(card.get("grade"))
     scale = str(card.get("scale") or "bgs")
     designation = str(card.get("designation") or "")
-    column = grade_column(grade, scale, designation)
+    base = grade_column(grade, scale)
+    special = special_columns(scale, designation) if base else []
+    candidates = [label for label in special if label != base] + ([base] if base else [])
     record = {
         "name": card.get("name") or "",
         "year": card.get("year") or "",
@@ -427,7 +450,7 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
         "grade": grade,
         "scale": scale,
         "designation": designation,
-        "grade_label": column,
+        "grade_label": candidates[0] if candidates else "",
         "price": None,
         "source": SOURCE_NAME,
         "updated": _stamp(now),
@@ -437,7 +460,7 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
         "look": {"checked": False, "ok": True, "mismatches": [], "note": ""},
         "flags": [],
     }
-    if not column:
+    if not candidates:
         record["note"] = "grade is below %g" % MIN_GRADE
         return record
     if not str(card.get("name") or "").strip() or not str(card.get("number") or "").strip():
@@ -460,7 +483,11 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
         record["note"] = str(exc)
         return record
     prices = parse_prices(page)
-    value = prices.get(column)
+    chosen, value = "", None
+    for label in candidates:
+        if prices.get(label) is not None:
+            chosen, value = label, prices[label]
+            break
     image_url = str(product.get("imageUri") or "")
     info = info_check(card, page)
     if reuse_look and _look_fresh(previous, card, now):
@@ -480,9 +507,13 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
         "flags": list(info.get("mismatches") or []) + list(look.get("mismatches") or []),
     })
     if value is None:
-        record["note"] = "Sports Card Pro has no %s price" % column
+        record["note"] = "Sports Card Pro has no %s price" % " or ".join(candidates)
         return record
     record["price"] = value
+    record["grade_label"] = chosen
+    if chosen != candidates[0]:
+        record["note"] = ("Sports Card Pro has no %s price; the %s price is shown"
+                          % (candidates[0], chosen))
     return record
 
 

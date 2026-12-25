@@ -207,7 +207,7 @@
       <span class="tiny card-details-status"></span>
     </form>
     {% if card.market %}
-    <p class="tiny card-market">Market price: <b>{{ card.market.price_text }}</b> ({{ card.market.grade_label }}) · <a href="{{ card.market.url }}" target="_blank" rel="noopener">{{ card.market.source }}</a>{% if card.market.updated_text %} · updated {{ card.market.updated_text }}{% endif %}</p>
+    <p class="tiny card-market">Market price: <b>{{ card.market.price_text }}</b> ({{ card.market.grade_label }}) · <a href="{{ card.market.url }}" target="_blank" rel="noopener">{{ card.market.source }}</a>{% if card.market.note %} · {{ card.market.note }}{% endif %}{% if card.market.updated_text %} · updated {{ card.market.updated_text }}{% endif %}</p>
     {% endif %}
   </details>
   {% endif %}
