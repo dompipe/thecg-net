@@ -229,6 +229,12 @@ class IdCheckTest(BaseCase):
         self.assertEqual(rows["first_name"]["result"], "match")
         rows = {row["field"]: row["result"] for row in idcheck.compare_license_text(saved, [])}
         self.assertEqual(set(rows.values()), {"not_read"})
+        # A state code can be found by the printed state name.
+        named = ["ANTHONY PULSE FENTON RD FLINT MICHIGAN 48507"]
+        rows = {row["field"]: row for row in idcheck.compare_license_text(saved, named)}
+        self.assertEqual(rows["state"]["result"], "match")
+        self.assertEqual(rows["state"]["read"], "MICHIGAN")
+        self.assertEqual(rows["license_state"]["result"], "match")
 
         # The owner verification page shows the photo, saved fields, found words and result.
         key = profiles.key(self.alice["id"])

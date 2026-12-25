@@ -1092,8 +1092,16 @@ def compare_license_text(saved: dict, texts) -> list:
                         or (token.isalpha() and len(token) >= 4 and _one_edit(token, word)):
                     found.append(token)
                     break
+        state_name = ""
+        if field in ("state", "license_state") and len(tokens) == 1 and tokens[0] in STATES:
+            for name, code in STATE_NAMES.items():
+                if code == tokens[0] and all(part in words for part in _norm_text(name).split()):
+                    state_name = name
+                    break
         if not words:
             result, read_text = "not_read", ""
+        elif state_name and not found:
+            result, read_text = "match", state_name
         elif tokens and len(found) == len(tokens):
             result, read_text = "match", " ".join(found)
         elif found:
