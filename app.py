@@ -2202,6 +2202,9 @@ def wanted_image_file(want_id):
     return send_from_directory(str(target.parent), target.name, max_age=3600)
 
 
+WANTED_PAGE_SIZE = 40
+
+
 def _wanted_form_default() -> dict:
     return {"name": "", "year": "", "set": "", "number": "", "min_grade": ""}
 
@@ -2216,17 +2219,35 @@ def _wanted_price_lookup(card, ref=None) -> dict:
 
 
 def _wanted_render(user, query="", custom_error="", custom_form=None,
-                   custom_saved=False, custom_picture=False, status=200):
-    """Render the public wanted list with the add-a-card form for members."""
-    rows = wanted.summary(query)
+                   custom_saved=False, custom_picture=False, page=1, status=200):
+    """Render the public wanted list 40 cards at a time, with Load more."""
+    all_rows = wanted.summary(query)
+    total = len(all_rows)
+    pages = max(1, (total + WANTED_PAGE_SIZE - 1) // WANTED_PAGE_SIZE)
+    try:
+        page = int(page or 1)
+    except (TypeError, ValueError):
+        page = 1
+    page = min(max(page, 1), pages)
+    start = (page - 1) * WANTED_PAGE_SIZE
+    rows = all_rows[start:start + WANTED_PAGE_SIZE]
     my_ids = wanted.ids_for(profiles.key(user["id"])) if user else set()
     for row in rows:
         row["mine"] = str(row.get("id") or "") in my_ids
+    next_url = ""
+    if page < pages:
+        params = {}
+        if query:
+            params["q"] = query
+        params["page"] = page + 1
+        next_url = "/wanted?" + urlencode(params)
     return render_template("wanted.html", user=user, build=BUILD,
                            query=query, rows=rows, custom_error=custom_error,
                            custom_form=custom_form or _wanted_form_default(),
                            custom_saved=custom_saved,
-                           custom_picture=custom_picture), status
+                           custom_picture=custom_picture,
+                           page=page, pages=pages, total=total,
+                           page_size=WANTED_PAGE_SIZE, next_url=next_url), status
 
 
 @app.get("/wanted")
@@ -2235,7 +2256,11 @@ def wanted_page():
     user = _page_user()
     query = " ".join(str(request.args.get("q") or "").split())[:80]
     custom = str(request.args.get("custom") or "")
-    return _wanted_render(user, query=query,
+    try:
+        page = int(request.args.get("page") or 1)
+    except (TypeError, ValueError):
+        page = 1
+    return _wanted_render(user, query=query, page=page,
                           custom_saved=custom in ("saved", "saved_nopic"),
                           custom_picture=custom == "saved")
 

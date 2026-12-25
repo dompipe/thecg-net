@@ -83,11 +83,11 @@
       {% if query %}<a class="btn subtle btn-sm" href="/wanted">Clear</a>{% endif %}
     </form>
     <p class="tiny" role="status">
-      {% if query %}{{ rows|length }} result{{ '' if rows|length == 1 else 's' }} for “{{ query }}”.
-      {% else %}{{ rows|length }} card{{ '' if rows|length == 1 else 's' }} wanted right now.{% endif %}
+      {% if query %}<span id="wanted-shown">{{ rows|length }}</span> of {{ total }} result{{ '' if total == 1 else 's' }} for “{{ query }}”.
+      {% else %}<span id="wanted-shown">{{ rows|length }}</span> of {{ total }} card{{ '' if total == 1 else 's' }} wanted right now.{% endif %}
     </p>
     {% if rows %}
-    <div class="wanted-list">
+    <div class="wanted-list" id="wanted-list">
       {% for row in rows %}
       <div class="wanted-row wanted-public-row">
         {% if row.has_image %}
@@ -134,6 +134,11 @@
       </div>
       {% endfor %}
     </div>
+    {% if next_url %}
+    <div class="wanted-more-row" id="wanted-more-row">
+      <a class="btn primary wanted-load-more" id="wanted-load-more" href="{{ next_url }}" rel="next" data-next-url="{{ next_url }}">Load more</a>
+    </div>
+    {% endif %}
     {% elif query %}
     <div class="empty-state">No wanted cards match that search.</div>
     {% else %}
@@ -141,6 +146,7 @@
     {% endif %}
   </section>
 </main>
+<script src="{{ url_for('static', filename='wanted.js') }}?v={{ build }}" defer></script>
 {% include "_footer.html" %}
 </body>
 </html>
