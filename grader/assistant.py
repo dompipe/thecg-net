@@ -239,14 +239,16 @@ def _render_step(step: dict, lines: list, indent: int = 0) -> None:
     else:
         lines.append("%s- %s" % (pad, title))
     if step.get("do"):
-        lines.append("%s    Do: %s" % (pad, step.get("do")))
+        lines.append("%s   %s" % (pad, step.get("do")))
     for detail in step.get("details") or []:
-        lines.append("%s    - %s" % (pad, detail))
+        lines.append("%s   - %s" % (pad, detail))
     for link in step.get("links") or []:
         if isinstance(link, dict):
-            lines.append("%s    - Link: %s -> %s (%s)" % (
-                pad, link.get("text") or "", link.get("href") or "",
-                link.get("what_to_do") or link.get("goes_to") or ""))
+            what = link.get("what_to_do") or link.get("goes_to") or ""
+            if what:
+                lines.append("%s   - %s: %s" % (pad, link.get("text") or "Link", what))
+            else:
+                lines.append("%s   - %s" % (pad, link.get("text") or "Link"))
     for substep in step.get("substeps") or []:
         if isinstance(substep, dict):
             _render_step(substep, lines, indent + 1)
@@ -313,13 +315,35 @@ def _suggestions(channel: dict, data: dict, current: str) -> list:
     return rows[:3]
 
 
+BACKEND_LINKS = ("/paypal/", "/auth/", "/id-check", "/logout", "/api/",
+                 "/cgstore/store/", "/moderation", "/mod-status", "/alerts")
+ACTION_LINKS = ("/chat?with=", "/report?user=", "/report-transaction?order=",
+                "/login?next=")
+
+
+def _pressable_link(link) -> bool:
+    """True for a normal site page the user can press. False for backend actions."""
+    if not isinstance(link, dict):
+        return False
+    href = str(link.get("href") or "").strip()
+    if not href:
+        return False
+    if href.startswith("#"):
+        return True
+    if not href.startswith("/"):
+        return False
+    if "<" in href or href.startswith(BACKEND_LINKS) or href.startswith(ACTION_LINKS):
+        return False
+    return True
+
+
 def _links_for_response(channel: dict) -> list:
     rows = []
     for link in channel.get("links") or []:
-        if not isinstance(link, dict):
+        if not _pressable_link(link):
             continue
         rows.append({
-            "text": str(link.get("text") or "Link"),
+            "text": str(link.get("text") or "Page"),
             "href": str(link.get("href") or ""),
             "goes_to": str(link.get("goes_to") or ""),
             "what_to_do": str(link.get("what_to_do") or ""),
@@ -332,14 +356,17 @@ def _reply_for_channel(channel: dict, analysis: dict, *, used_memory: bool,
                        single_step: int | None, location_only: bool,
                        last_step_note: str = "") -> str:
     lines = []
+    name = str(channel.get("channel") or channel.get("title") or "This page").strip()
+    title = str(channel.get("title") or name).strip()
+    heading = name if name.lower() == title.lower() else "%s: %s" % (name, title)
     if used_memory:
-        lines.append("From your last topic:")
-    lines.append("%s (%s)" % (channel.get("title") or channel.get("channel") or "Page",
-                              channel.get("route") or ""))
+        lines.append("Picking up from the last topic.")
     if channel.get("where_it_goes"):
-        lines.append("Where it goes: " + str(channel.get("where_it_goes")))
+        lines.append("%s. %s" % (heading, str(channel.get("where_it_goes")).rstrip(".")))
+    else:
+        lines.append(heading + ".")
     if channel.get("why"):
-        lines.append("Why this page exists: " + str(channel.get("why")))
+        lines.append("Why it is here: " + str(channel.get("why")))
     if channel.get("who"):
         lines.append("Who can use it: " + str(channel.get("who")))
     if channel.get("cost"):
@@ -347,46 +374,44 @@ def _reply_for_channel(channel: dict, analysis: dict, *, used_memory: bool,
     steps = channel.get("steps") or []
     if location_only:
         if channel.get("purpose"):
-            lines.append("What to do there: " + str(channel.get("purpose")))
+            lines.append("What you can do there: " + str(channel.get("purpose")))
         step_titles = []
         for step in steps:
             if isinstance(step, dict) and step.get("title"):
                 step_titles.append("%s. %s" % (step.get("step") or "", step.get("title")))
         if step_titles:
-            lines.append("Steps on this page: " + "; ".join(step_titles))
+            lines.append("The steps on this page: " + "; ".join(step_titles))
     elif single_step is not None and steps:
         if last_step_note:
             lines.append(last_step_note)
         if 0 <= single_step < len(steps):
-            lines.append("Step details:")
+            lines.append("Here is step %d:" % (single_step + 1))
             _render_step(steps[single_step], lines, 0)
             next_index = single_step + 1
             if next_index < len(steps):
                 next_title = str(steps[next_index].get("title") or "next step")
-                lines.append("Next: step %d - %s" % (next_index + 1, next_title))
+                lines.append("Next up: step %d - %s" % (next_index + 1, next_title))
             else:
                 lines.append("That is the last step on this page.")
     else:
-        lines.append("What to do there:")
+        lines.append("What you can do:")
         for step in steps:
             if isinstance(step, dict):
                 _render_step(step, lines, 0)
     if "problem" in (analysis.get("intents") or []):
         tips = channel.get("if_something_goes_wrong") or []
         if tips:
-            lines.append("If something goes wrong:")
+            lines.append("If it does not work:")
             for tip in tips:
                 lines.append("- " + str(tip))
-    links = channel.get("links") or []
+    links = [link for link in (channel.get("links") or []) if _pressable_link(link)]
     if links:
-        lines.append("Links on this page:")
+        lines.append("You can also press:")
         ask_why = "why" in (analysis.get("intents") or [])
         for link in links:
-            if not isinstance(link, dict):
-                continue
-            row = "- %s -> %s: %s. %s" % (
-                link.get("text") or "", link.get("href") or "",
-                link.get("goes_to") or "", link.get("what_to_do") or "")
+            row = "- %s: %s" % (link.get("text") or "Page",
+                                link.get("what_to_do") or link.get("goes_to") or "")
+            row = row.rstrip(": ")
             if ask_why and link.get("why"):
                 row += " Why: %s" % link.get("why")
             lines.append(row)
@@ -424,7 +449,7 @@ def answer(message, memory=None) -> dict:
     now = _stamp()
 
     if "reset" in intents:
-        reply = ("Memory cleared. Ask me anything about the site, for example: "
+        reply = ("Okay, starting fresh. Ask me anything about the site, like: "
                  "How do I grade a card?")
         cleared = {"last_channel": "", "last_step": 0, "last_question": "", "turns": []}
         return _pack(reply, None, data, cleared, used_memory=False, focus_step=None,
@@ -460,9 +485,8 @@ def answer(message, memory=None) -> dict:
             used_memory = True
             followed = True
     if best_channel is None or (not used_memory and best_score < MIN_SCORE):
-        reply = ("I do not have a page match for that yet. Try one of these "
-                 "questions:\n- " + "\n- ".join(data.get("example_questions") or [])[:5] +
-                 "\nTry another question about a site page.")
+        reply = ("I am not sure which page you mean yet. Try asking me something like:\n- "
+                 + "\n- ".join(data.get("example_questions") or [])[:5])
         new_mem = dict(mem)
         new_mem["turns"] = (mem.get("turns") or []) + [{
             "q": raw[:120], "channel": "", "step": 0, "at": now}]

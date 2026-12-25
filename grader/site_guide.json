@@ -5,12 +5,13 @@
   "purpose": "The step map for the public pages, member pages, links and main actions on thecg.net. The tiny assistant uses this file to answer user questions with nested steps, the link to open, and what to do there.",
   "brand_note": "The grader is branded TCG Card Grader in the top bar. The card shop is branded CG Store (address /cgstore). The site address is https://thecg.net.",
   "how_to_answer": [
-    "Find the channel whose keywords, aliases, questions or route fit the prompt.",
+    "Find the page whose keywords, aliases, questions or route fit the prompt.",
     "Expand the prompt with the thesaurus first (the Lichtenstein pass).",
     "Use conversation memory for short follow-ups like next, more details or where does it go.",
-    "Answer with the channel route, what happens there, the nested numbered steps, the links on the page, and recovery notes when the user has a problem.",
-    "Tie break: first come, first serve. The first channel or step in listed order wins an equal score.",
-    "When the user asks why, give the channel why and the why of each link."
+    "Answer with the page name, what it does, the nested numbered steps, the links you can press, and tips when the user has a problem.",
+    "Tie break: first come, first serve. The first page or step in listed order wins an equal score.",
+    "When the user asks why, give the page reason and the reason for each link.",
+    "Never show raw backend addresses. Only show links the user can press on the page."
   ],
   "ordering": {
     "rule": "first come, first serve",
@@ -1449,7 +1450,7 @@
         {
           "step": 1,
           "title": "Open the assistant",
-          "do": "Press Site assistant in More -> Your site, or open /assistant.",
+          "do": "Press Site assistant in More -> Your site.",
           "details": [
             "The page works without an account.",
             "The page shows example questions."
@@ -1460,22 +1461,21 @@
           "title": "Ask a question",
           "do": "Type a normal question and press Ask.",
           "details": [
-            "The assistant expands your words with the prompt thesaurus.",
-            "The Lichtenstein pass links your words to the words used on the site.",
+            "It matches your words to the words used on the site.",
             "It picks the page that fits best. On a tie, the first page in the list wins.",
             "Why questions show the reason for the page and each link."
           ],
           "substeps": [
             {
               "step": "2.1",
-              "title": "Thesaurus expansion",
+              "title": "Word matching",
               "do": "Words like check, scan or condition point to the grader. Words like buy or cart point to the shop.",
               "details": []
             },
             {
               "step": "2.2",
-              "title": "Intent connectors",
-              "do": "Question words shape the answer.",
+              "title": "Question words",
+              "do": "The question words shape the answer.",
               "details": [
                 "How gives the nested steps.",
                 "Where gives the route and links.",
@@ -1489,7 +1489,7 @@
         {
           "step": 3,
           "title": "Read the answer",
-          "do": "The reply shows the page name, the route, where the link goes, nested steps and the links on that page.",
+          "do": "The reply shows the page name, what it does, the steps, and the links you can press.",
           "details": [
             "Links under the reply are clickable.",
             "Suggestions show other useful questions."
@@ -1591,7 +1591,7 @@
         {
           "step": 1,
           "title": "Open the grader",
-          "do": "Open https://thecg.net/ or press Grader in the top bar.",
+          "do": "Press Grader in the top bar to open the grader.",
           "details": [
             "The toolbar at the top holds Camera, Upload, outline tools, Scale, Corners, Read card and account buttons.",
             "Front and Back tabs switch the card side."
@@ -1672,15 +1672,15 @@
           "title": "Save the card",
           "do": "Press Save to my list.",
           "details": [
-            "Signed-in accounts save the card on My list at /list.",
+            "Signed-in accounts save the card to My list.",
             "A visitor saves into a visitor archive in this browser. The cards move into the account after sign in and payment.",
-            "Saved cards can be given a price and slab details on /list or on the card page."
+            "Saved cards can be given a price and slab details on My list or on the card page."
           ]
         },
         {
           "step": 7,
           "title": "Check free cards and payment",
-          "do": "Read the cards-left counter in the top bar. When free cards are gone, open /pay or press the Gold Level Grading button.",
+          "do": "Read the cards-left counter in the top bar. When free cards are gone, press the Gold Level Grading button.",
           "details": [
             "Each account and each visitor gets 5 free cards each day (UTC).",
             "The same photo sent again does not use another free card.",
@@ -1783,7 +1783,7 @@
         "Camera blocked: allow camera permission, or press Upload instead.",
         "Outline wrong: press Adjust outline and drag the corners, or press Reset auto.",
         "Free cards gone: wait for 00:00 UTC or pay the $10 month pass.",
-        "Seat not paid: pay the seat from /pay or the store banner.",
+        "Seat not paid: pay the seat from the payment page or the store banner.",
         "Grade looks wrong: retake a sharper photo with all edges visible in even light."
       ],
       "why": "It is the main tool of the site. It turns a card photo into a grade report and saves the card to My list."
@@ -1793,7 +1793,7 @@
       "channel": "Card page",
       "title": "Public card information page",
       "route": "/card",
-      "where_it_goes": "A public card page opened from the grader Card page button or with /card?name=...&set=... parameters.",
+      "where_it_goes": "A public card page opened from the grader Card page button or from a card link.",
       "purpose": "Show card information, grades, graded population and price by grade from CardSight and card data sources.",
       "who": "Anyone.",
       "keywords": [
@@ -1822,7 +1822,7 @@
         {
           "step": 1,
           "title": "Open the card page",
-          "do": "From the grader, press Card page after Read card, or open /card with card details.",
+          "do": "From the grader, press Card page after Read card.",
           "details": [
             "You can also press Card page from a card result when more than one card matches."
           ]
@@ -1842,7 +1842,7 @@
           "do": "Compare the estimated grade with the price and population. To buy or sell a real card, use Search, Trade or CG Store.",
           "details": [
             "The card page does not sell a card itself.",
-            "A card for sale on Trade has its own card detail page at /trade/card/<member>/<item>."
+            "A card for sale on Trade has its own card detail page."
           ]
         }
       ],
@@ -1913,7 +1913,7 @@
         {
           "step": 1,
           "title": "Open Search",
-          "do": "Press Search in the top bar or open /search.",
+          "do": "Press Search in the top bar.",
           "details": [
             "The page lists cards for sale from Trade and site sellers."
           ]
@@ -1948,7 +1948,7 @@
             {
               "step": "2.3",
               "title": "Clear filters",
-              "do": "Press Reset to clear the filters and saved choices at /search?reset=1.",
+              "do": "Press Reset to clear the filters and saved choices.",
               "details": [
                 "Reset also clears the saved search settings for your account."
               ]
@@ -1961,13 +1961,13 @@
           "do": "Press the Search button to apply the filters.",
           "details": [
             "The page saves your search settings for your account.",
-            "Press Reset to clear filters and saved choices at /search?reset=1."
+            "Press Reset to clear filters and saved choices."
           ]
         },
         {
           "step": 4,
           "title": "Open a card",
-          "do": "Press a card in the results to open its detail page at /trade/card/<member>/<item>.",
+          "do": "Press a card in the results to open its detail page.",
           "details": [
             "Signed-in members can chat, make an offer or pay on the card page.",
             "Signed-out visitors can look and then sign in to act."
@@ -1981,13 +1981,6 @@
           "goes_to": "This search page",
           "what_to_do": "Apply filters.",
           "why": "This link is here so you can apply filters."
-        },
-        {
-          "text": "Reset",
-          "href": "/search?reset=1",
-          "goes_to": "Search with cleared filters",
-          "what_to_do": "Clear saved search settings.",
-          "why": "This link is here so you can clear saved search settings."
         },
         {
           "text": "CG Store",
@@ -2050,7 +2043,7 @@
         {
           "step": 1,
           "title": "Open Trade",
-          "do": "Press Trade in the top bar or open /trade.",
+          "do": "Press Trade in the top bar.",
           "details": [
             "Signed-in members see Your chats, month pass and selling, contact info and PayPal payout controls.",
             "The Browse and trade area lists each seller with cards for sale."
@@ -2062,8 +2055,8 @@
           "do": "Scroll the seller sections or open a seller card to see its detail page.",
           "details": [
             "Each seller section shows the name, number of cards for sale, rating and reviews.",
-            "Press a card to open /trade/card/<member>/<item>.",
-            "Press Chat to open /chat?with=<member>.",
+            "Press a card to open its card page.",
+            "Press Chat to start a chat with the seller.",
             "Press Search for extra filters."
           ]
         },
@@ -2097,7 +2090,7 @@
             {
               "step": "3.3",
               "title": "Pay the month pass",
-              "do": "Press Get the $10 month pass or open /pay.",
+              "do": "Press Get the $10 month pass.",
               "details": [
                 "After PayPal confirms, selling is unlocked until the pass ends."
               ]
@@ -2107,7 +2100,7 @@
         {
           "step": 4,
           "title": "Put a card up for sale",
-          "do": "Open My list at /list or a card page, set a price, then put the card for sale.",
+          "do": "Open My list or a card page, set a price, then put the card for sale.",
           "details": [
             "Select a saved card on My list and press Put selected for sale, or press Sell this card.",
             "The card appears on Trade and Search once it is for sale and has both sides saved as needed.",
@@ -2136,13 +2129,6 @@
         }
       ],
       "links": [
-        {
-          "text": "Chat",
-          "href": "/chat?with=<member>",
-          "goes_to": "Private chat with that seller",
-          "what_to_do": "Send messages about a card or sale.",
-          "why": "This link is here so you can send messages about a card or sale."
-        },
         {
           "text": "Get the $10 month pass",
           "href": "/pay",
@@ -2239,7 +2225,7 @@
         {
           "step": 1,
           "title": "Open the card",
-          "do": "Press a card on Search, Trade or CG Store-style links to open /trade/card/<member>/<item>.",
+          "do": "Press a card on Search, Trade or CG Store to open its card page.",
           "details": [
             "The page shows front and back pictures, grade, flaws, slab details and price.",
             "Press Back to card search to return."
@@ -2283,7 +2269,7 @@
               "do": "Press Pay with PayPal for site checkout, or pay the seller PayPal email directly.",
               "details": [
                 "PayPal confirms site payments before the card is marked sold.",
-                "After payment, the card moves to your purchases on /dashboard."
+                "After payment, the card moves to your purchases on your Dashboard."
               ]
             }
           ]
@@ -2293,8 +2279,8 @@
           "title": "Chat or report",
           "do": "Press Chat with the seller to talk, or Report seller to complain about the account.",
           "details": [
-            "Chat opens /chat?with=<member> and blocks contact details in messages.",
-            "Report seller opens /report?user=<member>.",
+            "Chat opens a private chat with that member and blocks contact details in messages.",
+            "Report seller opens the report form with that seller filled in.",
             "After a paid sale, the sold card page also has Report Transaction."
           ]
         },
@@ -2306,7 +2292,7 @@
             "Press Save details to save the price and slab fields.",
             "Mark as sold takes the card off sale.",
             "Delete picture removes a stored photo when allowed.",
-            "Your card page links to My list at /list."
+            "Your card page links to My list."
           ]
         },
         {
@@ -2314,68 +2300,19 @@
           "title": "Leave a sale review or report the transaction",
           "do": "After a paid sale, both parties can send stars and a note. Use Report Transaction for a problem.",
           "details": [
-            "The review form posts to /deal-review/<order>.",
+            "The review form opens for that sale.",
             "The review is public and one review for each side replaces the earlier review.",
-            "Report Transaction opens /report-transaction?order=<order>."
+            "Report Transaction opens the report form with that order filled in."
           ]
         }
       ],
       "links": [
-        {
-          "text": "Chat with the seller",
-          "href": "/chat?with=<member>",
-          "goes_to": "Private chat",
-          "what_to_do": "Send a message about the card.",
-          "why": "This link is here so you can send a message about the card."
-        },
-        {
-          "text": "All cards from this seller",
-          "href": "/trade#user-<member>",
-          "goes_to": "Seller section on Trade",
-          "what_to_do": "See more cards from the same seller.",
-          "why": "This link is here so you can see more cards from the same seller."
-        },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
           "what_to_do": "Read PayPal Purchase Protection details.",
           "why": "This link is here so you can read PayPal Purchase Protection details."
-        },
-        {
-          "text": "Report seller",
-          "href": "/report?user=<member>",
-          "goes_to": "Report a user form",
-          "what_to_do": "Send a complaint about this account.",
-          "why": "This link is here so you can send a complaint about this account."
-        },
-        {
-          "text": "Report Transaction",
-          "href": "/report-transaction?order=<order>",
-          "goes_to": "Transaction report form",
-          "what_to_do": "Report a problem with this paid sale.",
-          "why": "This link is here so you can report a problem with this paid sale."
-        },
-        {
-          "text": "Open lookup page",
-          "href": "/slab-lookup?cert=<cert>",
-          "goes_to": "PSA slab lookup with cert filled",
-          "what_to_do": "Look up the PSA slab record.",
-          "why": "This link is here so you can look up the PSA slab record."
-        },
-        {
-          "text": "Pay with PayPal",
-          "href": "/pay/card/<member>/<item>",
-          "goes_to": "PayPal checkout for this card",
-          "what_to_do": "Pay the card price through PayPal.",
-          "why": "This link is here so you can pay the card price through PayPal."
-        },
-        {
-          "text": "Pay offer",
-          "href": "/pay/offer/<offer>",
-          "goes_to": "PayPal checkout for an accepted offer",
-          "what_to_do": "Pay the accepted offer amount.",
-          "why": "This link is here so you can pay the accepted offer amount."
         }
       ],
       "if_something_goes_wrong": [
@@ -2391,7 +2328,7 @@
       "channel": "Chat",
       "title": "Private chat with a trade partner",
       "route": "/chat",
-      "where_it_goes": "A chat page opened with /chat?with=<member> from a card, seller section or Your chats list.",
+      "where_it_goes": "A chat page opened from a card, seller section or Your chats list.",
       "purpose": "Talk about a card or sale with someone you are trading with. Chat blocks email, phone numbers, links and social handles.",
       "who": "Signed-in members who have a for-sale card, a sale or an existing chat with the other person.",
       "keywords": [
@@ -2421,7 +2358,7 @@
           "title": "Open chat",
           "do": "Press Chat on a seller section, on a card page, or pick a person in Your chats on Trade.",
           "details": [
-            "The address looks like /chat?with=<member>.",
+            "Each chat has its own page.",
             "You must be signed in."
           ]
         },
@@ -2448,7 +2385,7 @@
           "title": "Report a user",
           "do": "Press Report user if the other person breaks the rules.",
           "details": [
-            "The report opens /report?user=<member> and goes to the site team."
+            "The report goes to the site team with that member filled in."
           ]
         }
       ],
@@ -2459,13 +2396,6 @@
           "goes_to": "Trade board",
           "what_to_do": "Go back to cards and sellers.",
           "why": "This link is here so you can go back to cards and sellers."
-        },
-        {
-          "text": "Report user",
-          "href": "/report?user=<member>",
-          "goes_to": "Report a user form",
-          "what_to_do": "Send a complaint about this person.",
-          "why": "This link is here so you can send a complaint about this person."
         }
       ],
       "if_something_goes_wrong": [
@@ -2479,7 +2409,7 @@
       "channel": "CG Store",
       "title": "CG Store card shop",
       "route": "/cgstore",
-      "where_it_goes": "The card shop on thecg.net. Old /shop and /shopify links redirect here.",
+      "where_it_goes": "The card shop on thecg.net. Old shop links redirect here.",
       "purpose": "Search and buy member cards and CG Store products with a cart and PayPal checkout. Member cards can also take offers and PayPal Pay Later.",
       "who": "Anyone can browse and search. Signed-in members can add to cart, make offers and pay.",
       "keywords": [
@@ -2514,9 +2444,9 @@
         {
           "step": 1,
           "title": "Open CG Store",
-          "do": "Press CG Store in the top bar or open /cgstore.",
+          "do": "Press CG Store in the top bar.",
           "details": [
-            "Old /shop and /shopify addresses redirect to /cgstore with the same query.",
+            "Old shop links redirect to CG Store with the same search.",
             "The page lists cards for sale from members and more items from CG Store."
           ]
         },
@@ -2532,10 +2462,10 @@
         {
           "step": 3,
           "title": "Browse cards and products",
-          "do": "Press a member card to open /cgstore/card/<member>/<item>, or press Buy on a CG Store product.",
+          "do": "Press a member card to open its card page, or press Buy on a CG Store product.",
           "details": [
             "A member card page shows photos, grade, price, offer box and checkout link.",
-            "A CG Store product opens /cgstore/store/buy/<item> or adds it to the store cart."
+            "Press Buy on a CG Store product to start the purchase or add it to the cart."
           ],
           "substeps": [
             {
@@ -2543,7 +2473,7 @@
               "title": "Member card path",
               "do": "Open the card, then press the checkout button or Make offer.",
               "details": [
-                "Checkout opens /cgstore/checkout?item=<member>:<card>.",
+                "Checkout opens on the checkout page with that card ready to pay.",
                 "Offers use the same accept and decline flow as Trade."
               ]
             },
@@ -2552,7 +2482,7 @@
               "title": "CG Store product path",
               "do": "Press Buy or add the product to the cart.",
               "details": [
-                "The cart page is /cgstore/store/cart.",
+                "Press Cart to see your cart page.",
                 "Checkout asks you to sign in first when needed."
               ]
             }
@@ -2561,7 +2491,7 @@
         {
           "step": 4,
           "title": "Sign in to buy",
-          "do": "Press Sign in or Join. After sign in you return to /cgstore.",
+          "do": "Press Sign in or Join. After sign in you return to CG Store.",
           "details": [
             "A signed-out visitor can still browse and search.",
             "Buying needs an account, the month pass or trial for site shop buying, and PayPal."
@@ -2570,7 +2500,7 @@
         {
           "step": 5,
           "title": "Check out and pay",
-          "do": "Open /cgstore/checkout, check your cards, then press Pay with PayPal Wallet or Pay Later where offered.",
+          "do": "On the cart page, check your cards, then press Pay with PayPal Wallet or Pay Later where offered.",
           "details": [
             "PayPal handles the payment. The site does not see your card or bank details.",
             "The card is marked sold after PayPal confirms.",
@@ -2587,32 +2517,11 @@
           "why": "This link is here so you can reset filters and return to the shop."
         },
         {
-          "text": "Buy",
-          "href": "/cgstore/store/buy/<item>",
-          "goes_to": "CG Store product purchase",
-          "what_to_do": "Add or buy a CG Store product.",
-          "why": "This link is here so you can add or buy a CG Store product."
-        },
-        {
-          "text": "Cart",
-          "href": "/cgstore/store/cart",
-          "goes_to": "CG Store cart",
-          "what_to_do": "Review items and go to checkout.",
-          "why": "This link is here so you can review items and go to checkout."
-        },
-        {
           "text": "Checkout",
           "href": "/cgstore/checkout",
           "goes_to": "CG Store checkout",
           "what_to_do": "Pay for member cards and shop items.",
           "why": "This link is here so you can pay for member cards and shop items."
-        },
-        {
-          "text": "Sign in",
-          "href": "/login?next=/cgstore",
-          "goes_to": "Sign-in page",
-          "what_to_do": "Sign in and come back to CG Store.",
-          "why": "This link is here so you can sign in and come back to CG Store."
         },
         {
           "text": "Join",
@@ -2637,7 +2546,7 @@
         }
       ],
       "if_something_goes_wrong": [
-        "Buy button asks for sign in: sign in and return to /cgstore.",
+        "Buy button asks for sign in: sign in and return to CG Store.",
         "No cards for sale: go to Trade or My list and put a card for sale.",
         "Payment failed: return to checkout and try again."
       ],
@@ -2648,7 +2557,7 @@
       "channel": "CG Store card and checkout",
       "title": "CG Store member card page and checkout",
       "route": "/cgstore/card/<member>/<item>",
-      "where_it_goes": "One shop card page or the checkout page at /cgstore/checkout.",
+      "where_it_goes": "One shop card page or the checkout page.",
       "purpose": "Inspect a shop card, make an offer, pay with PayPal or Pay Later, and finish the cart.",
       "who": "Anyone can view a card. Signed-in members can offer, checkout and pay.",
       "keywords": [
@@ -2677,7 +2586,7 @@
         {
           "step": 1,
           "title": "Open the shop card",
-          "do": "From /cgstore press a card to open /cgstore/card/<member>/<item>.",
+          "do": "In CG Store, press a card to open its card page.",
           "details": [
             "Use the arrows to switch sides or pictures.",
             "The page shows grade, details and the offer box for signed-in members."
@@ -2686,10 +2595,10 @@
         {
           "step": 2,
           "title": "Make an offer or add to checkout",
-          "do": "Type an amount and press Make offer, or press the checkout button to open /cgstore/checkout?item=<member>:<item>.",
+          "do": "Type an amount and press Make offer, or press the checkout button.",
           "details": [
             "The seller accepts or declines an offer from the card page or dashboard.",
-            "An accepted offer can be paid at /pay/offer/<offer>."
+            "An accepted offer gets a Pay button on its offer page."
           ]
         },
         {
@@ -2772,9 +2681,9 @@
         {
           "step": 1,
           "title": "Open Slab lookup",
-          "do": "Press Slab lookup in the top bar or open /slab-lookup.",
+          "do": "Press Slab lookup in the top bar.",
           "details": [
-            "A card page can open this page with the cert number filled: /slab-lookup?cert=<number>."
+            "A card page can open this page with the cert number filled in."
           ]
         },
         {
@@ -2791,7 +2700,7 @@
               "title": "Find the cert number",
               "do": "Read the cert number on the PSA label or open the card page and press the slab lookup link.",
               "details": [
-                "The card page link fills /slab-lookup?cert=<number> for you."
+                "The card page link fills the cert number for you."
               ]
             },
             {
@@ -2880,7 +2789,7 @@
         {
           "step": 1,
           "title": "Open Forms",
-          "do": "Press Submission worksheet ($2) in More -> Buy and sell or open /forms.",
+          "do": "Press Submission worksheet ($2) in More -> Buy and sell.",
           "details": [
             "Press Sign in to start if you are signed out.",
             "You can press the free sample PDF before you pay."
@@ -2932,10 +2841,10 @@
         {
           "step": 7,
           "title": "Download or print",
-          "do": "On the ready page at /forms/<code>, press Download the worksheet PDF or Print the worksheet.",
+          "do": "On the ready worksheet page, press Download the worksheet PDF or Print the worksheet.",
           "details": [
-            "The PDF link is /forms/<code>/pdf.",
-            "The print link is /forms/<code>/print and opens a clean print view.",
+            "Press Download the worksheet PDF to get the PDF file.",
+            "Press Print the worksheet to open a clean print view.",
             "Press Make another worksheet to start again."
           ]
         },
@@ -2958,20 +2867,6 @@
           "why": "This link is here so you can look at a sample before paying."
         },
         {
-          "text": "Download PDF",
-          "href": "/forms/<code>/pdf",
-          "goes_to": "Your paid worksheet PDF",
-          "what_to_do": "Download or open the finished PDF.",
-          "why": "This link is here so you can download or open the finished PDF."
-        },
-        {
-          "text": "Print worksheet",
-          "href": "/forms/<code>/print",
-          "goes_to": "Printable worksheet view",
-          "what_to_do": "Open the browser print dialog.",
-          "why": "This link is here so you can open the browser print dialog."
-        },
-        {
           "text": "Make another worksheet",
           "href": "/forms",
           "goes_to": "The worksheet form",
@@ -2988,7 +2883,7 @@
       ],
       "if_something_goes_wrong": [
         "Payment cancelled: no worksheet was made. Fill and pay again.",
-        "Form closed before payment: return to /forms and start again.",
+        "Form closed before payment: open Submission worksheet ($2) again and start again.",
         "PDF missing: make sure you are signed in with the account that paid."
       ],
       "why": "It helps sellers make a PSA or BGS submission worksheet PDF without filling paper forms by hand."
@@ -3027,7 +2922,7 @@
         {
           "step": 1,
           "title": "Open Join",
-          "do": "Press Join in the top bar or open /join.",
+          "do": "Press Join in the top bar.",
           "details": [
             "A signed-in account without the current agreement is sent here before other pages."
           ]
@@ -3069,13 +2964,6 @@
           "why": "This link is here so you can sign in to an existing account."
         },
         {
-          "text": "Google sign-in",
-          "href": "/auth/google",
-          "goes_to": "Google login",
-          "what_to_do": "Sign in or join with a Google account.",
-          "why": "This link is here so you can sign in or join with a Google account."
-        },
-        {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
@@ -3102,7 +2990,7 @@
       "channel": "Sign in",
       "title": "Sign in and sign out",
       "route": "/login",
-      "where_it_goes": "The sign-in page with Google and passkey options. Sign out is at /logout.",
+      "where_it_goes": "The sign-in page with Google and passkey options. Sign out is in the account chip menu.",
       "purpose": "Sign in to your account so cards, pass time, seller tools, messages and purchases are yours.",
       "who": "Existing account holders.",
       "keywords": [
@@ -3130,7 +3018,7 @@
         {
           "step": 1,
           "title": "Open Sign in",
-          "do": "Press Sign in in the top bar or open /login.",
+          "do": "Press Sign in in the top bar.",
           "details": [
             "The page offers Sign in with Google and Sign in with a passkey."
           ]
@@ -3147,7 +3035,7 @@
         {
           "step": 3,
           "title": "Sign out",
-          "do": "Open the account chip in the top bar and press Sign out, or open /logout.",
+          "do": "Open the account chip in the top bar and press Sign out.",
           "details": [
             "Sign out signs you out of the site. Use it on a shared device."
           ]
@@ -3168,20 +3056,6 @@
           "goes_to": "Create an account",
           "what_to_do": "Agree to terms and join.",
           "why": "This link is here so you can agree to terms and join."
-        },
-        {
-          "text": "Google sign-in",
-          "href": "/auth/google",
-          "goes_to": "Google sign-in",
-          "what_to_do": "Sign in with Google.",
-          "why": "This link is here so you can sign in with Google."
-        },
-        {
-          "text": "Sign out",
-          "href": "/logout",
-          "goes_to": "Sign out",
-          "what_to_do": "Sign out.",
-          "why": "This link is here so you can sign out."
         }
       ],
       "if_something_goes_wrong": [
@@ -3228,7 +3102,7 @@
         {
           "step": 1,
           "title": "Open Dashboard",
-          "do": "Press Dashboard in More -> Your site or the account chip menu, or open /dashboard.",
+          "do": "Press Dashboard in More -> Your site or the account chip menu,.",
           "details": [
             "If you are signed out, the site sends you to Sign in."
           ]
@@ -3268,7 +3142,7 @@
           "details": [
             "The month pass is $10 for 30 days. The trial is $1 for 7 days once.",
             "A store seat can block grading and selling until paid.",
-            "Links go to /pay and /seller-protection."
+            "The links open the payment page and Seller protection."
           ]
         },
         {
@@ -3277,7 +3151,7 @@
           "do": "Open a recent card on My list, open a sale card, or press Report Transaction on a sale or purchase.",
           "details": [
             "Recent sales are cards you sold. Recent purchases are cards you bought.",
-            "Report Transaction opens /report-transaction?order=<order>.",
+            "Report Transaction opens the report form with that order filled in.",
             "Offer rows on your cards have Accept and Decline buttons."
           ]
         },
@@ -3286,7 +3160,7 @@
           "title": "See sale reviews and rate paid sales",
           "do": "Scroll to Sale reviews with other users. Read reviews about you and rate any paid sale that waits.",
           "details": [
-            "The form sends stars and a short note to /deal-review/<order>.",
+            "The form takes stars and a short note for that sale.",
             "One review for each side replaces the earlier one.",
             "Reviews show publicly on Trade and the sold card page."
           ]
@@ -3334,13 +3208,6 @@
           "goes_to": "Store banner page",
           "what_to_do": "Create or open a team store.",
           "why": "This link is here so you can create or open a team store."
-        },
-        {
-          "text": "Report Transaction",
-          "href": "/report-transaction?order=<order>",
-          "goes_to": "Transaction report form",
-          "what_to_do": "Report a problem with a sale or purchase.",
-          "why": "This link is here so you can report a problem with a sale or purchase."
         }
       ],
       "if_something_goes_wrong": [
@@ -3389,7 +3256,7 @@
         {
           "step": 1,
           "title": "Open My list",
-          "do": "Press My list in the account chip menu, Dashboard or /list.",
+          "do": "Press My list in the account chip menu or on Dashboard.",
           "details": [
             "Each saved card shows its photo, grade, price and status."
           ]
@@ -3507,7 +3374,7 @@
       "channel": "Pay and passes",
       "title": "Payment page: $10 month pass and $1 trial",
       "route": "/pay",
-      "where_it_goes": "The public payment page for Gold Level Grading. PayPal handles the payment. The PayPal return and cancel pages are /paypal/return and /paypal/cancel.",
+      "where_it_goes": "The public payment page for Gold Level Grading. PayPal handles the payment and brings you back to the site after you pay or cancel.",
       "purpose": "Buy the $10 30-day month pass or the one-time $1 7-day paid trial, or pay a store seat.",
       "who": "Signed-in accounts for pass and trial.",
       "cost": "$10 for 30 days of unlimited grading, selling and CG Store buying. One-time $1 for 7 days is a paid trial, not a free trial.",
@@ -3545,7 +3412,7 @@
         {
           "step": 1,
           "title": "Open Pay",
-          "do": "Press Gold Level Grading for $10 or open /pay.",
+          "do": "Press Gold Level Grading for $10.",
           "details": [
             "The page shows Month pass and Trial pass boxes.",
             "If you are signed out and PayPal is ready, the page asks you to sign in first."
@@ -3583,7 +3450,7 @@
               "title": "Cancel",
               "do": "If you cancel at PayPal, nothing is added.",
               "details": [
-                "You can start the payment again from /pay."
+                "You can start the payment again from the Pay page."
               ]
             }
           ]
@@ -3612,7 +3479,7 @@
               "title": "Pay $1 with PayPal",
               "do": "Press Start the $1 trial and approve the $1 payment at PayPal.",
               "details": [
-                "The site returns to /paypal/return and adds 7 days.",
+                "The site returns to the payment page and adds 7 days.",
                 "If you cancel at PayPal, nothing is charged and you can start again later."
               ]
             }
@@ -3621,7 +3488,7 @@
         {
           "step": 4,
           "title": "Pay for a store seat",
-          "do": "If your store seat has no paid month, press the seat pay button. It opens /paypal/seat/<seat> or /paypal/store/<code> for all seats.",
+          "do": "If your store seat has no paid month, press the seat pay button. It starts PayPal for that seat or for all seats.",
           "details": [
             "A store head can pay for all seats from the banner.",
             "A seat with no paid month blocks grading and selling until it is paid."
@@ -3638,41 +3505,6 @@
       ],
       "links": [
         {
-          "text": "Month pass",
-          "href": "/paypal/pass",
-          "goes_to": "PayPal checkout for the $10 30-day pass",
-          "what_to_do": "Sign in and pay for 30 days.",
-          "why": "This link is here so you can sign in and pay for 30 days."
-        },
-        {
-          "text": "Trial pass",
-          "href": "/paypal/trial",
-          "goes_to": "PayPal checkout for the $1 7-day trial",
-          "what_to_do": "Sign in and pay $1 for the one-time trial.",
-          "why": "This link is here so you can sign in and pay $1 for the one-time trial."
-        },
-        {
-          "text": "Seller pass",
-          "href": "/paypal/seller",
-          "goes_to": "Month pass start from Trade",
-          "what_to_do": "Start the same pass from the seller page.",
-          "why": "This link is here so you can start the same pass from the seller page."
-        },
-        {
-          "text": "Store seat",
-          "href": "/paypal/seat/<seat>",
-          "goes_to": "PayPal checkout for one seat",
-          "what_to_do": "Pay one seat's month.",
-          "why": "This link is here so you can pay one seat's month."
-        },
-        {
-          "text": "All seats",
-          "href": "/paypal/store/<code>",
-          "goes_to": "PayPal checkout for all seats",
-          "what_to_do": "Store head pays for all seats.",
-          "why": "This link is here so you can store head pays for all seats."
-        },
-        {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
@@ -3683,7 +3515,7 @@
       "if_something_goes_wrong": [
         "Trial is not open: the account already used it or already has a pass.",
         "PayPal is not set up: the page shows a payment link and the contact address.",
-        "Pass not active after payment: reload /pay or Dashboard. If it is still missing, send the PayPal receipt to the contact address.",
+        "Pass not active after payment: reload the payment page or Dashboard. If it is still missing, send the PayPal receipt to the contact address.",
         "Seat still blocked: pay the seat or ask the store head to pay all seats."
       ],
       "why": "It shows the gold month pass, the one-time paid trial and seat payment in one place."
@@ -3726,7 +3558,7 @@
         {
           "step": 1,
           "title": "Open Verify ID",
-          "do": "Press Verify ID in More -> Your site or open /verify. Sign in first if asked.",
+          "do": "Press Verify ID in More -> Your site. Sign in first if asked.",
           "details": [
             "The page shows the address check form when a check can be sent."
           ]
@@ -3790,20 +3622,6 @@
       ],
       "links": [
         {
-          "text": "Front picture",
-          "href": "/id-check/<me>/front",
-          "goes_to": "Your uploaded front license picture",
-          "what_to_do": "View the front picture attached to your check.",
-          "why": "This link is here so you can view the front picture attached to your check."
-        },
-        {
-          "text": "Back picture",
-          "href": "/id-check/<me>/back",
-          "goes_to": "Your uploaded back license picture",
-          "what_to_do": "View the back picture attached to your check.",
-          "why": "This link is here so you can view the back picture attached to your check."
-        },
-        {
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your account page",
@@ -3824,7 +3642,7 @@
       "channel": "Store banner",
       "title": "Store banner and team seats",
       "route": "/store",
-      "where_it_goes": "Create or open a store banner at /store. Each store has an invite link at /banner/<code>.",
+      "where_it_goes": "Create or open a store banner. Each store has an invite link.",
       "purpose": "Put a team under one store name. The head sends an invite link, approves seats, and pays for seats.",
       "who": "Signed-in accounts can create a store. Other people join with the invite link and approval.",
       "keywords": [
@@ -3858,7 +3676,7 @@
         {
           "step": 1,
           "title": "Open Store banner",
-          "do": "Press Store banner in More -> Your site or open /store.",
+          "do": "Press Store banner in More -> Your site.",
           "details": [
             "If you have no store, the page shows Create a store banner.",
             "If you have a store, it shows Open store banner."
@@ -3870,7 +3688,7 @@
           "do": "Type a Store name and press Create store banner.",
           "details": [
             "You become the head of the store.",
-            "You get an invite link page at /banner/<code>."
+            "You get your own invite link page."
           ]
         },
         {
@@ -3925,41 +3743,6 @@
           "goes_to": "Create a store form",
           "what_to_do": "Name and create your store.",
           "why": "This link is here so you can name and create your store."
-        },
-        {
-          "text": "Open store banner",
-          "href": "/banner/<code>",
-          "goes_to": "The store banner page",
-          "what_to_do": "Copy the invite link, approve requests, pay seats or leave.",
-          "why": "This link is here so you can copy the invite link, approve requests, pay seats or leave."
-        },
-        {
-          "text": "Pay my seat",
-          "href": "/paypal/seat/<seat>",
-          "goes_to": "PayPal checkout for one seat",
-          "what_to_do": "Pay $10 for 30 days for this seat.",
-          "why": "This link is here so you can pay $10 for 30 days for this seat."
-        },
-        {
-          "text": "Pay all seats",
-          "href": "/paypal/store/<code>",
-          "goes_to": "PayPal checkout for all seats",
-          "what_to_do": "Store head pays the month for every seat.",
-          "why": "This link is here so you can store head pays the month for every seat."
-        },
-        {
-          "text": "Join store",
-          "href": "/banner/<code>/join",
-          "goes_to": "Join request form",
-          "what_to_do": "Ask to join the store.",
-          "why": "This link is here so you can ask to join the store."
-        },
-        {
-          "text": "Leave store",
-          "href": "/banner/<code>/leave",
-          "goes_to": "Leave store form",
-          "what_to_do": "Remove your seat and leave the store.",
-          "why": "This link is here so you can remove your seat and leave the store."
         }
       ],
       "if_something_goes_wrong": [
@@ -4006,7 +3789,7 @@
           "title": "Open the transaction",
           "do": "On Dashboard in recent sales or purchases press Report Transaction, or on the sold card page press Report Transaction.",
           "details": [
-            "The link opens /report-transaction?order=<order>.",
+            "The link opens the report form with that order filled in.",
             "Only the buyer and seller of the sale can open it."
           ]
         },
@@ -4031,25 +3814,11 @@
       ],
       "links": [
         {
-          "text": "Report Transaction",
-          "href": "/report-transaction?order=<order>",
-          "goes_to": "This report form",
-          "what_to_do": "Report a problem with the sale.",
-          "why": "This link is here so you can report a problem with the sale."
-        },
-        {
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your account page",
           "what_to_do": "See recent sales and purchases.",
           "why": "This link is here so you can see recent sales and purchases."
-        },
-        {
-          "text": "Open sold card",
-          "href": "/trade/card/<member>/<card>",
-          "goes_to": "The sold card page",
-          "what_to_do": "Review the card and sale review.",
-          "why": "This link is here so you can review the card and sale review."
         }
       ],
       "if_something_goes_wrong": [
@@ -4090,7 +3859,7 @@
         {
           "step": 1,
           "title": "Open the report form",
-          "do": "On a card page press Report seller, or in chat press Report user. You can also open /report?user=<member>.",
+          "do": "On a card page press Report seller, or in chat press Report user.",
           "details": [
             "The account you are reporting appears at the top."
           ]
@@ -4114,13 +3883,6 @@
         }
       ],
       "links": [
-        {
-          "text": "Report a user",
-          "href": "/report?user=<member>",
-          "goes_to": "This complaint form",
-          "what_to_do": "Send a complaint about the account.",
-          "why": "This link is here so you can send a complaint about the account."
-        },
         {
           "text": "Back to Trade",
           "href": "/trade",
@@ -4170,7 +3932,7 @@
         {
           "step": 1,
           "title": "Open Feedback",
-          "do": "Press Feedback in More -> Info or open /feedback. Sign in if asked.",
+          "do": "Press Feedback in More -> Info. Sign in if asked.",
           "details": [
             "The page holds the form and your recent feedback."
           ]
@@ -4353,7 +4115,7 @@
         {
           "step": 1,
           "title": "Open Review the site",
-          "do": "Press Review the site in More -> Info or open /review.",
+          "do": "Press Review the site in More -> Info.",
           "details": [
             "The page shows five star buttons and a No thanks button."
           ]
@@ -4364,7 +4126,7 @@
           "do": "Press 1 to 5 stars to send, or press No thanks to skip.",
           "details": [
             "No name or email is kept with the star count.",
-            "The page shows anonymous totals on /review and /analytics."
+            "The page shows anonymous totals on the Review page and Analytics."
           ]
         }
       ],
@@ -4385,7 +4147,7 @@
         }
       ],
       "if_something_goes_wrong": [
-        "Star did not count: reload /review and press a star again."
+        "Star did not count: reload the Review page and press a star again."
       ],
       "why": "It lets any visitor rate the site with stars and see anonymous totals."
     },
@@ -4419,7 +4181,7 @@
         {
           "step": 1,
           "title": "Open Users online",
-          "do": "Press Users online in More -> Your site or open /users.",
+          "do": "Press Users online in More -> Your site.",
           "details": [
             "The page shows users online now and user counts by hour."
           ]
@@ -4430,7 +4192,7 @@
           "do": "Read the cards and the explanation under How the counts work.",
           "details": [
             "The counts are anonymous.",
-            "See /analytics for page views and site actions."
+            "See Analytics for page views and site actions."
           ]
         }
       ],
@@ -4487,7 +4249,7 @@
         {
           "step": 1,
           "title": "Open Analytics",
-          "do": "Press Analytics in More -> Your site or open /analytics.",
+          "do": "Press Analytics in More -> Your site.",
           "details": [
             "The page shows Page views by day, Top pages, Site reviews and Site actions."
           ]
@@ -4495,7 +4257,7 @@
         {
           "step": 2,
           "title": "Change the time range",
-          "do": "Press Last 7 days, Last 30 days or Last 90 days, or open /analytics?days=7, 30 or 90.",
+          "do": "Press Last 7 days, Last 30 days or Last 90 days to change the range.",
           "details": [
             "Counts are anonymous and not tied to a person or account."
           ]
@@ -4505,32 +4267,11 @@
           "title": "Related pages",
           "do": "Press Users online, Give a review, or Privacy policy.",
           "details": [
-            "See /users for live counts and /privacy for data rules."
+            "See Users online for live counts and Privacy for data rules."
           ]
         }
       ],
       "links": [
-        {
-          "text": "Last 7 days",
-          "href": "/analytics?days=7",
-          "goes_to": "Analytics for 7 days",
-          "what_to_do": "Show 7-day counts.",
-          "why": "This link is here so you can show 7-day counts."
-        },
-        {
-          "text": "Last 30 days",
-          "href": "/analytics?days=30",
-          "goes_to": "Analytics for 30 days",
-          "what_to_do": "Show 30-day counts.",
-          "why": "This link is here so you can show 30-day counts."
-        },
-        {
-          "text": "Last 90 days",
-          "href": "/analytics?days=90",
-          "goes_to": "Analytics for 90 days",
-          "what_to_do": "Show 90-day counts.",
-          "why": "This link is here so you can show 90-day counts."
-        },
         {
           "text": "Users online",
           "href": "/users",
@@ -4580,7 +4321,7 @@
         {
           "step": 1,
           "title": "Open Store",
-          "do": "Press Store banner in More -> Your site or open /store. Sign in if asked.",
+          "do": "Press Store banner in More -> Your site. Sign in if asked.",
           "details": [
             "The page shows the create form or your existing store link."
           ]
@@ -4590,20 +4331,13 @@
           "title": "Create or open",
           "do": "Type a store name and press Create store banner, or press Open store banner.",
           "details": [
-            "The create form posts to /store/create.",
+            "Press Create store banner to open the create form.",
             "A store gives one name and seats for a team.",
             "Each seat needs its paid month pass."
           ]
         }
       ],
       "links": [
-        {
-          "text": "Store banner",
-          "href": "/banner/<code>",
-          "goes_to": "Store invite and seat page",
-          "what_to_do": "Share the link, approve seats and pay seats.",
-          "why": "This link is here so you can share the link, approve seats and pay seats."
-        },
         {
           "text": "Pay",
           "href": "/pay",
@@ -4648,7 +4382,7 @@
         {
           "step": 1,
           "title": "Read the page",
-          "do": "Press Buyer protection in More -> Buy and sell or open /buyer-protection.",
+          "do": "Press Buyer protection in More -> Buy and sell.",
           "details": [
             "The page explains eligible PayPal Goods and Services payments.",
             "PayPal decides each claim under its own rules."
@@ -4745,7 +4479,7 @@
         {
           "step": 1,
           "title": "Read the seller page",
-          "do": "Press Seller protection in More -> Buy and sell or open /seller-protection.",
+          "do": "Press Seller protection in More -> Buy and sell.",
           "details": [
             "The page explains PayPal Seller Protection and what proof to keep.",
             "It links to PayPal's policy for the exact rules."
@@ -4836,7 +4570,7 @@
         {
           "step": 1,
           "title": "Read the policy",
-          "do": "Press Privacy in More -> Info or open /privacy.",
+          "do": "Press Privacy in More -> Info.",
           "details": [
             "The policy lists the data the site stores and the data it does not store."
           ]
@@ -4844,7 +4578,7 @@
         {
           "step": 2,
           "title": "Delete pictures",
-          "do": "Open My list at /list and use Delete picture or Delete selected pictures.",
+          "do": "Open My list and use Delete picture or Delete selected pictures.",
           "details": [
             "Deleting a stored picture also takes the card off sale.",
             "See the photo permission section of the terms for how pictures are used."
@@ -4901,7 +4635,7 @@
       "route": "/terms",
       "where_it_goes": "The rules page for using the site.",
       "purpose": "Explain the grade estimate, photo permission, pass rules, sale rules and limits.",
-      "who": "Anyone. New accounts agree on /join.",
+      "who": "Anyone. New accounts agree on the Join page.",
       "keywords": [
         "terms",
         "terms of use",
@@ -4925,7 +4659,7 @@
         {
           "step": 1,
           "title": "Read the terms",
-          "do": "Press Terms in More -> Info or open /terms.",
+          "do": "Press Terms in More -> Info.",
           "details": [
             "The terms explain that grades are estimates.",
             "PSA, BGS or CGC can give a different grade or decline to grade a card."
@@ -4934,7 +4668,7 @@
         {
           "step": 2,
           "title": "Read photo permission",
-          "do": "Open the photo permission section at /terms#photo-permission.",
+          "do": "Press Photo permission to open that section of the terms.",
           "details": [
             "It explains how stored photos are used and how to delete them on My list."
           ]
@@ -4942,7 +4676,7 @@
         {
           "step": 3,
           "title": "Agree when joining",
-          "do": "New accounts tick the agreement box on /join before joining.",
+          "do": "New accounts tick the agreement box on the Join page before joining.",
           "details": [
             "The join agreement is needed before account actions."
           ]
@@ -4972,7 +4706,7 @@
         }
       ],
       "if_something_goes_wrong": [
-        "Cannot use an action before agreeing: open /join and accept the current terms."
+        "You cannot use an action before you agree: press Join and accept the current terms."
       ],
       "why": "It sets the rules for grades, photos, passes, sales and limits."
     },
@@ -5006,7 +4740,7 @@
         {
           "step": 1,
           "title": "Open the guide",
-          "do": "Press How to use in More -> Your site or open /guide.",
+          "do": "Press How to use in More -> Your site.",
           "details": [
             "The guide has short sections: Grade with or without an account, Photograph and grade a card, Read the report, Save cards, Search and compare, Check a slab cert, Trade and chat, Free cards and price, Buy and sell with PayPal, and the $2 worksheet."
           ]
@@ -5022,7 +4756,7 @@
         {
           "step": 3,
           "title": "Ask the assistant",
-          "do": "For one exact page or action, open /assistant and type your question.",
+          "do": "For one exact page or action, press Site assistant in More -> Your site and type your question.",
           "details": [
             "The assistant gives nested steps and links from its site guide."
           ]

@@ -29,6 +29,12 @@
       links.forEach(function (link) {
         var href = String(link.href || "");
         if (href.charAt(0) !== "/" || href.indexOf("<") !== -1) return;
+        var blocked = ["/paypal/", "/auth/", "/id-check", "/logout", "/api/",
+          "/cgstore/store/", "/chat?with=", "/report?user=",
+          "/report-transaction?order=", "/login?next="];
+        for (var b = 0; b < blocked.length; b += 1) {
+          if (href.indexOf(blocked[b]) === 0) return;
+        }
         var a = document.createElement("a");
         a.className = "assistant-link";
         a.href = href;

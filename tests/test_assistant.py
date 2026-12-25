@@ -93,8 +93,15 @@ class AssistantTest(unittest.TestCase):
             self.assertNotIn(secret, blob, secret)
         for channel in data["channels"]:
             for link in channel["links"]:
-                self.assertFalse(str(link.get("href")).startswith((
-                    "/api/", "/moderation", "/mod-status", "/id-checks", "/alerts")))
+                href = str(link.get("href"))
+                self.assertFalse(href.startswith((
+                    "/api/", "/moderation", "/mod-status", "/id-checks", "/alerts",
+                    "/paypal/", "/auth/", "/id-check", "/logout", "/cgstore/store/",
+                    "/chat?with=", "/report?user=", "/report-transaction?order=",
+                    "/login?next=")), (channel["id"], href))
+                self.assertNotIn("<", href, (channel["id"], href))
+                if href.startswith("/"):
+                    self.assertNotIn("?", href, (channel["id"], href))
 
     def test_thesaurus_expansion_and_channel_matching(self):
         expanded = assistant.analyze_prompt("how do I get my card checked")
@@ -130,10 +137,11 @@ class AssistantTest(unittest.TestCase):
         nxt = assistant.answer("what next", memory)
         self.assertEqual(nxt["channel"], "store-banner")
         self.assertTrue(nxt["memory_used"])
-        self.assertIn("From your last topic:", nxt["reply"])
-        self.assertIn("Step details:", nxt["reply"])
+        self.assertIn("Picking up from the last topic.", nxt["reply"])
+        self.assertIn("Here is step 2:", nxt["reply"])
         self.assertEqual(nxt["focus_step"], 2)
         self.assertIn("2. Create a store", nxt["reply"])
+        self.assertNotIn("-> /", nxt["reply"])
 
         nxt2 = assistant.answer("next", nxt["memory"])
         self.assertEqual(nxt2["focus_step"], 3)
@@ -141,31 +149,33 @@ class AssistantTest(unittest.TestCase):
 
         where = assistant.answer("where does it go", nxt2["memory"])
         self.assertTrue(where["memory_used"])
-        self.assertIn("/store", where["reply"])
-        self.assertIn("Where it goes:", where["reply"])
+        self.assertIn("What you can do there:", where["reply"])
+        self.assertIn("The steps on this page:", where["reply"])
+        self.assertNotIn("/store", where["reply"])
+        self.assertNotIn("-> /", where["reply"])
         self.assertEqual(where["channel"], "store-banner")
 
         more = assistant.answer("tell me more", where["memory"])
         self.assertTrue(more["memory_used"])
-        self.assertIn("From your last topic:", more["reply"])
-        self.assertIn("What to do there:", more["reply"])
+        self.assertIn("Picking up from the last topic.", more["reply"])
+        self.assertIn("What you can do:", more["reply"])
         self.assertIn("7. Remove a seat or leave", more["reply"])
 
         cleared = assistant.answer("reset", more["memory"])
         self.assertEqual(cleared["memory"]["last_channel"], "")
         self.assertEqual(cleared["memory"]["turns"], [])
-        self.assertIn("Memory cleared", cleared["reply"])
+        self.assertIn("starting fresh", cleared["reply"])
 
         lost = assistant.answer("what next", cleared["memory"])
         self.assertEqual(lost["channel"], "")
-        self.assertIn("I do not have a page match", lost["reply"])
+        self.assertIn("I am not sure which page you mean yet", lost["reply"])
 
     def test_assistant_page_api_and_no_json_link(self):
         page = self.client.get("/assistant")
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
         for text in ("Site assistant", "assistant-form", "assistant.js",
-                     "How do I grade a card?", "Lichtenstein pass", "assistant-input",
+                     "How do I grade a card?", "Ask in your own words", "assistant-input",
                      "Close chat", "assistant-close", "assistant-feedback",
                      "Open chat again", "Sign in and give feedback"):
             self.assertIn(text, html)
@@ -194,15 +204,22 @@ class AssistantTest(unittest.TestCase):
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["channel"], "grader")
         self.assertEqual(payload["route"], "/")
-        self.assertIn("Where it goes:", payload["reply"])
-        self.assertIn("What to do there:", payload["reply"])
+        self.assertIn("Card Grader:", payload["reply"])
+        self.assertIn("What you can do:", payload["reply"])
         self.assertIn("1. Open the grader", payload["reply"])
         self.assertIn("2.1 Camera path", payload["reply"])
         self.assertIn("Save to my list", payload["reply"])
-        self.assertIn("Links on this page:", payload["reply"])
+        self.assertIn("You can also press:", payload["reply"])
+        self.assertNotIn("-> /", payload["reply"])
+        self.assertNotIn("(/", payload["reply"])
+        self.assertNotIn("https://", payload["reply"])
+        self.assertNotIn("/paypal/", payload["reply"])
         self.assertNotIn("memory", payload)
         self.assertTrue(payload["links"])
         self.assertTrue(payload["suggestions"])
+        for link in payload["links"]:
+            self.assertNotIn("<", link["href"])
+            self.assertFalse(link["href"].startswith(("/paypal/", "/auth/", "/id-check")))
 
         # Session memory carries across API calls in the same client.
         res = self.client.post("/api/assistant", json={"message": "what next"})
@@ -210,7 +227,7 @@ class AssistantTest(unittest.TestCase):
         payload = res.get_json()
         self.assertEqual(payload["channel"], "grader")
         self.assertTrue(payload["memory_used"])
-        self.assertIn("Step details:", payload["reply"])
+        self.assertIn("Here is step 2:", payload["reply"])
         self.assertEqual(payload["focus_step"], 2)
 
         # Empty input is refused; an unknown question gets examples.
@@ -220,7 +237,7 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         lost = res.get_json()
         self.assertFalse(lost["ok"] and lost["channel"])
-        self.assertIn("I do not have a page match", lost["reply"])
+        self.assertIn("I am not sure which page you mean yet", lost["reply"])
         self.assertTrue(lost["suggestions"])
 
         # Removed private topics do not match hidden pages.
@@ -240,24 +257,25 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
         self.assertEqual(payload["channel"], "verify")
-        self.assertIn("Why this page exists:", payload["reply"])
+        self.assertIn("Why it is here:", payload["reply"])
         self.assertIn("Why: This link is here so you can", payload["reply"])
         self.assertTrue(payload["links"])
         for link in payload["links"]:
             self.assertTrue(link.get("why"), link)
+            self.assertNotIn("<", link["href"])
 
         res = self.client.post("/api/assistant", json={"message": "why"})
         self.assertEqual(res.status_code, 200)
         follow = res.get_json()
         self.assertEqual(follow["channel"], "verify")
         self.assertTrue(follow["memory_used"])
-        self.assertIn("Why this page exists:", follow["reply"])
+        self.assertIn("Why it is here:", follow["reply"])
 
         res = self.client.post("/api/assistant", json={"message": "Why does the site have a store banner?"})
         self.assertEqual(res.status_code, 200)
         banner = res.get_json()
         self.assertEqual(banner["channel"], "store-banner")
-        self.assertIn("Why this page exists:", banner["reply"])
+        self.assertIn("Why it is here:", banner["reply"])
         self.assertIn("Why: ", banner["reply"])
 
     def test_assistant_answers_problem_tips_and_is_public(self):
@@ -266,7 +284,7 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
         self.assertEqual(payload["channel"], "grader")
-        self.assertIn("If something goes wrong:", payload["reply"])
+        self.assertIn("If it does not work:", payload["reply"])
         self.assertIn("Camera blocked", payload["reply"])
         self.assertNotIn("Traceback", payload["reply"])
 

@@ -14,12 +14,11 @@
 {% include "_nav.html" %}
 <main class="daily-main page-shell assistant-page">
   <div class="page-hero">
-    <span class="hero-eyebrow">Tiny site guide assistant</span>
+    <span class="hero-eyebrow">Site guide</span>
     <h1>Ask about any page or action</h1>
-    <p>This small helper knows {{ channel_count }} channels on the site, their links,
-       nested steps, and recovery notes. It expands your words with a prompt
-       thesaurus (the Lichtenstein pass) and remembers the last topic for quick
-       follow-ups like <b>next</b>, <b>more details</b> or <b>where does it go</b>.</p>
+    <p>Ask in your own words and I will walk you through it, step by step. I can help with
+       grading, buying, selling, payments, feedback and more. I also remember the last page
+       for quick follow-ups like <b>next</b>, <b>more details</b> or <b>where does it go</b>.</p>
     <div class="hero-actions">
       <a class="btn subtle btn-sm" href="/guide">Plain guide</a>
     </div>
@@ -28,7 +27,7 @@
   <section class="panel assistant-panel">
     <div class="assistant-log" id="assistant-log" aria-live="polite">
       <div class="assistant-msg assistant-msg-bot">
-        <p>Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or site counts.</p>
+        <p>Hi! Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or site counts.</p>
       </div>
     </div>
     <form class="assistant-form" id="assistant-form">
@@ -41,7 +40,7 @@
         <span class="tiny" id="assistant-status" role="status"></span>
       </div>
     </form>
-    <p class="tiny">Memory stays in this browser session.</p>
+    <p class="tiny">I only remember the last topic while this page is open.</p>
     <section class="assistant-feedback" id="assistant-feedback" hidden aria-live="polite">
       <h2>Chat closed. Was this helpful?</h2>
       {% if user %}
