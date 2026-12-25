@@ -51,6 +51,7 @@ REQUIRED_MODULES = (
     "accounts",
     "agreements",
     "analytics",
+    "assistant",
     "borders",
     "browse",
     "calibration",
@@ -112,7 +113,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, browse, chat, feedback, games, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, assistant, browse, chat, feedback, games, googleauth,
                     idcheck, identify, imaging, linking, market, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
@@ -2128,6 +2129,43 @@ def feedback_page():
     html = render_template("feedback.html", user=user, sent=sent, error=error,
                            values=values, own_feedback=own, build=BUILD)
     return (html, 400) if error else html
+
+
+@app.get("/assistant")
+def assistant_page():
+    """Tiny site assistant page: ask about any channel, link or action."""
+    user = _page_user()
+    data = assistant.guide()
+    return render_template(
+        "assistant.html", user=user,
+        examples=list(data.get("example_questions") or [])[:12],
+        channel_count=assistant.channel_count(), build=BUILD)
+
+
+@app.post("/api/assistant")
+def api_assistant():
+    """Answer one site question with nested steps, links and short session memory."""
+    payload = request.get_json(silent=True)
+    message = payload.get("message") if isinstance(payload, dict) else ""
+    if not isinstance(message, str) or not message.strip():
+        return jsonify({"ok": False, "error": "Type a question first."}), 400
+    try:
+        result = assistant.answer(message[:assistant.MAX_MESSAGE], session.get("assistant_memory"))
+    except ValueError:
+        return jsonify({"ok": False, "error": "Type a question first."}), 400
+    memory = result.pop("memory", {})
+    session["assistant_memory"] = memory
+    session.modified = True
+    _count_event("assistant_question", _signed_in())
+    return jsonify(result)
+
+
+@app.get("/site-guide.json")
+def site_guide_json():
+    """The full nested site guide JSON used by the tiny assistant."""
+    response = jsonify(assistant.guide())
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/moderation")

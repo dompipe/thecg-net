@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Site assistant — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='assistant.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+<main class="daily-main page-shell assistant-page">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Tiny site guide assistant</span>
+    <h1>Ask about any page or action</h1>
+    <p>This small helper knows {{ channel_count }} channels on the site, their links,
+       nested steps, and recovery notes. It expands your words with a prompt
+       thesaurus (the Lichtenstein pass) and remembers the last topic for quick
+       follow-ups like <b>next</b>, <b>more details</b> or <b>where does it go</b>.</p>
+    <div class="hero-actions">
+      <a class="btn subtle btn-sm" href="/site-guide.json">Open the site guide JSON</a>
+      <a class="btn subtle btn-sm" href="/guide">Plain guide</a>
+    </div>
+  </div>
+
+  <section class="panel assistant-panel">
+    <div class="assistant-log" id="assistant-log" aria-live="polite">
+      <div class="assistant-msg assistant-msg-bot">
+        <p>Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or moderation.</p>
+      </div>
+    </div>
+    <form class="assistant-form" id="assistant-form">
+      <label class="sr-only" for="assistant-input">Your question</label>
+      <textarea id="assistant-input" rows="2" maxlength="600" placeholder="e.g. How do I make an offer on a card?" required></textarea>
+      <div class="assistant-form-row">
+        <button class="btn primary" type="submit" id="assistant-send">Ask</button>
+        <button class="btn subtle" type="button" id="assistant-reset">Start over</button>
+        <span class="tiny" id="assistant-status" role="status"></span>
+      </div>
+    </form>
+    <p class="tiny">Memory stays in this browser session. No outside model is called. <a href="/site-guide.json">Open the raw nested guide JSON</a>.</p>
+  </section>
+
+  <section class="panel assistant-examples-panel">
+    <h2>Try a question</h2>
+    <div class="assistant-examples">
+      {% for q in examples %}
+      <button type="button" class="assistant-example" data-question="{{ q }}">{{ q }}</button>
+      {% endfor %}
+    </div>
+    <div class="assistant-suggestions" id="assistant-suggestions" aria-live="polite"></div>
+  </section>
+</main>
+{% include "_footer.html" %}
+<script>window.ASSISTANT_EXAMPLES = {{ examples|tojson }};</script>
+<script src="{{ url_for('static', filename='assistant.js') }}?v={{ build }}"></script>
+</body>
+</html>

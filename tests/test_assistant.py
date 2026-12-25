@@ -1,0 +1,208 @@
+"""Tests for the site guide JSON and the tiny site assistant."""
+
+import os
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as web  # noqa: E402
+from grader import assistant  # noqa: E402
+
+
+class AssistantTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._patch = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._patch.start()
+        self.addCleanup(self._patch.stop)
+        self.client = web.app.test_client()
+
+    def test_site_guide_json_has_channels_nested_steps_and_links(self):
+        data = assistant.guide()
+        self.assertEqual(data["schema_version"], 1)
+        self.assertIn("first come, first serve", data["ordering"]["rule"])
+        self.assertIn("lichtenstein_pass", data)
+        self.assertGreaterEqual(len(data["thesaurus"]), 30)
+        self.assertGreaterEqual(len(data["connectors"]), 5)
+        self.assertGreaterEqual(len(data["channels"]), 30)
+        self.assertGreaterEqual(len(data["example_questions"]), 10)
+        self.assertGreaterEqual(len(data["navigation"]), 4)
+
+        routes = {row["route"] for row in data["channels"]}
+        for route in ("/", "/card", "/search", "/trade", "/chat", "/cgstore",
+                      "/slab-lookup", "/forms", "/join", "/login", "/dashboard",
+                      "/list", "/pay", "/verify", "/id-checks", "/store", "/moderation",
+                      "/report", "/report-transaction", "/feedback", "/review",
+                      "/mod-status", "/users", "/analytics", "/alerts",
+                      "/buyer-protection", "/seller-protection", "/privacy",
+                      "/terms", "/guide", "/assistant"):
+            self.assertIn(route, routes, route)
+
+        nested = 0
+        links_total = 0
+        for channel in data["channels"]:
+            for field in ("id", "channel", "title", "route", "where_it_goes",
+                          "purpose", "who", "steps", "links"):
+                self.assertIn(field, channel, channel.get("id"))
+            self.assertTrue(channel["steps"], channel["id"])
+            for step in channel["steps"]:
+                self.assertTrue(step.get("title"), channel["id"])
+                self.assertTrue(step.get("do"), channel["id"])
+                if step.get("substeps"):
+                    nested += 1
+                    for sub in step["substeps"]:
+                        self.assertTrue(sub.get("title"))
+                        self.assertTrue(sub.get("do"))
+            for link in channel["links"]:
+                links_total += 1
+                for field in ("text", "href", "goes_to", "what_to_do"):
+                    self.assertTrue(link.get(field), (channel["id"], link))
+        self.assertGreaterEqual(nested, 8)
+        self.assertGreaterEqual(links_total, 100)
+
+        # Every nav link is a route or is listed in a channel or the nav menu itself.
+        hrefs = set()
+        for menu in data["navigation"]:
+            for link in menu["links"]:
+                hrefs.add(link["href"])
+                self.assertTrue(link["goes_to"])
+                self.assertTrue(link["what_to_do"])
+        for href in ("/", "/search", "/trade", "/cgstore", "/slab-lookup", "/pay",
+                     "/login", "/join", "/dashboard", "/verify", "/store", "/analytics",
+                     "/users", "/moderation", "/guide", "/assistant", "/forms",
+                     "/buyer-protection", "/seller-protection", "/review", "/feedback",
+                     "/privacy", "/terms", "/list", "/logout"):
+            self.assertIn(href, hrefs)
+
+    def test_thesaurus_expansion_and_channel_matching(self):
+        expanded = assistant.analyze_prompt("how do I get my card checked")
+        self.assertIn("grade", expanded["concepts"])
+        self.assertIn("card", expanded["concepts"])
+        cases = {
+            "How do I grade a card?": "grader",
+            "Where do I buy cards?": "cgstore",
+            "How do I sell a card on Trade?": "trade",
+            "Where do I look up a PSA cert?": "slab-lookup",
+            "How do I verify my ID?": "verify",
+            "How do I make the $2 submission worksheet?": "forms",
+            "How do I report a transaction?": "report-transaction",
+            "How do I leave feedback with stars and a note?": "feedback",
+            "How do I chat with a seller?": "chat",
+            "How much is the month pass and the trial?": "pay",
+            "How do I create a store banner?": "store-banner",
+            "How do I turn on phone alerts?": "alerts",
+            "What does the moderation page do?": "moderation",
+            "How do I report a seller?": "report-user",
+            "where is my list": "list",
+        }
+        for question, expected in cases.items():
+            result = assistant.answer(question)
+            self.assertEqual(result["channel"], expected, question)
+
+    def test_memory_followups_next_location_more_and_reset(self):
+        first = assistant.answer("How do I create a store banner?")
+        self.assertEqual(first["channel"], "store-banner")
+        memory = first["memory"]
+        self.assertEqual(memory["last_channel"], "store-banner")
+
+        nxt = assistant.answer("what next", memory)
+        self.assertEqual(nxt["channel"], "store-banner")
+        self.assertTrue(nxt["memory_used"])
+        self.assertIn("From your last topic:", nxt["reply"])
+        self.assertIn("Step details:", nxt["reply"])
+        self.assertEqual(nxt["focus_step"], 2)
+        self.assertIn("2. Create a store", nxt["reply"])
+
+        nxt2 = assistant.answer("next", nxt["memory"])
+        self.assertEqual(nxt2["focus_step"], 3)
+        self.assertIn("3. Share the invite link", nxt2["reply"])
+
+        where = assistant.answer("where does it go", nxt2["memory"])
+        self.assertTrue(where["memory_used"])
+        self.assertIn("/store", where["reply"])
+        self.assertIn("Where it goes:", where["reply"])
+        self.assertEqual(where["channel"], "store-banner")
+
+        more = assistant.answer("tell me more", where["memory"])
+        self.assertTrue(more["memory_used"])
+        self.assertIn("From your last topic:", more["reply"])
+        self.assertIn("What to do there:", more["reply"])
+        self.assertIn("7. Remove a seat or leave", more["reply"])
+
+        cleared = assistant.answer("reset", more["memory"])
+        self.assertEqual(cleared["memory"]["last_channel"], "")
+        self.assertEqual(cleared["memory"]["turns"], [])
+        self.assertIn("Memory cleared", cleared["reply"])
+
+        lost = assistant.answer("what next", cleared["memory"])
+        self.assertEqual(lost["channel"], "")
+        self.assertIn("I do not have a page match", lost["reply"])
+
+    def test_assistant_page_api_and_guide_endpoint(self):
+        page = self.client.get("/assistant")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        for text in ("Site assistant", "assistant-form", "assistant.js",
+                     "Open the site guide JSON", "How do I grade a card?",
+                     "Lichtenstein pass", "assistant-input"):
+            self.assertIn(text, html)
+
+        guide_res = self.client.get("/site-guide.json")
+        self.assertEqual(guide_res.status_code, 200)
+        body = guide_res.get_json()
+        self.assertEqual(body["name"], "TCG Card Grader site guide")
+        self.assertGreaterEqual(len(body["channels"]), 30)
+        self.assertIn("no-store", guide_res.headers.get("Cache-Control", ""))
+
+        res = self.client.post("/api/assistant", json={"message": "How do I grade a card?"})
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["channel"], "grader")
+        self.assertEqual(payload["route"], "/")
+        self.assertIn("Where it goes:", payload["reply"])
+        self.assertIn("What to do there:", payload["reply"])
+        self.assertIn("1. Open the grader", payload["reply"])
+        self.assertIn("2.1 Camera path", payload["reply"])
+        self.assertIn("Save to my list", payload["reply"])
+        self.assertIn("Links on this page:", payload["reply"])
+        self.assertNotIn("memory", payload)
+        self.assertTrue(payload["links"])
+        self.assertTrue(payload["suggestions"])
+
+        # Session memory carries across API calls in the same client.
+        res = self.client.post("/api/assistant", json={"message": "what next"})
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["channel"], "grader")
+        self.assertTrue(payload["memory_used"])
+        self.assertIn("Step details:", payload["reply"])
+        self.assertEqual(payload["focus_step"], 2)
+
+        # Empty input is refused; an unknown question gets examples.
+        res = self.client.post("/api/assistant", json={"message": "   "})
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post("/api/assistant", json={"message": "zzzz qqqq"})
+        self.assertEqual(res.status_code, 200)
+        lost = res.get_json()
+        self.assertFalse(lost["ok"] and lost["channel"])
+        self.assertIn("I do not have a page match", lost["reply"])
+        self.assertTrue(lost["suggestions"])
+
+    def test_assistant_answers_problem_tips_and_is_public(self):
+        res = self.client.post("/api/assistant", json={
+            "message": "Camera not working on the grader"})
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["channel"], "grader")
+        self.assertIn("If something goes wrong:", payload["reply"])
+        self.assertIn("Camera blocked", payload["reply"])
+        self.assertNotIn("Traceback", payload["reply"])
+
+
+if __name__ == "__main__":
+    unittest.main()
