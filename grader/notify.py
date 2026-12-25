@@ -67,8 +67,12 @@ def _text(member: str, note: str, when: str) -> str:
     return "\n".join(lines)
 
 
-def _send_smtp(subject: str, text: str, timeout: int = 15) -> bool:
+def _send_smtp(subject: str, text: str, timeout: int = 15, to_addrs=None) -> bool:
     """Send one mail through the local SMTP server with the verify login."""
+    recipients = [str(addr).strip() for addr in (to_addrs or OWNER_EMAILS)
+                  if str(addr).strip()]
+    if not recipients:
+        return False
     host = _env("CARDER_SMTP_HOST") or "127.0.0.1"
     try:
         port = int(_env("CARDER_SMTP_PORT") or "587")
@@ -84,7 +88,7 @@ def _send_smtp(subject: str, text: str, timeout: int = 15) -> bool:
         from_addr = email.utils.parseaddr(sender)[1]
     message = EmailMessage()
     message["From"] = sender
-    message["To"] = ", ".join(OWNER_EMAILS)
+    message["To"] = ", ".join(recipients)
     message["Subject"] = subject
     message.set_content(text)
     try:
@@ -97,10 +101,23 @@ def _send_smtp(subject: str, text: str, timeout: int = 15) -> bool:
                 except Exception:
                     pass
             client.login(user, password)
-            client.send_message(message, from_addr=from_addr, to_addrs=list(OWNER_EMAILS))
+            client.send_message(message, from_addr=from_addr, to_addrs=recipients)
         return True
     except Exception:
         return False
+
+
+def member_mail_ready() -> bool:
+    """True when a member email can be sent through the local SMTP server."""
+    return smtp_configured()
+
+
+def send_to_member(email: str, subject: str, text: str, timeout: int = 15) -> bool:
+    """Send one short mail to one member address through the local SMTP server."""
+    address = " ".join(str(email or "").split())[:120]
+    if not address or "@" not in address or not smtp_configured():
+        return False
+    return _send_smtp(subject, text, timeout=timeout, to_addrs=[address])
 
 
 def _send_resend(subject: str, text: str, timeout: int = 15) -> bool:

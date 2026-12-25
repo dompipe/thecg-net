@@ -30,15 +30,12 @@
   <div class="step-grid">
     <article class="step-card">
       <span class="step-num">1</span>
-      <h3>Grade with or without an account</h3>
-      <p>Grading works right away, signed in or not. Press <b>Sign in</b> in the top
-         bar to keep your cards and photos on your Google account, or on an account
-         made with a passkey (Windows Hello on Windows, screen lock on Android or
-         iPhone). Make a passkey account on
-         the Join page and add your name and email after you pay. Without sign-in
-         they stay in this browser in a visitor archive, kept
-         until you sign in and pay. Your name and email are never shown on your
-         public cards.</p>
+      <h3>Sign in to grade</h3>
+      <p>The grader needs a Google account or a passkey. Press <b>Sign in</b> in the top
+         bar to sign in with Google, or use a passkey (Windows Hello on Windows, screen
+         lock on Android or iPhone). Make a passkey account on the Join page and add your
+         name and email after you sign in. Your cards and photos are kept on your account.
+         Your name and email are never shown on your public cards.</p>
     </article>
 
     <article class="step-card">
@@ -118,13 +115,11 @@
     <article class="step-card">
       <span class="step-num">8</span>
       <h3>Free cards and price</h3>
-      <p>Each account and each visitor gets <b>{{ free_cards }} free cards each day</b>
+      <p>Each account gets <b>{{ free_cards }} free cards each day</b>
          (UTC). A live counter in the top bar shows the cards left today. Each new
          photo you grade uses one free card. If you send the same photo again, it
          does not use another free card. When the {{ free_cards }} free cards for that
-         day are used, grading stops until the next day unless you have a pass. A
-         visitor's cards and photos are kept in the visitor archive until they sign in
-         and pay; the pass then moves them into the account.
+         day are used, grading stops until the next day unless you have a pass.
          <b>${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
          unlimited grading and selling</b>, and buying again while a pass is active adds
          {{ grading_pass_days }} days to its end. The pass also includes selling: no

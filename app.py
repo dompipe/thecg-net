@@ -70,6 +70,7 @@ REQUIRED_MODULES = (
     "idcheck",
     "imaging",
     "linking",
+    "member_notify",
     "moderation",
     "namecheck",
     "notify",
@@ -113,7 +114,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, feedback, games, googleauth,
-                    idcheck, imaging, linking, moderation, namecheck, notify, passkeys, paypal,
+                    idcheck, imaging, linking, member_notify, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
                     sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors, wanted,
@@ -199,11 +200,17 @@ def _visitor_hash(create=False):
 
 
 def _grader_user():
-    """Signed-in account, or the visitor archive of this browser."""
-    user = _signed_in()
-    if user:
-        return user
-    return visitors.guest_user(_visitor_hash(create=True))
+    """Signed-in account for the grader, or None (a Google or passkey login is needed)."""
+    return _signed_in()
+
+
+def _api_sign_in_required():
+    """401 JSON answer for grader API calls without a signed-in account."""
+    return jsonify({
+        "error": "Sign in with Google or a passkey to use the grader.",
+        "signed_in": False, "guest": False, "sign_in_required": True,
+        "login": "/login?next=/",
+    }), 401
 
 
 def _remember_user(user) -> None:
@@ -501,8 +508,12 @@ def _quota_block(user):
 
 
 def _grading_refusal():
-    """(user, None): grading is open to signed-in accounts and visitor archives."""
-    return _grader_user(), None
+    """(user, None) for a signed-in account, else (None, 401 reply)."""
+    user = _signed_in()
+    if not user:
+        return None, _api_sign_in_required()
+    _remember_user(user)
+    return user, None
 
 
 # Routes an account without the join agreement may still open: the join page
@@ -597,8 +608,9 @@ def _headers(resp):
 @app.get("/")
 def index():
     user = _signed_in()
-    if user:
-        _remember_user(user)
+    if not user:
+        return redirect("/login?next=/")
+    _remember_user(user)
     notice = {
         "owner": "Your owner account has unlimited grading and selling. You do not need a month pass.",
         "pass": "Payment received. %d days of grading and selling were added to your account."
@@ -609,9 +621,8 @@ def index():
         "cancel": "The PayPal payment was cancelled.",
         "error": "The PayPal payment could not be completed. Try again.",
     }.get(str(request.args.get("pay") or ""), "")
-    # A visitor who is not signed in grades with the visitor archive, so the page
-    # has the same countdown and controls as a signed-in account.
-    grader = user or visitors.guest_user(_visitor_hash(create=True))
+    # The grader now needs a signed-in account (Google or a passkey).
+    grader = user
     return render_template("index.html", build=BUILD, user=user, user_key=grader["id"],
                            google_ready=googleauth.configured(),
                            list_count=len(accounts.merged_cards(
@@ -666,7 +677,7 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/paypal/pass", "/paypal/trial", "/paypal/seller", "/store",
+LOGIN_NEXT_PATHS = ("/", "/paypal/pass", "/paypal/trial", "/paypal/seller", "/store",
                     "/cgstore", "/shopify", "/forms")
 
 
@@ -1379,20 +1390,23 @@ def feature_start(item_id):
 
 @app.get("/api/list")
 def api_list():
-    """The person's list, or the visitor archive of this browser, as JSON."""
-    user = _grader_user()
-    guest = visitors.is_guest(user)
-    return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
+    """The signed-in person's saved card list, as JSON."""
+    user = _signed_in()
+    if not user:
+        return _api_sign_in_required()
+    _remember_user(user)
+    return jsonify({"ok": True, "signed_in": True, "guest": False,
                     "cards": _own_cards(user)})
 
 
 @app.post("/api/list")
 def api_list_add():
-    """Save one graded card side to the account's list, deduplicated by side."""
-    # A visitor who is not signed in saves into the archive of this browser;
-    # the card comes with them into the account when they sign in and pay.
-    user = _grader_user()
-    guest = visitors.is_guest(user)
+    """Save one graded card side to the signed-in account's list, deduplicated by side."""
+    user = _signed_in()
+    if not user:
+        return _api_sign_in_required()
+    _remember_user(user)
+    guest = False
     payload = request.get_json(silent=True)
     card = payload.get("card") if isinstance(payload, dict) else None
     if not isinstance(card, dict):
@@ -1424,9 +1438,12 @@ def api_list_add():
 
 @app.delete("/api/list/<item_id>")
 def api_list_remove(item_id):
-    """Take one card off the person's list and delete its stored pictures."""
-    user = _grader_user()
-    guest = visitors.is_guest(user)
+    """Take one card off the signed-in person's list and delete its stored pictures."""
+    user = _signed_in()
+    if not user:
+        return _api_sign_in_required()
+    _remember_user(user)
+    guest = False
     with accounts._user_lock(profiles.key(user["id"])):
         existing = accounts.read(user["id"])
         card = next((row for row in existing if row.get("id") == str(item_id or "")), None)
@@ -1872,13 +1889,33 @@ def owner_alerts_page():
         return redirect("/login?next=/alerts")
     my_key = profiles.key(user["id"])
     owner = _private_owner(user)
+    profile = profiles.read(user["id"]) or {}
     return render_template("alerts.html", user=user, build=BUILD,
                            is_owner=owner,
                            push_ready=push.configured(),
                            push_public_key=push.public_key(),
                            push_count=len(push.subscriptions(my_key)),
                            wanted_cards=[wanted.decorate(row) for row in wanted.list_for(my_key)],
+                           notify_prefs=member_notify.get_prefs(my_key),
+                           notify_email=str(profile.get("email") or user.get("email") or ""),
+                           member_mail_ready=notify.member_mail_ready(),
+                           prefs_saved=request.args.get("prefs") == "saved",
                            price_alerts=card_prices.recent_alerts() if owner else [])
+
+
+@app.post("/notifications")
+def notification_prefs():
+    """Save the signed-in member's opt-in email and phone notifications."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/alerts")
+    my_key = profiles.key(user["id"])
+    member_notify.save_prefs(my_key, {
+        "grading_reminder": request.form.get("grading_reminder") == "1",
+        "new_cards": request.form.get("new_cards") == "1",
+        "deals": request.form.get("deals") == "1",
+    })
+    return redirect("/alerts?prefs=saved")
 
 
 def _push_account():
@@ -3056,17 +3093,22 @@ def grade():
 
 @app.get("/api/photos")
 def my_photos():
-    """The hashes and names of the photos kept for this account or visitor."""
-    user = _grader_user()
+    """The hashes and names of the photos kept for this signed-in account."""
+    user = _signed_in()
+    if not user:
+        return _api_sign_in_required()
+    _remember_user(user)
     photos = [{"hash": key, "name": name}
               for key, name in sorted(pictures.known_hashes(user["id"]).items())]
-    return jsonify({"ok": True, "guest": visitors.is_guest(user), "photos": photos})
+    return jsonify({"ok": True, "signed_in": True, "guest": False, "photos": photos})
 
 
 @app.get("/my-photo/<filename>")
 def my_photo(filename):
-    """One graded photo of the signed-in user, or of this browser's visitor archive."""
-    user = _grader_user()
+    """One graded photo of the signed-in user."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "Sign in to open your photos.", "signed_in": False}), 401
     if not _photo_ok(filename):
         return jsonify({"error": "no such photo"}), 404
     folder = pictures.folder(user["id"])
@@ -3082,7 +3124,7 @@ def my_photo_crop(card_id, variant):
         return jsonify({"error": "no such photo"}), 404
     user = _page_user()
     if not user:
-        return jsonify({"error": "no such photo"}), 404
+        return jsonify({"error": "Sign in to open your photos.", "signed_in": False}), 401
     card = next((row for row in accounts.read(user["id"])
                  if str(row.get("id") or "") == str(card_id or "")), None)
     if not card:
@@ -4481,6 +4523,22 @@ def api_sell(item_id):
             _push_wanted_listing(user, cards, item_id)
         except Exception:
             app.logger.warning("wanted card push failed", exc_info=True)
+        try:
+            merged = accounts.merged_cards(cards)
+            listed = next((row for row in merged
+                           if str(row.get("id") or "") == str(item_id or "")
+                           or any(str(side.get("id") or "") == str(item_id or "")
+                                  for side in (row.get("sides") or {}).values())), None)
+            if listed:
+                my_key = profiles.key(user["id"])
+                photo_name = str(listed.get("photo") or "")
+                image = ""
+                if photo_name and _photo_ok(photo_name):
+                    image = _site_base() + "/trade/photo/%s/%s" % (
+                        my_key, quote(photo_name))
+                member_notify.announce_listing(my_key, listed, image=image)
+        except Exception:
+            app.logger.warning("member listing notice failed", exc_info=True)
     seller = sellers.status(user)
     _count_event("card_listed" if want else "card_unlisted")
     return jsonify({

@@ -259,8 +259,9 @@ class TradeTest(unittest.TestCase):
             self.assertIn(link, html, path)
             self.assertIn("Put in grader", html, path)
 
-        # The grader shows the front and back thumbnail carousel.
-        grader_html = anon.get("/").get_data(as_text=True)
+        # The grader (after sign-in) shows the front and back thumbnail carousel.
+        self.assertEqual(anon.get("/").status_code, 302)
+        grader_html = bob.get("/").get_data(as_text=True)
         self.assertIn("side-carousel", grader_html)
         self.assertIn("side-prev", grader_html)
         self.assertIn("side-next", grader_html)
@@ -444,10 +445,11 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(card["photo"], saved.name)
         self.assertEqual(card["breakdown"]["centering"]["left_pct"], 50.0)
         self.assertFalse(card["for_sale"])
-        # A visitor who is not signed in gets the archive of their own browser.
+        # A visitor who is not signed in must sign in before using the grader.
         guest = self.client_for().get("/api/list")
-        self.assertEqual(guest.status_code, 200)
-        self.assertEqual(guest.get_json()["cards"], [])
+        self.assertEqual(guest.status_code, 401)
+        self.assertTrue(guest.get_json()["sign_in_required"])
+        self.assertNotIn("cards", guest.get_json())
 
     def test_saved_card_keeps_its_guide_for_grading_again(self):
         alice = self.client_for(self.alice)
