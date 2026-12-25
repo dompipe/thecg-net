@@ -223,6 +223,57 @@ def search_products(card: dict, fetch=None) -> list:
     return [row for row in (found or []) if isinstance(row, dict)]
 
 
+def wanted_reference(card: dict, fetch=None) -> dict:
+    """Sports Card Pro product picture and page for one wanted card.
+
+    Returns card details and an empty ``note`` on success, or a note that says
+    why no Sports Card Pro card was found.
+    """
+    ref = {"product_id": "", "product": "", "set": "", "image": "", "url": "", "note": ""}
+    name = str(card.get("name") or "").strip()
+    number = str(card.get("number") or "").strip()
+    if not name or not number:
+        ref["note"] = "This card has no name or number to search Sports Card Pro."
+        return ref
+    try:
+        products = search_products(card, fetch=fetch)
+    except PriceError as exc:
+        ref["note"] = "Sports Card Pro could not be searched: %s" % exc
+        return ref
+    product = match_product(products, card)
+    if not product:
+        ref["note"] = "No matching card was found on Sports Card Pro."
+        return ref
+    product_id = str(product.get("id") or "")
+    ref.update({
+        "product_id": product_id,
+        "product": str(product.get("productName") or ""),
+        "set": str(product.get("consoleName") or ""),
+        "image": str(product.get("imageUri") or ""),
+        "url": GAME_URL % urllib.parse.quote(product_id) if product_id else "",
+    })
+    return ref
+
+
+_IMAGE_HOSTS = ("googleapis.com", "pricecharting.com", "sportscardspro.com")
+
+
+def wanted_image(url: str, image_fetch=None) -> bytes:
+    """Bytes of a Sports Card Pro card picture, or b'' when it cannot be read."""
+    text = str(url or "")
+    try:
+        host = urllib.parse.urlparse(text).hostname or ""
+    except ValueError:
+        return b""
+    if not text.startswith("https://") or not any(
+            host == name or host.endswith("." + name) for name in _IMAGE_HOSTS):
+        return b""
+    try:
+        return (image_fetch or _fetch_image)(text)
+    except PriceError:
+        return b""
+
+
 def _stamp(now=None) -> str:
     moment = now or dt.datetime.now(dt.timezone.utc)
     if isinstance(moment, dt.datetime) and moment.tzinfo is None:

@@ -316,18 +316,21 @@
       </dl>
 
       {% if user and not is_self %}
+      {% if wanted_here %}
       <form class="wanted-form" method="post" action="/wanted/toggle">
         <input type="hidden" name="owner_key" value="{{ owner_key }}">
         <input type="hidden" name="item_id" value="{{ card.id }}">
         <input type="hidden" name="back" value="/trade/card/{{ owner_key }}/{{ card.id }}">
-        {% if wanted_here %}
         <button class="btn subtle btn-sm" type="submit">Remove from cards I want</button>
+        <a class="btn subtle btn-sm" href="/wanted/new?owner_key={{ owner_key }}&item_id={{ card.id }}">Change grade minimum</a>
         <span class="tiny">On your wanted list. You get a phone alert when a card like this goes up for sale.</span>
-        {% else %}
-        <button class="btn primary btn-sm" type="submit">I want this card</button>
-        <span class="tiny">Get a phone alert with the picture when a card like this goes up for sale.</span>
-        {% endif %}
       </form>
+      {% else %}
+      <div class="wanted-form">
+        <a class="btn primary btn-sm" href="/wanted/new?owner_key={{ owner_key }}&item_id={{ card.id }}">I want this card</a>
+        <span class="tiny">Check the Sports Card Pro picture and set an optional grade minimum. Get a phone alert with the picture when a card like this goes up for sale.</span>
+      </div>
+      {% endif %}
       {% endif %}
 
       {% if is_self %}

@@ -61,7 +61,9 @@
     <div class="wanted-list">
       {% for row in wanted_cards %}
       <div class="wanted-row">
-        <span><b>{{ row.name }}</b>{% if row.number %} #{{ row.number }}{% endif %}{% if row.year or row.set %} <span class="tiny">{{ row.year }} {{ row.set }}</span>{% endif %}</span>
+        {% if row.has_image %}<img class="wanted-thumb wanted-thumb-sm" src="/wanted/image/{{ row.id }}.jpg" alt="" loading="lazy" width="44" height="60">{% endif %}
+        <span class="wanted-info"><b>{{ row.name }}</b>{% if row.number %} #{{ row.number }}{% endif %}{% if row.year or row.set %} <span class="tiny">{{ row.year }} {{ row.set }}</span>{% endif %}
+          {% if row.min_grade_text %}<span class="tag">Grade {{ row.min_grade_text }}</span>{% endif %}</span>
         <form method="post" action="/wanted/remove">
           <input type="hidden" name="want_id" value="{{ row.id }}">
           <button class="btn subtle btn-sm" type="submit">Remove</button>

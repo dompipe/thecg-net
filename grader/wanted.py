@@ -10,6 +10,7 @@ card number, year and set name.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -19,6 +20,7 @@ from . import accounts, profiles
 
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 MAX_WANTED = 100
+IMAGE_KEEP_SECONDS = 86400
 _LOCK_KEY = hashlib.sha256(b"carder-wanted-cards").hexdigest()[:32]
 
 
@@ -50,7 +52,44 @@ def _year(value) -> str:
     return found.group(0) if found else ""
 
 
-def card_row(card: dict) -> dict:
+def clean_min_grade(value):
+    """Optional minimum grade: None for empty, a number 1 to 10 in 0.5 steps, or None."""
+    text = str(value if value is not None else "").strip().replace(",", ".")
+    if not text:
+        return None
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return None
+    if number != number or not (1 <= number <= 10):
+        return None
+    if abs(number * 2 - round(number * 2)) > 1e-9:
+        return None
+    return round(number, 2)
+
+
+def _grade_text(value) -> str:
+    number = clean_min_grade(value)
+    return ("%g+" % number) if number is not None else ""
+
+
+def _card_grade(card: dict):
+    try:
+        return float(card.get("grade"))
+    except (TypeError, ValueError):
+        return None
+
+
+def grade_ok(card: dict, want: dict) -> bool:
+    """True when a listed card meets the wanted grade minimum (empty means any grade)."""
+    need = clean_min_grade(want.get("min_grade"))
+    if need is None:
+        return True
+    have = _card_grade(card)
+    return have is not None and have >= need
+
+
+def card_row(card: dict, min_grade=None) -> dict:
     """The wanted-card row for one card."""
     name = " ".join(str(card.get("name") or "").split())
     year = str(card.get("year") or "").strip()
@@ -61,7 +100,93 @@ def card_row(card: dict) -> dict:
                          .encode("utf-8")).hexdigest()[:16]
     label = " ".join(part for part in (year, set_name, name, ("#" + number) if number else "") if part)
     return {"id": ident, "name": name, "year": year, "set": set_name,
-            "number": number, "label": label[:160]}
+            "number": number, "label": label[:160],
+            "min_grade": clean_min_grade(min_grade)}
+
+
+def image_folder():
+    path = accounts.root() / "wanted_images"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _valid_want_id(want_id) -> bool:
+    text = str(want_id or "")
+    return len(text) == 16 and all(ch in "0123456789abcdef" for ch in text)
+
+
+def image_path(want_id: str):
+    return image_folder() / (str(want_id or "") + ".jpg")
+
+
+def has_image(want_id: str) -> bool:
+    return _valid_want_id(want_id) and image_path(want_id).is_file()
+
+
+def _wanted_ids() -> set:
+    ids = set()
+    try:
+        files = sorted(folder().glob("*.json"))
+    except OSError:
+        return ids
+    for target in files:
+        if not _valid_key(target.stem):
+            continue
+        for row in list_for(target.stem):
+            ident = str(row.get("id") or "")
+            if ident:
+                ids.add(ident)
+    return ids
+
+
+def _prune_images() -> None:
+    """Remove old confirmation pictures that no wanted list uses."""
+    try:
+        files = list(image_folder().glob("*.jpg"))
+    except OSError:
+        return
+    if not files:
+        return
+    kept = _wanted_ids()
+    cutoff = time.time() - IMAGE_KEEP_SECONDS
+    for target in files:
+        ident = target.stem
+        if ident in kept:
+            continue
+        try:
+            if target.stat().st_mtime < cutoff:
+                target.unlink()
+        except OSError:
+            pass
+
+
+def save_image(want_id: str, raw: bytes) -> bool:
+    """Save a local JPEG copy of the Sports Card Pro card picture."""
+    if not _valid_want_id(want_id) or not raw:
+        return False
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(raw)) as picture:
+            card_picture = picture.convert("RGB")
+            card_picture.thumbnail((480, 480))
+            target = image_path(want_id)
+            temp = target.with_name(target.name + ".%d.tmp" % os.getpid())
+            card_picture.save(temp, "JPEG", quality=88)
+        os.replace(temp, target)
+    except Exception:
+        return False
+    _prune_images()
+    return True
+
+
+def decorate(row: dict) -> dict:
+    """A stored wanted row plus picture and grade text for page display."""
+    item = dict(row)
+    ident = str(item.get("id") or "")
+    item["min_grade"] = clean_min_grade(item.get("min_grade"))
+    item["min_grade_text"] = _grade_text(item.get("min_grade"))
+    item["has_image"] = has_image(ident)
+    return item
 
 
 def matches(card: dict, want: dict) -> bool:
@@ -117,10 +242,27 @@ def has(user_key: str, card: dict) -> bool:
     return bool(card) and card_row(card)["id"] in ids_for(user_key)
 
 
-def toggle(user_key: str, card: dict) -> tuple:
+def _stored_row(card: dict, min_grade=None, scp=None, image_bytes: bytes = b"") -> dict:
+    row = card_row(card, min_grade=min_grade)
+    if not row["id"]:
+        return row
+    if image_bytes:
+        save_image(row["id"], image_bytes)
+    ref = scp if isinstance(scp, dict) else {}
+    if ref:
+        row["scp_product"] = str(ref.get("product") or "")[:160]
+        row["scp_set"] = str(ref.get("set") or "")[:160]
+        row["scp_url"] = str(ref.get("url") or "")[:300]
+        row["scp_id"] = str(ref.get("product_id") or "")[:40]
+    row["image_source"] = "sportscardspro" if has_image(row["id"]) else ""
+    return row
+
+
+def toggle(user_key: str, card: dict, min_grade=None, scp=None,
+           image_bytes: bytes = b"") -> tuple:
     """Add or remove one wanted card. Returns (added, row)."""
     user_key = str(user_key or "")
-    row = card_row(card)
+    row = _stored_row(card, min_grade=min_grade, scp=scp, image_bytes=image_bytes)
     if not _valid_key(user_key) or not row["name"] or not row["id"]:
         return False, row
     with accounts._user_lock(_LOCK_KEY):
@@ -130,9 +272,26 @@ def toggle(user_key: str, card: dict) -> tuple:
             row["added"] = time.strftime(STAMP_FORMAT, time.gmtime())
             kept.append(row)
             _save(user_key, kept)
-            return True, row
+            return True, decorate(row)
         _save(user_key, kept)
+        return False, decorate(row)
+
+
+def add(user_key: str, card: dict, min_grade=None, scp=None,
+        image_bytes: bytes = b"") -> tuple:
+    """Add or update one wanted card after the picture check. Returns (added, row)."""
+    user_key = str(user_key or "")
+    row = _stored_row(card, min_grade=min_grade, scp=scp, image_bytes=image_bytes)
+    if not _valid_key(user_key) or not row["name"] or not row["id"]:
         return False, row
+    with accounts._user_lock(_LOCK_KEY):
+        rows = list_for(user_key)
+        old = next((item for item in rows if str(item.get("id") or "") == row["id"]), None)
+        kept = [item for item in rows if str(item.get("id") or "") != row["id"]]
+        row["added"] = str((old or {}).get("added") or "") or time.strftime(STAMP_FORMAT, time.gmtime())
+        kept.append(row)
+        _save(user_key, kept)
+        return (old is None), decorate(row)
 
 
 def remove(user_key: str, want_id: str) -> bool:
@@ -169,12 +328,18 @@ def summary(query: str = "") -> list:
                 "id": ident, "name": row.get("name") or "",
                 "number": row.get("number") or "", "year": row.get("year") or "",
                 "set": row.get("set") or "", "label": row.get("label") or "",
-                "count": 0, "last_added": "",
+                "count": 0, "last_added": "", "min_grade": None,
+                "scp_url": str(row.get("scp_url") or ""),
             })
             group["count"] += 1
             added = str(row.get("added") or "")
             if added > group["last_added"]:
                 group["last_added"] = added
+            grade = clean_min_grade(row.get("min_grade"))
+            if grade is not None and (group["min_grade"] is None or grade < group["min_grade"]):
+                group["min_grade"] = grade
+            if not group.get("scp_url") and row.get("scp_url"):
+                group["scp_url"] = str(row.get("scp_url"))[:300]
     tokens = _words(query)
     rows = []
     for group in groups.values():
@@ -182,6 +347,8 @@ def summary(query: str = "") -> list:
             words = _words(group.get("label") or "%s %s" % (group.get("name"), group.get("number")))
             if not all(any(token in word for word in words) for token in tokens):
                 continue
+        group["has_image"] = has_image(ident)
+        group["min_grade_text"] = _grade_text(group.get("min_grade"))
         rows.append(group)
     rows.sort(key=lambda row: (-int(row.get("count") or 0), (row.get("label") or "").lower()))
     return rows
@@ -199,7 +366,7 @@ def find_watchers(card: dict, exclude_key: str = "") -> list:
         if not _valid_key(user_key) or (exclude_key and user_key == exclude_key):
             continue
         for row in list_for(user_key):
-            if matches(card, row):
+            if matches(card, row) and grade_ok(card, row):
                 hits.append((user_key, row))
                 break
     return hits

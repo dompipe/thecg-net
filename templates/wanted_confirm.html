@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Want this card — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Wanted cards</span>
+    <h1>{% if existing %}Update your wanted card{% else %}Want this card{% endif %}</h1>
+    <p>Check the Sports Card Pro picture against the card on the site.
+       Then tick the box to confirm this is the card you want.
+       You can also set an optional minimum grade.</p>
+    <div class="hero-actions">
+      <a class="btn subtle btn-sm" href="{{ back }}">Back to card</a>
+      <a class="btn subtle btn-sm" href="/wanted">Cards people want</a>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ row.name }}{% if row.number %} #{{ row.number }}{% endif %}</h2>
+      {% if row.year or row.set %}<span class="tag">{{ row.year }} {{ row.set }}</span>{% endif %}
+    </div>
+
+    {% if error == "confirm" %}
+    <p class="form-error" role="alert">Please tick the box to confirm you checked the picture.</p>
+    {% elif error == "grade" %}
+    <p class="form-error" role="alert">The minimum grade must be a number from 1 to 10 in steps of 0.5. Leave it empty for any grade.</p>
+    {% endif %}
+
+    <div class="wanted-compare">
+      <figure>
+        <figcaption>Photo on the site</figcaption>
+        {% if photo_url %}
+        <img src="{{ photo_url }}" alt="Card photo from the listing" width="180">
+        {% else %}
+        <div class="wanted-thumb-empty">No site photo</div>
+        {% endif %}
+      </figure>
+      <figure>
+        <figcaption>Sports Card Pro picture (copy saved for the wanted list)</figcaption>
+        {% if image_local %}
+        <img src="{{ image_local }}" alt="Sports Card Pro picture of {{ row.name }}" width="180">
+        {% else %}
+        <div class="wanted-thumb-empty">No Sports Card Pro picture</div>
+        {% endif %}
+      </figure>
+    </div>
+
+    {% if ref.product %}
+    <p class="tiny">Sports Card Pro card: <b>{{ ref.product }}</b>{% if ref.set %} — {{ ref.set }}{% endif %}
+      {% if ref.url %} · <a href="{{ ref.url }}" target="_blank" rel="noopener">Open Sports Card Pro page</a>{% endif %}</p>
+    {% elif ref.note %}
+    <p class="tiny">{{ ref.note }} You can still add this card without a Sports Card Pro picture.</p>
+    {% endif %}
+
+    <form method="post" action="/wanted/add" class="wanted-confirm-form">
+      <input type="hidden" name="owner_key" value="{{ owner_key }}">
+      <input type="hidden" name="item_id" value="{{ item_id }}">
+
+      <label class="wanted-check">
+        <input type="checkbox" name="confirm" value="1" required>
+        <span>I double checked the picture. This is the card I want.</span>
+      </label>
+      {% if not image_local and not photo_url %}
+      <p class="tiny">No picture is available to compare. Confirm the card details above.</p>
+      {% endif %}
+
+      <label class="wanted-grade-label" for="min_grade">Minimum grade (optional)</label>
+      <input id="min_grade" name="min_grade" type="number" min="1" max="10" step="0.5"
+             inputmode="decimal" value="{{ min_grade }}" placeholder="For example 9 or 9.5">
+      <p class="tiny">Leave empty for any grade. A card listed below this grade will not send you a phone alert.
+        The grade is the number on the card's grading label.</p>
+
+      <div class="hero-actions">
+        <button class="btn primary" type="submit">Save to cards I want</button>
+        <a class="btn subtle" href="{{ back }}">Cancel</a>
+      </div>
+    </form>
+  </section>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

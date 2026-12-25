@@ -17,6 +17,8 @@
     <span class="hero-eyebrow">Wanted cards</span>
     <h1>Cards people want</h1>
     <p>Members mark cards they want from any card page with <b>I want this card</b>.
+       Each wanted card gets a copy of the Sports Card Pro card picture. The member checks
+       the picture before adding the card, and can set an optional minimum grade.
        When a matching card goes up for sale, every member who wants it gets a phone push
        with the picture of the card that was listed. Sellers can search this list to see
        what cards to get out for sale next. The list shows card details only, not member names.</p>
@@ -41,10 +43,17 @@
     <div class="wanted-list">
       {% for row in rows %}
       <div class="wanted-row wanted-public-row">
-        <div>
+        {% if row.has_image %}
+        <img class="wanted-thumb" src="/wanted/image/{{ row.id }}.jpg" alt="Sports Card Pro picture of {{ row.name }}" loading="lazy" width="72" height="100">
+        {% else %}
+        <span class="wanted-thumb wanted-thumb-empty" aria-hidden="true">No picture</span>
+        {% endif %}
+        <div class="wanted-info">
           <b>{{ row.name }}</b>{% if row.number %} #{{ row.number }}{% endif %}
           {% if row.year or row.set %}<span class="tiny">{{ row.year }} {{ row.set }}</span>{% endif %}
+          {% if row.min_grade_text %}<span class="tag">Grade {{ row.min_grade_text }} minimum</span>{% endif %}
           {% if row.mine %}<span class="tag green">You want this</span>{% endif %}
+          {% if row.scp_url %}<a class="tiny" href="{{ row.scp_url }}" target="_blank" rel="noopener">Sports Card Pro page</a>{% endif %}
         </div>
         <div class="wanted-side">
           <span class="tag">{{ row.count }} want{{ '' if row.count == 1 else 's' }}</span>

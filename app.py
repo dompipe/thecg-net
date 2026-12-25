@@ -1818,7 +1818,7 @@ def owner_alerts_page():
                            push_ready=push.configured(),
                            push_public_key=push.public_key(),
                            push_count=len(push.subscriptions(my_key)),
-                           wanted_cards=wanted.list_for(my_key),
+                           wanted_cards=[wanted.decorate(row) for row in wanted.list_for(my_key)],
                            price_alerts=card_prices.recent_alerts() if owner else [])
 
 
@@ -1898,6 +1898,84 @@ def wanted_remove():
         return redirect("/login?next=/alerts")
     wanted.remove(profiles.key(user["id"]), str(request.form.get("want_id") or ""))
     return redirect("/alerts")
+
+
+@app.get("/wanted/new")
+def wanted_new():
+    """Check the Sports Card Pro picture and grade minimum before adding a wanted card."""
+    user = _page_user()
+    owner_key = str(request.args.get("owner_key") or "")
+    item_id = str(request.args.get("item_id") or "")
+    if not user:
+        return redirect("/login?next=" + quote(request.full_path.rstrip("?")))
+    _profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    if is_self:
+        return redirect("/trade/card/%s/%s" % (owner_key, item_id))
+    row = wanted.card_row(card)
+    ref = card_prices.wanted_reference(card)
+    if ref.get("image") and not wanted.has_image(row["id"]):
+        raw = card_prices.wanted_image(ref["image"])
+        if raw:
+            wanted.save_image(row["id"], raw)
+    existing = next((item for item in wanted.list_for(my_key)
+                     if str(item.get("id") or "") == row["id"]), None)
+    grade = existing.get("min_grade") if existing else ""
+    grade = "" if wanted.clean_min_grade(grade) is None else ("%g" % wanted.clean_min_grade(grade))
+    photo_url = ""
+    photo = str(card.get("photo") or "")
+    if photo and _photo_ok(photo):
+        photo_url = "/trade/photo/%s/%s" % (owner_key, quote(photo))
+    image_local = ("/wanted/image/%s.jpg" % row["id"]) if wanted.has_image(row["id"]) else ""
+    return render_template("wanted_confirm.html", user=user, build=BUILD,
+                           card=card, owner_key=owner_key, item_id=item_id,
+                           row=row, ref=ref, photo_url=photo_url,
+                           image_local=image_local, min_grade=grade,
+                           existing=bool(existing),
+                           error=str(request.args.get("error") or ""),
+                           back="/trade/card/%s/%s" % (owner_key, item_id))
+
+
+@app.post("/wanted/add")
+def wanted_add():
+    """Save a wanted card after the member checks the picture and grade minimum."""
+    user = _page_user()
+    owner_key = str(request.form.get("owner_key") or "")
+    item_id = str(request.form.get("item_id") or "")
+    back = "/trade/card/%s/%s" % (owner_key, item_id)
+    if not user:
+        return redirect("/login?next=" + quote(back))
+    _profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    if is_self:
+        return redirect(back)
+    check_url = "/wanted/new?owner_key=%s&item_id=%s" % (quote(owner_key), quote(item_id))
+    if str(request.form.get("confirm") or "") != "1":
+        return redirect(check_url + "&error=confirm")
+    raw_grade = str(request.form.get("min_grade") or "").strip()
+    min_grade = wanted.clean_min_grade(raw_grade)
+    if raw_grade and min_grade is None:
+        return redirect(check_url + "&error=grade")
+    ref = card_prices.wanted_reference(card)
+    ident = wanted.card_row(card)["id"]
+    image_bytes = b""
+    if ref.get("image") and not wanted.has_image(ident):
+        image_bytes = card_prices.wanted_image(ref["image"])
+    added, _row = wanted.add(my_key, card, min_grade=min_grade, scp=ref,
+                             image_bytes=image_bytes)
+    if added:
+        _count_event("card_wanted", user)
+    return redirect(back)
+
+
+@app.get("/wanted/image/<want_id>.jpg")
+def wanted_image_file(want_id):
+    """Saved Sports Card Pro picture copy for one wanted card."""
+    want_id = str(want_id or "")
+    if len(want_id) != 16 or any(ch not in "0123456789abcdef" for ch in want_id):
+        abort(404)
+    target = wanted.image_path(want_id)
+    if not target.is_file():
+        abort(404)
+    return send_from_directory(str(target.parent), target.name, max_age=3600)
 
 
 @app.get("/wanted")

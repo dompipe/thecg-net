@@ -56,10 +56,10 @@ class PushTest(unittest.TestCase):
         return client
 
     def add_card(self, user, name="Asset Card", *, for_sale=False, price=None,
-                 set_name="Test Set", number="1", year="2000", photo=""):
+                 set_name="Test Set", number="1", year="2000", photo="", grade=9.0):
         payload = {
             "game": "sports", "set": set_name, "number": number, "name": name,
-            "year": year, "scale": "bgs", "grade": 9.0, "side": "front",
+            "year": year, "scale": "bgs", "grade": grade, "side": "front",
             "subgrades": {"centering": 9.5, "corners": 9.0, "edges": 9.0,
                           "surface": 9.0},
             "price": price, "photo": photo,
@@ -264,6 +264,102 @@ class PushTest(unittest.TestCase):
         self.assertNotIn("You want this", html)
         nav = anon.get("/trade").get_data(as_text=True)
         self.assertIn('href="/wanted"', nav)
+
+    def test_wanted_check_page_saves_scp_picture_and_min_grade_filters_push(self):
+        first = self.add_card(ALICE, "Michael Jordan", for_sale=True, price=100.0,
+                              set_name="1986-87 Fleer", number="57", year="1986-87")
+        bob = self.client_for(BOB)
+        detail = "/trade/card/%s/%s" % (self.alice_key, first["id"])
+        html = bob.get(detail).get_data(as_text=True)
+        self.assertIn("I want this card", html)
+        self.assertIn("/wanted/new?owner_key=", html)
+        ident = wanted.card_row(first)["id"]
+        ref = {"product_id": "72584", "product": "Michael Jordan #57",
+               "set": "Basketball Cards 1986 Fleer",
+               "image": "https://storage.googleapis.com/images.pricecharting.com/x/240.jpg",
+               "url": "https://www.sportscardspro.com/game/72584", "note": ""}
+        check = "/wanted/new?owner_key=%s&item_id=%s" % (self.alice_key, first["id"])
+        with unittest.mock.patch.object(web.card_prices, "wanted_reference", return_value=ref), \
+                unittest.mock.patch.object(web.card_prices, "wanted_image", return_value=small_png()):
+            page = bob.get(check)
+            self.assertEqual(page.status_code, 200)
+            html = page.get_data(as_text=True)
+            self.assertIn("Sports Card Pro picture", html)
+            self.assertIn("I double checked the picture", html)
+            self.assertIn('name="min_grade"', html)
+            self.assertIn('src="/wanted/image/%s.jpg"' % ident, html)
+            self.assertIn("Michael Jordan #57", html)
+
+            # No confirmation tick: nothing is saved.
+            res = bob.post("/wanted/add", data={"owner_key": self.alice_key,
+                                                  "item_id": first["id"], "min_grade": "9.5"})
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("error=confirm", res.headers["Location"])
+            self.assertFalse(wanted.has(self.bob_key, first))
+
+            # Bad minimum grade: nothing is saved.
+            res = bob.post("/wanted/add", data={"owner_key": self.alice_key,
+                                                  "item_id": first["id"], "confirm": "1",
+                                                  "min_grade": "12"})
+            self.assertIn("error=grade", res.headers["Location"])
+            self.assertFalse(wanted.has(self.bob_key, first))
+
+            res = bob.post("/wanted/add", data={"owner_key": self.alice_key,
+                                                  "item_id": first["id"], "confirm": "1",
+                                                  "min_grade": "9.5"})
+            self.assertEqual(res.status_code, 302)
+        self.assertTrue(wanted.has(self.bob_key, first))
+        row = wanted.list_for(self.bob_key)[0]
+        self.assertEqual(row["min_grade"], 9.5)
+        self.assertEqual(row["scp_product"], "Michael Jordan #57")
+        self.assertEqual(row["image_source"], "sportscardspro")
+        decorated = wanted.decorate(row)
+        self.assertTrue(decorated["has_image"])
+        self.assertEqual(decorated["min_grade_text"], "9.5+")
+
+        anon = self.client_for()
+        page = anon.get("/wanted")
+        html = page.get_data(as_text=True)
+        self.assertIn('src="/wanted/image/%s.jpg"' % ident, html)
+        self.assertIn("Grade 9.5+ minimum", html)
+        self.assertIn("Sports Card Pro page", html)
+        image = anon.get("/wanted/image/%s.jpg" % ident)
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(image.mimetype, "image/jpeg")
+        self.assertTrue(image.get_data().startswith(b"\xff\xd8"))
+        image.close()
+        self.assertEqual(anon.get("/wanted/image/nothex.jpg").status_code, 404)
+        self.assertEqual(anon.get("/wanted/image/%s.jpg" % ("0" * 16)).status_code, 404)
+        html = bob.get("/alerts").get_data(as_text=True)
+        self.assertIn("Grade 9.5+", html)
+        self.assertIn("/wanted/image/%s.jpg" % ident, html)
+        html = bob.get(detail).get_data(as_text=True)
+        self.assertIn("Change grade minimum", html)
+
+        # Bob turns on phone alerts. A listed card below his minimum does not push.
+        self.assertEqual(bob.post("/api/push/subscribe", json=SUB).status_code, 200)
+        low = self.add_card(ALICE, "Michael Jordan", for_sale=False, price=120.0,
+                            set_name="1986-87 Fleer", number="57", year="1986-87",
+                            grade=9.0)
+        with unittest.mock.patch.object(push, "_send_one") as send_one, \
+                unittest.mock.patch.object(web.card_prices, "start_refresh_for"):
+            alice = self.client_for(ALICE)
+            res = alice.post("/api/sell/%s" % low["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(send_one.call_count, 0)
+
+        good_photo = pictures.save(ALICE["id"], small_png(), "front")
+        good = self.add_card(ALICE, "Michael Jordan", for_sale=False, price=130.0,
+                             set_name="1986-87 Fleer", number="57", year="1986-87",
+                             grade=9.5, photo=good_photo.name)
+        with unittest.mock.patch.object(push, "_send_one") as send_one, \
+                unittest.mock.patch.object(web.card_prices, "start_refresh_for"):
+            res = alice.post("/api/sell/%s" % good["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(send_one.call_count, 1)
+        payload = json.loads(send_one.call_args[0][1])
+        self.assertIn("A card you want is for sale", payload["title"])
+        self.assertIn("/trade/photo/%s/" % self.alice_key, payload["image"])
 
     def test_sale_push_alerts_go_to_seller_buyer_and_owner(self):
         for user, endpoint in ((ALICE, "https://push.example/alice"),

@@ -2943,6 +2943,20 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .wanted-public-row { align-items: center; }
 .wanted-public-row .tiny { display: block; margin-top: 2px; }
 .wanted-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wanted-info { flex: 1 1 auto; min-width: 0; }
+.wanted-thumb { flex: 0 0 auto; width: 72px; height: 100px; object-fit: contain; background: rgba(255,255,255,.06); border-radius: 6px; }
+.wanted-thumb-sm { width: 44px; height: 60px; }
+.wanted-thumb-empty { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 100px; padding: 4px; text-align: center; font-size: 11px; color: #9aa3ad; background: rgba(255,255,255,.06); border-radius: 6px; }
+.wanted-compare { display: flex; flex-wrap: wrap; gap: 18px; margin: 12px 0; }
+.wanted-compare figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.wanted-compare figcaption { font-size: 12px; color: #9aa3ad; max-width: 200px; }
+.wanted-compare img { width: 180px; max-width: 60vw; height: auto; border-radius: 8px; background: rgba(255,255,255,.06); }
+.wanted-confirm-form { display: flex; flex-direction: column; gap: 8px; max-width: 520px; margin-top: 12px; }
+.wanted-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; cursor: pointer; }
+.wanted-check input { margin-top: 3px; width: 18px; height: 18px; }
+.wanted-grade-label { font-weight: 600; margin-top: 6px; }
+.wanted-confirm-form input[type=number] { max-width: 220px; }
+.form-error { color: #ff9b9b; font-weight: 600; margin: 8px 0; }
 .detail-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 10px; }
 .detail-meta div { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); padding: 7px 10px; }
 .detail-meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-3); }
