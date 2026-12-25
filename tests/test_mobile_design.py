@@ -85,6 +85,43 @@ class MobileDesignTest(unittest.TestCase):
         for size in ("font-size: 16px;", "min-height: 46px;", "min-height: 44px;"):
             self.assertIn(size, grader_rules, size)
 
+    def test_grader_elephant_mobile_sizes(self):
+        css = read(os.path.join("static", "mobile.css"))
+        marker = "/* ---------- grader page: elephant mobile ---------- */"
+        self.assertIn(marker, css)
+        self.assertEqual(css.count("@media"), 1)
+        block = css[css.index(marker):]
+        self.assertNotIn("@media", block)
+        for needle in (
+            "body.grader-page .topbar .btn",
+            "min-height: 56px;",
+            "body.grader-page #btn-camera",
+            "min-height: 62px;",
+            "body.grader-page .empty h2",
+            "font-size: 30px;",
+            "body.grader-page .empty-actions .btn",
+            "min-height: 58px;",
+            "body.grader-page .slab-num",
+            "font-size: 58px;",
+            "body.grader-page .subcell .v",
+            "font-size: 32px;",
+            "body.grader-page .panel .btn",
+            "min-height: 54px;",
+            "body.grader-page .erow",
+            "min-height: 64px;",
+            "body.grader-page .qcell",
+            "min-height: 78px;",
+            "grid-template-rows: minmax(500px, 66vh) auto;",
+        ):
+            self.assertIn(needle, block, needle)
+        self.assertIn("font-size: 17px;", block)
+        for extra in (
+            "body.grader-page #btn-card",
+            "body.grader-page #btn-clear",
+            "body.grader-page .nudge-row > .nudge-label",
+        ):
+            self.assertIn(extra, css, extra)
+
     def test_grader_template_loads_mobile_css_last(self):
         html = read(os.path.join("templates", "index.html"))
         links = re.findall(r"<link[^>]+stylesheet[^>]*>", html)

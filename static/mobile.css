@@ -1465,6 +1465,18 @@
     width: 100%;
   }
 
+  body.grader-page #btn-card {
+    min-height: 56px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  body.grader-page #btn-clear {
+    grid-column: 1 / -1;
+  }
+
   body.grader-page .toolbar-account {
     display: flex;
     flex-wrap: wrap;
@@ -1961,7 +1973,7 @@
     gap: 8px;
   }
 
-  body.grader-page .nudge-row > .nudge-label:first-child {
+  body.grader-page .nudge-row > .nudge-label {
     flex: 1 1 100%;
     font-weight: 600;
   }
@@ -2247,5 +2259,690 @@
   body.grader-page .review-prompt .btn {
     min-height: 46px;
     font-size: 15px;
+  }
+
+  /* ---------- grader page: elephant mobile ---------- */
+
+  /* Big, bold controls that are easy to see and hit on a phone. */
+  body.grader-page {
+    font-size: 17px;
+  }
+
+  body.grader-page main {
+    grid-template-rows: minmax(500px, 66vh) auto;
+  }
+
+  body.grader-page .topbar {
+    gap: 12px 10px;
+    padding: 12px 12px 14px;
+  }
+
+  body.grader-page .topbar .btn,
+  body.grader-page .topbar .icon-btn,
+  body.grader-page .topbar .select select,
+  body.grader-page .topbar .select input,
+  body.grader-page .topbar .quota-chip {
+    min-height: 56px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  body.grader-page .topbar .btn .ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  body.grader-page .topbar .icon-btn {
+    width: 56px;
+    min-width: 56px;
+    padding: 0;
+    font-size: 24px;
+  }
+
+  body.grader-page .toolbar-workflow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  body.grader-page #btn-camera,
+  body.grader-page .toolbar-workflow label[for="file"] {
+    min-height: 62px;
+    font-size: 18px;
+  }
+
+  body.grader-page .toolbar-id {
+    gap: 10px;
+  }
+
+  body.grader-page .toolbar-id .select {
+    gap: 7px;
+  }
+
+  body.grader-page .toolbar-id .select span {
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  body.grader-page .toolbar-id .select select {
+    font-size: 17px;
+  }
+
+  body.grader-page .toolbar-account {
+    gap: 10px;
+  }
+
+  body.grader-page .toolbar-account .quota-chip {
+    min-height: 50px;
+    font-size: 15px;
+  }
+
+  body.grader-page .mobile-bar {
+    gap: 9px;
+    padding: 10px 12px;
+  }
+
+  body.grader-page .mobile-bar .mtab,
+  body.grader-page .mobile-bar .mview {
+    min-height: 50px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  body.grader-page .mobile-bar-grade {
+    font-size: 24px;
+  }
+
+  body.grader-page .mobile-bar .mobile-save {
+    min-height: 50px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  body.grader-page .stagebar {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  body.grader-page .tab {
+    min-height: 52px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-size: 17px;
+  }
+
+  body.grader-page .sideflag {
+    font-size: 13px;
+  }
+
+  body.grader-page .seg-group {
+    min-height: 50px;
+    border-radius: 13px;
+  }
+
+  body.grader-page .seg {
+    min-height: 48px;
+    padding: 11px 6px;
+    border-radius: 9px;
+    font-size: 15px;
+  }
+
+  body.grader-page .zoomgroup {
+    min-height: 50px;
+    border-radius: 12px;
+  }
+
+  body.grader-page .zbtn {
+    min-width: 50px;
+    min-height: 50px;
+    padding: 12px 14px;
+    font-size: 18px;
+  }
+
+  body.grader-page .zbtn.wide {
+    padding: 12px 14px;
+    font-size: 16px;
+  }
+
+  body.grader-page .zlabel {
+    min-width: 52px;
+    font-size: 16px;
+  }
+
+  body.grader-page .chip {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+
+  body.grader-page .chip.loupe-mag {
+    min-width: 48px;
+    padding: 10px 10px;
+    font-size: 15px;
+  }
+
+  body.grader-page .chk {
+    min-height: 48px;
+    gap: 9px;
+    font-size: 16px;
+  }
+
+  body.grader-page .chk input {
+    width: 24px;
+    height: 24px;
+  }
+
+  body.grader-page .side-arrow {
+    width: 42px;
+    height: 56px;
+    border-radius: 11px;
+    font-size: 28px;
+  }
+
+  body.grader-page .side-thumb {
+    width: 60px;
+    padding: 5px;
+    font-size: 11.5px;
+  }
+
+  body.grader-page .side-thumb img {
+    width: 46px;
+    height: 64px;
+  }
+
+  body.grader-page .canvas-fit-btn {
+    min-height: 52px;
+    padding: 14px 18px;
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  body.grader-page .empty {
+    padding: 14px;
+  }
+
+  body.grader-page .empty-inner {
+    gap: 16px;
+    padding: 22px 16px;
+    border-radius: 20px;
+  }
+
+  body.grader-page .empty-eyebrow {
+    font-size: 13px;
+  }
+
+  body.grader-page .empty h2 {
+    margin-bottom: 12px;
+    font-size: 30px;
+    line-height: 1.2;
+  }
+
+  body.grader-page .empty p {
+    font-size: 17px;
+    line-height: 1.6;
+  }
+
+  body.grader-page .empty p.tiny {
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  body.grader-page .empty-actions {
+    gap: 12px;
+  }
+
+  body.grader-page .empty-actions .btn {
+    min-height: 58px;
+    border-radius: 14px;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  body.grader-page .mat-reticle {
+    width: 96px;
+  }
+
+  body.grader-page .stagefoot {
+    padding: 12px;
+    font-size: 14.5px;
+  }
+
+  body.grader-page .stagefoot .mono {
+    font-size: 13.5px;
+  }
+
+  body.grader-page .panel {
+    padding: 14px 12px 40px;
+  }
+
+  body.grader-page .panel-empty {
+    padding: 22px 16px;
+    border-radius: 16px;
+    font-size: 17px;
+    line-height: 1.6;
+  }
+
+  body.grader-page .card {
+    margin-bottom: 14px;
+    padding: 18px 16px;
+    border-radius: 18px;
+    border-color: rgba(148, 197, 255, 0.22);
+  }
+
+  body.grader-page .card h3 {
+    margin-bottom: 14px;
+    font-size: 16px;
+    line-height: 1.35;
+    letter-spacing: 0.05em;
+    color: #dbe9ff;
+  }
+
+  body.grader-page .card h3 .right {
+    font-size: 14px;
+  }
+
+  body.grader-page .hintline {
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  body.grader-page .panel .btn {
+    min-height: 54px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  body.grader-page .panel .btn.btn-sm {
+    min-height: 52px;
+    padding: 12px 14px;
+    font-size: 16px;
+  }
+
+  body.grader-page .slab-card {
+    padding: 20px 16px;
+    border-color: var(--amber-dim);
+    box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.12), var(--shadow-card);
+  }
+
+  body.grader-page .slab-top {
+    gap: 14px;
+  }
+
+  body.grader-page .slab-badge {
+    min-width: 104px;
+    padding: 16px 12px;
+    border-radius: 14px;
+  }
+
+  body.grader-page .slab-scale-tag {
+    font-size: 12.5px;
+  }
+
+  body.grader-page .slab-num {
+    font-size: 58px;
+  }
+
+  body.grader-page .slab-title {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  body.grader-page .slab-profile {
+    margin-top: 4px;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  body.grader-page .slab-limit {
+    margin-top: 6px;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+
+  body.grader-page .slab-pills {
+    gap: 9px;
+    margin-top: 14px;
+  }
+
+  body.grader-page .slab-pills .pill {
+    min-height: 46px;
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+
+  body.grader-page .subgrid {
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  body.grader-page .subcell {
+    padding: 16px 10px;
+    border-radius: 12px;
+  }
+
+  body.grader-page .subcell .k {
+    font-size: 14px;
+    letter-spacing: 0.05em;
+  }
+
+  body.grader-page .subcell .v {
+    margin-top: 5px;
+    font-size: 32px;
+  }
+
+  body.grader-page .subcell .subbar {
+    height: 6px;
+    margin-top: 10px;
+  }
+
+  body.grader-page .provtag {
+    margin-top: 7px;
+    font-size: 11px;
+  }
+
+  body.grader-page .slab-actions {
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  body.grader-page .add-other-banner {
+    gap: 12px;
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  body.grader-page .add-other-copy {
+    font-size: 17px;
+    line-height: 1.45;
+  }
+
+  body.grader-page .add-other-copy span {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+
+  body.grader-page .add-other-btns {
+    gap: 12px;
+  }
+
+  body.grader-page .alert-box {
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  body.grader-page .defect-row {
+    min-height: 60px;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+
+  body.grader-page .defect-dot {
+    width: 12px;
+    height: 12px;
+  }
+
+  body.grader-page .defect-kind {
+    font-size: 16px;
+  }
+
+  body.grader-page .defect-dims,
+  body.grader-page .defect-row .tiny {
+    font-size: 14.5px;
+  }
+
+  body.grader-page .defect-locate {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+
+  body.grader-page .nudge-row {
+    gap: 10px;
+  }
+
+  body.grader-page .nudge-label {
+    font-size: 14px;
+  }
+
+  body.grader-page .nbtn {
+    min-width: 50px;
+    min-height: 50px;
+    padding: 11px 12px;
+    border-radius: 11px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  body.grader-page .perim-input,
+  body.grader-page .panel .perim-input {
+    width: 92px;
+    min-height: 50px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    font-size: 18px;
+  }
+
+  body.grader-page .hpill {
+    min-height: 50px;
+    padding: 11px 14px;
+    border-radius: 11px;
+    font-size: 15.5px;
+    font-weight: 600;
+  }
+
+  body.grader-page .quadgrid {
+    gap: 10px;
+  }
+
+  body.grader-page .qcell {
+    min-height: 78px;
+    gap: 12px;
+    padding: 16px 14px;
+    border-radius: 12px;
+  }
+
+  body.grader-page .qcell .qk {
+    width: 32px;
+    font-size: 15px;
+  }
+
+  body.grader-page .qcell .qv {
+    font-size: 28px;
+  }
+
+  body.grader-page .qcell .qp {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  body.grader-page .qtag {
+    padding: 4px 7px;
+    font-size: 12.5px;
+  }
+
+  body.grader-page .edgegrid {
+    gap: 10px;
+  }
+
+  body.grader-page .erow {
+    grid-template-columns: 58px minmax(0, 1fr) 84px 48px;
+    min-height: 64px;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+
+  body.grader-page .erow .en {
+    font-size: 16px;
+  }
+
+  body.grader-page .erow .ebar {
+    height: 8px;
+  }
+
+  body.grader-page .erow .es {
+    font-size: 14px;
+  }
+
+  body.grader-page .erow .es .esv {
+    font-size: 12.5px;
+  }
+
+  body.grader-page .erow .eg {
+    font-size: 24px;
+  }
+
+  body.grader-page .stat-chips {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  body.grader-page .stat-chip {
+    padding: 14px 10px;
+    border-radius: 11px;
+  }
+
+  body.grader-page .stat-chip .sk {
+    font-size: 13.5px;
+  }
+
+  body.grader-page .stat-chip .sv {
+    margin-top: 4px;
+    font-size: 22px;
+  }
+
+  body.grader-page .tele-cell {
+    padding: 12px 14px;
+    border-radius: 11px;
+  }
+
+  body.grader-page .tele-cell .tk {
+    font-size: 14px;
+  }
+
+  body.grader-page .tele-cell .tv {
+    font-size: 17px;
+  }
+
+  body.grader-page .kv {
+    padding: 6px 0;
+    font-size: 15.5px;
+  }
+
+  body.grader-page .kv .v {
+    font-size: 14.5px;
+  }
+
+  body.grader-page details.raw summary {
+    min-height: 48px;
+    padding: 10px 0;
+    font-size: 15px;
+  }
+
+  body.grader-page details.raw .kv {
+    font-size: 14.5px;
+  }
+
+  body.grader-page .cmp-table {
+    font-size: 15.5px;
+  }
+
+  body.grader-page .cmp-table th {
+    padding: 8px 3px;
+    font-size: 12.5px;
+  }
+
+  body.grader-page .cmp-table td {
+    padding: 10px 3px;
+  }
+
+  body.grader-page .btn-row {
+    gap: 12px;
+  }
+
+  body.grader-page .modal-head h2,
+  body.grader-page .modal-title {
+    font-size: 21px;
+  }
+
+  body.grader-page .modal .btn {
+    min-height: 56px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+
+  body.grader-page .modal .btn.btn-sm {
+    min-height: 52px;
+    font-size: 16px;
+  }
+
+  body.grader-page .modal-actions {
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  body.grader-page .modal-actions .btn {
+    min-height: 56px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+
+  body.grader-page .modal-body .tiny,
+  body.grader-page #camerr {
+    font-size: 15px;
+  }
+
+  body.grader-page .cam-select {
+    min-height: 50px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 17px;
+  }
+
+  body.grader-page .sc-row {
+    padding: 10px 0;
+    font-size: 16px;
+  }
+
+  body.grader-page .sc-group h4 {
+    font-size: 14px;
+  }
+
+  body.grader-page .review-box {
+    padding: 22px 18px;
+    border-radius: 18px;
+  }
+
+  body.grader-page .review-box h2 {
+    font-size: 28px;
+  }
+
+  body.grader-page .review-box p {
+    font-size: 17px;
+  }
+
+  body.grader-page .review-star {
+    min-width: 52px;
+    min-height: 52px;
+    font-size: 32px;
+  }
+
+  body.grader-page .review-prompt .btn {
+    min-height: 52px;
+    font-size: 17px;
   }
 }
