@@ -1514,12 +1514,14 @@ def _verify_render(user, *, sent=False, error="", values=None, code=200, again=F
     has_check = bool(check.get("status"))
     if not has_check and check.get("submitted_at"):
         has_check = True
+    paused = idcheck.paused()
     change = idcheck.can_change(check)
     # A new camera check can start right on this page when the saved check is
     # not locked: no check yet, a check waiting for review or refused, or a
     # verified check the owner allowed to change. Only a locked check hides
-    # the camera. No other screen is needed to take the license again.
-    camera = bool(change)
+    # the camera. No other screen is needed to take the license again. A pause
+    # hides the camera and the send forms for every member.
+    camera = bool(change) and not paused
     if values is None:
         if has_check and not camera:
             values = {field: check.get(field, "") for field in idcheck.FIELDS}
@@ -1529,7 +1531,8 @@ def _verify_render(user, *, sent=False, error="", values=None, code=200, again=F
                            my_key=profiles.key(user["id"]), has_check=has_check,
                            again=camera, sent=sent, error=error, build=BUILD,
                            change=check.get("change_request") or {},
-                           locked=not change, asked=asked)
+                           locked=not change, asked=asked, paused=paused,
+                           paused_message=idcheck.PAUSED_MESSAGE)
     return html, code
 
 
@@ -1565,6 +1568,8 @@ def verify_change_request():
     user = _page_user()
     if not user:
         return redirect("/login?next=/verify")
+    if idcheck.paused():
+        return _verify_render(user, error=idcheck.PAUSED_MESSAGE, code=503)
     key = profiles.key(user["id"])
     try:
         record = idcheck.request_change(key, request.form.get("note"))
@@ -1592,6 +1597,9 @@ def verify_submit():
     user = _page_user()
     if not user:
         return redirect("/login?next=/verify")
+    if idcheck.paused():
+        return _verify_render(user, error=idcheck.PAUSED_MESSAGE, code=503,
+                              again=idcheck.can_change(idcheck.get(user["id"])))
     if not idcheck.can_change(idcheck.get(user["id"])):
         return _verify_render(user, error=idcheck.LOCKED_MESSAGE, code=403)
     values = {field: str(request.form.get(field) or "") for field in idcheck.FIELDS}
@@ -1641,6 +1649,8 @@ def verify_scan():
     user = _signed_in()
     if not user:
         return jsonify({"ok": False, "error": "sign in before reading a license"}), 401
+    if idcheck.paused():
+        return jsonify({"ok": False, "error": idcheck.PAUSED_MESSAGE}), 503
     front = request.files.get("license_front")
     front_raw = front.read(idcheck.MAX_IMAGE_BYTES + 1) if front else b""
     try:
@@ -2451,6 +2461,7 @@ def dashboard_page():
                            marketplace_ready=paypal.marketplace_ready(),
                            escrow_enabled=paypal.escrow_enabled(), pay_url=_pay_url(),
                            id_check=check,
+                           verify_paused=idcheck.paused(),
                            good_standing=idcheck.good_standing(check),
                            owner=_private_owner(user),
                            received_offers=received_offers,

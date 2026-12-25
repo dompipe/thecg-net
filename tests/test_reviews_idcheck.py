@@ -174,6 +174,32 @@ class ReviewsTest(BaseCase):
 
 
 class IdCheckTest(BaseCase):
+    def test_paused_license_verification_blocks_verify(self):
+        idcheck.pause_path().write_text("mailbridge down", encoding="utf-8")
+        alice = self.client_for(self.alice)
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertIn("paused for now", page)
+        self.assertNotIn('id="id-cam"', page)
+        self.assertNotIn('id="id-submit"', page)
+        self.assertNotIn("idcamera.js", page)
+        dash = alice.get("/dashboard").get_data(as_text=True)
+        self.assertIn("paused for now", dash)
+        res = alice.post("/verify", data=self.license_form(),
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 503)
+        res = alice.post("/verify/change-request", data={"note": "new name"})
+        self.assertEqual(res.status_code, 503)
+        res = alice.post("/verify/scan",
+                         data={"license_front": (io.BytesIO(small_png()), "front.png")},
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 503)
+        owner = self.client_for(self.owner)
+        self.assertEqual(owner.get("/id-checks").status_code, 200)
+        idcheck.pause_path().unlink()
+        page = alice.get("/verify").get_data(as_text=True)
+        self.assertNotIn("paused for now", page)
+        self.assertIn('id="id-cam"', page)
+
     def test_verify_requires_sign_in(self):
         client = self.client_for()
         res = client.get("/verify")

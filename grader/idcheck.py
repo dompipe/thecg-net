@@ -43,10 +43,25 @@ TEXT_MAX = 120
 NOTE_MAX = 200
 
 
+PAUSE_FILE = "idcheck_paused"
+PAUSED_MESSAGE = ("License verification is paused for now. "
+                  "Please come back later to send your license check.")
+
+
 def folder() -> Path:
     path = accounts.root() / "id_checks"
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def pause_path() -> Path:
+    """The flag file that pauses license verification while it exists."""
+    return accounts.root() / PAUSE_FILE
+
+
+def paused() -> bool:
+    """True when the owner paused license verification."""
+    return pause_path().exists()
 
 
 def _valid_key(value) -> bool:

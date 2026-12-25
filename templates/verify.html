@@ -85,7 +85,10 @@
 
     <section class="panel">
       <div class="panel-head"><h2>Send your license check</h2></div>
-      {% if has_check and not again %}
+      {% if paused %}
+      <p class="alert-box warn">{{ paused_message }}</p>
+      <p class="tiny">Your saved check stays as it is. The owner can still review checks that are already sent.</p>
+      {% elif has_check and not again %}
       <p>Your license check is saved{% if check.submitted_at %} (sent {{ check.submitted_at[:10] }}){% endif %}.
          You cannot edit the saved name and address.</p>
       {% if locked %}
@@ -157,6 +160,6 @@
   </div>
 </main>
 {% include "_footer.html" %}
-<script src="{{ url_for('static', filename='idcamera.js') }}?v={{ build }}" defer></script>
+{% if not paused %}<script src="{{ url_for('static', filename='idcamera.js') }}?v={{ build }}" defer></script>{% endif %}
 </body>
 </html>
