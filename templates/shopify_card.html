@@ -75,6 +75,25 @@
         {% if item.is_self %}
         <p class="tiny">This is your card. Manage its price and sale state in <a href="/list">My list</a>.</p>
         <p><a class="btn btn-sm" href="{{ item.card_url }}">Open card page</a></p>
+        {% if card_offers %}
+        <div class="offer-list-box" id="offers">
+          <h3>Offers on this card</h3>
+          {% for offer in card_offers %}
+          <div class="offer-row" data-offer="{{ offer.id }}">
+            <b>{{ offer.amount_text }}</b> from {{ offer.buyer_name or 'A member' }}
+            <span class="tiny">{{ offer.date_text }}</span>
+            <span class="pill">{{ offer.status }}</span>
+            {% if offer.status == 'open' %}
+              <button class="btn btn-sm offer-action" type="button" data-offer="{{ offer.id }}" data-action="accept">Accept</button>
+              <button class="btn subtle btn-sm offer-action" type="button" data-offer="{{ offer.id }}" data-action="decline">Decline</button>
+            {% elif offer.status == 'accepted' %}
+              <span class="tiny">Waiting for the buyer to pay.</span>
+            {% endif %}
+            <span class="tiny offer-status" role="status"></span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
         {% elif item.price is not none %}
           {% if member and paid %}
           <div class="shop-buy-actions">
@@ -94,6 +113,31 @@
             <div id="paypal-card-message"></div>
             <div id="paylater-card-button"></div>
             <p class="tiny" id="paylater-card-error" hidden></p>
+          </div>
+          {% endif %}
+          {% if offer_ready %}
+          <div class="make-offer-box" id="make-offer">
+            {% if my_offer and my_offer.status == 'open' %}
+              <p class="tiny"><b>Your offer:</b> {{ my_offer.amount_text }} is waiting for the seller.</p>
+            {% elif my_offer and my_offer.status == 'accepted' %}
+              <p class="tiny"><b>Your offer was accepted:</b> {{ my_offer.amount_text }}.</p>
+              {% if card_checkout_ready %}
+                <p><a class="btn primary btn-sm" href="/pay/offer/{{ my_offer.id }}">Pay {{ my_offer.amount_text }} with PayPal</a></p>
+              {% else %}
+                <p class="tiny">Card payments are not active yet. The seller can take your payment later.</p>
+              {% endif %}
+            {% elif my_offer and my_offer.status in ('declined', 'closed') %}
+              <p class="tiny">Your offer of {{ my_offer.amount_text }} was not accepted. You can make a new offer.</p>
+            {% endif %}
+            {% if not my_offer or my_offer.status in ('declined', 'closed') %}
+            <form class="make-offer-form" data-owner="{{ item.key }}" data-card="{{ item.id }}">
+              <label for="offer-amount">Make an offer</label>
+              <input id="offer-amount" name="amount" type="number" step="0.01" min="0.01" max="{{ '%.2f'|format(item.price) }}" placeholder="Up to ${{ '%.2f'|format(item.price) }}" required>
+              <button class="btn btn-sm" type="submit">Make offer</button>
+              <span class="tiny offer-status" role="status"></span>
+            </form>
+            <p class="tiny">The seller can accept or decline. If the seller accepts, you pay the offer amount with PayPal.</p>
+            {% endif %}
           </div>
           {% endif %}
           {% elif member %}
@@ -141,6 +185,7 @@
 
 {{ cart_drawer(marketplace_ready=marketplace_ready, member=member) }}
 <script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
+<script src="{{ url_for('static', filename='offer.js') }}?v={{ build }}"></script>
 {% if paypal_sdk_url %}
 <script src="{{ paypal_sdk_url }}"></script>
 <script src="{{ url_for('static', filename='paypal-bnpl.js') }}?v={{ build }}"></script>

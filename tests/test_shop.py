@@ -909,6 +909,8 @@ class ShopTest(unittest.TestCase):
             self.assertIn("client-id=test-client-id", html)
             self.assertIn("enable-funding=paylater", html)
             self.assertIn("paypal-bnpl.js", html)
+            self.assertIn("make-offer-form", html)
+            self.assertIn("Make offer", html)
             self.assertIn("/pay/card/%s/%s" % (owner_key, card["id"]), html)
             self.assertNotIn("Card payments are not active yet", html)
             self.assertNotIn("test-client-secret", html)

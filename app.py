@@ -71,6 +71,7 @@ REQUIRED_MODULES = (
     "market",
     "namecheck",
     "notify",
+    "offers",
     "passkeys",
     "paths",
     "paypal",
@@ -113,7 +114,7 @@ from grader import (BUILD, accounts, agreements, analytics, browse, chat, games,
                     idcheck, identify, imaging, linking, market, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
-                    sellers, shopify_store, slabs, stores, usage, userreviews, visitors,
+                    sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors,
                     forms as grading_forms, formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
 
@@ -1910,6 +1911,7 @@ def dashboard_page():
     sales = sellers.sales_for(seller_key=my_key, limit=RECENT_SALES_LIMIT)
     purchases = sellers.sales_for(buyer_key=my_key, limit=RECENT_SALES_LIMIT)
     _decorate_sales(sales, purchases)
+    received_offers = _received_offers(my_key)
     check = idcheck.get(user["id"])
     passkey_list = passkeys.list_for(user["id"])
     # The checklist on the dashboard: one line for each way to sign in and the
@@ -1941,6 +1943,7 @@ def dashboard_page():
                            id_check=check,
                            good_standing=idcheck.good_standing(check),
                            owner=_private_owner(user),
+                           received_offers=received_offers,
                            build=BUILD)
 
 
@@ -2498,7 +2501,60 @@ def _sale_notice(code: str) -> str:
         "noprice": "The seller has not set a price for this card yet.",
         "noseller": "The seller has not added a PayPal email for payouts yet.",
         "own": "This is your own card.",
+        "offernotopen": "This offer is not ready to pay. Wait for the seller to accept it.",
+        "notfound": "That card was not found.",
     }.get(str(code or ""), "")
+
+
+def _offer_card_title(card: dict) -> str:
+    """Short card title for an offer push or a seller offer list."""
+    text = " ".join(str(card.get(key) or "") for key in
+                     ("year", "set", "name", "number")).strip()
+    return text or str(card.get("id") or "Card")
+
+
+def _offer_view(row: dict) -> dict:
+    """One offer for a page: amount text, date text and card link."""
+    out = dict(row or {})
+    try:
+        out["amount_text"] = "$%.2f" % float(out.get("amount") or 0)
+    except (TypeError, ValueError):
+        out["amount_text"] = "$%s" % (out.get("amount") or "0.00")
+    out["date_text"] = str(out.get("created") or "")[:10]
+    out["card_url"] = "/trade/card/%s/%s" % (out.get("owner_key") or "",
+                                              out.get("card_id") or "")
+    return out
+
+
+def _close_card_offers(owner_key: str, card_id: str, keep_id: str = "") -> None:
+    """Close offers on one sold or unlisted card, on both saved sides."""
+    ids = {str(card_id or "")}
+    card = accounts.get_by_key(owner_key, card_id)
+    if card:
+        base = accounts.base_id(card)
+        for row in accounts.read_by_key(owner_key):
+            if accounts.base_id(row) == base:
+                ids.add(str(row.get("id") or ""))
+    for one_id in ids:
+        if one_id:
+            offers.close_for_card(owner_key, one_id, keep_id=keep_id)
+
+
+def _received_offers(my_key: str) -> list:
+    """Open and accepted offers on this seller's cards, newest first."""
+    rows = []
+    for row in offers.list_for_seller(my_key):
+        if row.get("status") not in (offers.OPEN, offers.ACCEPTED):
+            continue
+        card = accounts.get_by_key(my_key, str(row.get("card_id") or ""))
+        if not card or not card.get("for_sale") or card.get("sold"):
+            continue
+        view = _offer_view(row)
+        view["card_title"] = _offer_card_title(card)
+        rows.append(view)
+        if len(rows) >= 20:
+            break
+    return rows
 
 
 def _card_for_detail_page(user, owner_key: str, item_id: str):
@@ -2566,6 +2622,17 @@ def card_detail_page(owner_key, item_id):
     flaws = [] if graded_slab else (card.get("flaws") or [])
     code = str(request.args.get("pay") or "")
     notice = (_sale_notice(code) if code else "") or _deal_notice(request.args.get("deal_review"))
+    card_offers = []
+    my_offer = None
+    offer_ready = bool(not is_self and card.get("for_sale")
+                       and not card.get("sold") and card.get("price") is not None)
+    if user and my_key:
+        if is_self:
+            card_offers = [_offer_view(row) for row in
+                           offers.list_for_card(owner_key, str(card.get("id") or ""))]
+        else:
+            found = offers.buyer_offer(my_key, owner_key, str(card.get("id") or ""))
+            my_offer = _offer_view(found) if found else None
     _count_event("card_view", user)
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
@@ -2588,6 +2655,8 @@ def card_detail_page(owner_key, item_id):
                            escrow_enabled=paypal.escrow_enabled(),
                            seller_paypal_set=seller_paypal_set,
                            buy_url="/pay/card/%s/%s" % (owner_key, card.get("id") or ""),
+                           offer_ready=offer_ready, my_offer=my_offer,
+                           card_offers=card_offers,
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
                            **paypal_fields)
 
@@ -3028,11 +3097,26 @@ def shopify_card_page(owner_key, item_id):
     bnpl_ready = bool(member and paid and not is_self
                       and item.get("price") is not None and card_checkout_ready
                       and paypal.configured() and (site_seller or seller_paypal_set))
+    card_id = str(card.get("id") or "")
+    offer_ready = bool(member and paid and not is_self
+                       and card.get("for_sale") and not card.get("sold")
+                       and item.get("price") is not None)
+    my_offer = None
+    card_offers = []
+    if user and my_key:
+        if is_self:
+            card_offers = [_offer_view(row) for row in
+                           offers.list_for_card(owner_key, card_id)]
+        else:
+            found = offers.buyer_offer(my_key, owner_key, card_id)
+            my_offer = _offer_view(found) if found else None
     return render_template("shopify_card.html", user=user, item=item, build=BUILD,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=marketplace_ready,
                            card_checkout_ready=card_checkout_ready,
-                           paypal_sdk_url=paypal.sdk_url() if bnpl_ready else "")
+                           paypal_sdk_url=paypal.sdk_url() if bnpl_ready else "",
+                           offer_ready=offer_ready, my_offer=my_offer,
+                           card_offers=card_offers)
 
 
 SHOP_CHECKOUT_MAX = 20
@@ -3483,7 +3567,115 @@ def api_card_sold(item_id):
         message = str(exc)
         return jsonify({"error": message}), (404 if message == "card not found" else 400)
     _count_event("card_marked_sold")
+    try:
+        _close_card_offers(profiles.key(user["id"]), str(item_id or ""))
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not close the card offers: %s", exc)
     return jsonify({"ok": True, "cards": accounts.merged_cards(cards)})
+
+
+@app.post("/api/card/offer")
+def api_card_offer():
+    """Save one signed-in member's offer on a card that is for sale."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to make an offer", "signed_in": False}), 401
+    if not _shop_member(user):
+        return jsonify({"error": "Join to make an offer"}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = {}
+    owner_key = str(payload.get("owner_key") or "").strip()
+    card_id = str(payload.get("card_id") or "").strip()
+    if not profiles.valid_key(owner_key) or not card_id:
+        return jsonify({"error": "card not found"}), 404
+    profile = profiles.read_by_key(owner_key)
+    card = accounts.get_by_key(owner_key, card_id)
+    if not profile or not card or not card.get("for_sale") or card.get("sold"):
+        return jsonify({"error": "card not found"}), 404
+    my_key = profiles.key(user["id"])
+    if owner_key == my_key:
+        return jsonify({"error": "this is your own card"}), 409
+    ledger = accounts.sold_ledger_by_key(owner_key)
+    if accounts.is_sold(card, ledger) or accounts.paired_other_for_sale(
+            accounts.read_by_key(owner_key), card, ledger) is None:
+        return jsonify({"error": "card not found"}), 404
+    price = card.get("price")
+    if price is None:
+        return jsonify({"error": "the seller has not set a price for this card yet"}), 409
+    try:
+        amount = round(float(payload.get("amount")), 2)
+    except (TypeError, ValueError):
+        return jsonify({"error": "enter an offer amount"}), 400
+    if not math.isfinite(amount) or amount < accounts.PRICE_MIN:
+        return jsonify({"error": "the offer must be at least $0.01"}), 400
+    if amount > float(price):
+        return jsonify({"error": "the offer must be at or below the asking price"}), 400
+    profile_me = profiles.read(user["id"]) or {}
+    buyer_name = (profile_me.get("name") or user.get("name") or user.get("email")
+                  or "User")
+    try:
+        row = offers.create(my_key, buyer_name, owner_key, card_id, amount)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    _count_event("offer_made", user)
+    try:
+        push.send_owner_push(
+            "New offer: $%.2f on %s" % (amount, _offer_card_title(card)),
+            "%s made an offer on a card for sale." % str(buyer_name)[:80],
+            "/trade/card/%s/%s#offers" % (owner_key, card_id))
+    except Exception as exc:
+        app.logger.warning("could not send the offer push: %s", exc)
+    return jsonify({"ok": True, "offer": _offer_view(row)})
+
+
+def _offer_for_seller(offer_id: str):
+    """(user, offer, my_key, error_response) for a seller offer action."""
+    user = _signed_in()
+    if not user:
+        return None, None, "", (jsonify({"error": "sign in to change an offer",
+                                          "signed_in": False}), 401)
+    my_key = profiles.key(user["id"])
+    row = offers.get(offer_id)
+    if not row:
+        return None, None, my_key, (jsonify({"error": "offer not found"}), 404)
+    if row.get("owner_key") != my_key:
+        return None, None, my_key, (jsonify({"error": "this offer is not for your card"}), 403)
+    return user, row, my_key, None
+
+
+@app.post("/api/offer/<offer_id>/accept")
+def api_offer_accept(offer_id):
+    """Accept one open offer on a card that is still for sale."""
+    user, row, my_key, error = _offer_for_seller(offer_id)
+    if error:
+        return error
+    card = accounts.get_by_key(my_key, str(row.get("card_id") or ""))
+    ledger = accounts.sold_ledger_by_key(my_key)
+    if (not card or not card.get("for_sale") or accounts.is_sold(card, ledger)
+            or accounts.paired_other_for_sale(accounts.read_by_key(my_key), card,
+                                              ledger) is None):
+        return jsonify({"error": "this card is no longer for sale"}), 409
+    try:
+        updated = offers.accept(offer_id, my_key)
+    except (LookupError, PermissionError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    _count_event("offer_accepted", user)
+    return jsonify({"ok": True, "offer": _offer_view(updated)})
+
+
+@app.post("/api/offer/<offer_id>/decline")
+def api_offer_decline(offer_id):
+    """Decline one open offer."""
+    user, _row, my_key, error = _offer_for_seller(offer_id)
+    if error:
+        return error
+    try:
+        updated = offers.decline(offer_id, my_key)
+    except (LookupError, PermissionError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    _count_event("offer_declined", user)
+    return jsonify({"ok": True, "offer": _offer_view(updated)})
 
 
 @app.post("/deal-review/<order_id>")
@@ -3844,7 +4036,67 @@ def pay_card(owner_key, item_id):
     return redirect(order["approve_url"])
 
 
-RETURN_PURPOSES = ("sale", "seller", "pass", "trial", "minutes", "seat", "store_seats", "form_fill")
+def _start_offer_order(user, row: dict):
+    """Create a PayPal order for one accepted offer; returns (order, detail, code)."""
+    owner_key = str(row.get("owner_key") or "")
+    card_id = str(row.get("card_id") or "")
+    profile, card, detail, code = _checkout_card(user, owner_key, card_id)
+    if code:
+        return None, detail, code
+    seller_email = str(profile.get("paypal_email") or "").strip()
+    amount = "%.2f" % float(row.get("amount") or 0)
+    title = _card_title(card)
+    return_url, cancel_url = _paypal_urls()
+    site_card = _site_card_seller(profile)
+    escrow = False if site_card else paypal.escrow_enabled()
+    payee_email = "" if site_card else seller_email
+    ref = "offer-%s-%s" % (owner_key[:12], str(card.get("id"))[:40])
+    try:
+        if site_card:
+            order = paypal.create_order(amount, title[:PAYPAL_TITLE_MAX], ref,
+                                        return_url, cancel_url)
+        else:
+            order = paypal.create_order(amount, title[:PAYPAL_TITLE_MAX], ref,
+                                        return_url, cancel_url,
+                                        payee_email=payee_email, escrow=escrow)
+        sellers.save_order({
+            "order_id": order["id"], "user_key": profiles.key(user["id"]),
+            "purpose": "offer", "amount": amount, "seller_key": owner_key,
+            "card_id": card["id"], "escrow": escrow, "payee_email": payee_email,
+            "offer_id": str(row.get("id") or ""),
+        })
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the offer payment: %s", exc)
+        return None, detail, "error"
+    _count_event("offer_payment_started", user)
+    return order, detail, ""
+
+
+@app.get("/pay/offer/<offer_id>")
+def pay_offer(offer_id):
+    """Start the PayPal payment for one accepted offer."""
+    user = _page_user()
+    if not _shop_member(user):
+        return redirect("/login")
+    my_key = profiles.key(user["id"])
+    row = offers.get(offer_id)
+    if not row:
+        return redirect("/search?pay=error")
+    detail = "/trade/card/%s/%s" % (row.get("owner_key") or "",
+                                    row.get("card_id") or "")
+    if row.get("buyer_key") != my_key:
+        return redirect("/trade?pay=error")
+    if row.get("status") != offers.ACCEPTED:
+        return redirect(detail + "?pay=offernotopen")
+    order, detail, code = _start_offer_order(user, row)
+    if code == "missing":
+        return redirect("/search?pay=error")
+    if code:
+        return redirect((detail or "/search") + "?pay=" + code)
+    return redirect(order["approve_url"])
+
+
+RETURN_PURPOSES = ("sale", "offer", "seller", "pass", "trial", "minutes", "seat", "store_seats", "form_fill")
 
 
 def _sale_detail_url(order: dict) -> str:
@@ -3858,7 +4110,7 @@ def _sale_detail_url(order: dict) -> str:
 
 def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
     """Where to send the buyer after a failed or invalid return."""
-    if purpose == "sale":
+    if purpose in ("sale", "offer"):
         return (sale_detail + "?pay=error") if sale_detail else "/search?pay=error"
     if purpose in ("seat", "store_seats"):
         return _store_back(order, "error")
@@ -3904,10 +4156,38 @@ def _return_sale_card(order: dict, sale_detail: str):
     return card
 
 
+def _return_offer_card(order: dict):
+    """The card of a valid accepted-offer order, or None when invalid."""
+    row = offers.get(str(order.get("offer_id") or ""))
+    if not row or row.get("status") != offers.ACCEPTED:
+        return None
+    seller_key = str(order.get("seller_key") or "")
+    card_id = str(order.get("card_id") or "")
+    if (seller_key != str(row.get("owner_key") or "")
+            or card_id != str(row.get("card_id") or "")
+            or str(row.get("buyer_key") or "") != str(order.get("user_key") or "")):
+        return None
+    try:
+        if "%.2f" % float(row.get("amount") or 0) != str(order.get("amount")):
+            return None
+    except (TypeError, ValueError):
+        return None
+    card = accounts.get_by_key(seller_key, card_id)
+    if not card or not card.get("for_sale"):
+        return None
+    ledger = accounts.sold_ledger_by_key(seller_key)
+    if accounts.is_sold(card, ledger):
+        return None
+    if accounts.paired_other_for_sale(
+            accounts.read_by_key(seller_key), card, ledger) is None:
+        return None
+    return card
+
+
 def _capture_return_order(order_id: str, order: dict, purpose: str):
     """Capture a PayPal order. Returns (captured, error_response)."""
     try:
-        if purpose == "sale":
+        if purpose in ("sale", "offer"):
             captured = paypal.capture_order(
                 order_id, payee_email=str(order.get("payee_email") or ""),
                 escrow=bool(order.get("escrow")))
@@ -4042,6 +4322,14 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
         return None
     if sold is None:
         return None
+    try:
+        offer_id = str(order.get("offer_id") or "")
+        if offer_id:
+            offers.mark_paid(offer_id)
+        _close_card_offers(str(order.get("seller_key") or ""),
+                           str(order.get("card_id") or ""), keep_id=offer_id)
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not update the offers for sale %s: %s", order_id, exc)
     sellers.delete_order(order_id)
     _count_event("sale_paid")
     return redirect("/trade/card/%s/%s?pay=success" % (order["seller_key"], card.get("id")))
@@ -4065,12 +4353,16 @@ def _return_without_order(order) -> str:
 
 def _prepare_return_order(order: dict, purpose: str):
     """Validate a return order. Returns (fail_url, card, store_usages, valid)."""
-    sale_detail = _sale_detail_url(order) if purpose == "sale" else ""
+    sale_detail = _sale_detail_url(order) if purpose in ("sale", "offer") else ""
     fail = _return_fail_url(order, purpose, sale_detail)
     if purpose not in RETURN_PURPOSES:
         return fail, None, [], False
-    card = _return_sale_card(order, sale_detail) if purpose == "sale" else None
-    if purpose == "sale" and card is None:
+    card = None
+    if purpose == "sale":
+        card = _return_sale_card(order, sale_detail)
+    elif purpose == "offer":
+        card = _return_offer_card(order)
+    if purpose in ("sale", "offer") and card is None:
         return fail, None, [], False
     if purpose == "minutes" and order.get("amount") != sellers.LEGACY_MINUTES_PRICE_USD:
         return fail, None, [], False
@@ -4135,6 +4427,8 @@ def _finish_return(user, my_key: str, order: dict, order_id: str, purpose: str,
         return _finish_trial_return(user, order, order_id)
     if purpose == "minutes":
         return _finish_minutes_return(user, order_id)
+    if purpose == "offer":
+        return _finish_sale_return(user, my_key, order, order_id, card, captured) or redirect(fail)
     if purpose == "sale":
         return _finish_sale_return(user, my_key, order, order_id, card, captured) or redirect(fail)
     return redirect("/trade?pay=error")
@@ -4156,7 +4450,7 @@ def paypal_return():
         session.pop("pay_done", None)
         session.pop("pay_back", None)
     lock = (accounts._user_lock(str(order.get("seller_key") or ""))
-            if purpose == "sale" else nullcontext())
+            if purpose in ("sale", "offer") else nullcontext())
     with lock:
         fail, card, store_usages, valid = _prepare_return_order(order, purpose)
         if not valid:
@@ -4176,7 +4470,7 @@ def paypal_cancel():
     purpose = str((order or {}).get("purpose") or "")
     if order:
         sellers.delete_order(order_id)
-    if purpose == "sale":
+    if purpose in ("sale", "offer"):
         seller_key = str((order or {}).get("seller_key") or "")
         card_id = str((order or {}).get("card_id") or "")
         if profiles.valid_key(seller_key) and card_id:

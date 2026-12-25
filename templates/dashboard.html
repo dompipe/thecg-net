@@ -414,6 +414,32 @@
     </section>
   </div>
 
+  {% if received_offers %}
+  <section class="panel" id="offers" style="margin-top:14px;">
+    <div class="panel-head">
+      <h2>Offers on your cards</h2>
+      <span class="tag">{{ received_offers|length }} waiting</span>
+    </div>
+    <ul class="offer-list">
+      {% for offer in received_offers %}
+      <li class="offer-row" data-offer="{{ offer.id }}">
+        <b>{{ offer.amount_text }}</b> from {{ offer.buyer_name or 'A member' }}
+        on <a href="{{ offer.card_url }}#offers">{{ offer.card_title }}</a>
+        <span class="tiny">{{ offer.date_text }}</span>
+        <span class="pill">{{ offer.status }}</span>
+        {% if offer.status == 'open' %}
+          <button class="btn btn-sm offer-action" type="button" data-offer="{{ offer.id }}" data-action="accept">Accept</button>
+          <button class="btn subtle btn-sm offer-action" type="button" data-offer="{{ offer.id }}" data-action="decline">Decline</button>
+        {% elif offer.status == 'accepted' %}
+          <span class="tiny">Waiting for the buyer to pay.</span>
+        {% endif %}
+        <span class="tiny offer-status" role="status"></span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   <section class="panel" id="deal-reviews" style="margin-top:14px;">
     <div class="panel-head">
       <h2>Sale reviews with other users</h2>
@@ -460,5 +486,6 @@
 </main>
 {% include "_footer.html" %}
 {% if webauthn_ready %}<script src="{{ url_for('static', filename='passkeys.js') }}?v={{ build }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='offer.js') }}?v={{ build }}"></script>
 </body>
 </html>

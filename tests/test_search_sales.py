@@ -877,6 +877,114 @@ class SearchSalesTest(unittest.TestCase):
             self.assertNotIn("/sdk/js", html)
             self.assertIn("Pay the seller directly", html)
 
+    def test_make_offer_accept_and_pay(self):
+        owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        owner_key = profiles.key(owner["id"])
+        card = self.add_card(owner, "Graded Site Card", for_sale=True, price=300.0)
+        bob = self.client_for(self.bob)
+        anon = self.client_for()
+        owner_client = self.client_for(owner)
+        url = "/trade/card/%s/%s" % (owner_key, card["id"])
+        env = {
+            "PAYPAL_ENV": "live", "PAYPAL_API_BASE": "",
+            "PAYPAL_CLIENT_ID": "test-client-id", "CARDER_PAYPAL_CLIENT_ID": "",
+            "PAYPAL_CLIENT_SECRET": "test-client-secret", "CARDER_PAYPAL_CLIENT_SECRET": "",
+            "PAYPAL_PARTNER_BN_CODE": "",
+        }
+        # A signed-in member sees the Make Offer form on a graded card for sale.
+        html = bob.get(url).get_data(as_text=True)
+        self.assertIn("make-offer-form", html)
+        self.assertIn("Make offer", html)
+        self.assertIn("offer.js", html)
+        anon_html = anon.get(url).get_data(as_text=True)
+        self.assertIn("Sign in to make an offer", anon_html)
+        self.assertNotIn("make-offer-form", anon_html)
+        # Signed out and bad amounts are refused.
+        self.assertEqual(anon.post("/api/card/offer", json={
+            "owner_key": owner_key, "card_id": card["id"], "amount": "200"}).status_code, 401)
+        for amount in ("0", "-5", "301", "abc"):
+            res = bob.post("/api/card/offer", json={
+                "owner_key": owner_key, "card_id": card["id"], "amount": amount})
+            self.assertEqual(res.status_code, 400, amount)
+        res = owner_client.post("/api/card/offer", json={
+            "owner_key": owner_key, "card_id": card["id"], "amount": "200"})
+        self.assertEqual(res.status_code, 409)
+        res = bob.post("/api/card/offer", json={
+            "owner_key": owner_key, "card_id": card["id"], "amount": "250"})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        offer = res.get_json()["offer"]
+        self.assertEqual(offer["status"], "open")
+        self.assertEqual(offer["amount"], "250.00")
+        offer_id = offer["id"]
+        # The same buyer cannot stack a second open offer on the card.
+        res = bob.post("/api/card/offer", json={
+            "owner_key": owner_key, "card_id": card["id"], "amount": "240"})
+        self.assertEqual(res.status_code, 400)
+        html = bob.get(url).get_data(as_text=True)
+        self.assertIn("waiting for the seller", html)
+        self.assertNotIn("make-offer-form", html)
+        # The seller sees the offer on the card page and the dashboard.
+        owner_html = owner_client.get(url).get_data(as_text=True)
+        self.assertIn("Offers on this card", owner_html)
+        self.assertIn("$250.00", owner_html)
+        self.assertIn("data-action=\"accept\"", owner_html)
+        self.assertIn("Bob", owner_html)
+        dash = owner_client.get("/dashboard").get_data(as_text=True)
+        self.assertIn("Offers on your cards", dash)
+        # Only the seller can accept or decline.
+        self.assertEqual(bob.post("/api/offer/%s/accept" % offer_id, json={}).status_code, 403)
+        res = owner_client.post("/api/offer/%s/accept" % offer_id, json={})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["offer"]["status"], "accepted")
+        with unittest.mock.patch.dict(os.environ, env):
+            html = bob.get(url).get_data(as_text=True)
+        self.assertIn("Pay $250.00 with PayPal", html)
+        self.assertIn("/pay/offer/" + offer_id, html)
+        # The accepted offer is paid with PayPal and the card is marked sold.
+        captured = {"status": "COMPLETED", "purchase_units": [{"payments": {"captures": [{
+            "id": "CAPOFFER1", "status": "COMPLETED"}]}}]}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False), \
+                unittest.mock.patch.object(
+                    web.paypal, "create_order",
+                    return_value={"id": "OFFERORDER1",
+                                  "approve_url": "https://paypal.test/offer"}) as create, \
+                unittest.mock.patch.object(web.paypal, "capture_order", return_value=captured):
+            res = bob.get("/pay/offer/" + offer_id)
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], "https://paypal.test/offer")
+            self.assertEqual(create.call_args[0][0], "250.00")
+            order = sellers.read_order("OFFERORDER1")
+            self.assertEqual(order["purpose"], "offer")
+            self.assertEqual(order["offer_id"], offer_id)
+            self.assertEqual(order["amount"], "250.00")
+            res = bob.get("/paypal/return?token=OFFERORDER1")
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(res.headers["Location"], url + "?pay=success")
+        sold = accounts.get_by_key(owner_key, card["id"])
+        self.assertFalse(sold["for_sale"])
+        self.assertEqual(sold["sold"]["amount"], "250.00")
+        self.assertEqual(sellers.read_sale("OFFERORDER1")["amount"], "250.00")
+        from grader import offers as offers_mod
+        self.assertEqual(offers_mod.get(offer_id)["status"], "paid")
+        self.assertIsNone(sellers.read_order("OFFERORDER1"))
+        # A declined offer lets the buyer offer again. A direct sale closes open offers.
+        second = self.add_card(owner, "Second Site Card", for_sale=True, price=40.0)
+        res = bob.post("/api/card/offer", json={
+            "owner_key": owner_key, "card_id": second["id"], "amount": "30"})
+        first_offer = res.get_json()["offer"]
+        res = owner_client.post("/api/offer/%s/decline" % first_offer["id"], json={})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["offer"]["status"], "declined")
+        res = bob.post("/api/card/offer", json={
+            "owner_key": owner_key, "card_id": second["id"], "amount": "35"})
+        self.assertEqual(res.status_code, 200)
+        second_offer = res.get_json()["offer"]
+        res = owner_client.post("/api/card/sold/%s" % second["id"], json={})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(offers_mod.get(second_offer["id"])["status"], "closed")
+
     # ---- disclaimer footer on every page ----
 
     def test_every_page_has_the_grade_disclaimer_footer(self):

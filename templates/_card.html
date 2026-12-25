@@ -82,6 +82,9 @@
     {% endif %}
     {% if owner_key and card.id %}
       <a class="btn subtle btn-sm inspect-link" href="/trade/card/{{ owner_key }}/{{ card.id }}">Complete scrutiny</a>
+      {% if not is_self and card.for_sale and not card.sold %}
+      <a class="btn subtle btn-sm" href="/trade/card/{{ owner_key }}/{{ card.id }}#make-offer">Make offer</a>
+      {% endif %}
       <a class="btn subtle btn-sm" href="/?card={{ card.id }}{% if not is_self %}&amp;owner={{ owner_key }}{% endif %}">Put in grader</a>
     {% endif %}
     {% if buy_url %}
