@@ -1972,8 +1972,6 @@ class TestApi(unittest.TestCase):
         # Grading routes no longer refuse a visitor: they check the payload.
         res = anon.post("/api/analyze", json={})
         self.assertEqual(res.status_code, 400)
-        res = anon.post("/api/identify", json={})
-        self.assertEqual(res.status_code, 400)
         res = anon.post("/api/grade", json={})
         self.assertNotIn(res.status_code, (401, 402))
         # The old time counter no longer uses a card.

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from grader import ebay, market  # noqa: E402
+from grader import ebay  # noqa: E402
 
 
 def report_for(day: str | None, folder: Path) -> dict:
@@ -48,14 +48,12 @@ def report_for(day: str | None, folder: Path) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Write the daily ten as an eBay listing sheet.")
     ap.add_argument("--date", help="the day to list, as YYYY-MM-DD (default: the newest report)")
-    ap.add_argument("--no-market", action="store_true",
-                    help="use only the prices the daily run already read, and ask CardSight for none")
     ap.add_argument("--root", help="the calibration folder to read and write (default: calibration/)")
     args = ap.parse_args(argv)
 
     root = Path(args.root) if args.root else ROOT / "calibration"
     report = report_for(args.date, root / "daily")
-    made = ebay.sheet(report, lookup=None if args.no_market else market.market)
+    made = ebay.sheet(report, lookup=None)
 
     out = root / "ebay"
     out.mkdir(parents=True, exist_ok=True)

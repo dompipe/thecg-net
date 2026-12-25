@@ -5,8 +5,8 @@ place the centering frame, and get a report for centering, corners, edges and
 surface on the front and back. It supports Pokémon, Magic: The Gathering, One
 Piece and sports cards, with BGS-style or PSA-style reports.
 
-The app also includes optional CardSight card identification and market data,
-sign-in with Google or a passkey, daily free grading time and a paid month pass,
+The app also includes sign-in with Google or a passkey, daily free grading time
+and a paid month pass,
 store banners, trade listings and chat, card search, The CG Store (a card shop)
 with a cart, PSA slab lookup, PayPal pass and card-sale payments, and a $2
 submission worksheet that makes a filled PSA or BGS PDF (clearly labelled as a
@@ -19,7 +19,6 @@ worksheet, not the official form).
   - Flask 3
   - numpy
   - Pillow
-  - `cardsightai` (CardSight identification, market and photos)
   - `webauthn` (passkeys)
 
 ## Run locally
@@ -72,9 +71,7 @@ overall grade of 10; otherwise the BGS-style overall grade is a weighted mean
 (centering 4, corners 3, edges 2, surface 1), rounded down to the half point and
 capped at 0.5 above the worst subgrade. PSA-style follows the lowest subgrade.
 Saved cards, trade cards, the dashboard and the card page show the BGS label
-and mark grades as estimates. When CardSight reads a BGS slab, its Black Label
-or Gold (Pristine) label tier sets the same pill, even if the photo estimate is
-lower. One save keeps both graded sides, so the back side shows in My list,
+and mark grades as estimates. One save keeps both graded sides, so the back side shows in My list,
 trade, search, the dashboard and card details. The detail page also shows the
 saved other side photo while that side is visible. Every overall grade says
 estimate. The grader shows a small thumbnail carousel of the loaded front and
@@ -105,8 +102,6 @@ Pages return HTML. API routes return JSON unless noted:
 - `GET /api/health` - build id and readiness.
 - `POST /api/analyze` - analyze a photo or data URL; returns outline, frame,
   metrics and findings.
-- `POST /api/identify` - identify a card and read a slab label via CardSight.
-- `POST /api/market` - population and price per grade via CardSight.
 - `POST /api/grade` - grade from measured sides using a scale and profile.
 - `GET /api/quota`, `POST /api/usage/time` - daily grading time and pass status.
 - `GET /api/photos`, `GET /my-photo/<filename>`, `GET /trade/photo/...` - photos.
@@ -192,7 +187,6 @@ Settings are read from the environment or `site.env`. Common names:
   `CARDER_LAW`, `CARDER_HTTPS`, `CARDER_SETUP`.
 - Sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
   `CARDER_SECRET`, `PASSKEY_ORIGIN`, `PASSKEY_RP_ID`.
-- CardSight: `CARDSIGHT_API_KEY` (or file `cardsight.key`).
 - Card photos: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`,
   `BRAVE_SEARCH_API_KEY`.
 - Payments: `CARDER_PAY_URL`, `CARDER_PAYPAL_CLIENT_ID`,
@@ -209,10 +203,9 @@ Settings are read from the environment or `site.env`. Common names:
   `CARDER_BORDERS`, `CARDER_CALIBRATION`, `CARDER_MARKET_CACHE`.
 - Debug: `CARDER_BORDER_DEBUG`, `CARDER_DAMAGE_DEBUG`.
 
-Never put secrets (`site.env`, `cardsight.key`, API tokens, keys) in a public
-archive or page. Dummy values for `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`,
-`PSA_API_TOKEN` and `CARDSIGHT_API_KEY` let configuration-dependent tests run
-without real keys.
+Never put secrets (`site.env`, API tokens, keys) in a public archive or page.
+Dummy values for `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and `PSA_API_TOKEN`
+let configuration-dependent tests run without real keys.
 
 ## Data and accounts
 

@@ -67,10 +67,8 @@ REQUIRED_MODULES = (
     "geometry",
     "googleauth",
     "idcheck",
-    "identify",
     "imaging",
     "linking",
-    "market",
     "moderation",
     "namecheck",
     "notify",
@@ -88,7 +86,6 @@ REQUIRED_MODULES = (
     "qr",
     "reviews",
     "scales",
-    "sdk",
     "search_prefs",
     "sellers",
     "shopify_store",
@@ -114,7 +111,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, assistant, browse, chat, feedback, games, googleauth,
-                    idcheck, identify, imaging, linking, market, moderation, namecheck, notify, passkeys, paypal,
+                    idcheck, imaging, linking, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
                     sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors,
@@ -533,7 +530,7 @@ def _require_join_agreement():
 
 
 # Work on a card counts as activity, so a user who grades without loading a page stays counted.
-PRESENCE_POST_PATHS = ("/api/analyze", "/api/usage/time", "/api/grade", "/api/identify")
+PRESENCE_POST_PATHS = ("/api/analyze", "/api/usage/time", "/api/grade")
 
 
 @app.before_request
@@ -605,21 +602,6 @@ def index():
                            paypal_ready=paypal.configured(), notice=notice)
 
 
-def _choice_link(row: dict, card: dict, grade: str, designation: str = "") -> dict:
-    """One candidate card as a link that opens its own page."""
-    query = {
-        "name": row.get("name") or "",
-        "number": row.get("number") or card.get("number") or "",
-        "year": row.get("year") or card.get("year") or "",
-        "maker": card.get("maker") or "",
-        "set": row.get("set") or "",
-        "release": row.get("release") or "",
-        "grade": grade,
-        "designation": designation,
-    }
-    return dict(row, href="/card?" + urlencode({k: v for k, v in query.items() if v}))
-
-
 CARD_QUERY_FIELDS = ("name", "number", "year", "maker", "set", "release")
 
 
@@ -634,33 +616,13 @@ def _card_designation() -> str:
     return designation if designation in scales.BGS_DESIGNATIONS else ""
 
 
-def _card_market_lookup(card: dict, grade: str, closed: bool, designation: str = ""):
-    """(market_answer, error, why, choices) for a card page."""
-    answer, error, why, choices = None, "", "", []
-    if not (card["number"] or card["name"]):
-        return answer, error, why, choices
-    try:
-        answer = market.market(card)
-    except market.MarketSeveral as exc:
-        why = str(exc)
-        if not closed:
-            choices = [_choice_link(row, card, grade, designation) for row in exc.cards]
-    except market.MarketError as exc:
-        error = _source_error_text(exc)
-    return answer, error, why, choices
-
-
 @app.get("/card")
 def card_page():
-    """One card page: picture, grades and cached market data."""
+    """One card page: the card fields and the estimated grade in hand."""
     card = _card_query()
     grade = str(request.args.get("grade") or "").strip()
     designation = _card_designation()
-    closed = request.args.get("choose") == "0"
-    answer, error, why, choices = _card_market_lookup(card, grade, closed, designation)
-    plain = "/card?" + urlencode(dict(card, grade=grade, designation=designation, choose="0"))
-    return render_template("card.html", card=card, market=answer, error=error, why=why,
-                           choices=choices, plain_href=plain, grade=grade,
+    return render_template("card.html", card=card, grade=grade,
                            designation=designation, build=BUILD, user=_signed_in())
 
 
@@ -2463,19 +2425,6 @@ def dashboard_page():
                            build=BUILD)
 
 
-def _source_error_text(exc) -> str:
-    """Return a short, safe message for a card data source error."""
-    text = str(exc)
-    low = text.lower()
-    if "api key" in low or "monthly limit" in low:
-        return "CardSight is not available right now."
-    if "could not be reached" in low:
-        return "CardSight could not be reached. Try again."
-    if "answered" in low or "could not read" in low:
-        return "CardSight did not answer correctly. Try again."
-    return text
-
-
 @app.get("/api/health")
 def health():
     """Health check: returns the running build id."""
@@ -2686,82 +2635,6 @@ def analyze():
         except (OSError, ValueError) as exc:
             app.logger.warning("could not keep the graded photo: %s", exc)
     return jsonify(body), status
-
-
-def _identify_crop(payload: dict):
-    """Decoded card crop, or None when absent or unreadable."""
-    crop_url = payload.get("crop")
-    if not isinstance(crop_url, str) or len(crop_url) < MIN_DATA_URL_LENGTH:
-        return None
-    try:
-        return imaging.decode_data_url(crop_url)
-    except Exception:
-        return None
-
-
-def _identify_photo(user, payload: dict, crop):
-    """Return (raw_photo, error_response) for the identify request."""
-    photo_name = payload.get("photo")
-    raw = _saved_photo(user, photo_name)
-    if raw is not None:
-        return raw, None
-    data_url = payload.get("image")
-    if isinstance(data_url, str) and len(data_url) >= MIN_DATA_URL_LENGTH:
-        try:
-            return imaging.decode_data_url(data_url), None
-        except Exception:
-            return None, _error_reply("image data could not be decoded")
-    if crop is not None:
-        return crop, None
-    if isinstance(photo_name, str) and photo_name:
-        return None, _missing_photo_reply()
-    return None, _error_reply("no image supplied")
-
-
-@app.post("/api/identify")
-def identify_card():
-    """Read the card and slab label from the photo or its straightened crop."""
-    user, refused = _grading_refusal()
-    if refused:
-        return refused
-    blocked = _seat_block_reply(_quota(user), SEAT_BLOCK_GRADE)
-    if blocked:
-        return blocked
-    started = time.monotonic()
-    payload = _json_payload()
-    if payload is None:
-        return _error_reply("expected a JSON body")
-    crop = _identify_crop(payload)
-    raw, error = _identify_photo(user, payload, crop)
-    if error:
-        return error
-    status = 200
-    try:
-        found = identify.read(raw, crop=None if crop is None or crop == raw else crop)
-        found["ok"] = True
-    except identify.IdentifyError as exc:
-        status, found = 422, {"error": _source_error_text(exc)}
-    elapsed = max(0.0, time.monotonic() - started)
-    found["quota"] = _quota(user)
-    found["charged_seconds"] = round(elapsed, 3)
-    return jsonify(found), status
-
-
-@app.post("/api/market")
-def market_card():
-    """Card picture, graded population and price per grade as JSON."""
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return jsonify({"error": "expected a JSON body"}), 400
-    card = payload.get("card") if isinstance(payload.get("card"), dict) else payload
-    if not str(card.get("number") or "").strip():
-        return jsonify({"error": "the card needs a number before its market can be read"}), 400
-    try:
-        found = market.market(card)
-    except market.MarketError as exc:
-        return jsonify({"error": _source_error_text(exc)}), 422
-    found["ok"] = True
-    return jsonify(found)
 
 
 @app.post("/api/grade")

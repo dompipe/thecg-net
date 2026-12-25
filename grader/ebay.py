@@ -30,10 +30,10 @@ GAME_CATEGORY = {
 CSV_FIELDS = ("title", "price", "price_basis", "condition", "grade_text", "set",
               "number", "year", "name", "game_label", "file", "price_note")
 SHEET_NOTE = (
-    "The ten cards this app graded, most valuable first. A price is CardSight's raw "
-    "price: the median of the completed auction sales for 90 days, or the median "
-    "asking price when no sale is listed. A card with no price shows why. Every card "
-    "is raw, so no listing claims a grading company's grade."
+    "The ten cards this app graded, most valuable first. A price is the median of "
+    "the completed auction sales for 90 days, or the median asking price when no "
+    "sale is listed. A card with no price shows why. Every card is raw, so no "
+    "listing claims a grading company's grade."
 )
 
 
@@ -77,7 +77,7 @@ def _clip(text: str, limit: int = TITLE_MAX) -> str:
 
 
 def card_name(row: dict, ref: dict | None = None) -> str:
-    """The card name from the report, else from CardSight."""
+    """The card name from the report."""
     for source in (row, (ref or {}).get("cardsight") or {}):
         name = str((source or {}).get("name") or "").strip()
         if name:
@@ -203,7 +203,7 @@ def _raw_entry(entry: dict) -> dict | None:
 
 
 def raw_price(ref: dict | None) -> dict:
-    """CardSight's raw (ungraded) price, with its basis."""
+    """The raw (ungraded) price from the report, with its basis."""
     found = ((ref or {}).get("cardsight") or {}).get("grades") or []
     for entry in found:
         if str(entry.get("company") or "").strip().lower() != "raw":
@@ -221,7 +221,7 @@ def _lookup_card(row: dict, ref: dict | None) -> dict:
 
 
 def price_for(row: dict, ref: dict | None, lookup=None) -> dict:
-    """The raw price of one card, from the report first and CardSight second."""
+    """The raw price of one card, from the report first."""
     seen = raw_price(ref)
     if seen.get("price") is not None or lookup is None:
         return seen

@@ -3,12 +3,10 @@
 import os
 import sys
 import unittest
-import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import market  # noqa: E402
 
 
 class CardPageTest(unittest.TestCase):
@@ -20,22 +18,17 @@ class CardPageTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"No card yet", res.data)
 
-    def test_the_page_shows_a_card_and_its_grades(self):
-        answer = {"card": {"name": "Jeff Malone", "number": "127", "year": "1986"},
-                  "grades": [{"company": "PSA", "grade": "9", "price": 12.0}],
-                  "population": {"total": 0, "companies": {}},
-                  "raw": {"sold": None, "asked": 9.0}}
-        with unittest.mock.patch.object(market, "market", return_value=answer):
-            res = self.client.get("/card?number=127&year=1986&set=1986-87+Fleer")
+    def test_the_page_shows_a_card_and_its_estimate(self):
+        res = self.client.get("/card?number=127&year=1986&set=1986-87+Fleer&grade=9.5")
         self.assertEqual(res.status_code, 200)
-        self.assertIn(b"Jeff Malone", res.data)
+        html = res.get_data(as_text=True)
+        self.assertIn("127", html)
+        self.assertIn("This card (estimate)", html)
+        self.assertIn("9.5", html)
 
-    def test_a_card_that_cardsight_does_not_list_says_so(self):
-        boom = market.MarketError("CardSight does not list this card in that set")
-        with unittest.mock.patch.object(market, "market", side_effect=boom):
-            res = self.client.get("/card?number=999&year=1986")
-        self.assertEqual(res.status_code, 200)
-        self.assertIn(b"does not list", res.data)
+    def test_the_cardsight_routes_are_gone(self):
+        for url in ("/api/identify", "/api/market"):
+            self.assertEqual(self.client.post(url, json={}).status_code, 404, url)
 
     def test_the_store_routes_answer_404(self):
         for url in ("/card_images/pokemon/base-set/4.png", "/api/sets"):
@@ -58,6 +51,12 @@ class PageTest(unittest.TestCase):
         for token in ('id="card-set"', 'id="card-number"', 'id="card-year"',
                       'id="card-maker"', 'id="card-category"', 'id="card-sport"'):
             self.assertNotIn(token, html)
+
+    def test_the_grader_page_has_no_cardsight_controls(self):
+        html = web.app.test_client().get("/").get_data(as_text=True)
+        self.assertNotIn('id="btn-identify"', html)
+        self.assertNotIn("CardSight", html)
+        self.assertNotIn("card-chart.js", html)
 
 
 if __name__ == "__main__":

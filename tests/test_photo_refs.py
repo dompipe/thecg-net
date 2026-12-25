@@ -331,8 +331,7 @@ class CalibrationInRunTest(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_the_ten_cards_keep_their_grade_and_the_others_are_placed(self):
-        report = daily_tens.run(day=daily_tens.dt.date(2026, 12, 10), root=self.root,
-                                with_market=False)
+        report = daily_tens.run(day=daily_tens.dt.date(2026, 12, 10), root=self.root)
         heroes = [r for r in report["cards"] if r["reference_ten"]]
         others = [r for r in report["cards"] if not r["reference_ten"]]
         self.assertEqual(len(heroes), 3)
@@ -363,8 +362,7 @@ class ReportTest(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_a_run_with_no_key_says_so_and_still_writes_the_report(self):
-        report = daily_tens.run(day=daily_tens.dt.date(2026, 12, 10), root=self.root,
-                                with_market=False)
+        report = daily_tens.run(day=daily_tens.dt.date(2026, 12, 10), root=self.root)
         self.assertEqual(report["count"], 10)
         self.assertEqual(report["photo_refs"], [])
         self.assertEqual(report["anchors"], {})

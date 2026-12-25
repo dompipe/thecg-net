@@ -12,7 +12,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import accounts, agreements, market, profiles, scales  # noqa: E402
+from grader import accounts, agreements, profiles, scales  # noqa: E402
 
 
 class DesignationTest(unittest.TestCase):
@@ -84,23 +84,14 @@ class DesignationTest(unittest.TestCase):
         self.assertEqual(plain["designation"], "Black Label")
 
     def test_card_page_shows_known_tiers_and_rejects_others(self):
-        answer = {"card": {"name": "Test", "number": "4", "year": "1999"},
-                  "grades": [], "population": {"total": 0, "companies": {}},
-                  "raw": {"sold": None, "asked": None}, "period": "90d"}
         client = self.client_for()
-        with unittest.mock.patch.object(market, "market", return_value=answer):
-            for tier, css in (("Pristine", "pill pristine"), ("Black Label", "pill black-label")):
-                html = client.get("/card?number=4&grade=10&designation=" + tier.replace(" ", "%20")
-                                  ).get_data(as_text=True)
-                self.assertIn(tier, html)
-                self.assertIn(css, html)
-            bad = client.get("/card?number=4&grade=10&designation=Fake%20Tier").get_data(as_text=True)
-            self.assertNotIn("Fake Tier", bad)
-        error = market.MarketSeveral("more than one card", [
-            {"name": "A", "number": "4"}, {"name": "B", "number": "4"}])
-        with unittest.mock.patch.object(market, "market", side_effect=error):
-            html = client.get("/card?number=4&grade=10&designation=Pristine").get_data(as_text=True)
-        self.assertIn("designation=Pristine", html)
+        for tier, css in (("Pristine", "pill pristine"), ("Black Label", "pill black-label")):
+            html = client.get("/card?number=4&grade=10&designation=" + tier.replace(" ", "%20")
+                              ).get_data(as_text=True)
+            self.assertIn(tier, html)
+            self.assertIn(css, html)
+        bad = client.get("/card?number=4&grade=10&designation=Fake%20Tier").get_data(as_text=True)
+        self.assertNotIn("Fake Tier", bad)
 
     def test_list_detail_and_dashboard_show_tier_and_estimate(self):
         card = self.save_card(

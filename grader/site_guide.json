@@ -1190,23 +1190,14 @@
     },
     {
       "concept": "card-page",
-      "definition": "Public card info page with grades, population and price by grade.",
+      "definition": "Card page with the saved card fields and estimated grade.",
       "words": [
         "card page",
         "card info",
-        "population",
-        "price by grade",
-        "price guide",
-        "market value",
-        "cardsight",
-        "grades and prices",
-        "grade population"
+        "estimate"
       ],
       "connectors": [
-        "open the card page",
-        "show card value",
-        "population by grade",
-        "card prices"
+        "open the card page"
       ],
       "connects_to": [
         "card",
@@ -1593,7 +1584,7 @@
           "title": "Open the grader",
           "do": "Press Grader in the top bar to open the grader.",
           "details": [
-            "The toolbar at the top holds Camera, Upload, outline tools, Scale, Corners, Read card and account buttons.",
+            "The toolbar at the top holds Camera, Upload, outline tools, Scale, Corners, Card page and account buttons.",
             "Front and Back tabs switch the card side."
           ]
         },
@@ -1653,8 +1644,7 @@
           "do": "Pick Scale (BGS-style or PSA-style) and Corners (Round or Square).",
           "details": [
             "BGS-style shows subgrades and an overall estimate. PSA-style shows a PSA-like number.",
-            "Read card runs card recognition and can fill the name, set, year and number.",
-            "Card page opens the public card information page with grades, population and price by grade."
+            "Card page opens the card's page with its fields and estimated grade."
           ]
         },
         {
@@ -1718,9 +1708,9 @@
         {
           "text": "Card page",
           "href": "/card",
-          "goes_to": "Public card info page for the read card",
-          "what_to_do": "See grades, population and price by grade.",
-          "why": "This link is here so you can see grades, population and price by grade."
+          "goes_to": "The card page for a saved card",
+          "what_to_do": "See the card's fields and estimated grade.",
+          "why": "This link is here so you can see the card's fields and estimated grade."
         },
         {
           "text": "Save to my list",
@@ -1791,55 +1781,38 @@
     {
       "id": "card-page",
       "channel": "Card page",
-      "title": "Public card information page",
+      "title": "Card page",
       "route": "/card",
-      "where_it_goes": "A public card page opened from the grader Card page button or from a card link.",
-      "purpose": "Show card information, grades, graded population and price by grade from CardSight and card data sources.",
+      "where_it_goes": "A card page opened from the grader Card page button for a saved card.",
+      "purpose": "Show the card's name, set, year, number and estimated grade.",
       "who": "Anyone.",
       "keywords": [
         "card-page",
         "card page",
-        "population",
-        "price by grade",
-        "market value",
-        "cardsight",
-        "grades and prices",
         "set",
         "number",
-        "year"
+        "year",
+        "estimate"
       ],
       "aliases": [
-        "card info",
-        "price guide",
-        "population report"
+        "card info"
       ],
       "questions": [
-        "what is the card page",
-        "how do i see card prices by grade",
-        "where is the population report"
+        "what is the card page"
       ],
       "steps": [
         {
           "step": 1,
           "title": "Open the card page",
-          "do": "From the grader, press Card page after Read card.",
+          "do": "Open a saved card from My list, then press Card page in the grader.",
           "details": [
-            "You can also press Card page from a card result when more than one card matches."
+            "The page shows the card fields and the estimated grade."
           ]
         },
         {
           "step": 2,
-          "title": "Choose grade and designation",
-          "do": "Use the grade choices and designation options to look at one grade.",
-          "details": [
-            "The page shows the card picture when one is known.",
-            "Price and population data come from the available market sources."
-          ]
-        },
-        {
-          "step": 3,
           "title": "Use the data",
-          "do": "Compare the estimated grade with the price and population. To buy or sell a real card, use Search, Trade or CG Store.",
+          "do": "To buy or sell a real card, use Search, Trade or CG Store.",
           "details": [
             "The card page does not sell a card itself.",
             "A card for sale on Trade has its own card detail page."

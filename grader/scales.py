@@ -206,7 +206,7 @@ def known_designation(value) -> str:
 
 
 def label_tier_designation(value) -> str:
-    """Map CardSight's Beckett label tier words to a card pill label."""
+    """Map Beckett label tier words to a card pill label."""
     key = str(value or "").strip().lower().replace("_", " ").replace("-", " ")
     if key in ("black", "black label"):
         return BGS_BLACK_LABEL

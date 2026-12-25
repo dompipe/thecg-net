@@ -3,15 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% set shown_name = card.name or (market.card.name if market else "") or "Card" %}
-  {% set shown_number = card.number or (market.card.number if market else "") %}
+  {% set shown_name = card.name or "Card" %}
+  {% set shown_number = card.number %}
   {% set shown_line = [card.year, card.release, card.set]|select|list %}
-  {% if not shown_line and market %}
-    {% set shown_line = [market.card.year, market.card.release, market.card.set]|select|list %}
-  {% endif %}
-  {# One missing part of a CardSight answer must not break the page. #}
-  {% set raw = (market.get("raw") if market else {}) or {} %}
-  {% set pop = (market.get("population") if market else {}) or {} %}
   <title>{{ shown_name }}{% if shown_number %} #{{ shown_number }}{% endif %} · TCG Card Grader</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='card-page.css') }}?v={{ build }}">
@@ -22,7 +16,7 @@
 
   <main class="cp-main">
   {% if not card.number and not card.name %}
-    <p class="cp-empty">No card yet. Read a card on the <a href="/">grader page</a>, then open its full page.</p>
+    <p class="cp-empty">No card yet. Grade a card on the <a href="/">grader page</a>, then open its card page from My list.</p>
   {% else %}
     <div class="cp-grid">
       <section class="cp-info">
@@ -30,21 +24,7 @@
         <p class="cp-line">{{ shown_line|join(" · ") }}</p>
         {% if card.maker %}<p class="cp-line cp-dim">{{ card.maker }}</p>{% endif %}
 
-        {% if why %}<p class="cp-note cp-why">{{ why }}</p>{% endif %}
-
         <div class="cp-stats">
-          <div class="cp-stat">
-            <span class="cp-key">Raw</span>
-            <span class="cp-val">{% if market and raw.sold is not none %}${{ "{:,.2f}".format(raw.sold) }}{% elif market and raw.asked is not none %}${{ "{:,.2f}".format(raw.asked) }}<i> ask</i>{% else %}–{% endif %}</span>
-          </div>
-          <div class="cp-stat">
-            <span class="cp-key">Graded</span>
-            <span class="cp-val">{% if market %}{{ "{:,}".format(pop.total or 0) }}{% if pop.scope == "set" %} set{% endif %}{% else %}–{% endif %}</span>
-          </div>
-          <div class="cp-stat">
-            <span class="cp-key">Grades</span>
-            <span class="cp-val">{% if market %}{{ market.grades|rejectattr("company", "equalto", "Raw")|list|length }}{% else %}–{% endif %}</span>
-          </div>
           {% if grade %}
           <div class="cp-stat cp-mine">
             <span class="cp-key">This card (estimate)</span>
@@ -53,76 +33,15 @@
           {% endif %}
         </div>
 
-        {% if error %}
-        <p class="cp-note">CardSight: {{ error }}</p>
-        {% endif %}
-
-        <h2 class="cp-h2">Price and population by grade</h2>
-        <div id="market-chart" class="cp-chart">
-          {% if not market %}<p class="cp-note">{{ why or error or "Reading the market from CardSight…" }}</p>{% endif %}
-        </div>
-
-        {% if market and market.grades %}
-        <h2 class="cp-h2">Every grade CardSight reports</h2>
-        <div class="cp-table-wrap">
-        <table class="cp-table">
-          <thead>
-            <tr><th>Company</th><th>Grade</th><th>Price</th><th>How</th><th>Sold</th><th>Graded</th></tr>
-          </thead>
-          <tbody>
-          {% for row in market.grades %}
-            <tr>
-              <td>{{ row.company }}</td>
-              <td>{{ row.grade }}</td>
-              <td>{% if row.price is not none %}${{ "{:,.2f}".format(row.price) }}{% else %}–{% endif %}</td>
-              <td>{{ row.basis or "–" }}</td>
-              <td>{{ row.sales or 0 }}</td>
-              <td>{% set counted = row.get("population") if row.get is defined else none %}{% if counted is none or counted == "" %}–{% else %}{{ "{:,}".format(counted) }}{% endif %}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        </div>
-        {% endif %}
-
         <p class="cp-note cp-foot">
-          {% if market %}
-          Prices are the median of completed sales in the last {{ (market.get("period") or "90d")|replace("d", "") }} days;
-          an asking price is marked <i>ask</i>. Population from CardSight.
-          {% endif %}
+          The grade is this site's own estimate from the photo. It is not a grading
+          company's grade, and it is not an appraisal of value.
         </p>
       </section>
     </div>
   {% endif %}
-
-  {% if choices %}
-  <div class="cp-modal" role="dialog" aria-modal="true" aria-labelledby="cp-choose-title">
-    <div class="cp-modal-box">
-      <h2 class="cp-modal-title" id="cp-choose-title">Which card is this?</h2>
-      <p class="cp-modal-why">{{ why }}</p>
-      <ul class="cp-choice-list">
-        {% for c in choices %}
-        <li>
-          <a class="cp-choice" href="{{ c.href }}">
-            <span class="cp-choice-name">{{ c.name or "No name in CardSight" }}</span>
-            <span class="cp-choice-num">#{{ c.number }}</span>
-            <span class="cp-choice-set">{{ [c.release, c.set, c.year]|select|join(" · ") }}</span>
-          </a>
-        </li>
-        {% endfor %}
-      </ul>
-      <a class="cp-modal-close" href="{{ plain_href }}">Close</a>
-    </div>
-  </div>
-  {% endif %}
   </main>
 
-  <script src="{{ url_for('static', filename='card-chart.js') }}?v={{ build }}"></script>
-  <script>
-    window.CARD_DATA = {{ (market or none)|tojson }};
-    window.CARD_GRADE = {{ (grade or "")|tojson }};
-  </script>
-  <script src="{{ url_for('static', filename='card-page.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}
 </body>
 </html>

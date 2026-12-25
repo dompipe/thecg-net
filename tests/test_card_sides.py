@@ -140,11 +140,7 @@ class CardSidesTest(unittest.TestCase):
         self.assertIn("detail-other-photo", html)
 
     def test_overall_grades_say_estimate_on_the_card_page_and_in_the_report(self):
-        answer = {"card": {"name": "Charizard", "number": "4", "year": "1999"},
-                  "grades": [], "population": {"total": 0, "companies": {}},
-                  "raw": {"sold": None, "asked": None}, "period": "90d"}
-        with unittest.mock.patch.object(web.market, "market", return_value=answer):
-            html = self.client.get("/card?number=4&grade=9.5").get_data(as_text=True)
+        html = self.client.get("/card?number=4&grade=9.5").get_data(as_text=True)
         self.assertIn("This card (estimate)", html)
         combined = {"grade": 9.5, "subgrades": {
             "centering": 9.5, "corners": 9.5, "edges": 9.5, "surface": 9.5}}

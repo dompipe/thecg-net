@@ -2571,8 +2571,7 @@ details.raw .kv { font-size: 11px; }
 }
 
 @media (max-width: 640px) {
-  #btn-card,
-  #btn-identify {
+  #btn-card {
     min-height: 34px;
     font-size: 13px;
     padding: 8px 14px;

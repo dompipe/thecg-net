@@ -523,7 +523,7 @@ class StoreBannerTest(unittest.TestCase):
         self.assertTrue(quota["seat_blocked"])
         self.assertEqual(quota["seat_pay_url"], "/paypal/seat/" + self.bob_key)
         self.assertEqual(quota["store_banner_url"], "/banner/" + token)
-        for path in ("/api/analyze", "/api/grade", "/api/identify", "/api/usage/time"):
+        for path in ("/api/analyze", "/api/grade", "/api/usage/time"):
             res = bob.post(path, json={})
             self.assertEqual(res.status_code, 402, path)
             body = res.get_json()

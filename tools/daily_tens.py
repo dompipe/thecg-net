@@ -6,12 +6,9 @@ sports - with the same pipeline the site uses. One card of each game is the
 reference ten: a clean card, which must measure 10/10 in every subgrade. When it
 does not, the report names the subgrade that fell short.
 
-A card that measures below 10 is then read on CardSight, and the grades CardSight
-reports for it, with the price of each grade, are kept in the report beside the
-measurement. That is the reference for the lower end of the scale. The card is
-also compared with pictures of the same card in a lower grade, found by a picture
-search and measured by the same wear scale, so the low end is checked against real
-cards and not only against CardSight's list of grades. No picture is saved.
+A card that measures below 10 is also compared with pictures of the same card in
+a lower grade, found by a picture search and measured by the same wear scale, so
+the low end is checked against real cards. No picture is saved.
 
 The run writes calibration/daily/<date>.json and prints one line per card. It
 does not change the grading profile: a profile is fitted from cards with a known
@@ -34,15 +31,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from grader import identify, imaging, market, photo_refs, pipeline  # noqa: E402
+from grader import imaging, photo_refs, pipeline  # noqa: E402
 
 GAMES = ("pokemon", "magic", "sports")
 # The ten a day: three Pokémon, three Magic and four sports.
 SPLIT = {"pokemon": 3, "magic": 3, "sports": 4}
 SAMPLE_FOLDER = ROOT / "samples"
 SAMPLE_FILE = SAMPLE_FOLDER / "samples.json"
-# CardSight reads at most this many cards a day here, one read each.
-MARKET_LIMIT = 10
 # Picture searches one run, and the pictures measured for one search. The free
 # part of a picture search is 100 queries a day, so a run stays far inside it.
 PHOTO_LIMIT = 12
@@ -192,56 +187,6 @@ def ten_verdicts(rows: list) -> list:
     return out
 
 
-def cardsight_refs(rows: list, key: str | None = None, limit: int = MARKET_LIMIT) -> list:
-    """CardSight's own grades for each card below ten - the lower-end reference.
-
-    A card that measured below 10 is read on CardSight, and the grades it reports
-    for that card are kept with their price. A read that fails is written down
-    with its reason; it never stops the run.
-    """
-    out = []
-    for row in rows:
-        if len(out) >= limit:
-            break
-        grade = row.get("grade")
-        if grade is None or float(grade) >= 10.0:
-            continue
-        card = {"set": row.get("set") or "", "number": str(row.get("number") or ""),
-                "year": str(row.get("year") or "")}
-        item = {"game": row["game"], "number": row["number"], "measured": grade}
-        try:
-            found = market.market(card, key=key)
-        except market.MarketError as exc:
-            item["note"] = str(exc)
-            out.append(item)
-            continue
-        card_info = found.get("card") or {}
-        counted = found.get("population") or {}
-        companies = counted.get("companies") or {}
-
-        def in_grade(company, grade):
-            """How many of this card CardSight has seen in that grade."""
-            for name, grades in companies.items():
-                if str(name).strip().lower() == str(company).strip().lower():
-                    return grades.get(str(grade).strip())
-            return None
-
-        item["cardsight"] = {
-            "name": card_info.get("name") or "",
-            "release": card_info.get("release") or "",
-            "year": card_info.get("year") or "",
-            # A zero here means CardSight lists no graded population, not that no
-            # copy was ever graded, so it is left empty instead of saying zero.
-            "population": int(counted.get("total") or 0) or None,
-            "grades": [{"company": g.get("company"), "grade": g.get("grade"),
-                        "price": g.get("price"), "basis": g.get("basis"),
-                        "population": in_grade(g.get("company"), g.get("grade"))}
-                       for g in (found.get("grades") or [])],
-        }
-        out.append(item)
-    return out
-
-
 def _wear(severity: dict) -> float:
     """One number for the wear of a card: the mean of corners, edges and surface.
 
@@ -252,7 +197,7 @@ def _wear(severity: dict) -> float:
 
 
 def nearest_grade(grades: list, ours: float) -> dict | None:
-    """The grade CardSight lists that is nearest to the measurement, below it first.
+    """The listed grade that is nearest to the measurement, below it first.
 
     The pictures of a copy in that grade are the ones this card is set against.
     """
@@ -441,7 +386,7 @@ def calibrated_grade(wear: float, anchors: dict | None) -> float | None:
 
 
 def run(day: dt.date | None = None, count: int | None = None, seed: int | None = None,
-        root: str | None = None, with_market: bool = True, scale: str = "bgs",
+        root: str | None = None, scale: str = "bgs",
         folder: Path | None = None, with_photos: bool = True) -> dict:
     """One day's ten cards, graded, and the report they make."""
     day = day or dt.date.today()
@@ -467,8 +412,6 @@ def run(day: dt.date | None = None, count: int | None = None, seed: int | None =
         rows = rows[:count]
 
     refs = []
-    if with_market:
-        refs = cardsight_refs(rows, key=identify.api_key() or None)
 
     photo_rows = []
     photo_note = ""
@@ -511,18 +454,16 @@ def run(day: dt.date | None = None, count: int | None = None, seed: int | None =
                            for t in mark_reference_tens(rows)],
         "tens": ten_verdicts(rows),
         "cards": rows,
-        "cardsight": refs,
         "photo_refs": photo_rows,
         "photo_refs_note": photo_note,
         "anchors": anchors,
         "anchors_note": anchors_note,
         "note": "The ten sample cards are graded every day. One of each game is the "
                 "reference ten: a clean card, which must measure 10 in every subgrade. A "
-                "card below 10 is read on CardSight, and its grades are kept as the "
-                "lower-end reference. It is also set against pictures of the same card in "
-                "a lower grade, measured by the same wear scale, so the low end is "
-                "checked against real cards. No picture is saved. The run does not change "
-                "the grading profile; that is fitted by tools/calibrate.py.",
+                "card below 10 is set against pictures of the same card in a lower grade, "
+                "measured by the same wear scale, so the low end is checked against real "
+                "cards. No picture is saved. The run does not change the grading "
+                "profile; that is fitted by tools/calibrate.py.",
     }
     out = _out_root(root) / "daily"
     out.mkdir(parents=True, exist_ok=True)
@@ -536,15 +477,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Grade the ten sample cards, one reference ten per game.")
     ap.add_argument("--date", help="the day to report, as YYYY-MM-DD (default: today)")
     ap.add_argument("--scale", default="bgs", choices=("bgs", "psa"))
-    ap.add_argument("--no-market", action="store_true",
-                    help="do not read the cards below ten on CardSight")
     ap.add_argument("--no-photos", action="store_true",
                     help="do not compare a low card with pictures of it in a lower grade")
     args = ap.parse_args(argv)
 
     day = dt.date.fromisoformat(args.date) if args.date else None
-    report = run(day=day, with_market=not args.no_market, scale=args.scale,
-                 with_photos=not args.no_photos)
+    report = run(day=day, scale=args.scale, with_photos=not args.no_photos)
     print("daily tens for %s: %d cards, %s" % (
         report["date"], report["count"],
         ", ".join("%s %d" % (game, report["split"][game]) for game in GAMES)))
@@ -563,13 +501,6 @@ def main(argv=None) -> int:
             for k, v in sorted(ten["short"].items()))
         print("  ten (%s) #%s: %s" % (
             pipeline.TCG_GAMES.get(ten["game"], ten["game"]), ten["number"], state))
-    for ref in report["cardsight"]:
-        seen = ref.get("cardsight") or {}
-        print("  cardsight (%s) #%s: %s" % (
-            ref["game"], ref["number"],
-            ref.get("note") or "%d grades, population %s" % (
-                len(seen.get("grades") or []),
-                seen.get("population") or "not listed")))
     for game, ends in (report.get("anchors") or {}).items():
         high = ends.get("high") or {}
         low = ends.get("low") or {}

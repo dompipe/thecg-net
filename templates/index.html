@@ -79,10 +79,8 @@
         <option value="square">Square</option>
       </select>
     </label>
-    <button class="btn ghost btn-sm" id="btn-identify" type="button" disabled
-            title="Read the card and slab label">Read card</button>
     <button class="btn btn-sm" id="btn-card" type="button"
-            title="Open the page of this card: its grades, the graded population and the price of each grade">Card page</button>
+            title="Open this card's page with its fields and estimated grade">Card page</button>
   </div>
 
   <div class="toolbar toolbar-account" role="group" aria-label="Account and saving">
@@ -305,7 +303,6 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='snow.js') }}?v={{ build }}"></script>
-<script src="{{ url_for('static', filename='card-chart.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='review.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}

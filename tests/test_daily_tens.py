@@ -77,7 +77,7 @@ class ReportTest(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_the_report_holds_ten_graded_cards_with_three_reference_tens(self):
-        report = daily_tens.run(day=dt.date(2026, 12, 10), root=self.root, with_market=False)
+        report = daily_tens.run(day=dt.date(2026, 12, 10), root=self.root)
         self.assertEqual(report["count"], 10)
         self.assertEqual(len(report["reference_tens"]), 3)
         self.assertEqual([r["grade"] for r in report["cards"]], [9.0] * 10)
@@ -98,36 +98,18 @@ class ReportTest(unittest.TestCase):
                     "measurable": True, "needs_review": False}
 
         with unittest.mock.patch.object(daily_tens, "grade_path", side_effect=measure):
-            report = daily_tens.run(day=dt.date(2026, 12, 10), root=self.root, with_market=False)
+            report = daily_tens.run(day=dt.date(2026, 12, 10), root=self.root)
         self.assertEqual(report["count"], 10)
         notes = [r["note"] for r in report["cards"] if r.get("note")]
         self.assertTrue(notes)
         self.assertIn("could not be measured", notes[0])
 
 
-class CardSightTest(unittest.TestCase):
-    def test_only_the_cards_below_ten_are_read(self):
-        rows = [{"game": "pokemon", "number": "56", "set": "Base Set", "year": "1999", "grade": 10.0},
-                {"game": "sports", "number": "69", "set": "1986-87 Fleer", "year": "1986",
-                 "grade": 8.5}]
-        good = {"card": {"name": "Terry Teagle"}, "population": {"total": 1200, "companies": {}},
-                "grades": [{"company": "BGS", "grade": "9", "price": 12.0, "basis": "sold"}]}
-        with unittest.mock.patch.object(daily_tens.market, "market", return_value=good) as read:
-            refs = daily_tens.cardsight_refs(rows, key="test")
-        self.assertEqual(read.call_count, 1)
-        self.assertEqual(len(refs), 1)
-        self.assertEqual(refs[0]["number"], "69")
-        self.assertEqual(refs[0]["cardsight"]["grades"][0]["grade"], "9")
-        self.assertEqual(refs[0]["cardsight"]["population"], 1200)
-
-    def test_a_failed_read_is_a_note_not_a_crash(self):
-        rows = [{"game": "magic", "number": "68", "set": "Alpha", "year": "1993", "grade": 9.5}]
-        boom = daily_tens.market.MarketError("no key for CardSight")
-        with unittest.mock.patch.object(daily_tens.market, "market", side_effect=boom):
-            refs = daily_tens.cardsight_refs(rows)
-        self.assertEqual(len(refs), 1)
-        self.assertIn("no key", refs[0]["note"])
-        self.assertNotIn("cardsight", refs[0])
+class NoCardSightTest(unittest.TestCase):
+    def test_no_cardsight_reader_is_left(self):
+        self.assertFalse(hasattr(daily_tens, "cardsight_refs"))
+        self.assertFalse(hasattr(daily_tens, "market"))
+        self.assertFalse(hasattr(daily_tens, "identify"))
 
     def test_no_image_search_is_used_at_all(self):
         for name in ("collect_examples", "search_photos", "fetch_photo"):
@@ -198,7 +180,7 @@ class DrawTest(unittest.TestCase):
                                                       "severity": {}, "measurable": True,
                                                       "needs_review": False}):
             report = daily_tens.run(day=dt.date(2026, 12, 10), root=self.root,
-                                    with_market=False, with_photos=False)
+                                    with_photos=False)
         self.assertEqual(report["split"], {"pokemon": 3, "magic": 3, "sports": 4})
         self.assertEqual(len(report["reference_tens"]), 3)
 

@@ -5,8 +5,8 @@
 #   bash deploy/set-permissions.sh [app folder]
 #
 # App files become root-owned 644 (read-only for the app user and for everyone
-# else), and app folders become root-owned 755. data/, cardsight.key,
-# deploy/site.env, .venv and __pycache__ folders are not touched.
+# else), and app folders become root-owned 755. data/, deploy/site.env,
+# .venv and __pycache__ folders are not touched.
 set -eu
 
 APP="${1:-/var/www/thecg.net}"

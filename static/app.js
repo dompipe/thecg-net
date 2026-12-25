@@ -100,11 +100,7 @@
     analyzeSeq: { front: 0, back: 0 },   // the latest analysis asked for on a side
     lastCameraHash: "",                    // bytes of the last phone camera capture
     grades: null,
-    identify: null,
-    readFor: { front: null, back: null },  // the photo CardSight has named
-    readTries: { front: 0, back: 0 },      // automatic reads made for this photo
-    market: null,      // /api/market answer for the card in the panel
-    marketKey: "",    // the card the answer is for, so it is read once
+    identify: null,   // the saved card fields this page was opened with
     game: "",          // the type of card, filled in on My list
     group: newCardGroup(),  // keeps cards apart while they have no name, set or number
     sets: [],
@@ -199,18 +195,11 @@
     return "";
   }
 
-  // The label tier CardSight read on a BGS slab, when there is one.
-  function slabDesignation() {
-    const slab = state.identify && state.identify.grading;
-    return validDesignation(slab && (slab.designation || slab.label_tier));
-  }
-
-  // The pill a card shows: only BGS has these tiers. The slab label wins when
-  // CardSight read one; otherwise the app's own subgrades decide.
+  // The pill a card shows: only BGS has these tiers, set by the subgrades.
   function shownDesignation(hero, grades) {
     const scale = (grades && grades.scale) || state.scale;
     if (scale !== "bgs") return "";
-    return slabDesignation() || validDesignation(hero && hero.designation);
+    return validDesignation(hero && hero.designation);
   }
 
   function gradeBarClass(g) {
@@ -252,7 +241,7 @@
     + '<path d="M7.5 19.4 6.2 21.2M16.5 19.4l1.3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
     + '</svg>';
   const alarm = { ringUntil: 0, audio: null, oscs: [], visualTimer: null };
-  const GRADING_PATHS = new Set(["/api/analyze", "/api/grade", "/api/identify"]);
+  const GRADING_PATHS = new Set(["/api/analyze", "/api/grade"]);
   const quotaClock = {
     quota: null,
     remaining: 0,
@@ -1144,9 +1133,6 @@
   function forgetCard() {
     state.identify = null;
     state.group = newCardGroup();
-    state.market = null;
-    state.marketKey = "";
-    state.marketCompany = "";
     for (const sel of ["#card-number", "#card-year"]) {
       const el = $(sel);
       if (el) el.value = "";
@@ -1198,7 +1184,6 @@
       state.photos[state.side] = photo;
       state.results[state.side] = null;
       state.guideReq[state.side] = null;
-      state.readTries[state.side] = 0;
       state.frames[state.side] = saved && saved.frame ? { ...saved.frame } : null;
       state.frameDirty[state.side] = !!(saved && saved.frame);
       state.growth[state.side] = 0;
@@ -1291,7 +1276,7 @@
 
   // A collector knows the year printed on the card, its maker and its set. The
   // page asks for those three and looks nothing up: what is typed is what is
-  // used, for the printed border and for the CardSight read.
+  // used, for the printed border and for the centering frame.
 
   function fillSelect(el, rows, placeholder) {
     if (!el) return;
@@ -1319,8 +1304,8 @@
   ];
 
   // Every year a card can carry, and the sports season that is printed across
-  // two years ("1986-87"). A sports set is filed by its season on CardSight, and
-  // a season starts on any year, so both spellings are offered for every year
+  // two years ("1986-87"). A sports season starts on any year, so both spellings
+  // are offered for every year
   // from the start of the catalog to this one, and either is accepted.
   const FIRST_YEAR = 1900;
 
@@ -1494,7 +1479,6 @@
       renderPanel();
       scheduleGrade(0);
       ok = true;
-      readOnBorders(side);
     } catch (err) {
       if (err.quota) syncQuota(err.quota);
       if (state.analyzeSeq[side] === seq && state.photos[side] === photo) toast(err.message);
@@ -4489,13 +4473,6 @@
     if (perim && document.activeElement !== perim) perim.value = String(Math.round(growth));
     $("#btn-raw-peek").classList.toggle("active", state.rawPeek && !state.outline);
     $("#btn-raw-peek").disabled = !has || state.outline;
-    const readBtn = $("#btn-identify");
-    if (readBtn) {
-      readBtn.disabled = !state.photos[state.side];
-      readBtn.title = state.photos[state.side]
-        ? "Read the card and slab label"
-        : "Add a photo of this side first";
-    }
     $("#btn-loupe-mag").textContent = `${state.loupeZoom}×`;
     $("#btn-surface-edge").hidden = !has;
     $("#btn-exclude").hidden = !has;
@@ -4934,147 +4911,8 @@
     </div>`;
   }
 
-  // The grade the card already has, read from its slab label by CardSight. It
-  // is shown as the label prints it, beside the app's own grade, never mixed in.
-  function slabPill() {
-    const slab = state.identify && state.identify.grading;
-    if (!slab || !slab.label) return "";
-    const sub = slab.subgrades || {};
-    const parts = ["centering", "corners", "edges", "surface"]
-      .filter((k) => sub[k])
-      .map((k) => `${k.slice(0, 4)} ${sub[k]}`);
-    const extra = [slab.qualifier, slab.auto_grade ? "auto " + slab.auto_grade : "",
-      slab.score ? `${slab.score} (${slab.score_scale})` : "", slab.cert ? "cert " + slab.cert : ""]
-      .filter(Boolean).join(" · ");
-    const title = ["Grade printed on the slab label", parts.join(" · "), extra].filter(Boolean).join(" — ");
-    return `<span class="pill blue" title="${esc(title)}">Label ${esc(slab.label)}</span>`;
-  }
-
-  // Fill the Set and No. boxes from the card CardSight read, and keep its answer
-  // for the report. The boxes are only filled when they are empty, so a value
-  // typed by hand is never replaced.
-  function applyIdentify(found) {
-    state.identify = found;
-    const card = (found && found.card) || {};
-    const year = $("#card-year");
-    const maker = $("#card-maker");
-    const number = $("#card-number");
-    // A sports set is printed "1986-87": the whole season goes in the year box,
-    // and the lookup uses the first year of it.
-    const season = String(card.year || "").match(/\d{4}(?:\s*-\s*\d{2,4})?/);
-    if (season && year && !year.value) year.value = season[0].replace(/\s+/g, "");
-    if (card.maker && maker && !maker.value) {
-      const match = [...maker.options].find((o) => o.value.toLowerCase() === String(card.maker).toLowerCase());
-      if (match) maker.value = match.value;
-    }
-    if (card.number && number && !number.value) number.value = String(card.number);
-    // The read fills the year, the maker and the number, and nothing else. The
-    // game and the sport are not guessed from the name CardSight read: they are
-    // what the person chose on the page.
-    const slab = found && found.grading;
-    const note = slab && slab.label
-      ? `CardSight read ${card.name || "this card"}${card.number ? " #" + card.number : ""} - label grade ${slab.label}`
-      : `CardSight read ${card.name || "this card"}${card.number ? " #" + card.number : ""}`;
-    toast(note, "info");
-    renderPanel();
-  }
-
-  // A photo is read without a press as soon as it is measured, and tried at most
-  // twice: once with the outline it got, and once more if that read found no
-  // name and the person then adjusts the outline or turns the card over. Earlier
-  // the read waited for the outline to measure 2.5 x 3.5 to within two percent,
-  // and a card held at a slight angle, or one whose open edge was completed from
-  // the card's own proportion, never passed that test - so many photos were never
-  // sent at all. The read is what finds the card; the outline only decides how it
-  // is measured. None is made when the card is already named on the page.
-  const READ_TRIES = 2;
-
-  function readOnBorders(side) {
-    const photo = state.photos[side];
-    const res = state.results[side];
-    if (!photo || !res) return;
-    if (state.readFor[side] === photo) return;          // this photo was read
-    if (inputText("#card-number")) return;  // the card is already named
-    if ((state.readTries[side] || 0) >= READ_TRIES) return;
-    state.readTries[side] = (state.readTries[side] || 0) + 1;
-    identifyPhoto(side, true);
-  }
-
-  // Read card does the whole job in one step: CardSight names the card and the
-  // year and number are filled in. The measurement the page already holds is
-  // kept as it is. A second pass over the same photo finds the edge a little
-  // differently, so the centering and the grade would change under the person
-  // after the card was read - the same photo must give the same number twice.
-  async function identifyPhoto(side, byItself = false) {
-    const photo = state.photos[side];
-    if (!photo) return;
-    state.readFor[side] = photo;  // no second read while this one is running
-    const btn = $("#btn-identify");
-    if (btn) btn.disabled = true;
-    // The answer is read again after the read to fill the market, so it lives
-    // outside the try block: a name declared inside it is out of reach there.
-    let found = null;
-    setBusy(1, "Reading the card with CardSight…");
-    try {
-      const res = state.results[side];
-      const body = { side };
-      // The card on its own, straightened, is what CardSight reads best: the name
-      // and number are small print, and a photo of a card on a table spends most
-      // of its pixels on the table. The measuring step already made that crop, so
-      // it costs nothing to send it.
-      const crop = res && res.rectified ? res.rectified : "";
-      if (crop) body.crop = crop;
-      // One upload has a size cap. When the two copies together would pass it,
-      // the crop goes alone, because it is the better one to read.
-      const cropFits = !crop || photo.url.length + crop.length <= 40 * 1000 * 1000;
-      const sendIdentify = () => {
-        if (photo.savedName) return postJSON("/api/identify", Object.assign({}, body, { photo: photo.savedName }));
-        return postJSON("/api/identify", cropFits ? Object.assign({}, body, { image: photo.url }) : body);
-      };
-      try {
-        found = await sendIdentify();
-      } catch (err) {
-        if (!err.missingPhoto || !photo.url) throw err;
-        // The kept photo is not on the server that answered: send the bytes.
-        photo.savedName = "";
-        found = await sendIdentify();
-      }
-      if (found.quota) syncQuota(found.quota);
-      applyIdentify(found);
-    } catch (err) {
-      // A read that named nothing is not final: the photo stays open for the
-      // second try, which comes when the outline is adjusted or the card is
-      // turned over. A read nobody asked for says nothing on the page - the
-      // person did not press a button, and the photo may not be a card at all.
-      if (state.readFor[side] === photo) state.readFor[side] = null;
-      if (err.quota) syncQuota(err.quota);
-      if (!byItself) toast("CardSight: " + (err.message || "the card was not identified"));
-      return;
-    } finally {
-      setBusy(-1);
-      if (btn) btn.disabled = !state.photos[side];
-    }
-    // No second measurement: the outline, the centering and the grade the page
-    // already shows stay exactly as they are. Only the market for the card that
-    // was just named is read, which changes no measurement.
-    if (state.photos[side]) renderPanel();
-    // And read the market for that card: its grades and their prices.
-    if (found && found.card) {
-      loadMarket({
-        name: found.card.name || "",
-        number: inputText("#card-number") || String(found.card.number || "").trim(),
-        year: inputText("#card-year") || String(found.card.year || "").trim(),
-        maker: inputText("#card-maker") || String(found.card.maker || "").trim(),
-        set: [found.card.release, found.card.set].filter(Boolean).join(" "),
-        release: found.card.release || "",
-      });
-    }
-  }
-
   function panelCard() {
     const identified = (state.identify && state.identify.card) || {};
-    // The set typed on the page wins: a card and a sticker of it can share a
-    // number and a year, so CardSight's own name is only a fallback.
     return {
       name: identified.name || "",
       number: inputText("#card-number") || String(identified.number || "").trim(),
@@ -5085,24 +4923,7 @@
     };
   }
 
-  function marketPanel() {
-    if (!window.CarderChart) return "";
-    if (state.market && state.market.error) {
-      // Say why there is no chart, in words, instead of an empty chart.
-      return `<p class="muted">${esc(state.market.error)}</p>`;
-    }
-    if (!state.market) {
-      const card = panelCard();
-      if (!card.number) return `<p class="muted">Read the card, or type its number, to see its grades and their prices.</p>`;
-      return `<p class="muted">Reading the card and its market from CardSight…</p>`;
-    }
-    if (typeof window.CarderChart.chart !== "function") {
-      return `<p class="muted">The grade chart did not load. Reload the page with Ctrl+F5.</p>`;
-    }
-    return window.CarderChart.chart(state.market, state.marketCompany, heroGrade());
-  }
-
-  // The grade the report shows, which marks its bar in the chart.
+  // The grade the report shows on the card page.
   function heroGrade() {
     const grades = state.grades || {};
     const side = grades.sides ? grades.sides[state.side] : null;
@@ -5111,39 +4932,13 @@
     return g ? g.grade : null;
   }
 
-  // Read the card's market once for each different card: the report shows it
-  // with the grade, so a second press of Read card must not read it again.
-  async function loadMarket(card) {
-    const want = card || panelCard();
-    if (!want.number) return;
-    const key = [want.name, want.number, want.year, want.set].join("|");
-    if (state.market && state.marketKey === key) return;
-    state.market = null;
-    state.marketKey = key;
-    if (state.results[state.side]) renderPanel();
-    try {
-      const answer = await postJSON("/api/market", { card: want });
-      if (state.marketKey !== key) return;
-      state.market = answer;
-      if (!state.marketCompany) {
-        const list = window.CarderChart ? window.CarderChart.companies(answer)
-          : [...new Set((answer.grades || []).map((r) => r.company))];
-        state.marketCompany = list[0] || "";
-      }
-    } catch (err) {
-      if (state.marketKey !== key) return;
-      state.market = { error: err.message || "the market could not be read", grades: [] };
-    }
-    renderPanel();
-  }
-
-  // The card has a page of its own, /card: the picture, the card CardSight read,
-  // the graded population and the price of every grade. The button fills that
-  // address with the card in hand, so the page answers on its own when it loads.
+  // The card has a page of its own, /card: the saved card fields and the
+  // estimated grade in hand. The button fills that address for a card that
+  // came from My list.
   function openCard() {
     const card = panelCard();
     if (!card.number) {
-      toast("Read the card first, or type its number, so the app knows which card to look up.");
+      toast("Open a saved card from My list, or type its number, so the card page knows which card it is.");
       return;
     }
     const grade = heroGrade();
@@ -5277,7 +5072,6 @@
           ${backPill}
           ${designation ? `<span class="pill ${blackLabel ? "black-label" : "pristine"}">${esc(designation)}</span>` : ""}
           ${heroSource && heroSource.provisional ? `<span class="pill amber">Provisional</span>` : ""}
-          ${slabPill()}
           <span class="pill ${calClass}">${esc(calText)}</span>
         </div>
         ${subcells(sub, measuredSub, heroSource && heroSource.provisional)}
@@ -5286,7 +5080,6 @@
           <button class="btn btn-sm" id="btn-copy" type="button">Copy Report</button>
           <button class="btn btn-sm" id="btn-export" type="button">Export JSON</button>
         </div>
-        <div class="card-grades" id="card-grades">${marketPanel()}</div>
       </div>`;
 
     panel.innerHTML =
@@ -5740,14 +5533,14 @@
             : (card.photo_url ? (card.photo || "") : ""),
         });
       }
-      // Whatever the page held before goes: the card fields, the CardSight read
-      // and the market. A photo already in the grader is replaced without
-      // clearing the fields the list gives this card.
+      // Whatever the page held before goes: the card fields and the grade.
+      // A photo already in the grader is replaced without clearing the fields
+      // the list gives this card.
       forgetCard();
       // A saved card keeps its group, so a later save changes the same card.
       state.group = String((card && card.group) || "") || newCardGroup();
-      // The saved name and release stay with the card, so the panel, the market
-      // chart and a later save still know which card this is.
+      // The saved name, set, year and number stay with the card, so the panel,
+      // the card page and a later save still know which card this is.
       state.identify = {
         card: {
           name: card.name || "",
@@ -6524,7 +6317,6 @@
     state.photos[state.side] = photo;
     state.results[state.side] = null;
     state.guideReq[state.side] = null;
-    state.readTries[state.side] = 0;
     state.frames[state.side] = null;
     state.frameDirty[state.side] = false;
     state.growth[state.side] = 0;
@@ -6873,22 +6665,8 @@
       state.cornerShape = ev.target.value === "square" ? "square" : "round";
       draw();
     });
-    for (const sel of ["#card-year", "#card-maker", "#card-set", "#card-number"]) {
-      const field = $(sel);
-      if (!field) continue;
-      field.addEventListener("change", () => {
-        if (state.results[state.side]) loadMarket();
-      });
-    }
-    $("#btn-identify").addEventListener("click", () => identifyPhoto(state.side));
-    $("#btn-card").addEventListener("click", openCard);
-    panel.addEventListener("change", (ev) => {
-      const sel = ev.target && ev.target.closest && ev.target.closest("[data-market-company]");
-      if (!sel || !state.market || !window.CarderChart) return;
-      state.marketCompany = sel.value;
-      const box = $("#card-grades");
-      if (box) window.CarderChart.draw(box, state.market, state.marketCompany, heroGrade());
-    });
+    const cardBtn = $("#btn-card");
+    if (cardBtn) cardBtn.addEventListener("click", openCard);
     const sportSel = $("#card-sport");
     if (sportSel) sportSel.addEventListener("change", () => syncSportField());
     const categorySel = $("#card-category");

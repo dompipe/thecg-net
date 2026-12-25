@@ -235,12 +235,19 @@ def _rgb_step_contrast(image, x: np.ndarray, y: np.ndarray,
     return np.sqrt(np.sum((inside - outside) ** 2, axis=-1))
 
 
-def _rotation_profiles(gray: np.ndarray, theta: float):
-    """Edge strength binned along the two axes of a card rotated by theta."""
+def _rotation_setup(gray: np.ndarray):
+    """Pixel-centre grids and gradients shared by every angle of one sweep."""
     h, w = gray.shape
     ys, xs = np.mgrid[0:h, 0:w]
     xs = xs.astype(np.float32) + 0.5
     ys = ys.astype(np.float32) + 0.5
+    gx, gy = _gradients(gray)
+    return xs, ys, gx, gy
+
+
+def _rotation_profiles(gray: np.ndarray, theta: float, setup=None):
+    """Edge strength binned along the two axes of a card rotated by theta."""
+    xs, ys, gx, gy = _rotation_setup(gray) if setup is None else setup
     a = np.deg2rad(theta)
     c, s = float(np.cos(a)), float(np.sin(a))
     u = xs * c + ys * s
@@ -250,7 +257,6 @@ def _rotation_profiles(gray: np.ndarray, theta: float):
     ui = np.rint(u - u_min).astype(np.int32)
     vi = np.rint(v - v_min).astype(np.int32)
 
-    gx, gy = _gradients(gray)
     # an edge perpendicular to u carries its whole gradient along u, so a line
     # lands in one bin and a diagonal smears across many
     along_u = np.abs(gx * c + gy * s)
@@ -460,19 +466,24 @@ def _blur1_sampler(rgb: np.ndarray):
         fx = (xs - x0)[..., None]
         fy = (ys - y0)[..., None]
 
-        def blurred(yy, xx):
-            total = None
-            for dy in (-1, 0, 1):
-                ry = np.clip(yy + dy, 0, h - 1)
-                for dx in (-1, 0, 1):
-                    rx = np.clip(xx + dx, 0, w - 1)
-                    px = np.asarray(arr[ry, rx], dtype=np.float32)
-                    total = px.copy() if total is None else total + px
-            total *= (1.0 / 9.0)
-            return total
-
-        top = blurred(y0, x0) * (1.0 - fx) + blurred(y0, x1) * fx
-        bot = blurred(y1, x0) * (1.0 - fx) + blurred(y1, x1) * fx
+        # All four bilinear corners of every sample are blurred in one batch.
+        # Each tap still sums in the same order as before, so values match.
+        yy = np.stack((y0, y0, y1, y1), axis=0)
+        xx = np.stack((x0, x1, x0, x1), axis=0)
+        yf = yy.ravel()
+        xf = xx.ravel()
+        left = np.clip(xf - 1, 0, w - 1)
+        right = np.clip(xf + 1, 0, w - 1)
+        total = np.zeros((yf.size, 3), dtype=np.float32)
+        for dy in (-1, 0, 1):
+            row = np.clip(yf + dy, 0, h - 1)
+            total += arr[row, left]
+            total += arr[row, xf]
+            total += arr[row, right]
+        total *= (1.0 / 9.0)
+        total = total.reshape(yy.shape + (3,))
+        top = total[0] * (1.0 - fx) + total[1] * fx
+        bot = total[2] * (1.0 - fx) + total[3] * fx
         return top * (1.0 - fy) + bot * fy
 
     return sampler
@@ -1161,10 +1172,11 @@ def rotation_rectangle(rgb: np.ndarray) -> dict | None:
         small = np.clip(np.asarray(rgb, dtype=np.float32), 0, 255).astype(np.uint8)
         work = resize_rgb(small, max(8, int(round(w * k))), max(8, int(round(h * k))))
     gray = box_blur(_gray(work), 1)
+    setup = _rotation_setup(gray)
 
     best = None
     for theta in ROT_ANGLES:
-        U, V, u_min, v_min = _rotation_profiles(gray, theta)
+        U, V, u_min, v_min = _rotation_profiles(gray, theta, setup)
         cand = _best_rectangle_in_profiles(U, V, float(theta), u_min, v_min)
         if cand is None:
             continue
