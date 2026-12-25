@@ -2730,6 +2730,15 @@ body.daily-page { height: auto; min-height: 100%; overflow-x: hidden; overflow-y
 }
 .trade-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
 .trade-actions .list-remove { font-family: inherit; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.card-actions-menu { margin: 10px 0 0; }
+.card-actions-menu > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.card-actions-menu > summary::-webkit-details-marker { display: none; }
+.card-actions-menu > summary::after { content: "\25BE"; font-size: 10px; opacity: 0.8; }
+.card-actions-menu[open] > summary::after { content: "\25B4"; }
+.card-actions-menu:not([open]) .card-actions-list { display: none; }
+.card-actions-list { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); max-width: 240px; }
+.card-actions-list .btn, .card-actions-list .ebay-copy { display: flex; align-items: center; justify-content: flex-start; width: 100%; text-align: left; font-family: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.card-actions-list a.btn { text-decoration: none; }
 .card-breakdown { margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--border); }
 .breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .breakdown-box { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); padding: 10px 12px; }

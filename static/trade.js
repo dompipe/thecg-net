@@ -364,6 +364,15 @@
     });
   });
 
+  // Close the My list card Actions menu after a choice.
+  $all(".card-actions-menu").forEach(function (menu) {
+    menu.addEventListener("click", function (event) {
+      const item = event.target.closest ? event.target.closest("a, button") : null;
+      if (!item || item.disabled) return;
+      menu.open = false;
+    });
+  });
+
   // Show graded version: the card photo in a slab with its grade.
   $all(".graded-toggle").forEach(function (button) {
     button.addEventListener("click", function () {

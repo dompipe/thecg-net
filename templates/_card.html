@@ -1,4 +1,4 @@
-{% macro card_item(card, photo_url='', owner_key='', is_self=false, trade=false, uid='', show_remove=false, can_chat=true, view='full', buy_url='', show_edit=false, show_select=false, show_photo_delete=false, page_hidden=false, seller_trust=none, crop_images=false) %}
+{% macro card_item(card, photo_url='', owner_key='', is_self=false, trade=false, uid='', show_remove=false, can_chat=true, view='full', buy_url='', show_edit=false, show_select=false, show_photo_delete=false, page_hidden=false, seller_trust=none, crop_images=false, actions_menu=false) %}
 {% set bd = card.breakdown or {} %}
 {% set _uid = uid or card.id or 'card' %}
 {% set graded_slab = card.slab_company and card.cert_number %}
@@ -107,7 +107,13 @@
     {% endfor %}
   </div>
   {% endif %}
+  {% if actions_menu and is_self %}
+  <details class="card-actions-menu">
+    <summary class="btn btn-sm">Actions</summary>
+    <div class="card-actions-list" role="menu">
+  {% else %}
   <div class="trade-actions">
+  {% endif %}
     {% if view == 'full' %}
       <button class="btn btn-sm card-more" type="button" data-target="break-{{ _uid }}" aria-expanded="false">Show More</button>
       <button class="btn btn-sm graded-toggle" type="button" data-target="graded-{{ _uid }}" aria-expanded="false">Show graded version</button>
@@ -157,7 +163,12 @@
     {% if show_remove %}
       <button class="ebay-copy list-remove" type="button" data-id="{{ card.id }}">Remove</button>
     {% endif %}
+  {% if actions_menu and is_self %}
+    </div>
+  </details>
+  {% else %}
   </div>
+  {% endif %}
 
   {% if show_edit and is_self %}
   <details class="card-edit">
