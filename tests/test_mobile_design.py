@@ -59,9 +59,37 @@ class MobileDesignTest(unittest.TestCase):
             self.assertIn(needle, css, needle)
         self.assertIn(".wanted-load-more", css)
         # Buttons stay at least 44px tall for a finger.
-        heights = [int(n) for n in re.findall(r"min-height:\s*(\d+)px", css)]
-        self.assertTrue(heights)
-        self.assertGreaterEqual(min(heights), 40)
+        self.assertIn("min-height: 44px;", css)
+        self.assertIn("min-height: 46px;", css)
+        self.assertIn("min-height: 48px;", css)
+
+    def test_grader_page_mobile_controls_are_larger(self):
+        css = read(os.path.join("static", "mobile.css"))
+        for needle in (
+            "body.grader-page .topbar .btn",
+            "body.grader-page .toolbar-workflow",
+            "body.grader-page .mobile-bar .mtab",
+            "body.grader-page .stagebar",
+            "body.grader-page .seg",
+            "body.grader-page .card h3",
+            "body.grader-page .slab-num",
+            "body.grader-page .subgrid",
+            "body.grader-page .qcell",
+            "body.grader-page .erow",
+            "body.grader-page .perim-input",
+            "body.grader-page .modal-actions",
+        ):
+            self.assertIn(needle, css, needle)
+        grader_rules = css[css.index("/* ---------- grader page ---------- */"):]
+        self.assertNotIn("@media", grader_rules)
+        for size in ("font-size: 16px;", "min-height: 46px;", "min-height: 44px;"):
+            self.assertIn(size, grader_rules, size)
+
+    def test_grader_template_loads_mobile_css_last(self):
+        html = read(os.path.join("templates", "index.html"))
+        links = re.findall(r"<link[^>]+stylesheet[^>]*>", html)
+        self.assertTrue(links)
+        self.assertIn("mobile.css", links[-1])
 
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
