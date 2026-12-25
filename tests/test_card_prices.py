@@ -73,6 +73,14 @@ def fake_fetch(url):
 
 
 class CardPricesUnitTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._patch = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._patch.start()
+        self.addCleanup(self._patch.stop)
+        card_prices._cache.update({"mtime": None, "data": None})
+
     def test_grade_column_follows_scale_and_label(self):
         self.assertEqual(card_prices.grade_column(10, "psa"), "PSA 10")
         self.assertEqual(card_prices.grade_column(9, "psa"), "Grade 9")
@@ -126,6 +134,82 @@ class CardPricesUnitTest(unittest.TestCase):
 
         low = dict(card, grade=5.5)
         self.assertIn("below 6", card_prices.price_record(low, fetch=fake_fetch)["note"])
+
+    def test_weekly_scrub_reuses_a_right_picture_for_seven_days(self):
+        import datetime as dt
+
+        user = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(user)
+        owner_key = accounts.key(user["id"])
+        saved = pictures.save(user["id"], _pattern(1), "front")
+        base = dt.datetime(2027, 1, 3, 3, 30, tzinfo=dt.timezone.utc)
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs",
+                "side": "front", "id": "abc",
+                "sides": {"front": {"photo": saved.name,
+                                     "photo_quad": [[0, 0], [96, 0], [96, 128], [0, 128]]}}}
+
+        def search(url):
+            if "/api/search" in url:
+                return json.dumps({"products": [{
+                    "id": "90916", "productName": "Kareem Abdul-Jabbar #1",
+                    "consoleName": "Basketball Cards 1986 Fleer Sticker",
+                    "imageUri": "https://img.example/1.png"}]})
+            return fake_fetch(url)
+
+        # A save always checks the picture.
+        first = card_prices.refresh_card(user["id"], card, fetch=search,
+                                         image_fetch=lambda url: _pattern(1), now=base)
+        self.assertTrue(first["look"]["checked"])
+        self.assertTrue(first["look"]["ok"])
+        self.assertFalse(first["look"]["reused"])
+        self.assertEqual(first["look"]["photo"], saved.name)
+        self.assertEqual(first["look"]["checked_at"], "2027-01-03T03:30:00Z")
+
+        # The weekly scrub skips the picture when it looked right this week.
+        skipped = unittest.mock.Mock(side_effect=AssertionError("picture must not be read"))
+        rows = [{"card": card, "key": owner_key}]
+        result = card_prices.update(rows=rows, fetch=search, image_fetch=skipped,
+                                    now=base + dt.timedelta(days=3), reuse_look=True)
+        record = result["results"][0][1]
+        self.assertEqual(skipped.call_count, 0)
+        self.assertTrue(record["look"]["reused"])
+        self.assertTrue(record["look"]["ok"])
+        self.assertEqual(record["price"], 1234.56)
+
+        # After seven days the picture is checked again.
+        reread = unittest.mock.Mock(return_value=_pattern(1))
+        result = card_prices.update(rows=rows, fetch=search, image_fetch=reread,
+                                    now=base + dt.timedelta(days=8), reuse_look=True)
+        record = result["results"][0][1]
+        self.assertEqual(reread.call_count, 1)
+        self.assertFalse(record["look"]["reused"])
+        self.assertEqual(record["look"]["checked_at"], "2027-01-11T03:30:00Z")
+
+        # A new front picture is checked again even inside the week.
+        fresh = pictures.save(user["id"], _pattern(3), "front")
+        self.assertNotEqual(fresh.name, saved.name)
+        changed = dict(card, sides={"front": {
+            "photo": fresh.name,
+            "photo_quad": [[0, 0], [96, 0], [96, 128], [0, 128]]}})
+        reread2 = unittest.mock.Mock(return_value=_pattern(3))
+        result = card_prices.update(rows=[{"card": changed, "key": owner_key}],
+                                    fetch=search, image_fetch=reread2,
+                                    now=base + dt.timedelta(days=1), reuse_look=True)
+        self.assertEqual(reread2.call_count, 1)
+        self.assertFalse(result["results"][0][1]["look"]["reused"])
+        self.assertTrue(result["results"][0][1]["look"]["ok"])
+
+    def test_scrub_waits_between_cards(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+        sleep = unittest.mock.Mock()
+        rows = [{"card": card, "key": ""}, {"card": card, "key": ""},
+                {"card": card, "key": ""}]
+        with unittest.mock.patch.object(card_prices.time, "sleep", sleep):
+            card_prices.update(rows=rows, fetch=fake_fetch, delay=10)
+        self.assertEqual(sleep.call_count, 2)
+        sleep.assert_called_with(10.0)
 
     def test_info_check_reads_and_compares_page_details(self):
         card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",

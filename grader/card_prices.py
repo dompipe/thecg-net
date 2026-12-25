@@ -25,6 +25,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +47,8 @@ MATCH_DHASH = 0.72
 MISMATCH_AHASH = 0.75
 MISMATCH_DHASH = 0.65
 IMAGE_MAX_BYTES = 5 * 1024 * 1024
+LOOK_FRESH_DAYS = 7
+SCRUB_DELAY_SECONDS = 10.0
 
 
 class PriceError(Exception):
@@ -284,13 +287,8 @@ def _similarity(first, second) -> tuple:
     return (round(float((a1 == a2).mean()), 3), round(float((d1 == d2).mean()), 3))
 
 
-def _card_front_image(card: dict, owner_key: str):
-    """The plain cropped front picture of a saved card, ready to compare."""
-    from PIL import Image
-
-    owner_key = str(owner_key or "")
-    if not owner_key:
-        return None
+def _front_side(card: dict):
+    """(name, side) of the front saved side of a card, or None."""
     sides = card.get("sides") if isinstance(card.get("sides"), dict) else {}
     entries = []
     if sides:
@@ -299,26 +297,48 @@ def _card_front_image(card: dict, owner_key: str):
     else:
         entries = [(str(card.get("side") or "front"), card)]
     for name, side in entries:
-        if name == "back":
-            continue
-        photo = str(side.get("photo") or "")
-        quad = pictures.card_quad(side)
-        if not photo or not quad:
-            return None
-        try:
-            path = pictures.crop(owner_key, photo, quad, pictures.card_frame(side),
-                                 guides=False)
-            with Image.open(path) as opened:
-                rgba = opened.convert("RGBA")
-        except (OSError, ValueError):
-            return None
-        background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        background.alpha_composite(rgba)
-        return background.convert("RGB")
+        if name != "back":
+            return name, side
     return None
 
 
-def look_check(card: dict, owner_key: str, image_url: str, image_fetch=None) -> dict:
+def _front_photo_name(card: dict) -> str:
+    """The saved photo name of the front side, or empty."""
+    found = _front_side(card)
+    if not found:
+        return ""
+    return str(found[1].get("photo") or "")
+
+
+def _card_front_image(card: dict, owner_key: str):
+    """The plain cropped front picture of a saved card, ready to compare."""
+    from PIL import Image
+
+    owner_key = str(owner_key or "")
+    if not owner_key:
+        return None
+    found = _front_side(card)
+    if not found:
+        return None
+    _name, side = found
+    photo = str(side.get("photo") or "")
+    quad = pictures.card_quad(side)
+    if not photo or not quad:
+        return None
+    try:
+        path = pictures.crop(owner_key, photo, quad, pictures.card_frame(side),
+                             guides=False)
+        with Image.open(path) as opened:
+            rgba = opened.convert("RGBA")
+    except (OSError, ValueError):
+        return None
+    background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+    background.alpha_composite(rgba)
+    return background.convert("RGB")
+
+
+def look_check(card: dict, owner_key: str, image_url: str, image_fetch=None,
+               now=None) -> dict:
     """Compare the saved front card picture with the Sports Card Pro picture.
 
     The check is made only when both pictures are there. A clear difference is
@@ -327,7 +347,8 @@ def look_check(card: dict, owner_key: str, image_url: str, image_fetch=None) -> 
     """
     from PIL import Image
 
-    out = {"checked": False, "ok": True, "mismatches": [], "note": "", "score": None}
+    out = {"checked": False, "ok": True, "mismatches": [], "note": "",
+           "score": None, "photo": _front_photo_name(card), "checked_at": ""}
     if not str(image_url or "").strip():
         out["note"] = "Sports Card Pro has no card picture"
         return out
@@ -346,10 +367,12 @@ def look_check(card: dict, owner_key: str, image_url: str, image_fetch=None) -> 
     out["score"] = {"ahash": ahash, "dhash": dhash}
     if ahash >= MATCH_AHASH or dhash >= MATCH_DHASH:
         out["checked"] = True
+        out["checked_at"] = _stamp(now)
         out["note"] = "the card picture looks like the Sports Card Pro picture"
         return out
     if ahash < MISMATCH_AHASH and dhash < MISMATCH_DHASH:
         out["checked"] = True
+        out["checked_at"] = _stamp(now)
         out["ok"] = False
         out["mismatches"] = ["look: the card picture does not look like the Sports Card Pro picture"]
         return out
@@ -357,9 +380,41 @@ def look_check(card: dict, owner_key: str, image_url: str, image_fetch=None) -> 
     return out
 
 
+def _moment(now=None):
+    """A UTC datetime for a stamp or the current time."""
+    moment = now or dt.datetime.now(dt.timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=dt.timezone.utc)
+    return moment.astimezone(dt.timezone.utc)
+
+
+def _look_fresh(previous: dict | None, card: dict, now=None) -> bool:
+    """True when the front picture was checked and looked right this week."""
+    if not isinstance(previous, dict):
+        return False
+    look = previous.get("look")
+    if not isinstance(look, dict) or not look.get("checked") or not look.get("ok"):
+        return False
+    photo = _front_photo_name(card)
+    if not photo or str(look.get("photo") or "") != photo:
+        return False
+    try:
+        when = dt.datetime.strptime(str(look.get("checked_at") or ""), "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    then = when.replace(tzinfo=dt.timezone.utc)
+    return _moment(now) - then < dt.timedelta(days=LOOK_FRESH_DAYS)
+
+
 def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
-                 image_fetch=None) -> dict:
-    """Sports Card Pro price for one card's grade, with the checks and a note."""
+                 image_fetch=None, previous: dict | None = None,
+                 reuse_look: bool = False) -> dict:
+    """Sports Card Pro price for one card's grade, with the checks and a note.
+
+    With ``reuse_look`` the picture check is skipped when the saved record
+    shows the same front picture was checked and looked right within the last
+    week. The price and the details check always run.
+    """
     grade = _grade(card.get("grade"))
     scale = str(card.get("scale") or "bgs")
     designation = str(card.get("designation") or "")
@@ -408,7 +463,12 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
     value = prices.get(column)
     image_url = str(product.get("imageUri") or "")
     info = info_check(card, page)
-    look = look_check(card, owner_key, image_url, image_fetch=image_fetch)
+    if reuse_look and _look_fresh(previous, card, now):
+        look = dict((previous or {}).get("look") or {})
+        look["reused"] = True
+    else:
+        look = look_check(card, owner_key, image_url, image_fetch=image_fetch, now=now)
+        look["reused"] = False
     record.update({
         "product": str(product.get("productName") or ""),
         "set_name": str(product.get("consoleName") or ""),
@@ -632,12 +692,23 @@ def _after_record(card: dict, record: dict, owner_key: str, now=None) -> None:
         send_up(card, record, owner_key, now=now)
 
 
-def update(fetch=None, now=None, cards=None, image_fetch=None, rows=None) -> dict:
+def _previous_record(card: dict, store_cards: dict) -> dict | None:
+    for key in card_keys(card):
+        row = (store_cards or {}).get(key)
+        if isinstance(row, dict):
+            return row
+    return None
+
+
+def update(fetch=None, now=None, cards=None, image_fetch=None, rows=None,
+           reuse_look: bool = False, delay: float = 0.0) -> dict:
     """Read the price of every qualifying for-sale card and save the store.
 
     ``rows`` is a list of {"card", "key"} for given cards; ``cards`` is a
     list of cards without an owner (used in tests). With neither, every card
-    for sale on the site with grade 6 or higher is checked.
+    for sale on the site with grade 6 or higher is checked. ``reuse_look``
+    skips the picture check for a picture that already looked right this week,
+    and ``delay`` waits that many seconds between cards (the weekly scrub).
     """
     if rows is None:
         if cards is None:
@@ -645,28 +716,41 @@ def update(fetch=None, now=None, cards=None, image_fetch=None, rows=None) -> dic
         else:
             rows = [{"card": card, "key": ""} for card in cards]
     stamp = _stamp(now)
+    before = _read_store_raw().get("cards") or {}
     pairs = []
     results = []
-    for row in rows:
+    for index, row in enumerate(rows):
         card = row.get("card") or {}
         owner_key = row.get("key") or ""
+        previous = _previous_record(card, before)
         record = price_record(card, fetch=fetch, now=now, owner_key=owner_key,
-                              image_fetch=image_fetch)
+                              image_fetch=image_fetch, previous=previous,
+                              reuse_look=reuse_look)
         keys = card_keys(card)
         record["key"] = keys[0] if keys else ""
         pairs.append((keys, record))
         results.append((card, record))
         _after_record(card, record, owner_key, now=now)
+        if delay and delay > 0 and index < len(rows) - 1:
+            time.sleep(float(delay))
     store = _merge_records(pairs, now=now)
     return {"updated": stamp, "store": store, "results": results,
             "path": str(store_path())}
 
 
-def refresh_card(user_id: str, card: dict, fetch=None, now=None, image_fetch=None) -> dict:
-    """Check one saved card now and save its price record."""
+def refresh_card(user_id: str, card: dict, fetch=None, now=None, image_fetch=None,
+                 reuse_look: bool = False) -> dict:
+    """Check one saved card now and save its price record.
+
+    A save always checks the picture again; the weekly scrub passes
+    ``reuse_look`` to skip a picture that already looked right this week.
+    """
     owner_key = accounts.key(user_id) if user_id else ""
+    before = _read_store_raw().get("cards") or {}
+    previous = _previous_record(card, before)
     record = price_record(card, fetch=fetch, now=now, owner_key=owner_key,
-                          image_fetch=image_fetch)
+                          image_fetch=image_fetch, previous=previous,
+                          reuse_look=reuse_look)
     keys = card_keys(card)
     record["key"] = keys[0] if keys else ""
     _merge_records([(keys, record)], now=now)

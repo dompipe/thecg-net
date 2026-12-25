@@ -1,4 +1,5 @@
 SHELL=/bin/bash
-# Daily Sports Card Pro prices and checks for cards for sale with grade 6 or higher.
+# Weekly full scrub every Sunday at 03:30: Sports Card Pro prices and picture
+# checks for cards for sale with grade 6 or higher, one card every 10 seconds.
 # A card is also checked as soon as it is saved or put up for sale.
-30 3 * * * carder cd /var/www/thecg.net && /var/www/thecg.net/.venv/bin/python tools/card_prices.py >> /var/www/thecg.net/data/card_prices.log 2>&1
+30 3 * * 0 carder cd /var/www/thecg.net && /var/www/thecg.net/.venv/bin/python tools/card_prices.py >> /var/www/thecg.net/data/card_prices.log 2>&1
