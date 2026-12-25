@@ -374,7 +374,7 @@
               <td>{{ sale.date_text }}</td>
               <td class="num">{{ sale.amount_text }}</td>
               <td>{% if sale.escrow %}<span class="tag amber">Delayed</span>{% else %}<span class="tag green">Paid</span>{% endif %}</td>
-              <td>{% if sale.detail_url %}<a class="btn btn-sm" href="{{ sale.detail_url }}">Open</a>{% endif %}</td>
+              <td>{% if sale.detail_url %}<a class="btn btn-sm" href="{{ sale.detail_url }}">Open</a>{% endif %}{% if sale.report_url %} <a class="btn subtle btn-sm" href="{{ sale.report_url }}">Report Transaction</a>{% endif %}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -401,7 +401,7 @@
               <td><b>{{ purchase.title or ('Card #' ~ (purchase.card_id or '')) }}</b></td>
               <td>{{ purchase.date_text }}</td>
               <td class="num">{{ purchase.amount_text }}</td>
-              <td>{% if purchase.detail_url %}<a class="btn btn-sm" href="{{ purchase.detail_url }}">Open</a>{% endif %}</td>
+              <td>{% if purchase.detail_url %}<a class="btn btn-sm" href="{{ purchase.detail_url }}">Open</a>{% endif %}{% if purchase.report_url %} <a class="btn subtle btn-sm" href="{{ purchase.report_url }}">Report Transaction</a>{% endif %}</td>
             </tr>
             {% endfor %}
           </tbody>

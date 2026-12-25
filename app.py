@@ -59,6 +59,7 @@ REQUIRED_MODULES = (
     "defects",
     "detect",
     "ebay",
+    "feedback",
     "forms",
     "formpdf",
     "games",
@@ -111,7 +112,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, browse, chat, games, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, browse, chat, feedback, games, googleauth,
                     idcheck, identify, imaging, linking, market, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
@@ -2004,6 +2005,131 @@ def report_user_page():
                            build=BUILD)
 
 
+def _transaction_view(sale: dict, my_key: str) -> dict | None:
+    """Transaction details for a report page when this account is a party."""
+    if not isinstance(sale, dict) or not my_key:
+        return None
+    side = userreviews.side_of(sale, my_key)
+    if not side:
+        return None
+    other_key = userreviews.other_key(sale, side)
+    person = profiles.read_by_key(other_key) or {}
+    order_id = str(sale.get("order_id") or "")
+    try:
+        amount_text = "$%.2f" % float(sale.get("amount") or 0)
+    except (TypeError, ValueError):
+        amount_text = "$%s" % (sale.get("amount") or "0.00")
+    title = str(sale.get("title") or "Card #%s" % (sale.get("card_id") or ""))
+    seller_key = str(sale.get("seller_key") or "")
+    card_id = str(sale.get("card_id") or "")
+    return {
+        "order_id": order_id,
+        "title": title,
+        "amount_text": amount_text,
+        "date_text": str(sale.get("paid_at") or "")[:10],
+        "role": side,
+        "other_key": other_key,
+        "other_name": str(person.get("name") or "the other person"),
+        "card_url": (("/trade/card/%s/%s" % (seller_key, card_id))
+                     if seller_key and card_id else ""),
+    }
+
+
+@app.route("/report-transaction", methods=["GET", "POST"])
+def report_transaction_page():
+    """A buyer or seller reports one paid transaction to the moderation team."""
+    user = _page_user()
+    order_id = str(request.form.get("order") or request.args.get("order") or "").strip()
+    if not user:
+        here = "/report-transaction" + (("?order=" + quote(order_id, safe="")) if order_id else "")
+        return redirect("/login?next=" + quote(here, safe="/?=&"))
+    my_key = profiles.key(user["id"])
+    sale = sellers.read_sale(order_id)
+    tx = _transaction_view(sale, my_key) if sale else None
+    if not tx:
+        abort(404)
+    tx["order_id"] = tx.get("order_id") or order_id
+    sent = request.args.get("sent") == "1"
+    error = ""
+    text_value = ""
+    if request.method == "POST":
+        text_value = str(request.form.get("text") or "")
+        other = profiles.read_by_key(tx["other_key"]) or {}
+        if not tx.get("other_key"):
+            error = "This transaction has no other account to report."
+        elif _owner_target(other):
+            error = "The admin account cannot be reported here."
+        else:
+            existing = next((row for row in moderation.list_complaints()
+                             if row.get("kind") == moderation.KIND_TRANSACTION
+                             and row.get("order_id") == tx["order_id"]
+                             and row.get("reporter_key") == my_key
+                             and row.get("status") in (moderation.COMPLAINT_OPEN,
+                                                        moderation.COMPLAINT_REVIEWING)), None)
+            if existing:
+                error = "You already reported this transaction. The moderation team is reviewing it."
+        if not error:
+            try:
+                complaint = moderation.file_complaint(
+                    my_key, _actor_name(user, my_key), tx["other_key"],
+                    other.get("name") or "User", text_value,
+                    kind=moderation.KIND_TRANSACTION, order_id=tx["order_id"],
+                    transaction_title=tx["title"], transaction_amount=tx["amount_text"],
+                    reporter_role=tx["role"])
+            except ValueError as exc:
+                message = str(exc)
+                error = ("Write what happened with this transaction in a few words."
+                         if "write what happened" in message else message)
+            else:
+                _count_event("transaction_report", user)
+                try:
+                    push.send_owner_push(
+                        "New transaction report: " + (tx["title"] or tx["order_id"]),
+                        "%s (%s): %s" % (_actor_name(user, my_key), tx["role"],
+                                         complaint.get("text") or ""),
+                        "/moderation")
+                except Exception as exc:
+                    app.logger.debug("transaction report push skipped: %s", exc)
+                return redirect("/report-transaction?order=%s&sent=1" % quote(tx["order_id"], safe=""))
+        html = render_template("report_transaction.html", user=user, tx=tx,
+                               text=text_value, error=error, sent=False, build=BUILD)
+        return html, 400
+    return render_template("report_transaction.html", user=user, tx=tx,
+                           text="", error="", sent=sent, build=BUILD)
+
+
+@app.route("/feedback", methods=["GET", "POST"])
+def feedback_page():
+    """Signed-in feedback: stars, a note and a Positive or Negative check."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/feedback")
+    my_key = profiles.key(user["id"])
+    sent = request.args.get("sent") == "1"
+    error = ""
+    values = {"stars": "", "note": "", "feeling": ""}
+    if request.method == "POST":
+        values = {"stars": request.form.get("stars", ""),
+                  "note": request.form.get("note", ""),
+                  "feeling": request.form.get("feeling", "")}
+        try:
+            feedback.submit(my_key, _actor_name(user, my_key), values["stars"],
+                            values["note"], values["feeling"])
+        except ValueError as exc:
+            error = {
+                "stars": "Choose 1 to 5 stars.",
+                "note": "Write a note about your experience (up to 1000 characters).",
+                "feeling": "Choose Positive or Negative after the stars and note.",
+            }.get(str(exc), "The feedback could not be saved.")
+        else:
+            _count_event("feedback_given", user)
+            return redirect("/feedback?sent=1")
+    own = feedback.list_feedback(limit=5, user_key=my_key)
+    html = render_template("feedback.html", user=user, sent=sent, error=error,
+                           values=values, own_feedback=own, build=BUILD)
+    return (html, 400) if error else html
+
+
 @app.get("/moderation")
 def moderation_page():
     """Staff page: complaints, user selection, actions, markers and outcomes."""
@@ -2052,6 +2178,11 @@ def moderation_page():
     modal_data = {
         "complaints": [{
             "id": item.get("id") or "",
+            "kind": item.get("kind") or moderation.KIND_USER,
+            "order_id": item.get("order_id") or "",
+            "transaction_title": item.get("transaction_title") or "",
+            "transaction_amount": item.get("transaction_amount") or "",
+            "reporter_role": item.get("reporter_role") or "",
             "target_key": item.get("target_key") or "",
             "target_name": item.get("target_name") or "User",
             "reporter_key": item.get("reporter_key") or "",
@@ -2074,6 +2205,8 @@ def moderation_page():
                        "open": "Open", "reviewing": "Reviewing", "resolved": "Resolved",
                        "dismissed": "Dismissed"},
         default_outcomes=moderation.DEFAULT_OUTCOMES,
+        feedback_rows=feedback.list_feedback(limit=100),
+        feedback_summary=feedback.summary(),
         notice=notice, error=error, build=BUILD)
 
 
@@ -2231,6 +2364,8 @@ def _decorate_sales(sales: list, purchases: list) -> None:
         except (TypeError, ValueError):
             sale["amount_text"] = "$%s" % (sale.get("amount") or "0.00")
         sale["date_text"] = str(sale.get("paid_at") or "")[:10]
+        order_id = str(sale.get("order_id") or "")
+        sale["report_url"] = (("/report-transaction?order=" + order_id) if order_id else "")
 
 
 def _dashboard_notice(user) -> str:

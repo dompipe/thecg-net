@@ -48,6 +48,10 @@ COMPLAINT_DECISION_LABELS = {
     "dismissed": "Dismissed",
     "no_action": "No action",
 }
+KIND_USER = "user"
+KIND_TRANSACTION = "transaction"
+KINDS = (KIND_USER, KIND_TRANSACTION)
+REPORTER_ROLES = ("", "buyer", "seller")
 TEXT_MAX = 2000
 NOTE_MAX = 500
 OUTCOME_MAX = 300
@@ -183,8 +187,19 @@ def _clean_complaints(raw) -> list:
         decision = str(item.get("decision") or "")
         if decision not in COMPLAINT_DECISIONS:
             decision = ""
+        kind = str(item.get("kind") or KIND_USER)
+        if kind not in KINDS:
+            kind = KIND_USER
+        role = str(item.get("reporter_role") or "")
+        if role not in REPORTER_ROLES:
+            role = ""
         rows.append({
             "id": cid,
+            "kind": kind,
+            "order_id": str(item.get("order_id") or "")[:40],
+            "transaction_title": _clean(item.get("transaction_title"), 160),
+            "transaction_amount": _clean(item.get("transaction_amount"), 32),
+            "reporter_role": role,
             "reporter_key": reporter_key,
             "reporter_name": _clean(item.get("reporter_name"), NAME_MAX) or "Member",
             "target_key": target_key,
@@ -420,8 +435,10 @@ def recent_actions(limit: int = 100) -> list:
 
 def file_complaint(reporter_key: str, reporter_name: str, target_key: str,
                    target_name: str, text: str, other_text: str = "",
-                   other_users: list | None = None) -> dict:
-    """Save one complaint against a user account and return it."""
+                   other_users: list | None = None, kind: str = KIND_USER,
+                   order_id: str = "", transaction_title: str = "",
+                   transaction_amount: str = "", reporter_role: str = "") -> dict:
+    """Save one complaint (user or transaction) and return it."""
     reporter_key = str(reporter_key or "")
     target_key = str(target_key or "")
     if not valid_key(reporter_key) or not valid_key(target_key):
@@ -433,6 +450,12 @@ def file_complaint(reporter_key: str, reporter_name: str, target_key: str,
         raise ValueError("write what happened in a few words")
     others = [row for row in _clean_others(other_users)
               if row["key"] not in (reporter_key, target_key)]
+    kind = str(kind or KIND_USER)
+    if kind not in KINDS:
+        raise ValueError("unknown complaint kind")
+    reporter_role = str(reporter_role or "")
+    if reporter_role not in REPORTER_ROLES:
+        raise ValueError("unknown reporter role")
     with accounts._user_lock(_LOCK_KEY):
         data = _read()
         number = int(data.get("next_complaint") or 1)
@@ -441,6 +464,11 @@ def file_complaint(reporter_key: str, reporter_name: str, target_key: str,
         stamp = _now()
         row = {
             "id": cid,
+            "kind": kind,
+            "order_id": str(order_id or "")[:40],
+            "transaction_title": _clean(transaction_title, 160),
+            "transaction_amount": _clean(transaction_amount, 32),
+            "reporter_role": reporter_role,
             "reporter_key": reporter_key,
             "reporter_name": _clean(reporter_name, NAME_MAX) or "Member",
             "target_key": target_key,

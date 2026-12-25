@@ -33,8 +33,13 @@
     <section class="panel mod-complaint" id="complaint-{{ item.id }}">
       <div class="mod-complaint-head">
         <div>
-          <h3>Complaint #{{ item.id }}</h3>
+          <h3>{% if item.kind == 'transaction' %}Transaction report #{{ item.id }}{% else %}Complaint #{{ item.id }}{% endif %}</h3>
           <p class="tiny">
+            {% if item.kind == 'transaction' %}
+            <span class="mod-chip mod-chip-action">Transaction</span>
+            {{ item.order_id }} · {{ item.transaction_title or 'Card' }} · {{ item.transaction_amount }}
+            · reporter was the {{ item.reporter_role or 'party' }}<br>
+            {% endif %}
             <b>{{ item.reporter_name }}</b> about <b>{{ item.target_name }}</b>
             · {{ item.created[:16]|replace('T', ' ') }} UTC
           </p>
@@ -187,6 +192,40 @@
   </form>
   {% endif %}
 
+  <h2 class="section-title" id="mod-feedback">User feedback</h2>
+  <p class="tiny">Member feedback: 1 to 5 stars, a note, then Positive or Negative on whether the stars and note got their feelings correctly.</p>
+  {% if feedback_summary.total %}
+  <p>
+    <span class="mod-feel mod-feel-positive">Positive {{ feedback_summary.positive }}</span>
+    <span class="mod-feel mod-feel-negative">Negative {{ feedback_summary.negative }}</span>
+    <span class="tag">★ {{ '%.2f'|format(feedback_summary.average) }} average</span>
+    <span class="tiny">{{ feedback_summary.total }} feedback entr{{ 'y' if feedback_summary.total == 1 else 'ies' }}</span>
+  </p>
+  {% endif %}
+  {% if feedback_rows %}
+  <div class="mod-table-wrap">
+    <table class="data-table mod-feedback-table">
+      <thead><tr><th>When</th><th>Member</th><th>Stars</th><th>Note</th><th>Feeling check</th></tr></thead>
+      <tbody>
+        {% for fb in feedback_rows %}
+        <tr>
+          <td class="tiny">{{ fb.created[:16]|replace('T', ' ') }} UTC</td>
+          <td>{{ fb.user_name }}</td>
+          <td>{% for n in range(fb.stars) %}★{% endfor %}{% for n in range(5 - fb.stars) %}☆{% endfor %} <span class="tiny">({{ fb.stars }})</span></td>
+          <td class="mod-feedback-note">{{ fb.note }}</td>
+          <td>
+            {% if fb.feeling == 'positive' %}<span class="mod-feel mod-feel-positive">Positive</span><br><span class="tiny">Stars and note got their feelings correctly</span>
+            {% else %}<span class="mod-feel mod-feel-negative">Negative</span><br><span class="tiny">Stars and note did not get their feelings correctly</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No feedback from members yet.</div>
+  {% endif %}
+
   <h2 class="section-title" id="mod-history">Decision history and outcomes</h2>
   {% if history %}
   <div class="mod-table-wrap">
@@ -223,7 +262,7 @@
       <select id="mod-complaint-select">
         <option value="">No complaint</option>
         {% for item in complaints %}
-        <option value="{{ item.id }}">#{{ item.id }} · {{ item.target_name }} ({{ status_labels.get(item.status, item.status) }})</option>
+        <option value="{{ item.id }}">#{{ item.id }} · {{ item.target_name }}{% if item.kind == 'transaction' %} · transaction{% endif %} ({{ status_labels.get(item.status, item.status) }})</option>
         {% endfor %}
       </select>
     </label>

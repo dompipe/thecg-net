@@ -115,8 +115,19 @@
     complaintBox.innerHTML = "";
     var title = document.createElement("p");
     var strong = document.createElement("b");
-    strong.textContent = "Complaint #" + complaint.id + " about " + complaint.target_name;
+    strong.textContent = (complaint.kind === "transaction" ? "Transaction report #" : "Complaint #")
+      + complaint.id + (complaint.kind === "transaction" ? " against " : " about ")
+      + complaint.target_name;
     title.appendChild(strong);
+    if (complaint.kind === "transaction") {
+      var tx = document.createElement("p");
+      tx.className = "tiny";
+      tx.textContent = "Transaction " + (complaint.order_id || "")
+        + " · " + (complaint.transaction_title || "Card")
+        + " · " + (complaint.transaction_amount || "")
+        + " · reporter was the " + (complaint.reporter_role || "party");
+      complaintBox.appendChild(tx);
+    }
     var text = document.createElement("p");
     text.className = "mod-complaint-box-text";
     text.textContent = complaint.text || "";

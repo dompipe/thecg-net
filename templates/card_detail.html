@@ -267,6 +267,7 @@
         <p>Your review: {{ deal_stars(deal.existing.stars) }}{% if deal.existing.text %} <span>{{ deal.existing.text }}</span>{% endif %}</p>
         {% endif %}
         {{ deal_review_form(deal.order_id, deal.back, deal.existing, deal.other_name) }}
+        <p class="tiny"><a href="/report-transaction?order={{ deal.order_id }}">Report Transaction</a></p>
       </section>
       {% endif %}
 

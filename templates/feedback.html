@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Feedback — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='moderation.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+<main class="daily-main page-shell mod-page">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Your feedback</span>
+    <h1>Feedback</h1>
+    <p>Give 1 to 5 stars and write a note. Then choose Positive or Negative
+       on whether the stars and note got your feelings correctly.</p>
+  </div>
+
+  {% if sent %}<p class="mod-banner mod-banner-ok" role="status">Thank you. Your feedback is saved.</p>{% endif %}
+  {% if error %}<p class="mod-banner mod-banner-error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="panel">
+    <form class="feedback-form" method="post" action="/feedback">
+      <fieldset class="feedback-stars">
+        <legend>1. Stars</legend>
+        {% for star in [5, 4, 3, 2, 1] %}
+        <label><input type="radio" name="stars" value="{{ star }}"{% if values.stars|string == star|string %} checked{% endif %} required> {{ star }} ★</label>
+        {% endfor %}
+      </fieldset>
+
+      <label for="feedback-note"><b>2. Note</b></label>
+      <textarea id="feedback-note" name="note" rows="4" maxlength="1000" required placeholder="What was good or bad? What should the team know?">{{ values.note }}</textarea>
+
+      <fieldset class="feedback-feeling">
+        <legend>3. After the stars and note: Positive or Negative</legend>
+        <p class="tiny">Did the stars and note get your feelings correctly?</p>
+        <label><input type="radio" name="feeling" value="positive"{% if values.feeling == 'positive' %} checked{% endif %} required> <b>Positive</b> — the stars and note get my feelings correctly.</label>
+        <label><input type="radio" name="feeling" value="negative"{% if values.feeling == 'negative' %} checked{% endif %}> <b>Negative</b> — the stars and note do not get my feelings correctly.</label>
+      </fieldset>
+
+      <p><button class="btn primary" type="submit">Send feedback</button></p>
+      <p class="tiny">Your feedback is shown to the admin and moderators on the moderation page.</p>
+    </form>
+  </section>
+
+  {% if own_feedback %}
+  <section class="panel" style="margin-top:14px;">
+    <h2>Your recent feedback</h2>
+    <ul class="feedback-own-list">
+      {% for fb in own_feedback %}
+      <li>
+        <b>{% for n in range(fb.stars) %}★{% endfor %}{% for n in range(5 - fb.stars) %}☆{% endfor %}</b>
+        <span class="mod-feel mod-feel-{{ fb.feeling }}">{{ fb.feeling|capitalize }}</span>
+        <span class="tiny">· {{ fb.created[:16]|replace('T', ' ') }} UTC</span>
+        <p>{{ fb.note }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

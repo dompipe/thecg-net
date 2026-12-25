@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Report Transaction — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='moderation.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+<main class="daily-main page-shell mod-page">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Moderation team</span>
+    <h1>Report Transaction</h1>
+    <p>Tell the moderation team what went wrong with this paid transaction.
+       Only the buyer and the seller of the sale can send this report.</p>
+  </div>
+
+  {% if sent %}<p class="mod-banner mod-banner-ok" role="status">Transaction report sent to the moderation team.</p>{% endif %}
+  {% if error %}<p class="mod-banner mod-banner-error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="panel mod-report-card">
+    <h2>Transaction {{ tx.order_id }}</h2>
+    <table class="data-table">
+      <tbody>
+        <tr><th>Card</th><td>{{ tx.title }}{% if tx.card_url %} · <a href="{{ tx.card_url }}">Open sold card</a>{% endif %}</td></tr>
+        <tr><th>Amount</th><td>{{ tx.amount_text }}</td></tr>
+        <tr><th>Paid</th><td>{{ tx.date_text or '—' }}</td></tr>
+        <tr><th>Your role</th><td>{{ tx.role|capitalize }}</td></tr>
+        <tr><th>Other party</th><td>{{ tx.other_name }}</td></tr>
+      </tbody>
+    </table>
+    <form class="join-form" method="post" action="/report-transaction">
+      <input type="hidden" name="order" value="{{ tx.order_id }}">
+      <label for="tx-report-text">What happened with this transaction?</label>
+      <textarea id="tx-report-text" name="text" rows="5" maxlength="2000" required placeholder="Describe the problem with the card, payment, shipping or conduct. Include dates and amounts when you can.">{{ text }}</textarea>
+      <p class="tiny">The report goes to the admin and moderators. They can record a decision marker and an outcome on it.</p>
+      <p><button class="btn primary" type="submit">Send transaction report</button>
+         <a class="btn subtle" href="/dashboard">Back to dashboard</a></p>
+    </form>
+  </section>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>
