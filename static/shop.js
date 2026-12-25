@@ -386,6 +386,39 @@
     }
   });
 
+  // CG Store pictures: small cropped files, one with inner guides and one
+  // without. Front and back can be turned over on each store card and on the
+  // product page.
+  function shopGuidesOn() {
+    return document.body.classList.contains("inner-guides-on");
+  }
+
+  function applyShopImage(img) {
+    var on = shopGuidesOn();
+    if (img.hasAttribute("data-shop-flip-img")) {
+      var side = img.getAttribute("data-side") || "front";
+      var plain = img.getAttribute("data-" + side + "-plain");
+      var guides = img.getAttribute("data-" + side + "-guides");
+      var chosen = on ? (guides || plain) : (plain || guides);
+      if (chosen && img.getAttribute("src") !== chosen) img.setAttribute("src", chosen);
+      var title = img.getAttribute("data-title") || "";
+      img.alt = (title ? title + " " : "") + side + " card picture";
+      return;
+    }
+    var p = img.getAttribute("data-crop-plain");
+    var g = img.getAttribute("data-crop-guides");
+    if (p || g) {
+      var next = on ? (g || p) : (p || g);
+      if (next && img.getAttribute("src") !== next) img.setAttribute("src", next);
+    }
+  }
+
+  function syncShopImages() {
+    $all("img[data-shop-flip-img], img[data-crop-plain][data-crop-guides]").forEach(applyShopImage);
+  }
+
+  var refreshGallery = function () {};
+
   // Product page gallery: thumbnails, arrows that loop, and front/back pictures.
   (function setupGallery() {
     var gallery = $("[data-shop-gallery]");
@@ -394,11 +427,15 @@
     var thumbs = $all("[data-gallery-src]", gallery);
     if (!mainImg || !thumbs.length) return;
     var current = 0;
+    var flipBtn = $("[data-gallery-flip]", gallery) || $("[data-gallery-flip]");
 
     function show(index) {
       current = ((index % thumbs.length) + thumbs.length) % thumbs.length;
       var thumb = thumbs[current];
-      mainImg.src = thumb.getAttribute("data-gallery-src") || "";
+      var on = shopGuidesOn();
+      var src = on ? thumb.getAttribute("data-gallery-guides") : thumb.getAttribute("data-gallery-plain");
+      if (!src) src = thumb.getAttribute("data-gallery-src") || "";
+      if (mainImg.getAttribute("src") !== src) mainImg.setAttribute("src", src);
       var alt = thumb.getAttribute("data-gallery-alt");
       if (alt) mainImg.alt = alt;
       thumbs.forEach(function (btn, i) {
@@ -406,8 +443,13 @@
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-pressed", active ? "true" : "false");
       });
+      if (flipBtn) {
+        var back = current > 0;
+        flipBtn.textContent = back ? "Show front" : "Show back";
+        flipBtn.setAttribute("aria-pressed", back ? "true" : "false");
+      }
     }
-
+    refreshGallery = function () { show(current); };
     thumbs.forEach(function (thumb, i) {
       thumb.addEventListener("click", function () { show(i); });
     });
@@ -415,7 +457,46 @@
     var next = $("#shop-gallery-next");
     if (prev) prev.addEventListener("click", function () { show(current - 1); });
     if (next) next.addEventListener("click", function () { show(current + 1); });
+    if (flipBtn) flipBtn.addEventListener("click", function () { show(current + 1); });
+    show(current);
   })();
+
+  // Inner guides switch: swaps each picture between its guide and plain crop.
+  (function setupShopGuides() {
+    var buttons = $all(".inner-guides-toggle");
+    if (!buttons.length) return;
+    document.body.classList.add("inner-guides-on");
+    function sync() {
+      var on = shopGuidesOn();
+      buttons.forEach(function (button) {
+        button.setAttribute("aria-pressed", on ? "true" : "false");
+        button.textContent = on ? "Hide inner guides" : "Show inner guides";
+      });
+      syncShopImages();
+      refreshGallery();
+    }
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.body.classList.toggle("inner-guides-on");
+        sync();
+      });
+    });
+    sync();
+  })();
+
+  // Store cards: turn each card over between its front and back pictures.
+  $all("[data-shop-flip]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var card = button.closest ? button.closest(".shop-product-card") : null;
+      var img = card ? card.querySelector("img[data-shop-flip-img]") : null;
+      if (!img || !img.getAttribute("data-back-guides")) return;
+      var back = img.getAttribute("data-side") !== "back";
+      img.setAttribute("data-side", back ? "back" : "front");
+      applyShopImage(img);
+      button.textContent = back ? "Show front" : "Show back";
+      button.setAttribute("aria-pressed", back ? "true" : "false");
+    });
+  });
 
   // CG Store grids: show 16 cards at a time. "Load more" adds the next 16 below.
   var SHOP_PAGE = 16;

@@ -3217,11 +3217,15 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         side_card = (card.get("sides") or {}).get(side_name)
         if isinstance(side_card, dict) and side_card.get("photo_url"):
             sides.append({"side": side_name, "photo_url": side_card["photo_url"],
-                          "grade": side_card.get("grade")})
+                          "grade": side_card.get("grade"),
+                          "crop_plain_url": side_card.get("crop_plain_url") or "",
+                          "crop_guides_url": side_card.get("crop_guides_url") or ""})
     if not sides and card.get("photo_url"):
         side_name = str(card.get("side") or "front")
         sides.append({"side": side_name if side_name in ("front", "back") else "front",
-                      "photo_url": card["photo_url"], "grade": card.get("grade")})
+                      "photo_url": card["photo_url"], "grade": card.get("grade"),
+                      "crop_plain_url": card.get("crop_plain_url") or "",
+                      "crop_guides_url": card.get("crop_guides_url") or ""})
     return {
         "key": owner_key,
         "id": card_id,
@@ -3313,7 +3317,12 @@ def _shop_card_sides(card: dict, owner_key: str, is_self: bool, my_key: str) -> 
     for name, side_card in entries:
         url = _card_photo_url(side_card, owner_key, is_self)
         if url:
-            sides.append({"side": name, "photo_url": url, "grade": side_card.get("grade")})
+            row = {"side": name, "photo_url": url, "grade": side_card.get("grade")}
+            side_id = quote(str(side_card.get("id") or ""))
+            base = (("/my-photo/crop/%s/" % side_id) if is_self
+                    else ("/trade/photo/crop/%s/%s/" % (quote(owner_key), side_id)))
+            row.update(pictures.crop_urls(base, side_card))
+            sides.append(row)
     return sides
 
 

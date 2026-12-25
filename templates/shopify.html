@@ -66,6 +66,11 @@
   </form>
 
   <p class="shop-summary">Showing <b>{{ count }}</b> of <b>{{ total }}</b> card{{ '' if total == 1 else 's' }} for sale{% if q or game %} with these filters{% endif %}.</p>
+  {% if items %}
+  <div class="shop-view-tools">
+    <button class="btn btn-sm inner-guides-toggle" type="button" aria-pressed="true">Hide inner guides</button>
+  </div>
+  {% endif %}
   {% if not member %}
   <p class="tiny shop-pay-note shop-member-note">Only signed-in site members can buy cards.
      <a href="/login?next=/cgstore">Sign in</a> or <a href="/join">Join</a> to add cards to your cart and pay.</p>
@@ -85,7 +90,14 @@
     <article class="shop-product-card shop-paged"{% if loop.index > 16 %} hidden{% endif %}>
       <a class="shop-thumb" href="{{ item.detail_url }}" aria-label="Open {{ item.title|e }}">
         {% if item.photo_url %}
-        <img src="{{ item.photo_url }}" alt="{{ item.title|e }} card picture" loading="lazy">
+        {% set front_side = item.sides[0] if item.sides else none %}
+        {% set back_side = item.sides[1] if item.sides|length > 1 else none %}
+        {% set front_plain = (front_side.get('crop_plain_url') if front_side else '') or item.photo_url %}
+        {% set front_guides = (front_side.get('crop_guides_url') if front_side else '') or item.photo_url %}
+        <img data-shop-flip-img data-side="front" data-title="{{ item.title|e }}"
+             src="{{ front_guides }}" data-front-plain="{{ front_plain }}" data-front-guides="{{ front_guides }}"
+             {% if back_side %}data-back-plain="{{ back_side.get('crop_plain_url') or back_side.photo_url }}" data-back-guides="{{ back_side.get('crop_guides_url') or back_side.photo_url }}"{% endif %}
+             alt="{{ item.title|e }} front card picture" loading="lazy">
         {% else %}
         <span class="shop-no-photo">No saved picture</span>
         {% endif %}
@@ -96,6 +108,9 @@
         <span class="shop-game">{{ item.game_label }}</span>
         <h2 class="shop-card-title"><a href="{{ item.detail_url }}">{{ item.title }}</a></h2>
         <p class="shop-seller">Seller: {{ item.owner_name }}{% if item.slab_company and item.cert_number %} · {{ item.slab_company }} #{{ item.cert_number }}{% endif %}</p>
+        {% if item.sides|length > 1 %}
+        <button class="btn subtle btn-sm shop-flip" type="button" data-shop-flip aria-pressed="false">Show back</button>
+        {% endif %}
         <div class="shop-card-foot">
           {% if item.price is not none %}
           <span class="shop-price">{{ item.price_text }}</span>

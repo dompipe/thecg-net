@@ -89,6 +89,9 @@
 .shop-filter-buttons { display: flex; gap: 8px; }
 .shop-summary { margin: 0 0 14px; color: var(--ink-2); font-size: 13px; }
 .shop-summary b { color: var(--ink); font-family: var(--mono); }
+.shop-view-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; }
+.shop-flip { align-self: flex-start; margin: 2px 0 2px; }
+.shop-gallery-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .shop-pay-note {
   margin: -6px 0 14px;
   padding: 8px 12px;

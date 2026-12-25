@@ -22,23 +22,34 @@
   <div class="shop-product">
     <section class="shop-gallery" data-shop-gallery aria-label="Card pictures">
       {% if item.sides %}
+      {% set first_side = item.sides[0] %}
+      <div class="shop-gallery-tools">
+        <button class="btn btn-sm inner-guides-toggle" type="button" aria-pressed="true">Hide inner guides</button>
+        {% if item.sides|length > 1 %}
+        <button class="btn btn-sm" type="button" data-gallery-flip aria-pressed="false">Show back</button>
+        {% endif %}
+      </div>
       <div class="shop-gallery-stage">
         {% if item.sides|length > 1 %}
         <button class="shop-gallery-arrow prev" id="shop-gallery-prev" type="button" aria-label="Previous picture">&#8249;</button>
         {% endif %}
-        <img id="shop-gallery-img" data-gallery-img src="{{ item.sides[0].photo_url }}" alt="{{ item.title|e }} {{ item.sides[0].side }} side picture" data-gallery-alt="{{ item.title|e }} {{ item.sides[0].side }} side picture">
+        <img id="shop-gallery-img" data-gallery-img src="{{ first_side.crop_guides_url or first_side.photo_url }}" alt="{{ item.title|e }} {{ first_side.side }} side picture" data-gallery-alt="{{ item.title|e }} {{ first_side.side }} side picture">
         {% if item.sides|length > 1 %}
         <button class="shop-gallery-arrow next" id="shop-gallery-next" type="button" aria-label="Next picture">&#8250;</button>
         {% endif %}
       </div>
       <div class="shop-gallery-thumbs">
         {% for side in item.sides %}
+        {% set side_plain = side.crop_plain_url or side.photo_url %}
+        {% set side_guides = side.crop_guides_url or side.photo_url %}
         <button type="button" class="shop-gallery-thumb{% if loop.first %} active{% endif %}"
                 data-gallery-src="{{ side.photo_url }}"
+                data-gallery-plain="{{ side_plain }}"
+                data-gallery-guides="{{ side_guides }}"
                 data-gallery-alt="{{ item.title|e }} {{ side.side }} side picture"
                 aria-label="Show {{ side.side }} side picture"
                 aria-pressed="{{ 'true' if loop.first else 'false' }}">
-          <img src="{{ side.photo_url }}" alt="">
+          <img src="{{ side_guides }}" data-crop-plain="{{ side_plain }}" data-crop-guides="{{ side_guides }}" alt="">
           <span>{{ side.side|capitalize }}</span>
         </button>
         {% endfor %}
