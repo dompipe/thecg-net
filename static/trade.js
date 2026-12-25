@@ -200,6 +200,25 @@
   }
   setupDetailGuides();
 
+  // Preload both picture files of each shown card: the one with inner guides
+  // and the one without. The guide switch then changes the picture at once.
+  const preloadedPictures = new Set();
+  function preloadPicture(url) {
+    if (!url || preloadedPictures.has(url)) return;
+    preloadedPictures.add(url);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  }
+  function preloadGuidePair(img) {
+    if (!img || (img.closest && img.closest("[hidden]"))) return;
+    preloadPicture(img.getAttribute("data-crop-plain"));
+    preloadPicture(img.getAttribute("data-crop-guides"));
+  }
+  function preloadVisibleGuides() {
+    $all("img[data-crop-plain][data-crop-guides]").forEach(preloadGuidePair);
+  }
+
   // One switch on the page turns the inner guides on or off. My list uses
   // small cropped picture files: one with guides and one without, for both
   // sides of the card. The switch swaps the picture files.
@@ -218,6 +237,7 @@
         button.textContent = on ? "Hide inner guides" : "Show inner guides";
       });
       syncImages(on);
+      preloadVisibleGuides();
     }
     if (!buttons.length) return;
     // Guides start on, so a listing shows its centering frame.
@@ -287,6 +307,7 @@
         item.hidden = !(index >= start && index < end);
       });
       syncSelectAll($("#list-select-all"), ".card-select");
+      preloadVisibleGuides();
       const count = $("#list-count");
       if (count) {
         count.textContent = query

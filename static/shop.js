@@ -393,6 +393,32 @@
     return document.body.classList.contains("inner-guides-on");
   }
 
+  // Preload the picture files with and without inner guides for each shown
+  // card, so the guide switch and the front/back flip change at once.
+  var preloadedShopPictures = {};
+  function preloadShopPicture(url) {
+    if (!url || preloadedShopPictures[url]) return;
+    preloadedShopPictures[url] = true;
+    var img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  }
+  function preloadShopImage(img) {
+    if (!img || (img.closest && img.closest("[hidden]"))) return;
+    if (img.hasAttribute("data-shop-flip-img")) {
+      ["front", "back"].forEach(function (side) {
+        preloadShopPicture(img.getAttribute("data-" + side + "-plain"));
+        preloadShopPicture(img.getAttribute("data-" + side + "-guides"));
+      });
+      return;
+    }
+    preloadShopPicture(img.getAttribute("data-crop-plain"));
+    preloadShopPicture(img.getAttribute("data-crop-guides"));
+  }
+  function preloadShopPictures() {
+    $all("img[data-shop-flip-img], img[data-crop-plain][data-crop-guides]").forEach(preloadShopImage);
+  }
+
   function applyShopImage(img) {
     var on = shopGuidesOn();
     if (img.hasAttribute("data-shop-flip-img")) {
@@ -459,6 +485,7 @@
     if (next) next.addEventListener("click", function () { show(current + 1); });
     if (flipBtn) flipBtn.addEventListener("click", function () { show(current + 1); });
     show(current);
+    preloadShopPictures();
   })();
 
   // Inner guides switch: swaps each picture between its guide and plain crop.
@@ -474,6 +501,7 @@
       });
       syncShopImages();
       refreshGallery();
+      preloadShopPictures();
     }
     buttons.forEach(function (button) {
       button.addEventListener("click", function () {
@@ -508,6 +536,7 @@
     function renderMore() {
       items.forEach(function (item, index) { item.hidden = index >= shown; });
       button.hidden = shown >= items.length;
+      preloadShopPictures();
     }
     button.addEventListener("click", function () {
       shown = Math.min(items.length, shown + SHOP_PAGE);
