@@ -632,16 +632,18 @@ def _after_record(card: dict, record: dict, owner_key: str, now=None) -> None:
         send_up(card, record, owner_key, now=now)
 
 
-def update(fetch=None, now=None, cards=None, image_fetch=None) -> dict:
+def update(fetch=None, now=None, cards=None, image_fetch=None, rows=None) -> dict:
     """Read the price of every qualifying for-sale card and save the store.
 
-    ``cards`` is for a check of given cards (used in tests); with none, every
-    card for sale on the site with grade 6 or higher is checked.
+    ``rows`` is a list of {"card", "key"} for given cards; ``cards`` is a
+    list of cards without an owner (used in tests). With neither, every card
+    for sale on the site with grade 6 or higher is checked.
     """
-    if cards is None:
-        rows = for_sale_rows()
-    else:
-        rows = [{"card": card, "key": ""} for card in cards]
+    if rows is None:
+        if cards is None:
+            rows = for_sale_rows()
+        else:
+            rows = [{"card": card, "key": ""} for card in cards]
     stamp = _stamp(now)
     pairs = []
     results = []

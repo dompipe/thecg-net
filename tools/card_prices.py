@@ -36,10 +36,10 @@ def main(argv=None) -> int:
                         help="check at most this many cards (0 means all)")
     args = parser.parse_args(argv)
 
-    cards = card_prices.for_sale_cards()
+    rows = card_prices.for_sale_rows()
     if args.limit and args.limit > 0:
-        cards = cards[:args.limit]
-    result = card_prices.update(cards=cards)
+        rows = rows[:args.limit]
+    result = card_prices.update(rows=rows)
     print("card prices %s: %d card(s), source %s" % (
         result["updated"], len(result["results"]), card_prices.SOURCE_NAME))
     for card, record in result["results"]:
