@@ -1,7 +1,8 @@
-"""Owner phone alerts: push subscriptions, service worker and alerts page."""
+"""Phone alerts: per-account push subscriptions, wanted cards and sale pushes."""
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
@@ -12,13 +13,21 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import agreements, profiles, push  # noqa: E402
+from grader import accounts, agreements, pictures, profiles, push, wanted  # noqa: E402
+from PIL import Image  # noqa: E402
 
 OWNER = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
 BOB = {"id": "bob-id", "email": "bob@example.com", "name": "Bob"}
+ALICE = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
 SUB = {"endpoint": "https://push.example/phone-1",
        "keys": {"p256dh": "p256dh-key", "auth": "auth-key"}}
 PUSH_VARS = ("CARDER_VAPID_PUBLIC_KEY", "CARDER_VAPID_PRIVATE_KEY", "CARDER_VAPID_SUBJECT")
+
+
+def small_png(color=(180, 40, 40)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 20), color).save(buf, "PNG")
+    return buf.getvalue()
 
 
 class PushTest(unittest.TestCase):
@@ -32,9 +41,11 @@ class PushTest(unittest.TestCase):
         self._env = unittest.mock.patch.dict(os.environ, env, clear=True)
         self._env.start()
         self.addCleanup(self._env.stop)
-        for user in (OWNER, BOB):
+        for user in (OWNER, BOB, ALICE):
             profiles.save_profile(user)
             agreements.record(user)
+        self.alice_key = profiles.key(ALICE["id"])
+        self.bob_key = profiles.key(BOB["id"])
 
     def client_for(self, user=None):
         client = web.app.test_client()
@@ -44,7 +55,23 @@ class PushTest(unittest.TestCase):
                 sess["agreed"] = agreements.JOIN_VERSION
         return client
 
-    def test_phone_alerts_page_and_app_files_for_the_owner_only(self):
+    def add_card(self, user, name="Asset Card", *, for_sale=False, price=None,
+                 set_name="Test Set", number="1", year="2000", photo=""):
+        payload = {
+            "game": "sports", "set": set_name, "number": number, "name": name,
+            "year": year, "scale": "bgs", "grade": 9.0, "side": "front",
+            "subgrades": {"centering": 9.5, "corners": 9.0, "edges": 9.0,
+                          "surface": 9.0},
+            "price": price, "photo": photo,
+        }
+        accounts.add(user["id"], dict(payload, side="back"), side="back")
+        front = accounts.add(user["id"], payload, side="front")[0]
+        if for_sale:
+            accounts.set_for_sale(user["id"], front["id"], True)
+        return next(row for row in accounts.read(user["id"])
+                    if row["id"] == front["id"])
+
+    def test_phone_alerts_page_for_members_and_owner(self):
         owner = self.client_for(OWNER)
         page = owner.get("/alerts")
         self.assertEqual(page.status_code, 200)
@@ -53,10 +80,23 @@ class PushTest(unittest.TestCase):
         self.assertIn("/manifest.webmanifest", html)
         self.assertIn("push.js", html)
         self.assertIn('data-vapid-public="BPubKeyTest"', html)
+        self.assertIn("/id-checks", html)
         checks = owner.get("/id-checks").get_data(as_text=True)
         self.assertIn('href="/alerts"', checks)
-        self.assertEqual(self.client_for(BOB).get("/alerts").status_code, 404)
-        self.assertEqual(self.client_for().get("/alerts").status_code, 404)
+
+        # A signed-in member can turn on phone alerts for their own phone.
+        bob = self.client_for(BOB)
+        page = bob.get("/alerts")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("Phone alerts", html)
+        self.assertIn("Cards you want", html)
+        self.assertNotIn("Card price checks", html)
+        self.assertNotIn("Back to license checks", html)
+        # A visitor who is not signed in goes to sign in.
+        anon = self.client_for().get("/alerts")
+        self.assertEqual(anon.status_code, 302)
+        self.assertIn("/login", anon.headers["Location"])
 
         sw = self.client_for().get("/sw.js")
         self.assertEqual(sw.status_code, 200)
@@ -71,55 +111,147 @@ class PushTest(unittest.TestCase):
         self.assertEqual(sorted(icon["sizes"] for icon in data["icons"]),
                          ["192x192", "512x512"])
 
-    def test_owner_subscribes_gets_a_test_alert_and_turns_off(self):
+    def test_each_account_keeps_its_own_phones_and_test_alert(self):
         owner = self.client_for(OWNER)
         bob = self.client_for(BOB)
-        self.assertEqual(bob.post("/api/push/subscribe", json=SUB).status_code, 404)
+        self.assertEqual(bob.post("/api/push/subscribe", json=json.loads("{}")).status_code, 400)
         self.assertEqual(owner.post("/api/push/subscribe", json={"endpoint": "http://x"}).status_code, 400)
-        res = owner.post("/api/push/subscribe", json=SUB)
+        bob_sub = dict(SUB, endpoint="https://push.example/bob")
+        owner_sub = dict(SUB, endpoint="https://push.example/owner")
+        res = bob.post("/api/push/subscribe", json=bob_sub)
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.get_json()["count"], 1)
-        self.assertEqual(len(push.subscriptions()), 1)
+        res = owner.post("/api/push/subscribe", json=owner_sub)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["count"], 1)
         # Subscribing the same phone again does not make a second row.
-        owner.post("/api/push/subscribe", json=SUB)
-        self.assertEqual(len(push.subscriptions()), 1)
+        bob.post("/api/push/subscribe", json=bob_sub)
+        self.assertEqual(len(push.subscriptions(self.bob_key)), 1)
+        self.assertEqual(len(push.subscriptions()), 2)
         with unittest.mock.patch.object(push, "_send_one") as send_one:
-            res = owner.post("/api/push/test")
+            res = bob.post("/api/push/test")
         self.assertEqual(res.get_json()["sent"], 1)
         send_one.assert_called_once()
+        self.assertEqual(send_one.call_args[0][0]["endpoint"], bob_sub["endpoint"])
         payload = json.loads(send_one.call_args[0][1])
         self.assertIn("test", payload["body"].lower())
-        self.assertEqual(payload["url"], "/id-checks")
+        self.assertEqual(payload["url"], "/alerts")
+
+        # Bob cannot remove the owner's phone.
+        bob.post("/api/push/remove", json={"endpoint": owner_sub["endpoint"]})
+        self.assertEqual(len(push.subscriptions()), 2)
 
         # A phone that no longer takes push is removed on a 410 answer.
         class Gone(Exception):
             response = type("R", (), {"status_code": 410})()
 
         with unittest.mock.patch.object(push, "_send_one", side_effect=Gone()):
-            self.assertEqual(owner.post("/api/push/test").get_json()["sent"], 0)
-        self.assertEqual(push.subscriptions(), [])
+            self.assertEqual(bob.post("/api/push/test").get_json()["sent"], 0)
+        self.assertEqual(push.subscriptions(self.bob_key), [])
+        self.assertEqual(len(push.subscriptions(profiles.key(OWNER["id"]))), 1)
 
         # Turn off removes the saved phone.
-        owner.post("/api/push/subscribe", json=SUB)
-        res = owner.post("/api/push/remove", json={"endpoint": SUB["endpoint"]})
+        bob.post("/api/push/subscribe", json=bob_sub)
+        res = bob.post("/api/push/remove", json={"endpoint": bob_sub["endpoint"]})
         self.assertEqual(res.get_json()["count"], 0)
-        self.assertEqual(push.subscriptions(), [])
+        self.assertEqual(push.subscriptions(self.bob_key), [])
 
-    def test_push_needs_server_keys_and_sends_to_every_saved_phone(self):
+    def test_push_needs_server_keys_and_carries_an_image(self):
         with unittest.mock.patch.dict(os.environ, {k: "" for k in PUSH_VARS}):
             self.assertFalse(push.configured())
             self.assertEqual(push.send_owner_push("Hi"), 0)
         with unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name,
                                                     "CARDER_VAPID_PUBLIC_KEY": "BPub",
                                                     "CARDER_VAPID_PRIVATE_KEY": "/tmp/k.pem"}):
+            # An old subscription row without a key still belongs to the owner.
             push.add_subscription(SUB)
             with unittest.mock.patch.object(push, "_send_one") as send_one:
                 self.assertEqual(push.send_owner_push("New license check: Alice",
-                                                      "Tap to open", "/id-checks/abc"), 1)
+                                                      "Tap to open", "/id-checks/abc",
+                                                      image="https://thecg.net/card.jpg"), 1)
             payload = json.loads(send_one.call_args[0][1])
             self.assertEqual(payload["title"], "New license check: Alice")
             self.assertEqual(payload["url"], "/id-checks/abc")
+            self.assertEqual(payload["image"], "https://thecg.net/card.jpg")
             self.assertEqual(send_one.call_args[0][0]["endpoint"], SUB["endpoint"])
+
+    def test_wanted_card_page_and_push_when_a_matching_card_is_listed(self):
+        first = self.add_card(ALICE, "Michael Jordan", for_sale=True, price=100.0,
+                              set_name="1986-87 Fleer", number="57", year="1986-87")
+        alice = self.client_for(ALICE)
+        bob = self.client_for(BOB)
+        detail = "/trade/card/%s/%s" % (self.alice_key, first["id"])
+        page = bob.get(detail).get_data(as_text=True)
+        self.assertIn("I want this card", page)
+        res = bob.post("/wanted/toggle", data={"owner_key": self.alice_key,
+                                               "item_id": first["id"], "back": detail})
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(wanted.has(self.bob_key, first))
+        self.assertIn("Remove from cards I want", bob.get(detail).get_data(as_text=True))
+        page = bob.get("/alerts").get_data(as_text=True)
+        self.assertIn("Michael Jordan", page)
+        self.assertIn("Remove", page)
+
+        # Bob turns on phone alerts.
+        self.assertEqual(bob.post("/api/push/subscribe", json=SUB).status_code, 200)
+
+        # Alice lists another matching card. Bob gets a push with its picture.
+        photo = pictures.save(ALICE["id"], small_png(), "front")
+        second = self.add_card(ALICE, "Michael Jordan", for_sale=False, price=150.0,
+                               set_name="1986-87 Fleer", number="57", year="1986-87",
+                               photo=photo.name)
+        with unittest.mock.patch.object(push, "_send_one") as send_one, \
+                unittest.mock.patch.object(web.card_prices, "start_refresh_for"):
+            res = alice.post("/api/sell/%s" % second["id"], json={"for_sale": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertEqual(send_one.call_count, 1)
+        row = send_one.call_args[0][0]
+        payload = json.loads(send_one.call_args[0][1])
+        self.assertEqual(row["endpoint"], SUB["endpoint"])
+        self.assertIn("A card you want is for sale", payload["title"])
+        self.assertIn("Michael Jordan", payload["title"])
+        self.assertIn("/trade/photo/%s/" % self.alice_key, payload["image"])
+        self.assertIn("/trade/card/%s/%s" % (self.alice_key, second["id"]), payload["url"])
+        self.assertEqual(payload["tag"], "cg-wanted")
+
+        # The seller listing their own card does not push to themselves.
+        other = self.add_card(ALICE, "Other Card", for_sale=False, price=20.0,
+                              set_name="1986-87 Fleer", number="9", year="1986-87")
+        with unittest.mock.patch.object(push, "_send_one") as send_one, \
+                unittest.mock.patch.object(web.card_prices, "start_refresh_for"):
+            alice.post("/api/sell/%s" % other["id"], json={"for_sale": True})
+        self.assertEqual(send_one.call_count, 0)
+
+        # Bob removes the wanted card from the alerts page.
+        res = bob.post("/wanted/remove", data={"want_id": wanted.card_row(first)["id"]})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(wanted.list_for(self.bob_key), [])
+
+    def test_sale_push_alerts_go_to_seller_buyer_and_owner(self):
+        for user, endpoint in ((ALICE, "https://push.example/alice"),
+                               (BOB, "https://push.example/bob"),
+                               (OWNER, "https://push.example/owner")):
+            res = self.client_for(user).post(
+                "/api/push/subscribe", json=dict(SUB, endpoint=endpoint))
+            self.assertEqual(res.status_code, 200)
+        card = {"id": "front1", "name": "Michael Jordan", "number": "57",
+                "year": "1986-87", "set": "1986 Fleer"}
+        sale = {"title": "1986-87 Fleer Michael Jordan #57", "amount": "100.00",
+                "card_id": "front1"}
+        with unittest.mock.patch.object(push, "_send_one") as send_one:
+            sent = web._push_sale_alerts(sale, card, self.alice_key, self.bob_key)
+        self.assertEqual(sent, 3)
+        by_endpoint = {call[0][0]["endpoint"]: json.loads(call[0][1])
+                       for call in send_one.call_args_list}
+        self.assertEqual(by_endpoint["https://push.example/alice"]["title"],
+                         "Your card sold")
+        self.assertIn("$100.00", by_endpoint["https://push.example/alice"]["body"])
+        self.assertEqual(by_endpoint["https://push.example/bob"]["title"],
+                         "Purchase complete")
+        self.assertEqual(by_endpoint["https://push.example/owner"]["title"],
+                         "New card sale")
+        self.assertIn("/trade/card/%s/front1" % self.alice_key,
+                      by_endpoint["https://push.example/alice"]["url"])
 
 
 if __name__ == "__main__":

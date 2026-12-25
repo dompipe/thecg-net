@@ -17,13 +17,15 @@
 
 <main class="daily-main page-shell" id="push-app" data-vapid-public="{{ push_public_key }}">
   <div class="page-hero">
-    <span class="hero-eyebrow">Owner only</span>
+    <span class="hero-eyebrow">{% if is_owner %}Owner and member{% else %}Your account{% endif %}</span>
     <h1>Phone alerts</h1>
-    <p>Get an Android notification on your phone when a member sends a license check
-       or something else needs the owner. Tap the notification to open the check.
-       Only the owner account can open this page.</p>
+    <p>Get an Android notification on this phone when a card you want goes up for sale
+       (with its picture), when one of your cards sells, when you buy a card{% if is_owner %},
+       and when a member sends a license check or a card price check needs a look{% endif %}.
+       Tap a notification to open the card{% if is_owner %} or check{% endif %}.</p>
     <div class="hero-actions">
-      <a class="btn subtle btn-sm" href="/id-checks">Back to license checks</a>
+      {% if is_owner %}<a class="btn subtle btn-sm" href="/id-checks">Back to license checks</a>{% endif %}
+      <a class="btn subtle btn-sm" href="/trade">Browse cards for sale</a>
     </div>
   </div>
 
@@ -34,11 +36,11 @@
       <span class="tag amber">Notifications</span>
     </div>
     {% if not push_ready %}
-    <p class="alert-box warn">Phone alerts are not set up on the server yet. The owner alerts page
+    <p class="alert-box warn">Phone alerts are not set up on the server yet. The page
        opens, but the server has no push keys.</p>
     {% endif %}
     <p>Press <b>Turn on phone alerts</b> and allow notifications. The phone then gets a normal
-       Android notification for each new license check.</p>
+       Android notification for your sales, purchases and wanted cards{% if is_owner %} and owner alerts{% endif %}.</p>
     <p class="push-actions">
       <button class="btn primary" type="button" id="push-on">Turn on phone alerts</button>
       <button class="btn btn-sm" type="button" id="push-test" hidden>Send a test notification</button>
@@ -47,7 +49,29 @@
     <p class="tiny" id="push-status" role="status">Checking this phone...</p>
   </section>
 
-  {% if price_alerts %}
+  <section class="panel" style="margin-top:14px;">
+    <div class="panel-head">
+      <h2>Cards you want</h2>
+      <span class="tag">{% if wanted_cards %}{{ wanted_cards|length }} saved{% else %}None yet{% endif %}</span>
+    </div>
+    <p class="tiny">Open any card page and press <b>I want this card</b>. When a matching card goes up for sale,
+       your phone gets a push message with the picture of the card that was listed.</p>
+    {% if wanted_cards %}
+    <div class="wanted-list">
+      {% for row in wanted_cards %}
+      <div class="wanted-row">
+        <span><b>{{ row.name }}</b>{% if row.number %} #{{ row.number }}{% endif %}{% if row.year or row.set %} <span class="tiny">{{ row.year }} {{ row.set }}</span>{% endif %}</span>
+        <form method="post" action="/wanted/remove">
+          <input type="hidden" name="want_id" value="{{ row.id }}">
+          <button class="btn subtle btn-sm" type="submit">Remove</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  {% if is_owner and price_alerts %}
   <section class="panel" style="margin-top:14px;">
     <div class="panel-head"><h2>Card price checks</h2><span class="tag amber">Sent up</span></div>
     <p class="tiny">A saved card's details or picture did not match Sports Card Pro. Each check is saved here and mailed to both owners.</p>
@@ -68,12 +92,12 @@
       <li>Open this page in <b>Chrome on Android</b>: <b>https://thecg.net/alerts</b>.</li>
       <li>Press <b>Turn on phone alerts</b> and allow notifications.</li>
       <li>Open the Chrome menu (three dots) and press <b>Add to Home screen</b> or
-          <b>Install app</b>. The CG Alerts icon then sits on your home screen.</li>
-      <li>When a member sends a license check, a notification arrives. Tap it to open the
-          check with the license and the filled form fields.</li>
+          <b>Install app</b>. The CG Store icon then sits on your home screen.</li>
+      <li>When a card you want is listed, or your card sells, a notification arrives. Tap it to open the card.</li>
     </ol>
     <p class="tiny">The alert works through the browser push service on the phone. The phone must
-       have internet access. You can turn alerts off on this page at any time.</p>
+       have internet access. You can turn alerts off on this page at any time. Only you can see your
+       wanted cards and alerts.</p>
   </section>
 </main>
 

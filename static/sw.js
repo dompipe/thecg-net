@@ -21,8 +21,11 @@ self.addEventListener("push", function (event) {
     badge: "/static/icons/icon-192.png",
     tag: data.tag || "cg-owner-alert",
     renotify: true,
-    data: { url: data.url || "/id-checks" }
+    data: { url: data.url || "/alerts" }
   };
+  if (data.image) {
+    options.image = data.image;
+  }
   event.waitUntil(self.registration.showNotification(title, options));
 });
 

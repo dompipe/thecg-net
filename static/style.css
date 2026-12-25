@@ -2934,6 +2934,10 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .paypal-qr svg { display: block; width: 168px; height: 168px; }
 .paypal-qr-wrap p { flex: 1; min-width: 150px; margin: 0; }
 .detail-slab-box { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); padding: 12px 14px; margin: 0 0 10px; }
+.wanted-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+.wanted-list { display: grid; gap: 8px; margin-top: 10px; }
+.wanted-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); font-size: 13px; }
+.wanted-row form { margin: 0; }
 .detail-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 10px; }
 .detail-meta div { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); padding: 7px 10px; }
 .detail-meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-3); }

@@ -96,6 +96,7 @@ REQUIRED_MODULES = (
     "usage",
     "userreviews",
     "visitors",
+    "wanted",
 )
 
 
@@ -115,7 +116,7 @@ from grader import (BUILD, accounts, agreements, analytics, assistant, browse, c
                     idcheck, imaging, linking, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
-                    sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors,
+                    sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors, wanted,
                     forms as grading_forms, formpdf)  # noqa: E402
 from grader.detect import DetectionError  # noqa: E402
 
@@ -1806,46 +1807,164 @@ def web_app_manifest():
 
 @app.get("/alerts")
 def owner_alerts_page():
-    """Owner phone alert setup: turns on Android notifications for new checks."""
+    """Phone alert setup for the signed-in member (and owner panels for the owner)."""
     user = _page_user()
-    _owner_only(user)
+    if not user:
+        return redirect("/login?next=/alerts")
+    my_key = profiles.key(user["id"])
+    owner = _private_owner(user)
     return render_template("alerts.html", user=user, build=BUILD,
+                           is_owner=owner,
                            push_ready=push.configured(),
                            push_public_key=push.public_key(),
-                           push_count=len(push.subscriptions()),
-                           price_alerts=card_prices.recent_alerts())
+                           push_count=len(push.subscriptions(my_key)),
+                           wanted_cards=wanted.list_for(my_key),
+                           price_alerts=card_prices.recent_alerts() if owner else [])
+
+
+def _push_account():
+    """(signed-in user, profile key) for the push JSON routes, or (None, None)."""
+    user = _signed_in()
+    if not user:
+        return None, None
+    _remember_user(user)
+    return user, profiles.key(user["id"])
 
 
 @app.post("/api/push/subscribe")
 def push_subscribe():
-    """Save the push subscription of one owner phone."""
-    user = _page_user()
-    _owner_only(user)
-    sub = push.add_subscription(request.get_json(silent=True) or {})
+    """Save the push subscription of one signed-in member's phone."""
+    user, my_key = _push_account()
+    if not user:
+        return jsonify({"ok": False, "error": "Sign in to turn on phone alerts."}), 401
+    sub = push.add_subscription(request.get_json(silent=True) or {}, my_key)
     if not sub:
         return jsonify({"ok": False, "error": "That alert setup is not valid."}), 400
-    return jsonify({"ok": True, "count": len(push.subscriptions())})
+    return jsonify({"ok": True, "count": len(push.subscriptions(my_key))})
 
 
 @app.post("/api/push/remove")
 def push_remove():
-    """Forget the push subscription of one owner phone."""
-    user = _page_user()
-    _owner_only(user)
+    """Forget the push subscription of one phone of the signed-in member."""
+    user, my_key = _push_account()
+    if not user:
+        return jsonify({"ok": False, "error": "Sign in first."}), 401
     data = request.get_json(silent=True) or {}
-    push.remove_subscription(data.get("endpoint") or "")
-    return jsonify({"ok": True, "count": len(push.subscriptions())})
+    push.remove_subscription(data.get("endpoint") or "", my_key)
+    return jsonify({"ok": True, "count": len(push.subscriptions(my_key))})
 
 
 @app.post("/api/push/test")
 def push_test():
-    """Send one test alert to every saved owner phone."""
-    user = _page_user()
-    _owner_only(user)
-    sent = push.send_owner_push("CG owner alerts are on",
-                                "This is a test. New license checks will show here.",
-                                "/id-checks")
+    """Send one test alert to the signed-in member's saved phones."""
+    user, my_key = _push_account()
+    if not user:
+        return jsonify({"ok": False, "error": "Sign in first."}), 401
+    if _private_owner(user):
+        sent = push.send_owner_push("CG owner alerts are on",
+                                    "This is a test. Sales, wanted cards and owner checks will show here.",
+                                    "/alerts")
+    else:
+        sent = push.send_user_push(my_key, "CG phone alerts are on",
+                                   "This is a test. Sales and wanted cards will show here.",
+                                   "/alerts", tag="cg-alert")
     return jsonify({"ok": True, "sent": sent, "configured": push.configured()})
+
+
+@app.post("/wanted/toggle")
+def wanted_toggle():
+    """Add or remove one card from the signed-in member's wanted cards."""
+    user = _page_user()
+    owner_key = str(request.form.get("owner_key") or "")
+    item_id = str(request.form.get("item_id") or "")
+    back = str(request.form.get("back") or "/trade")
+    if not back.startswith("/") or back.startswith("//"):
+        back = "/trade"
+    if not user:
+        return redirect("/login?next=" + quote(back))
+    _profile, card, _my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
+    if is_self:
+        return redirect(back)
+    added, _row = wanted.toggle(profiles.key(user["id"]), card)
+    _count_event("card_wanted" if added else "card_unwanted", user)
+    return redirect(back)
+
+
+@app.post("/wanted/remove")
+def wanted_remove():
+    """Remove one card from the signed-in member's wanted list."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/alerts")
+    wanted.remove(profiles.key(user["id"]), str(request.form.get("want_id") or ""))
+    return redirect("/alerts")
+
+
+def _card_title(card: dict) -> str:
+    """Short card title for a notification: year set name #number."""
+    parts = [str(card.get("name") or "").strip(), str(card.get("number") or "").strip(),
+             str(card.get("year") or "").strip(), str(card.get("set") or "").strip()]
+    name = parts[0] or "Card"
+    text = name + ((" #" + parts[1]) if parts[1] else "")
+    extra = " ".join(part for part in (parts[2], parts[3]) if part)
+    if extra:
+        text += " · " + extra
+    return text[:120]
+
+
+def _push_sale_alerts(sale: dict, card: dict, seller_key: str, buyer_key: str) -> int:
+    """Phone push for a paid sale: seller, buyer and the owner phones."""
+    title = str(sale.get("title") or "").strip() or _card_title(card)
+    amount = sale.get("amount")
+    try:
+        amount_text = "$%.2f" % float(amount)
+    except (TypeError, ValueError):
+        amount_text = ""
+    card_id = str(card.get("id") or sale.get("card_id") or "")
+    url = "/trade/card/%s/%s" % (seller_key, card_id)
+    sent = 0
+    if seller_key:
+        sent += push.send_user_push(seller_key, "Your card sold",
+                                    title + ((" for " + amount_text) if amount_text else ""),
+                                    url, tag="cg-sale")
+    if buyer_key and buyer_key != seller_key:
+        sent += push.send_user_push(buyer_key, "Purchase complete",
+                                    title + ((" for " + amount_text) if amount_text else ""),
+                                    url, tag="cg-sale")
+    sent += push.send_owner_push("New card sale",
+                                 title + ((" for " + amount_text) if amount_text else ""),
+                                 url, image="")
+    return sent
+
+
+def _push_wanted_listing(user, cards: list, item_id: str) -> int:
+    """Phone push to every member who wants a card that just went up for sale."""
+    my_key = profiles.key(user["id"])
+    card = next((row for row in cards if str(row.get("id") or "") == str(item_id or "")), None)
+    if card is None:
+        return 0
+    if not card.get("for_sale") or card.get("sold"):
+        return 0
+    hits = wanted.find_watchers(card, exclude_key=my_key)
+    if not hits:
+        return 0
+    url = "/trade/card/%s/%s" % (my_key, card.get("id") or "")
+    photo = str(card.get("photo") or "")
+    image = ""
+    if photo and _photo_ok(photo):
+        image = _site_base() + "/trade/photo/%s/%s" % (my_key, quote(photo))
+    price = card.get("price")
+    body = "Now for sale"
+    if price is not None:
+        try:
+            body = "For sale for $%.2f" % float(price)
+        except (TypeError, ValueError):
+            pass
+    title = "A card you want is for sale: " + _card_title(card)
+    sent = 0
+    for watcher_key, _row in hits:
+        sent += push.send_user_push(watcher_key, title, body, url, image=image, tag="cg-wanted")
+    return sent
 
 
 @app.get("/users")
@@ -3130,6 +3249,7 @@ def card_detail_page(owner_key, item_id):
         else:
             found = offers.buyer_offer(my_key, owner_key, str(card.get("id") or ""))
             my_offer = _offer_view(found) if found else None
+    wanted_here = bool(user and not is_self and wanted.has(profiles.key(user["id"]), card))
     _count_event("card_view", user)
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
@@ -3155,6 +3275,7 @@ def card_detail_page(owner_key, item_id):
                            offer_ready=offer_ready, my_offer=my_offer,
                            card_offers=card_offers,
                            market=card_prices.for_card(card),
+                           wanted_here=wanted_here,
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
                            **paypal_fields)
 
@@ -4127,6 +4248,10 @@ def api_sell(item_id):
         # The seller's old saved search filters must not hide the new listing.
         search_prefs.reset_filters_for(user, session)
         card_prices.start_refresh_for(user["id"], cards, item_id)
+        try:
+            _push_wanted_listing(user, cards, item_id)
+        except Exception:
+            app.logger.warning("wanted card push failed", exc_info=True)
     seller = sellers.status(user)
     _count_event("card_listed" if want else "card_unlisted")
     return jsonify({
@@ -4155,6 +4280,14 @@ def api_card_sold(item_id):
         _close_card_offers(profiles.key(user["id"]), str(item_id or ""))
     except (OSError, ValueError) as exc:
         app.logger.warning("could not close the card offers: %s", exc)
+    try:
+        sold_card = next((row for row in cards
+                          if str(row.get("id") or "") == str(item_id or "")), None) or {}
+        push.send_owner_push("Card marked sold",
+                             _card_title(sold_card) + " (direct PayPal payment)",
+                             "/trade/card/%s/%s" % (profiles.key(user["id"]), item_id))
+    except Exception:
+        app.logger.warning("sale owner push failed", exc_info=True)
     return jsonify({"ok": True, "cards": accounts.merged_cards(cards)})
 
 
@@ -4916,6 +5049,10 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
         app.logger.warning("could not update the offers for sale %s: %s", order_id, exc)
     sellers.delete_order(order_id)
     _count_event("sale_paid")
+    try:
+        _push_sale_alerts(sale, card, str(order.get("seller_key") or ""), my_key)
+    except Exception:
+        app.logger.warning("sale push alerts failed", exc_info=True)
     return redirect("/trade/card/%s/%s?pay=success" % (order["seller_key"], card.get("id")))
 
 

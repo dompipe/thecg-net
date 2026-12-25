@@ -1,10 +1,11 @@
-"""Phone push alerts for the owner account (Web Push for the phone web app).
+"""Phone push alerts for the owner and signed-in members (Web Push).
 
-The owner opens /alerts on the phone and turns alerts on. The phone gives a
-push subscription and the site keeps it under ``data/alerts``. When something
-needs the owner, for example a new license check, the site sends a Web Push
-message. It arrives as a normal Android notification and a tap opens the page
-for that check.
+A signed-in member opens /alerts on the phone and turns alerts on. The phone
+gives a push subscription and the site keeps it under ``data/alerts`` with the
+account key. Each notification can carry a title, a body, a link and an image
+of the card. Owner alerts (license checks, card price mismatches, sales) go to
+the owner phones. Member alerts (sale of your card, a wanted card for sale) go
+to that member's phones.
 
 Settings in ``site.env``:
   CARDER_VAPID_PUBLIC_KEY   public key (base64url), also given to the phone
@@ -67,11 +68,14 @@ def _clean_row(item) -> dict | None:
     added = str(item.get("added") or "").strip()[:40]
     if added:
         row["added"] = added
+    key = str(item.get("key") or "").strip()[:64]
+    if key:
+        row["key"] = key
     return row
 
 
-def subscriptions() -> list:
-    """Every saved phone subscription."""
+def subscriptions(user_key=None) -> list:
+    """Saved phone subscriptions: every phone, or the phones of one account."""
     try:
         data = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -79,9 +83,29 @@ def subscriptions() -> list:
     rows = []
     for item in data if isinstance(data, list) else []:
         row = _clean_row(item)
-        if row:
-            rows.append(row)
+        if not row:
+            continue
+        if user_key is not None and str(row.get("key") or "") != str(user_key or ""):
+            continue
+        rows.append(row)
     return rows
+
+
+def owner_keys() -> set:
+    """Profile keys of the owner addresses."""
+    from . import notify, profiles
+    emails = {str(email).strip().lower() for email in notify.OWNER_EMAILS}
+    keys = set()
+    try:
+        for profile in profiles.list_profiles():
+            key = str(profile.get("key") or "")
+            if not key and profile.get("id"):
+                key = profiles.key(profile["id"])
+            if key and str(profile.get("email") or "").strip().lower() in emails:
+                keys.add(key)
+    except Exception:
+        pass
+    return keys
 
 
 def _save(rows) -> None:
@@ -97,12 +121,14 @@ def clean_subscription(data) -> dict | None:
     return _clean_row(data)
 
 
-def add_subscription(data) -> dict | None:
+def add_subscription(data, user_key: str = "") -> dict | None:
     """Save the push subscription of one phone. The same phone replaces its old row."""
     sub = clean_subscription(data)
     if not sub:
         return None
     sub["added"] = time.strftime(STAMP_FORMAT, time.gmtime())
+    if str(user_key or "").strip():
+        sub["key"] = str(user_key).strip()[:64]
     with accounts._user_lock(_LOCK_KEY):
         rows = [row for row in subscriptions() if row["endpoint"] != sub["endpoint"]]
         rows.append(sub)
@@ -112,15 +138,22 @@ def add_subscription(data) -> dict | None:
     return sub
 
 
-def remove_subscription(endpoint) -> bool:
-    """Forget the push subscription of one phone."""
+def remove_subscription(endpoint, user_key=None) -> bool:
+    """Forget the push subscription of one phone (only its own account when given)."""
     endpoint = str(endpoint or "").strip()[:MAX_ENDPOINT]
     if not endpoint:
         return False
     with accounts._user_lock(_LOCK_KEY):
         rows = subscriptions()
-        kept = [row for row in rows if row["endpoint"] != endpoint]
-        if len(kept) == len(rows):
+        kept = []
+        removed = False
+        for row in rows:
+            if row["endpoint"] == endpoint and (user_key is None
+                                               or str(row.get("key") or "") == str(user_key)):
+                removed = True
+                continue
+            kept.append(row)
+        if not removed:
             return False
         _save(kept)
     return True
@@ -142,19 +175,19 @@ def _gone(exc) -> bool:
     return status in (404, 410)
 
 
-def send_owner_push(title, body="", url="/id-checks", timeout=10) -> int:
-    """Send one notification to every saved phone. Returns how many phones took it."""
-    if not configured():
+def _send_rows(rows, title, body, url, image, tag, timeout=10) -> int:
+    """Send one notification to the given phones. Returns how many took it."""
+    if not configured() or not rows:
         return 0
-    rows = subscriptions()
-    if not rows:
-        return 0
-    payload = json.dumps({
+    data = {
         "title": " ".join(str(title or "").split())[:120],
         "body": " ".join(str(body or "").split())[:240],
-        "url": str(url or "/id-checks")[:300],
-        "tag": "cg-owner-alert",
-    })
+        "url": str(url or "/")[:300],
+        "tag": tag,
+    }
+    if image:
+        data["image"] = str(image)[:600]
+    payload = json.dumps(data)
     sent = 0
     gone = []
     for row in rows:
@@ -169,3 +202,25 @@ def send_owner_push(title, body="", url="/id-checks", timeout=10) -> int:
             kept = [row for row in subscriptions() if row["endpoint"] not in gone]
             _save(kept)
     return sent
+
+
+def send_owner_push(title, body="", url="/id-checks", timeout=10, image="") -> int:
+    """Send one notification to every owner phone. Returns how many phones took it."""
+    owners = owner_keys()
+    rows = [row for row in subscriptions()
+            if not row.get("key") or row["key"] in owners]
+    return _send_rows(rows, title, body, url, image, "cg-owner-alert", timeout=timeout)
+
+
+def send_user_push(user_key, title, body="", url="/", image="", tag="cg-alert",
+                   timeout=10) -> int:
+    """Send one notification to the phones of one account (owner phones include old rows)."""
+    user_key = str(user_key or "").strip()
+    if not user_key:
+        return 0
+    if user_key in owner_keys():
+        rows = [row for row in subscriptions()
+                if row.get("key") == user_key or not row.get("key")]
+    else:
+        rows = subscriptions(user_key)
+    return _send_rows(rows, title, body, url, image, tag, timeout=timeout)

@@ -24,7 +24,7 @@
           <div class="nav-menu-col">
             <span class="nav-menu-title">Your site</span>
             <a href="{{ nav_root }}/dashboard">Dashboard</a>
-            {% if site_owner %}<a href="{{ nav_root }}/alerts">Phone alerts</a>{% endif %}
+            {% if nav_user %}<a href="{{ nav_root }}/alerts">Phone alerts</a>{% endif %}
             <a href="{{ nav_root }}/verify">Verify ID</a>
             <a href="{{ nav_root }}/store">Store banner</a>
             <a href="{{ nav_root }}/analytics">Analytics</a>
