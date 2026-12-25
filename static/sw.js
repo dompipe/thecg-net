@@ -12,9 +12,9 @@ self.addEventListener("push", function (event) {
   try {
     data = event.data ? event.data.json() : {};
   } catch (err) {
-    data = { title: "CG Store", body: event.data ? event.data.text() : "" };
+    data = { title: "The Card Game", body: event.data ? event.data.text() : "" };
   }
-  var title = data.title || "CG Store";
+  var title = data.title || "The Card Game";
   var options = {
     body: data.body || "",
     icon: "/static/icons/icon-192.png",

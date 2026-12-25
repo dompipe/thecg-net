@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="The Card Game (CG) — grade cards from photos, search and trade cards, see deals, and find what buyers and sellers want.">
+<title>{% if user %}{{ user.name or user.email }} — {% endif %}The Card Game — Grade, buy and sell cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='landing.css') }}?v={{ build }}">
+</head>
+<body class="daily-page landing-page">
+{% include "_nav.html" %}
+
+<main class="daily-main landing-main">
+  <section class="landing-hero">
+    <div class="landing-hero-copy">
+      <span class="hero-eyebrow">The Card Game · CG</span>
+      <h1>Grade your cards. Find your next card.</h1>
+      <p>The Card Game is a home for card collectors. Check a card grade from a photo, search live cards for sale, trade with members, and see what other people are buying and selling.</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="/grader">Open the grader</a>
+        <a class="btn subtle" href="/trade">Browse cards for sale</a>
+        {% if not user %}<a class="btn subtle" href="/join">Join The Card Game</a>{% endif %}
+      </div>
+      <p class="landing-hero-note">The grader uses a Google account or a passkey. Card grades are photo estimates, not official grades.</p>
+    </div>
+    <div class="landing-hero-card" aria-hidden="true">
+      <div class="landing-mark-card">
+        <span class="landing-mark-cg">CG</span>
+        <b>THE CARD GAME</b>
+        <span>Grade · Search · Trade</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="landing-stats" aria-label="The Card Game now">
+    <div class="landing-stat"><b>{{ stats.cards_for_sale }}</b><span>Cards for sale</span></div>
+    <div class="landing-stat"><b>{{ stats.deals }}</b><span>Deals below market</span></div>
+    <div class="landing-stat"><b>{{ stats.wanted }}</b><span>Members want a card</span></div>
+    <div class="landing-stat"><b>{{ stats.buckets.searches }}</b><span>Searches counted</span></div>
+    <div class="landing-stat"><b>{{ stats.buckets.grades }}</b><span>Graded cards counted</span></div>
+  </section>
+
+  {% if featured %}
+  <section>
+    <div class="landing-section-head">
+      <h2>Featured listings</h2>
+      <a class="tiny" href="/search?sort=newest">See all cards for sale</a>
+    </div>
+    <div class="landing-grid">
+      {% for item in featured %}
+      <a class="landing-card" href="{{ item.detail_url }}">
+        <div class="landing-card-media">
+          {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
+          {% if item.featured_active %}<span class="pill featured">Featured</span>{% endif %}
+          {% if item.deal_percent %}<span class="pill deal">-{{ item.deal_percent }}%</span>{% endif %}
+        </div>
+        <div class="landing-card-body">
+          <b>{{ item.title }}</b>
+          <span class="landing-card-meta">{% if item.grade_text %}{{ item.grade_text }} · {% endif %}{{ item.seller_name }}</span>
+          <span class="landing-card-price">{{ item.price_text or 'See card' }}</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if deals %}
+  <section>
+    <div class="landing-section-head">
+      <h2>Deals below market</h2>
+      <a class="tiny" href="/search?sort=price_asc">Find more deals</a>
+    </div>
+    <div class="landing-grid">
+      {% for item in deals %}
+      <a class="landing-card" href="{{ item.detail_url }}">
+        <div class="landing-card-media">
+          {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
+          <span class="pill deal">-{{ item.deal_percent }}%</span>
+        </div>
+        <div class="landing-card-body">
+          <b>{{ item.title }}</b>
+          <span class="landing-card-meta">Market {{ item.market_text }}{% if item.grade_text %} · {{ item.grade_text }}{% endif %}</span>
+          <span class="landing-card-price">{{ item.price_text }}</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section>
+    <div class="landing-section-head">
+      <h2>Fresh cards for sale</h2>
+      <a class="tiny" href="/trade">Open Trade</a>
+    </div>
+    {% if new_cards %}
+    <div class="landing-grid">
+      {% for item in new_cards %}
+      <a class="landing-card" href="{{ item.detail_url }}">
+        <div class="landing-card-media">
+          {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
+          {% if item.deal_percent %}<span class="pill deal">-{{ item.deal_percent }}%</span>{% endif %}
+        </div>
+        <div class="landing-card-body">
+          <b>{{ item.title }}</b>
+          <span class="landing-card-meta">{% if item.grade_text %}{{ item.grade_text }} · {% endif %}{{ item.seller_name }}</span>
+          <span class="landing-card-price">{{ item.price_text or 'See card' }}</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="panel landing-empty">
+      <p>No cards are for sale right now. Join The Card Game and list your cards with photos.</p>
+      <p><a class="btn primary btn-sm" href="/list">Sell a card</a> <a class="btn subtle btn-sm" href="/wanted">See cards people want</a></p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="landing-two-col">
+    <div class="panel">
+      <h2>Recent sales</h2>
+      {% if recent_sales %}
+      <ul class="landing-sales">
+        {% for sale in recent_sales %}
+        <li>
+          <span class="landing-sale-title">{{ sale.title }}</span>
+          <span class="landing-sale-meta">{{ sale.date_text }}</span>
+          <b class="landing-sale-amount">{{ sale.amount_text }}</b>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="tiny">No sales are recorded yet. Be the first to buy or sell a card on The Card Game.</p>
+      {% endif %}
+      <p class="tiny"><a href="/trade">Go to Trade</a></p>
+    </div>
+    <div class="panel">
+      <h2>Cards people want</h2>
+      {% if wanted_rows %}
+      <ul class="landing-wanted">
+        {% for row in wanted_rows %}
+        <li>
+          {% if row.has_image %}<img src="/wanted/image/{{ row.id }}.jpg" alt="{{ row.name }}" loading="lazy" width="44" height="60">{% endif %}
+          <span class="landing-sale-title">{{ row.label or (row.year ~ ' ' ~ row.set ~ ' ' ~ row.name) }}</span>
+          <span class="landing-sale-meta">{{ row.count }} member{{ '' if row.count == 1 else 's' }}</span>
+          <span class="tag">{% if row.min_grade_text %}Grade {{ row.min_grade_text }}+{% else %}Any grade{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="tiny">No wanted cards yet. Open any card page and press <b>I want this card</b>.</p>
+      {% endif %}
+      <p class="tiny"><a href="/wanted">See all wanted cards</a></p>
+    </div>
+  </section>
+
+  {% if buy_requests %}
+  <section>
+    <div class="landing-section-head">
+      <h2>Buy requests from search and grade data</h2>
+      <a class="tiny" href="/requests">See your buy and sell requests</a>
+    </div>
+    <div class="requests-list">
+      {% for req in buy_requests %}
+      <div class="request-row">
+        <div>
+          <b>{{ req.title }}</b>
+          <span class="tiny">{{ req.reason }}</span>
+        </div>
+        <a class="btn primary btn-sm" href="{{ req.url }}">Open page</a>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section>
+    <div class="landing-section-head">
+      <h2>What you can do here</h2>
+    </div>
+    <div class="landing-features">
+      <a class="landing-feature" href="/grader">
+        <b>Grade a card</b>
+        <span>Sign in, load the front and back photos, and get centering, corners, edges, surface and flaw marks.</span>
+      </a>
+      <a class="landing-feature" href="/search">
+        <b>Search cards</b>
+        <span>Filter cards for sale by name, grade, game, price and seller.</span>
+      </a>
+      <a class="landing-feature" href="/trade">
+        <b>Trade and sell</b>
+        <span>Show cards with whole photos, set a price, and sell with buyer protection.</span>
+      </a>
+      <a class="landing-feature" href="/wanted">
+        <b>Cards people want</b>
+        <span>See what members are looking for, with the grade range they want.</span>
+      </a>
+      <a class="landing-feature" href="/requests">
+        <b>Buy and sell requests</b>
+        <span>Search buckets and grade buckets turn into pages for you to buy or list cards.</span>
+      </a>
+      <a class="landing-feature" href="/slab-lookup">
+        <b>Slab lookup</b>
+        <span>Check a PSA slab certificate number.</span>
+      </a>
+      <a class="landing-feature" href="/cgstore">
+        <b>CG Store</b>
+        <span>Shop card supplies and grading tools in the Card Game store.</span>
+      </a>
+      <a class="landing-feature" href="/alerts">
+        <b>Reminders and alerts</b>
+        <span>Ask for a card grading reminder every 3 days, and hear about new cards and deals.</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="landing-cta">
+    <div>
+      <h2>Have cards to sell?</h2>
+      <p>Grade them with photos, set your price, and put them in front of buyers on The Card Game.</p>
+    </div>
+    <div class="hero-actions">
+      <a class="btn primary" href="/list">Go to My list</a>
+      <a class="btn subtle" href="/guide">How to use</a>
+    </div>
+  </section>
+</main>
+
+{% include "_footer.html" %}
+</body>
+</html>

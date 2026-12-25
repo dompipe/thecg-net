@@ -70,6 +70,7 @@ REQUIRED_MODULES = (
     "idcheck",
     "imaging",
     "linking",
+    "market_buckets",
     "member_notify",
     "moderation",
     "namecheck",
@@ -114,7 +115,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, feedback, games, googleauth,
-                    idcheck, imaging, linking, member_notify, moderation, namecheck, notify, passkeys, paypal,
+                    idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
                     sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors, wanted,
@@ -209,7 +210,7 @@ def _api_sign_in_required():
     return jsonify({
         "error": "Sign in with Google or a passkey to use the grader.",
         "signed_in": False, "guest": False, "sign_in_required": True,
-        "login": "/login?next=/",
+        "login": "/login?next=/grader",
     }), 401
 
 
@@ -605,11 +606,125 @@ def _headers(resp):
     return resp
 
 
+def _landing_price(value):
+    try:
+        return "$%s" % "{:,.2f}".format(float(value))
+    except (TypeError, ValueError):
+        return ""
+
+
+def _landing_grade(card: dict) -> str:
+    bits = []
+    scale = str(card.get("scale") or "").strip().upper()
+    if scale:
+        bits.append(scale)
+    grade = card.get("grade")
+    if grade is not None and str(grade).strip() != "":
+        try:
+            bits.append("{:g}".format(float(grade)))
+        except (TypeError, ValueError):
+            bits.append(str(grade))
+    return " ".join(bits)
+
+
+def _landing_card(row: dict, percent=None) -> dict:
+    card = row.get("card") or {}
+    title = str(card.get("title") or _card_title(card) or "Card")[:140]
+    return {
+        "title": title,
+        "detail_url": row.get("detail_url") or card.get("detail_url") or "/trade",
+        "image": str(card.get("photo_url") or ""),
+        "seller_name": str(row.get("name") or ""),
+        "price_text": _landing_price(card.get("price")),
+        "grade_text": _landing_grade(card),
+        "featured_active": bool(card.get("featured_active")),
+        "deal_percent": percent,
+    }
+
+
 @app.get("/")
-def index():
+def landing_page():
+    """Public front page: live sales, deals, wanted cards and buy requests."""
+    user = _page_user()
+    if user:
+        _remember_user(user)
+    rows = browse.listings()
+    cards_by_url = {}
+    deals = []
+    for row in rows:
+        card = row.get("card") or {}
+        percent = None
+        if card.get("price") is not None:
+            market = card_prices.for_card(card)
+            if market and member_notify.is_deal(card, market):
+                try:
+                    listed = float(card.get("price"))
+                    market_price = float(market.get("price"))
+                    if market_price > 0:
+                        percent = int(round((1 - listed / market_price) * 100))
+                except (TypeError, ValueError):
+                    percent = None
+            if percent is not None:
+                deal = _landing_card(row, percent=percent)
+                deal["market_text"] = (market.get("price_text")
+                                       or _landing_price(market.get("price")))
+                deals.append(deal)
+        card_item = _landing_card(row, percent=percent)
+        cards_by_url[card_item["detail_url"]] = card_item
+    deals.sort(key=lambda item: -(item.get("deal_percent") or 0))
+    deals = deals[:4]
+    featured = [item for item in cards_by_url.values() if item["featured_active"]][:4]
+    newest = sorted(rows, key=lambda row: str((row.get("card") or {}).get("added") or ""),
+                    reverse=True)
+    new_cards = [cards_by_url.get(row.get("detail_url") or "") or _landing_card(row)
+                 for row in newest[:6]]
+    recent_sales = []
+    for sale in sellers.list_sales(limit=6):
+        try:
+            amount_text = "$%s" % "{:,.2f}".format(float(sale.get("amount") or 0))
+        except (TypeError, ValueError):
+            amount_text = "$%s" % str(sale.get("amount") or "0.00")
+        recent_sales.append({
+            "title": str(sale.get("title") or "Card")[:110],
+            "amount_text": amount_text,
+            "date_text": str(sale.get("paid_at") or "")[:10],
+        })
+    wanted_all = wanted.summary("")
+    try:
+        buy_requests = [req for req in market_buckets.build_requests(None, limit=8)["buy"]
+                        if req.get("tag") != "deal"][:3]
+    except Exception:
+        app.logger.warning("landing buy requests failed", exc_info=True)
+        buy_requests = []
+    bucket_stats = market_buckets.stats()
+    stats = {
+        "cards_for_sale": len(rows),
+        "deals": len(deals),
+        "wanted": sum(int(row.get("count") or 0) for row in wanted_all),
+        "buckets": bucket_stats,
+    }
+    return render_template("landing.html", user=user, build=BUILD,
+                           featured=featured, deals=deals, new_cards=new_cards,
+                           recent_sales=recent_sales, wanted_rows=wanted_all[:6],
+                           buy_requests=buy_requests, stats=stats)
+
+
+@app.get("/requests")
+def requests_page():
+    """Signed-in buy and sell page requests from search and grade buckets."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=/requests")
+    _remember_user(user)
+    result = market_buckets.build_requests(user)
+    return render_template("requests.html", user=user, build=BUILD, result=result)
+
+
+@app.get("/grader")
+def grader_page():
     user = _signed_in()
     if not user:
-        return redirect("/login?next=/")
+        return redirect("/login?next=/grader")
     _remember_user(user)
     notice = {
         "owner": "Your owner account has unlimited grading and selling. You do not need a month pass.",
@@ -677,8 +792,8 @@ def _signin_page(error: str = "", ready: bool | None = None, status: int = 200):
 
 # The pages that may be opened again after sign-in: the payment flow, the store
 # page and a store banner invite link.
-LOGIN_NEXT_PATHS = ("/", "/paypal/pass", "/paypal/trial", "/paypal/seller", "/store",
-                    "/cgstore", "/shopify", "/forms")
+LOGIN_NEXT_PATHS = ("/", "/grader", "/requests", "/paypal/pass", "/paypal/trial",
+                    "/paypal/seller", "/store", "/cgstore", "/shopify", "/forms")
 
 
 def _login_next(value) -> str:
@@ -1430,6 +1545,10 @@ def api_list_add():
                 pictures.delete(user["id"], old_photo)
         view_cards = _own_cards(user, cards)
     _count_event("card_saved", user)
+    try:
+        market_buckets.record_grade(saved or card)
+    except Exception:
+        app.logger.warning("grade bucket failed", exc_info=True)
     if not guest:
         card_prices.start_refresh_for(user["id"], cards, saved.get("id") or "")
     return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
@@ -3256,6 +3375,14 @@ def search_page():
         prefs = search_prefs.save_for(user, session, filters)
     else:
         prefs = search_prefs.load_for(user, session)
+    if "q" in request.args and not request.args.get("page"):
+        query_text = str(prefs.get("q") or "").strip()
+        if query_text:
+            try:
+                market_buckets.record_search(query_text, prefs.get("min_grade"),
+                                             prefs.get("max_grade"))
+            except Exception:
+                app.logger.warning("search bucket failed", exc_info=True)
     rows = browse.listings()
     trust_by_key = {}
     matched = browse.filter_sort(rows, prefs)
@@ -4530,6 +4657,10 @@ def api_sell(item_id):
                            or any(str(side.get("id") or "") == str(item_id or "")
                                   for side in (row.get("sides") or {}).values())), None)
             if listed:
+                try:
+                    market_buckets.record_grade(listed)
+                except Exception:
+                    app.logger.warning("grade bucket failed", exc_info=True)
                 my_key = profiles.key(user["id"])
                 photo_name = str(listed.get("photo") or "")
                 image = ""
@@ -4763,7 +4894,7 @@ def paypal_pass():
     if not user:
         return redirect("/login?next=/paypal/pass")
     if usage.is_unlimited(user):
-        return redirect("/?pay=owner")
+        return redirect("/grader?pay=owner")
     store, seat = stores.find_for_key(profiles.key(user["id"]))
     if store and seat and seat.get("status") == "active":
         return redirect("/paypal/seat/" + seat["key"])
@@ -4774,7 +4905,7 @@ def paypal_pass():
         order = _start_plan_order(user, back)
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the month pass payment: %s", exc)
-        return redirect("/cgstore?pay=error" if back == "cgstore" else "/?pay=error")
+        return redirect("/cgstore?pay=error" if back == "cgstore" else "/grader?pay=error")
     return redirect(order["approve_url"])
 
 
@@ -5170,7 +5301,7 @@ def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
         return "/cgstore?pay=error"
     if purpose == "trial":
         return "/pay?trial=error"
-    return "/?pay=error"
+    return "/grader?pay=error"
 
 
 def _return_store_usages(order: dict) -> list:
@@ -5314,7 +5445,7 @@ def _finish_trial_return(user, order: dict, order_id: str):
     sellers.delete_order(order_id)
     _count_event("trial_paid")
     _notify_new_membership(user, order_id, trial=True)
-    return redirect("/?pay=trial")
+    return redirect("/grader?pay=trial")
 
 
 def _finish_pass_return(user, order: dict, order_id: str):
@@ -5330,7 +5461,7 @@ def _finish_pass_return(user, order: dict, order_id: str):
         return redirect("/cgstore?pay=pass")
     if not str(user.get("email") or "").strip():
         return redirect("/dashboard?pay=pass#account")
-    return redirect("/?pay=pass")
+    return redirect("/grader?pay=pass")
 
 
 def _finish_minutes_return(user, order_id: str):
@@ -5339,7 +5470,7 @@ def _finish_minutes_return(user, order_id: str):
     _claim_archive(user)
     sellers.delete_order(order_id)
     _count_event("minutes_paid")
-    return redirect("/?pay=minutes")
+    return redirect("/grader?pay=minutes")
 
 
 def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dict, captured: dict):
@@ -5581,7 +5712,7 @@ def paypal_cancel():
         return redirect("/cgstore?pay=cancel")
     if purpose == "trial":
         return redirect("/pay?trial=cancel")
-    return redirect("/?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
+    return redirect("/grader?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
 
 
 def _trade_with(my_key: str, other_key: str) -> bool:

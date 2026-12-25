@@ -189,7 +189,7 @@ class TradeTest(unittest.TestCase):
         html = res.get_data(as_text=True)
         for text in ("Show More", "Show graded version", "Sign in to chat", "Michael Jordan",
                      "1986-87 Fleer", "card for sale", "Put in grader",
-                     "/?card=%s&amp;owner=%s" % (card["id"], self.alice_key)):
+                     "/grader?card=%s&amp;owner=%s" % (card["id"], self.alice_key)):
             self.assertIn(text, html)
         self.assertNotIn("alice@example.com", html)
         self.assertNotIn("Remove from sale", html)
@@ -250,7 +250,7 @@ class TradeTest(unittest.TestCase):
         card = next(row for row in accounts.read(self.alice["id"]) if row["side"] == "front")
         back_card = next(row for row in accounts.read(self.alice["id"]) if row["side"] == "back")
         accounts.set_for_sale(self.alice["id"], card["id"], True)
-        link = "/?card=%s&amp;owner=%s" % (card["id"], self.alice_key)
+        link = "/grader?card=%s&amp;owner=%s" % (card["id"], self.alice_key)
         anon = self.client_for()
         bob = self.client_for(self.bob)
         for client, path in ((anon, "/trade"), (anon, "/search"), (bob, "/trade"),
@@ -260,8 +260,8 @@ class TradeTest(unittest.TestCase):
             self.assertIn("Put in grader", html, path)
 
         # The grader (after sign-in) shows the front and back thumbnail carousel.
-        self.assertEqual(anon.get("/").status_code, 302)
-        grader_html = bob.get("/").get_data(as_text=True)
+        self.assertEqual(anon.get("/grader").status_code, 302)
+        grader_html = bob.get("/grader").get_data(as_text=True)
         self.assertIn("side-carousel", grader_html)
         self.assertIn("side-prev", grader_html)
         self.assertIn("side-next", grader_html)
@@ -331,8 +331,8 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(own_sides["back"]["reuse_photo"], back_saved.name)
         self.assertEqual(own_sides["back"]["photo_url"], "/my-photo/" + back_saved.name)
         list_html = alice.get("/list").get_data(as_text=True)
-        self.assertIn("/?card=%s" % card["id"], list_html)
-        self.assertNotIn("/?card=%s&amp;owner=" % card["id"], list_html)
+        self.assertIn("/grader?card=%s" % card["id"], list_html)
+        self.assertNotIn("/grader?card=%s&amp;owner=" % card["id"], list_html)
 
     def test_contact_info_shows_to_signed_in_members_only(self):
         bob = self.client_for(self.bob)
@@ -420,7 +420,7 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         for text in ("Show More", "Show graded version", "Put in grader", "Sell this card",
-                     "id=\"fee-modal\"", "/?card=%s" % card["id"], "Michael Jordan",
+                     "id=\"fee-modal\"", "/grader?card=%s" % card["id"], "Michael Jordan",
                      "48.0% / 52.0%"):
             self.assertIn(text, html)
         res = alice.get("/my-photo/%s" % saved.name)
@@ -716,7 +716,7 @@ class TradeTest(unittest.TestCase):
             self.assertEqual(order["amount"], "1.00")
             res = bob.get("/paypal/return?token=ORDERTRIAL1")
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/?pay=trial")
+            self.assertEqual(res.headers["Location"], "/grader?pay=trial")
             self.assertIsNone(sellers.read_order("ORDERTRIAL1"))
         status = usage.status(self.bob)
         self.assertTrue(status["pass_active"])
@@ -735,7 +735,7 @@ class TradeTest(unittest.TestCase):
             res = bob.get("/paypal/trial")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/pay?trial=used")
-        html = bob.get("/?pay=trial").get_data(as_text=True)
+        html = bob.get("/grader?pay=trial").get_data(as_text=True)
         self.assertIn("$1 7-day trial", html)
         html = bob.get("/pay?trial=used").get_data(as_text=True)
         self.assertIn("trial is not open", html)
@@ -1074,9 +1074,9 @@ class TradeTest(unittest.TestCase):
             self.assertIn("/trade?pay=already", res.headers["Location"])
             res = client.get("/paypal/pass")
             self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/?pay=owner")
+            self.assertEqual(res.headers["Location"], "/grader?pay=owner")
             create.assert_not_called()
-        html = client.get("/?pay=owner").get_data(as_text=True)
+        html = client.get("/grader?pay=owner").get_data(as_text=True)
         self.assertIn("Your owner account has unlimited grading and selling", html)
 
     def test_month_pass_includes_selling(self):

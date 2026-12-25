@@ -12,7 +12,7 @@
   {% set detail_frame = {'left': cent.get('left_px'), 'right': 1080 - cent.get('right_px'), 'top': cent.get('top_px'), 'bottom': 1512 - cent.get('bottom_px')} %}
 {% endif %}
 {% set title = [card.year, card.set, card.name]|select|list %}
-<title>{{ title|join(' ') or 'Card' }}{% if card.number %} #{{ card.number }}{% endif %} — TCG Card Grader</title>
+<title>{{ title|join(' ') or 'Card' }}{% if card.number %} #{{ card.number }}{% endif %} — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -24,7 +24,7 @@
 
 <main class="daily-main trade-main card-detail-main">
   <p class="tiny detail-back"><a href="/search">← Back to card search</a>
-    <a class="btn subtle btn-sm" href="/?card={{ card.id }}{% if not is_self %}&amp;owner={{ owner_key }}{% endif %}">Put in grader</a></p>
+    <a class="btn subtle btn-sm" href="/grader?card={{ card.id }}{% if not is_self %}&amp;owner={{ owner_key }}{% endif %}">Put in grader</a></p>
   {% if notice %}<p class="alert-box warn trade-notice">{{ notice }}</p>{% endif %}
 
   <div class="detail-head">
@@ -103,7 +103,7 @@
         <p class="tiny">Outlines mark flaws found on the photo. They are guides, not exact measurements.</p>
       </div>
       {% elif photo_url %}
-      <p class="detail-note">No flaw outlines were saved with this card. Grade the card again on the <a href="/">grader page</a> to get fresh flaw outlines.</p>
+      <p class="detail-note">No flaw outlines were saved with this card. Grade the card again on the <a href="/grader">grader page</a> to get fresh flaw outlines.</p>
       {% endif %}
     </section>
 

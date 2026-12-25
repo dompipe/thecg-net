@@ -258,7 +258,7 @@ def build(record: dict, sample: bool = False) -> bytes:
 
     # ---- header ----
     eyebrow = ("SAMPLE - EXAMPLE DATA ONLY" if sample else
-               "TCG CARD GRADER  /  SUBMISSION WORKSHEET")
+               "THE CARD GAME  /  SUBMISSION WORKSHEET")
     pdf.text(MARGIN, 36.0, eyebrow, size=7.4, bold=True,
              color=RED if sample else MUTED)
     title = "%s SUBMISSION WORKSHEET" % grader

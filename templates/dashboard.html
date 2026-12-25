@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Dashboard — TCG Card Grader</title>
+<title>Dashboard — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -22,7 +22,7 @@
     <p>This is your home on the site: your grading time, seller account, saved
        cards, recent sales and the tools you use most.</p>
     <div class="hero-actions">
-      <a class="btn primary btn-sm" href="/">Grade a card</a>
+      <a class="btn primary btn-sm" href="/grader">Grade a card</a>
       <a class="btn btn-sm" href="/list">My list</a>
       <a class="btn btn-sm" href="/trade">Trade and sell</a>
       <a class="btn subtle btn-sm" href="/guide">How to use the site</a>
@@ -288,7 +288,7 @@
 
   <h2 style="margin-top:24px;font-size:11.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);">Useful tools</h2>
   <div class="quick-grid">
-    <a class="quick-card" href="/"><span class="quick-icon">Grade</span><b>Grade a card</b><span>Centering, corners, edges, surface and flaws from a photo.</span></a>
+    <a class="quick-card" href="/grader"><span class="quick-icon">Grade</span><b>Grade a card</b><span>Centering, corners, edges, surface and flaws from a photo.</span></a>
     <a class="quick-card" href="/search"><span class="quick-icon">Search</span><b>Search cards</b><span>Filters, sort orders and full details views. Your settings are saved.</span></a>
     <a class="quick-card" href="/list"><span class="quick-icon">List</span><b>My list</b><span>Set prices and slab details, or put cards up for sale.</span></a>
     <a class="quick-card" href="/slab-lookup"><span class="quick-icon">Slab</span><b>Slab lookup</b><span>Look up a PSA slab cert number.</span></a>
@@ -331,7 +331,7 @@
         </table>
       </div>
       {% else %}
-      <div class="empty-state">No cards yet. <a href="/">Grade your first card</a> and press <b>Save to my list</b>.</div>
+      <div class="empty-state">No cards yet. <a href="/grader">Grade your first card</a> and press <b>Save to my list</b>.</div>
       {% endif %}
     </section>
 

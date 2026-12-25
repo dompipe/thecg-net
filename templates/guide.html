@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>How to use the site — TCG Card Grader</title>
+<title>How to use the site — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -15,12 +15,12 @@
 <main class="daily-main page-shell">
   <div class="page-hero">
     <span class="hero-eyebrow">Site guide</span>
-    <h1>How to use TCG Card Grader</h1>
+    <h1>How to use The Card Game</h1>
     <p>From your first photo to a safe card sale. Every grade is an estimate from
        photos, not an official grading company's grade. Use the site as a measuring
        aid and a place to meet other collectors.</p>
     <div class="hero-actions">
-      <a class="btn primary btn-sm" href="/">Start grading</a>
+      <a class="btn primary btn-sm" href="/grader">Start grading</a>
       <a class="btn btn-sm" href="/search">Search cards</a>
       <a class="btn btn-sm" href="/dashboard">Open dashboard</a>
       <a class="btn subtle btn-sm" href="/buyer-protection">Buyer protection</a>
@@ -41,7 +41,7 @@
     <article class="step-card">
       <span class="step-num">2</span>
       <h3>Photograph and grade a card</h3>
-      <p>On <a href="/">Grader</a>, lay the card flat on a plain surface. Use <b>Use
+      <p>On <a href="/grader">Grader</a>, lay the card flat on a plain surface. Use <b>Use
          camera</b>, <b>Choose file</b>, paste or drag and drop. Check the corner
          outline; the report then grades the card. Add the front and the back for a
          complete report. Good light and a sharp photo give the best estimate.</p>

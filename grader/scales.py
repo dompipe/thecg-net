@@ -446,7 +446,7 @@ def _summary_combined(combined: dict, game_label: str | None) -> list[str]:
 def build_summary(result: dict, combined: dict | None, scale: str, game_label: str | None = None) -> list[str]:
     """Human-readable report lines for one side and the combined grade."""
     label = SCALE_LABELS.get(scale, scale)
-    prefix = "%s TCG Card Grader" % game_label if game_label else "Card grader"
+    prefix = "%s The Card Game" % game_label if game_label else "The Card Game"
     lines = ["%s report (%s scale)" % (prefix, label), "=" * 42]
     for side in ("front", "back"):
         data = result.get("sides", {}).get(side)

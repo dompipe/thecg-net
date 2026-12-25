@@ -72,8 +72,13 @@ class MemberNotifyTest(unittest.TestCase):
     def test_grader_needs_a_google_or_passkey_login(self):
         anon = self.client_for()
         res = anon.get("/")
+        self.assertEqual(res.status_code, 200)
+        landing = res.get_data(as_text=True)
+        self.assertIn("The Card Game", landing)
+        self.assertIn('href="/grader"', landing)
+        res = anon.get("/grader")
         self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/login?next=/")
+        self.assertEqual(res.headers["Location"], "/login?next=/grader")
         for path, method in (("/api/analyze", "post"), ("/api/grade", "post"),
                              ("/api/list", "post"), ("/api/list", "get"),
                              ("/api/list/card1", "delete"), ("/api/photos", "get"),
@@ -82,7 +87,7 @@ class MemberNotifyTest(unittest.TestCase):
             self.assertEqual(res.status_code, 401, path)
             body = res.get_json()
             self.assertTrue(body.get("sign_in_required"), path)
-            self.assertEqual(body.get("login"), "/login?next=/", path)
+            self.assertEqual(body.get("login"), "/login?next=/grader", path)
         res = anon.get("/my-photo/nope.png")
         self.assertEqual(res.status_code, 401)
         res = anon.get("/my-photo/crop/card1/plain")
@@ -93,6 +98,9 @@ class MemberNotifyTest(unittest.TestCase):
 
         alice = self.client_for(ALICE)
         self.assertEqual(alice.get("/").status_code, 200)
+        grader_page = alice.get("/grader")
+        self.assertEqual(grader_page.status_code, 200)
+        self.assertIn("The Card Game", grader_page.get_data(as_text=True))
         res = alice.get("/api/list")
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.get_json()["signed_in"])

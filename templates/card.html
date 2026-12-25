@@ -6,7 +6,7 @@
   {% set shown_name = card.name or "Card" %}
   {% set shown_number = card.number %}
   {% set shown_line = [card.year, card.release, card.set]|select|list %}
-  <title>{{ shown_name }}{% if shown_number %} #{{ shown_number }}{% endif %} · TCG Card Grader</title>
+  <title>{{ shown_name }}{% if shown_number %} #{{ shown_number }}{% endif %} · The Card Game</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='card-page.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -16,7 +16,7 @@
 
   <main class="cp-main">
   {% if not card.number and not card.name %}
-    <p class="cp-empty">No card yet. Grade a card on the <a href="/">grader page</a>, then open its card page from My list.</p>
+    <p class="cp-empty">No card yet. Grade a card on the <a href="/grader">grader page</a>, then open its card page from My list.</p>
   {% else %}
     <div class="cp-grid">
       <section class="cp-info">

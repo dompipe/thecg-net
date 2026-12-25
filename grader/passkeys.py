@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import accounts
 
-RP_NAME = "TCG Card Grader"
+RP_NAME = "The Card Game"
 HEX_KEY_CHARS = 32       # characters in a passkey file hash
 PASSKEY_ID_PREFIX = "pk-"
 TRANSPORT_CAP = 8        # transports stored per passkey

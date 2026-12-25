@@ -23,8 +23,8 @@ from email.message import EmailMessage
 
 OWNER_EMAILS = ("baboonxiv@gmail.com", "inland14@live.com")
 RESEND_URL = "https://api.resend.com/emails"
-DEFAULT_FROM = "CG Store <onboarding@resend.dev>"
-SMTP_FROM = "CG Store <verify@thecg.net>"
+DEFAULT_FROM = "The Card Game <onboarding@resend.dev>"
+SMTP_FROM = "The Card Game <verify@thecg.net>"
 SENDER_DOMAIN = "thecg.net"
 NOTE_MAX = 400
 BURST_WINDOW = 600       # 10 minutes, in seconds

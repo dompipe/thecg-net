@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Review the site — TCG Card Grader</title>
+<title>Review the site — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -32,7 +32,7 @@
     </div>
     <div id="review-thanks" hidden>
       <p><b>Thank you.</b> Your review was counted.</p>
-      <p><a class="btn btn-sm" href="/">Back to the grader</a></p>
+      <p><a class="btn btn-sm" href="/grader">Back to the grader</a></p>
     </div>
     {% if stats.rated or stats.skipped %}
     <p class="tiny">Anonymous totals: {{ stats.rated }} star review{{ '' if stats.rated == 1 else 's' }},

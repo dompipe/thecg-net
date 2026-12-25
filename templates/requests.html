@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Buy and sell requests — The Card Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='landing.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main landing-main">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Search and grade buckets</span>
+    <h1>Buy and sell requests</h1>
+    <p>The site counts card searches by card and grade band. It also counts saved and listed graded cards by card and grade band. It compares those buckets with live cards for sale and cards people want. Then it makes page links for you to buy or sell cards.</p>
+    <div class="hero-actions">
+      <a class="btn subtle btn-sm" href="/requests">Refresh requests</a>
+      <a class="btn subtle btn-sm" href="/grader">Open grader</a>
+      <a class="btn subtle btn-sm" href="/list">My list</a>
+    </div>
+  </div>
+
+  <section class="landing-stats" aria-label="Bucket counts">
+    <div class="landing-stat"><b>{{ result.stats.search_buckets }}</b><span>Search buckets</span></div>
+    <div class="landing-stat"><b>{{ result.stats.grade_buckets }}</b><span>Grade buckets</span></div>
+    <div class="landing-stat"><b>{{ result.stats.searches }}</b><span>Searches counted</span></div>
+    <div class="landing-stat"><b>{{ result.stats.listings }}</b><span>Cards for sale</span></div>
+    <div class="landing-stat"><b>{{ result.stats.wanted }}</b><span>Wanted cards</span></div>
+  </section>
+
+  <section>
+    <div class="landing-section-head">
+      <h2>Buy requests</h2>
+      <span class="tiny">Pages to open for cards in demand</span>
+    </div>
+    {% if result.buy %}
+    <div class="requests-list">
+      {% for req in result.buy %}
+      <div class="request-row">
+        <div>
+          <b>{{ req.title }}</b>
+          <span class="tiny">{{ req.reason }}</span>
+        </div>
+        <a class="btn primary btn-sm" href="{{ req.url }}">Open buy page</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="panel landing-empty">
+      <p>No buy requests yet. Searches and wanted cards feed these requests. Search for cards on <a href="/search">Search</a> or add a card on <a href="/wanted">Wanted cards</a>.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section>
+    <div class="landing-section-head">
+      <h2>Sell requests</h2>
+      <span class="tiny">Cards that match your list or the grade buckets</span>
+    </div>
+    {% if result.sell %}
+    <div class="requests-list">
+      {% for req in result.sell %}
+      <div class="request-row">
+        <div>
+          <b>{{ req.title }}</b>
+          <span class="tiny">{{ req.reason }}</span>
+        </div>
+        <a class="btn primary btn-sm" href="{{ req.url }}">Open sell page</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="panel landing-empty">
+      <p>No sell requests yet. Save graded cards on <a href="/grader">Grader</a>, or add wanted cards on <a href="/wanted">Wanted cards</a>, to start the grade buckets.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <p class="tiny">Every request is a page link. Open the page to see the cards or to list your card. Grades are photo estimates, not official grades.</p>
+</main>
+
+{% include "_footer.html" %}
+</body>
+</html>

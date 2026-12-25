@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Join — TCG Card Grader</title>
+<title>Join — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -13,7 +13,7 @@
 {% include "_nav.html" %}
 
 <main class="daily-main legal">
-  <h1>Join TCG Card Grader</h1>
+  <h1>Join The Card Game</h1>
   {% if error %}
     <p class="alert-box error">{{ error }}</p>
   {% endif %}
@@ -76,7 +76,7 @@
   {% else %}
     <p class="daily-sub">Joining is not open yet. Neither Google sign-in nor passkeys are switched on
        at the moment, so a new account cannot be made.</p>
-    <p><a class="btn subtle" href="/">Back to the grader</a></p>
+    <p><a class="btn subtle" href="/grader">Back to the grader</a></p>
   {% endif %}
 </main>
 {% include "_footer.html" %}

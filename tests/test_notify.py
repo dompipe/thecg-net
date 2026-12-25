@@ -86,7 +86,7 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual(request.get_header("Content-type"), "application/json")
         body = json.loads(request.data.decode("utf-8"))
         self.assertEqual(body["to"], ["baboonxiv@gmail.com", "inland14@live.com"])
-        self.assertEqual(body["from"], "CG Store <onboarding@resend.dev>")
+        self.assertEqual(body["from"], "The Card Game <onboarding@resend.dev>")
         self.assertIn("Alice Smith", body["subject"])
         self.assertIn("Alice Smith", body["text"])
         self.assertIn("My last name changed", body["text"])
@@ -139,7 +139,7 @@ class NotifyTest(unittest.TestCase):
         msg, from_addr, to_addrs = client.sent
         self.assertEqual(from_addr, "verify@thecg.net")
         self.assertEqual(to_addrs, ["baboonxiv@gmail.com", "inland14@live.com"])
-        self.assertEqual(msg["From"], "CG Store <verify@thecg.net>")
+        self.assertEqual(msg["From"], "The Card Game <verify@thecg.net>")
         self.assertIn("baboonxiv@gmail.com", msg["To"])
         self.assertIn("inland14@live.com", msg["To"])
         self.assertIn("Alice Smith", msg["Subject"])
@@ -164,7 +164,7 @@ class NotifyTest(unittest.TestCase):
                 self.assertTrue(notify.send_change_request("Bob", "New address"))
         msg, from_addr, _ = made[0].sent
         self.assertEqual(from_addr, "verify@thecg.net")
-        self.assertEqual(msg["From"], "CG Store <verify@thecg.net>")
+        self.assertEqual(msg["From"], "The Card Game <verify@thecg.net>")
 
     def test_smtp_errors_never_raise(self):
         env = clean_env(CARDER_SMTP_USER="verify", CARDER_SMTP_PASSWORD="pw_test")

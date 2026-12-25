@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>{% if store %}{{ store.name }} — Store banner{% else %}Store banner{% endif %} — TCG Card Grader</title>
+<title>{% if store %}{{ store.name }} — Store banner{% else %}Store banner{% endif %} — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -19,7 +19,7 @@
     <h1>This invite link is not valid</h1>
     <p>Check the link with the head of the store. A store banner opens only with its own invite link.</p>
   </div>
-  <p><a class="btn subtle" href="/">Back to the grader</a></p>
+  <p><a class="btn subtle" href="/grader">Back to the grader</a></p>
 {% else %}
   <div class="page-hero">
     <span class="hero-eyebrow">Store banner</span>
@@ -171,7 +171,7 @@
     <p>The head of {{ store.name }}, <b>{{ store.head_name }}</b>, has your request to join.
        When the head approves the seat, this banner shows your seat and your grading under
        {{ store.name }}.</p>
-    <p><a class="btn subtle btn-sm" href="/">Go to the grader</a></p>
+    <p><a class="btn subtle btn-sm" href="/grader">Go to the grader</a></p>
     <form method="post" action="/banner/{{ token }}/leave" style="margin-top:10px;">
       <button class="btn subtle btn-sm" type="submit">Withdraw my request</button>
     </form>

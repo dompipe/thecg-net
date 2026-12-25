@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "name": "TCG Card Grader site guide",
+  "name": "The Card Game site guide",
   "version": "2026-12-25",
   "purpose": "The step map for the public pages, member pages, links and main actions on thecg.net. The tiny assistant uses this file to answer user questions with nested steps, the link to open, and what to do there.",
-  "brand_note": "The grader is branded TCG Card Grader in the top bar. The card shop is branded CG Store (address /cgstore). The site address is https://thecg.net.",
+  "brand_note": "The grader is branded The Card Game in the top bar. The card shop is branded CG Store (address /cgstore). The site address is https://thecg.net.",
   "how_to_answer": [
     "Find the page whose keywords, aliases, questions or route fit the prompt.",
     "Expand the prompt with the thesaurus first (the Lichtenstein pass).",

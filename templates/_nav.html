@@ -3,17 +3,17 @@
 {% set nav_root = request.script_root or '' %}
 <header class="site-nav" role="banner">
   <div class="site-nav-inner">
-    <a class="site-nav-brand" href="{{ nav_root }}/" title="TCG Card Grader home">
+    <a class="site-nav-brand" href="{{ nav_root }}/" title="The Card Game home">
       <svg class="site-nav-mark" viewBox="0 0 28 28" aria-hidden="true">
         <rect x="4" y="2" width="20" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
         <rect x="7" y="5" width="14" height="18" rx="1.5" fill="none" stroke="#ffb020" stroke-width="1.4"/>
         <path d="M14 9v10M9 14h10" stroke="#5cc8ff" stroke-width="1.4" stroke-linecap="round"/>
       </svg>
-      <span class="site-nav-brand-text"><b>TCG CARD</b><span>GRADER</span></span>
+      <span class="site-nav-brand-text"><b>THE CARD</b><span>GAME</span></span>
     </a>
 
     <nav class="site-nav-links" aria-label="Main navigation">
-      <a class="nav-link{% if nav_path == (nav_root ~ '/') or nav_path == '/' %} active{% endif %}" href="{{ nav_root }}/">Grader</a>
+      <a class="nav-link{% if nav_path == (nav_root ~ '/grader') or nav_path == '/grader' %} active{% endif %}" href="{{ nav_root }}/grader">Grader</a>
       <a class="nav-link{% if nav_path.startswith(nav_root ~ '/search') %} active{% endif %}" href="{{ nav_root }}/search">Search</a>
       <a class="nav-link{% if nav_path.startswith(nav_root ~ '/trade') %} active{% endif %}" href="{{ nav_root }}/trade">Trade</a>
       <a class="nav-link{% if nav_path.startswith(nav_root ~ '/cgstore') %} active{% endif %}" href="{{ nav_root }}/cgstore">CG Store</a>
@@ -36,6 +36,7 @@
           <div class="nav-menu-col">
             <span class="nav-menu-title">Buy and sell</span>
             <a href="{{ nav_root }}/wanted">Cards people want</a>
+            <a href="{{ nav_root }}/requests">Buy and sell requests</a>
             <a href="{{ nav_root }}/forms">Submission worksheet ($2)</a>
             <a href="{{ nav_root }}/buyer-protection">Buyer protection</a>
             <a href="{{ nav_root }}/seller-protection">Seller protection</a>
