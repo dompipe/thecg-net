@@ -7,7 +7,6 @@ restarts. Free grading time and the month pass live in ``grader.usage``.
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import json
 import logging
 import math
@@ -323,6 +322,9 @@ def _decorate_trade_card(profile_key: str, card: dict, is_self: bool, member: bo
         card["photo"] = ""
         photo = ""
     card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(photo)) if photo else "")
+    if photo:
+        card.update(pictures.crop_urls(
+            "/trade/photo/crop/%s/%s/" % (owner, quote(str(card_id))), card))
     card["detail_url"] = "/trade/card/%s/%s" % (profile_key, card_id)
     card["buy_url"] = (("/pay/card/%s/%s" % (profile_key, card_id))
                        if (member and not is_self and card.get("price") is not None) else "")
@@ -333,6 +335,10 @@ def _decorate_trade_card(profile_key: str, card: dict, is_self: bool, member: bo
             side_photo = ""
         side_card["photo_url"] = (("/trade/photo/%s/%s" % (owner, quote(side_photo)))
                                    if side_photo else "")
+        if side_photo:
+            side_card.update(pictures.crop_urls(
+                "/trade/photo/crop/%s/%s/" % (owner, quote(str(side_card.get("id") or ""))),
+                side_card))
         side_card["detail_url"] = "/trade/card/%s/%s" % (profile_key, side_card.get("id") or "")
     return card
 
@@ -564,7 +570,8 @@ def _headers(resp):
     # or a script is asked for again every time, so an update shows at once.
     # Flask gives static files their own long cache time, so this overrides it.
     # Small cropped list pictures may stay in the browser's private cache.
-    if request.path.startswith("/my-photo/crop/") and resp.status_code == 200:
+    if (request.path.startswith("/my-photo/crop/")
+            or request.path.startswith("/trade/photo/crop/")) and resp.status_code == 200:
         resp.headers["Cache-Control"] = "private, max-age=86400"
         resp.headers.pop("Pragma", None)
         resp.headers.pop("Expires", None)
@@ -2326,45 +2333,15 @@ def moderation_moderator_remove():
     return redirect("/moderation?notice=moderator-removed")
 
 
-def _card_photo_quad(card: dict):
-    """The saved outline of one card side in photo pixels, or None."""
-    quad = card.get("photo_quad") or ((card.get("guide") or {}).get("quad"))
-    return quad if isinstance(quad, list) and len(quad) == 4 else None
-
-
-def _card_photo_frame(card: dict) -> dict | None:
-    """The saved centering frame, or one built from the saved centering widths."""
-    frame = (card.get("guide") or {}).get("frame")
-    if isinstance(frame, dict):
-        return frame
-    centering = ((card.get("breakdown") or {}).get("centering")) or {}
-    names = ("left_px", "right_px", "top_px", "bottom_px")
-    if all(centering.get(name) is not None for name in names):
-        try:
-            return {"left": float(centering["left_px"]),
-                    "right": 1080.0 - float(centering["right_px"]),
-                    "top": float(centering["top_px"]),
-                    "bottom": 1512.0 - float(centering["bottom_px"])}
-        except (TypeError, ValueError):
-            return None
-    return None
-
-
 def _add_crop_urls(card: dict, my_key: str) -> None:
     """Add the two cropped picture URLs for My list to one card side."""
     name = str(card.get("photo") or "")
-    quad = _card_photo_quad(card)
     card_id = str(card.get("id") or "")
-    if not name or not card_id or not quad or not _photo_ok(name):
+    if not name or not card_id or not _photo_ok(name):
         return
     if not pictures.exists_by_key(my_key, name):
         return
-    frame = _card_photo_frame(card)
-    signature = hashlib.sha1(json.dumps(
-        [name, quad, frame], sort_keys=True, default=str).encode("utf-8")).hexdigest()[:10]
-    base = "/my-photo/crop/%s/" % quote(card_id)
-    card["crop_plain_url"] = base + "plain?v=" + signature
-    card["crop_guides_url"] = base + "guides?v=" + signature
+    card.update(pictures.crop_urls("/my-photo/crop/%s/" % quote(card_id), card))
 
 
 def _decorate_own_cards(cards: list, my_key: str) -> list:
@@ -2748,14 +2725,47 @@ def my_photo_crop(card_id, variant):
     name = str(card.get("photo") or "")
     if not name or not _photo_ok(name) or not pictures.exists_by_key(profiles.key(user["id"]), name):
         return jsonify({"error": "no such photo"}), 404
-    quad = _card_photo_quad(card)
+    quad = pictures.card_quad(card)
     if not quad:
         return redirect("/my-photo/" + quote(name))
     try:
-        path = pictures.crop(user["id"], name, quad, _card_photo_frame(card),
-                             guides=(variant == "guides"))
+        path = pictures.crop(profiles.key(user["id"]), name, quad,
+                             pictures.card_frame(card), guides=(variant == "guides"))
     except (ValueError, OSError):
         return redirect("/my-photo/" + quote(name))
+    response = send_file(str(path), mimetype="image/webp", conditional=True, max_age=86400)
+    response.cache_control.private = True
+    return response
+
+
+@app.get("/trade/photo/crop/<owner_key>/<card_id>/<variant>")
+def trade_photo_crop(owner_key, card_id, variant):
+    """A small cropped picture of one card for sale: plain or with inner guides."""
+    if variant not in ("plain", "guides"):
+        return jsonify({"error": "no such photo"}), 404
+    if not profiles.valid_key(owner_key) or moderation.blocked_key(owner_key):
+        return jsonify({"error": "no such photo"}), 404
+    rows = accounts.read_by_key(owner_key)
+    ledger = accounts.sold_ledger_by_key(owner_key)
+    shown = set()
+    for listed in accounts.active_for_sale(rows, ledger):
+        shown.add(str(listed.get("id") or ""))
+        for side in (listed.get("sides") or {}).values():
+            shown.add(str(side.get("id") or ""))
+    if str(card_id or "") not in shown:
+        return jsonify({"error": "no such photo"}), 404
+    card = accounts.get_by_key(owner_key, card_id)
+    photo = str((card or {}).get("photo") or "")
+    if not card or not photo or not _photo_ok(photo) or not pictures.exists_by_key(owner_key, photo):
+        return jsonify({"error": "no such photo"}), 404
+    quad = pictures.card_quad(card)
+    if not quad:
+        return redirect("/trade/photo/%s/%s" % (quote(owner_key), quote(photo)))
+    try:
+        path = pictures.crop(owner_key, photo, quad, pictures.card_frame(card),
+                             guides=(variant == "guides"))
+    except (ValueError, OSError):
+        return redirect("/trade/photo/%s/%s" % (quote(owner_key), quote(photo)))
     response = send_file(str(path), mimetype="image/webp", conditional=True, max_age=86400)
     response.cache_control.private = True
     return response

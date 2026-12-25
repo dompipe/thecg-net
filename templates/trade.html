@@ -158,7 +158,7 @@
     {% endif %}
     <ol class="trade-card-list">
       {% for card in section.cards %}
-        {{ card_item(card, photo_url=card.photo_url, owner_key=section.key, is_self=section.is_self, trade=true, uid=section.key[:8] ~ '-' ~ loop.index, can_chat=user, buy_url=card.buy_url or '') }}
+        {{ card_item(card, photo_url=card.photo_url, owner_key=section.key, is_self=section.is_self, trade=true, uid=section.key[:8] ~ '-' ~ loop.index, can_chat=user, buy_url=card.buy_url or '', crop_images=true) }}
       {% endfor %}
     </ol>
   </section>

@@ -30,6 +30,9 @@ def _display_card(raw: dict, key: str, owner_name: str) -> dict:
         card["photo"] = ""
         photo = ""
     card["photo_url"] = "/trade/photo/%s/%s" % (owner, quote(photo)) if photo else ""
+    if photo:
+        card.update(pictures.crop_urls(
+            "/trade/photo/crop/%s/%s/" % (owner, quote(str(card.get("id") or ""))), card))
     card["detail_url"] = "/trade/card/%s/%s" % (key, card.get("id") or "")
     card["owner_key"] = key
     card["owner_name"] = owner_name
@@ -46,6 +49,10 @@ def _display_card(raw: dict, key: str, owner_name: str) -> dict:
             side_photo = ""
         side_card["photo_url"] = ("/trade/photo/%s/%s" % (owner, quote(side_photo))
                                   if side_photo else "")
+        if side_photo:
+            side_card.update(pictures.crop_urls(
+                "/trade/photo/crop/%s/%s/" % (owner, quote(str(side_card.get("id") or ""))),
+                side_card))
         side_card["detail_url"] = "/trade/card/%s/%s" % (key, side_card.get("id") or "")
         sides[side_name] = side_card
     if sides:

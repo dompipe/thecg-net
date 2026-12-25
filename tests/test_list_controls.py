@@ -174,7 +174,17 @@ class ListControlsTest(unittest.TestCase):
         for path in ("/trade", "/search"):
             public = anon.get(path).get_data(as_text=True)
             self.assertIn("inner-guides-toggle", public, path)
-            self.assertIn("data-guide-frame='", public, path)
+            self.assertIn("card-crop-file", public, path)
+            self.assertIn("data-crop-guides=\"/trade/photo/crop/", public, path)
+            public_urls = sorted(set(re.findall(
+                r'/trade/photo/crop/[0-9a-f]+/[0-9a-f]+/(?:plain|guides)\?v=[0-9a-f]+',
+                public)))
+            self.assertEqual(len(public_urls), 4, public_urls)
+            for url in public_urls:
+                res = anon.get(url)
+                self.assertEqual(res.status_code, 200, url)
+                self.assertEqual(res.mimetype, "image/webp")
+                res.close()
         # The kept photo is not cropped or changed.
         self.assertEqual(pictures.read(self.alice["id"], photo.name), raw)
         self.assertEqual(pictures.read(self.alice["id"], old_photo.name),

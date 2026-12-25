@@ -239,11 +239,12 @@ def _draw_guides(base: Image.Image, quad: list, frame: dict | None,
     return Image.alpha_composite(base, overlay)
 
 
-def crop(user_id: str, name: str, quad, frame: dict | None = None,
+def crop(user_key: str, name: str, quad, frame: dict | None = None,
          guides: bool = False) -> Path:
     """A small cropped card picture of one kept photo, made once and kept.
 
-    The kept photo is not changed. ``guides`` adds the amber inner guide lines.
+    ``user_key`` is the account hash that names the photo folder. The kept
+    photo is not changed. ``guides`` adds the amber inner guide lines.
     """
     if not isinstance(quad, (list, tuple)) or len(quad) != 4:
         raise ValueError("a four-point outline is needed")
@@ -256,13 +257,13 @@ def crop(user_id: str, name: str, quad, frame: dict | None = None,
         if not (x == x and y == y):
             raise ValueError("bad outline point")
         points.append((x, y))
-    source = folder(user_id) / name
+    source = folder_by_key(user_key) / name
     if not name or not source.is_file():
         raise ValueError("no such photo")
     key = hashlib.sha1(json.dumps(
         [name, points, frame if guides else None, bool(guides), CROP_MAX_SIDE],
         sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
-    target_dir = folder(user_id) / CROP_FOLDER / name.rsplit(".", 1)[0]
+    target_dir = folder_by_key(user_key) / CROP_FOLDER / name.rsplit(".", 1)[0]
     target = target_dir / ("%s_%s.webp" % (key, "guides" if guides else "plain"))
     if target.is_file():
         return target
@@ -302,3 +303,41 @@ def crop(user_id: str, name: str, quad, frame: dict | None = None,
         if not target.is_file():
             raise
     return target
+
+
+def card_quad(card: dict):
+    """The saved outline of one card side in photo pixels, or None."""
+    quad = card.get("photo_quad") or ((card.get("guide") or {}).get("quad"))
+    return quad if isinstance(quad, list) and len(quad) == 4 else None
+
+
+def card_frame(card: dict) -> dict | None:
+    """The saved centering frame, or one built from the saved centering widths."""
+    frame = (card.get("guide") or {}).get("frame")
+    if isinstance(frame, dict):
+        return frame
+    centering = ((card.get("breakdown") or {}).get("centering")) or {}
+    names = ("left_px", "right_px", "top_px", "bottom_px")
+    if all(centering.get(name) is not None for name in names):
+        try:
+            return {"left": float(centering["left_px"]),
+                    "right": 1080.0 - float(centering["right_px"]),
+                    "top": float(centering["top_px"]),
+                    "bottom": 1512.0 - float(centering["bottom_px"])}
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def crop_urls(base: str, card: dict) -> dict:
+    """The plain and guide cropped picture URLs under ``base`` for one side."""
+    name = str(card.get("photo") or "")
+    quad = card_quad(card)
+    if not name or not quad:
+        return {}
+    frame = card_frame(card)
+    signature = hashlib.sha1(json.dumps(
+        [name, quad, frame], sort_keys=True, default=str).encode("utf-8")).hexdigest()[:10]
+    base = base.rstrip("/") + "/"
+    return {"crop_plain_url": base + "plain?v=" + signature,
+            "crop_guides_url": base + "guides?v=" + signature}

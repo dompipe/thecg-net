@@ -109,7 +109,7 @@
   {% if results %}
   <ol class="ebay-list search-results">
     {% for row in results %}
-      {{ card_item(row.card, photo_url=row.photo_url, owner_key=row.key, is_self=row.card.is_self, uid='search-' ~ loop.index, view=prefs.view, buy_url=row.card.buy_url, seller_trust=row.trust) }}
+      {{ card_item(row.card, photo_url=row.photo_url, owner_key=row.key, is_self=row.card.is_self, uid='search-' ~ loop.index, view=prefs.view, buy_url=row.card.buy_url, seller_trust=row.trust, crop_images=true) }}
     {% endfor %}
   </ol>
   <nav class="list-pagination search-pagination" id="search-pagination" aria-label="Search result pages">
