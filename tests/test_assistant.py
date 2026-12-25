@@ -165,10 +165,23 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
         for text in ("Site assistant", "assistant-form", "assistant.js",
-                     "How do I grade a card?", "Lichtenstein pass", "assistant-input"):
+                     "How do I grade a card?", "Lichtenstein pass", "assistant-input",
+                     "Close chat", "assistant-close", "assistant-feedback",
+                     "Open chat again", "Sign in and give feedback"):
             self.assertIn(text, html)
         self.assertNotIn("site-guide.json", html)
         self.assertNotIn("guide JSON", html)
+
+        # A signed-in close prompt uses the same feedback form fields.
+        with unittest.mock.patch.object(web, "_page_user", return_value={
+                "id": "u1", "name": "Test", "email": "test@example.com"}):
+            signed_in = self.client.get("/assistant")
+            self.assertEqual(signed_in.status_code, 200)
+            signed_html = signed_in.get_data(as_text=True)
+            for text in ('action="/feedback"', 'name="stars"', 'name="note"',
+                         'name="feeling"', 'Send feedback'):
+                self.assertIn(text, signed_html)
+            self.assertNotIn("Sign in and give feedback", signed_html)
 
         # The JSON stays internal to the assistant and is not served.
         guide_res = self.client.get("/site-guide.json")

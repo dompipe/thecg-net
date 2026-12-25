@@ -10,6 +10,10 @@
   var statusEl = document.getElementById("assistant-status");
   var log = document.getElementById("assistant-log");
   var suggestionsEl = document.getElementById("assistant-suggestions");
+  var closeBtn = document.getElementById("assistant-close");
+  var feedbackPanel = document.getElementById("assistant-feedback");
+  var reopenBtn = document.getElementById("assistant-reopen");
+  var examplesPanel = document.querySelector(".assistant-examples-panel");
   var busy = false;
 
   function addMessage(role, text, links) {
@@ -110,6 +114,32 @@
       ask("reset");
     });
   }
+  function closeChat() {
+    if (busy || !feedbackPanel) return;
+    fetch("/api/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ message: "reset" })
+    }).catch(function () {});
+    statusEl.textContent = "";
+    log.hidden = true;
+    form.hidden = true;
+    if (examplesPanel) examplesPanel.hidden = true;
+    feedbackPanel.hidden = false;
+    feedbackPanel.scrollIntoView({ block: "nearest" });
+    var focusEl = feedbackPanel.querySelector("input, a.btn, button");
+    if (focusEl) focusEl.focus();
+  }
+  function reopenChat() {
+    if (feedbackPanel) feedbackPanel.hidden = true;
+    log.hidden = false;
+    form.hidden = false;
+    if (examplesPanel) examplesPanel.hidden = false;
+    input.focus();
+  }
+  if (closeBtn) closeBtn.addEventListener("click", closeChat);
+  if (reopenBtn) reopenBtn.addEventListener("click", reopenChat);
   var examples = document.querySelectorAll("[data-question]");
   for (var i = 0; i < examples.length; i += 1) {
     examples[i].addEventListener("click", function (event) {

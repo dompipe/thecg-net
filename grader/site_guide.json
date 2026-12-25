@@ -1415,7 +1415,7 @@
       "title": "Site assistant",
       "route": "/assistant",
       "where_it_goes": "A chat page where you ask questions about every public part of the site.",
-      "purpose": "Answer any question about a page, link or action in small nested steps and keep a short memory of the conversation.",
+      "purpose": "Answer any question about a page, link or action in small nested steps, keep a short memory of the conversation and ask for feedback when you close the chat.",
       "who": "Anyone. No account is needed.",
       "keywords": [
         "assistant",
@@ -1504,6 +1504,16 @@
             "A new clear topic replaces the last channel.",
             "Press Start over or send reset to clear memory."
           ]
+        },
+        {
+          "step": 5,
+          "title": "Close the chat and give feedback",
+          "do": "Press Close chat. The chat closes and the feedback box opens with stars, a note and Positive or Negative.",
+          "details": [
+            "Feedback needs a signed-in account.",
+            "The feedback goes to the site team with stars, note and feeling check.",
+            "Press Open chat again to return to the chat."
+          ]
         }
       ],
       "links": [
@@ -1520,6 +1530,13 @@
           "goes_to": "Plain guide page",
           "what_to_do": "Read the short guide sections.",
           "why": "This link is here so you can read the short guide sections."
+        },
+        {
+          "text": "Feedback",
+          "href": "/feedback",
+          "goes_to": "Member feedback form",
+          "what_to_do": "Give stars, a note and Positive or Negative.",
+          "why": "This link is here so you can send feedback about the site."
         }
       ],
       "if_something_goes_wrong": [

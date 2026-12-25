@@ -37,10 +37,42 @@
       <div class="assistant-form-row">
         <button class="btn primary" type="submit" id="assistant-send">Ask</button>
         <button class="btn subtle" type="button" id="assistant-reset">Start over</button>
+        <button class="btn subtle" type="button" id="assistant-close">Close chat</button>
         <span class="tiny" id="assistant-status" role="status"></span>
       </div>
     </form>
     <p class="tiny">Memory stays in this browser session.</p>
+    <section class="assistant-feedback" id="assistant-feedback" hidden aria-live="polite">
+      <h2>Chat closed. Was this helpful?</h2>
+      {% if user %}
+      <form class="assistant-feedback-form" method="post" action="/feedback">
+        <fieldset>
+          <legend>1. Stars</legend>
+          {% for star in [5, 4, 3, 2, 1] %}
+          <label><input type="radio" name="stars" value="{{ star }}" required> {{ star }} ★</label>
+          {% endfor %}
+        </fieldset>
+        <label for="assistant-feedback-note"><b>2. Note</b></label>
+        <textarea id="assistant-feedback-note" name="note" rows="3" maxlength="1000" required placeholder="What was good or bad?"></textarea>
+        <fieldset>
+          <legend>3. Positive or Negative</legend>
+          <p class="tiny">Did the stars and note get your feelings correctly?</p>
+          <label><input type="radio" name="feeling" value="positive" required> <b>Positive</b> — the stars and note get my feelings correctly.</label>
+          <label><input type="radio" name="feeling" value="negative"> <b>Negative</b> — the stars and note do not get my feelings correctly.</label>
+        </fieldset>
+        <div class="assistant-form-row">
+          <button class="btn primary" type="submit">Send feedback</button>
+          <button class="btn subtle" type="button" id="assistant-reopen">Open chat again</button>
+        </div>
+      </form>
+      {% else %}
+      <p>Feedback needs a signed-in account.</p>
+      <p class="assistant-form-row">
+        <a class="btn primary" href="/login?next=/feedback">Sign in and give feedback</a>
+        <button class="btn subtle" type="button" id="assistant-reopen">Open chat again</button>
+      </p>
+      {% endif %}
+    </section>
   </section>
 
   <section class="panel assistant-examples-panel">
