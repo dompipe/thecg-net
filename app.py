@@ -1925,8 +1925,76 @@ def _card_title(card: dict) -> str:
     return text[:120]
 
 
+SALE_PHOTO_DAYS = 14
+
+
+def _sale_photo_folder():
+    path = accounts.root() / "sale_photos"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _make_sale_photo_token(owner_key: str, photo: str, buyer_key: str, seller_key: str) -> str:
+    """Private, expiring token URL for one sold card photo in the sale pushes."""
+    if not profiles.valid_key(owner_key) or not _photo_ok(photo):
+        return ""
+    now = dt.datetime.now(dt.timezone.utc)
+    stamp = "%Y-%m-%dT%H:%M:%SZ"
+    token = os.urandom(16).hex()
+    record = {
+        "owner_key": owner_key, "photo": photo,
+        "seller_key": seller_key, "buyer_key": buyer_key,
+        "created": now.strftime(stamp),
+        "expires": (now + dt.timedelta(days=SALE_PHOTO_DAYS)).strftime(stamp),
+    }
+    folder = _sale_photo_folder()
+    target = folder / (token + ".json")
+    temp = target.with_name(target.name + ".%d.tmp" % os.getpid())
+    temp.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temp, target)
+    # Remove old expired token records so the folder does not grow.
+    cutoff = now.strftime(stamp)
+    for old in folder.glob("*.json"):
+        try:
+            row = json.loads(old.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if str(row.get("expires") or "") and str(row["expires"]) < cutoff:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    return token
+
+
+@app.get("/sale-photo/<token>")
+def sale_photo(token):
+    """One sold card photo for its private push URL (no public listing)."""
+    token = str(token or "")
+    if len(token) != 32 or any(ch not in "0123456789abcdef" for ch in token):
+        abort(404)
+    target = _sale_photo_folder() / (token + ".json")
+    try:
+        record = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        abort(404)
+    now_text = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not str(record.get("expires") or "") or str(record["expires"]) <= now_text:
+        abort(404)
+    owner_key = str(record.get("owner_key") or "")
+    photo = str(record.get("photo") or "")
+    if not profiles.valid_key(owner_key) or not _photo_ok(photo):
+        abort(404)
+    folder = pictures.folder_by_key(owner_key)
+    if not os.path.isfile(os.path.join(str(folder), photo)):
+        abort(404)
+    response = send_from_directory(str(folder), photo, max_age=0)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def _push_sale_alerts(sale: dict, card: dict, seller_key: str, buyer_key: str) -> int:
-    """Phone push for a paid sale: seller, buyer and the owner phones."""
+    """Phone push for a paid sale: seller, buyer (with the card picture) and the owner phones."""
     title = str(sale.get("title") or "").strip() or _card_title(card)
     amount = sale.get("amount")
     try:
@@ -1935,15 +2003,23 @@ def _push_sale_alerts(sale: dict, card: dict, seller_key: str, buyer_key: str) -
         amount_text = ""
     card_id = str(card.get("id") or sale.get("card_id") or "")
     url = "/trade/card/%s/%s" % (seller_key, card_id)
+    # The sold card photo is no longer on the public trade photo route. The
+    # seller and buyer pushes get a private token URL that expires after a time.
+    image = ""
+    photo = str(card.get("photo") or "")
+    if seller_key and photo:
+        token = _make_sale_photo_token(seller_key, photo, buyer_key, seller_key)
+        if token:
+            image = _site_base() + "/sale-photo/" + token
     sent = 0
     if seller_key:
         sent += push.send_user_push(seller_key, "Your card sold",
                                     title + ((" for " + amount_text) if amount_text else ""),
-                                    url, tag="cg-sale")
+                                    url, image=image, tag="cg-sale")
     if buyer_key and buyer_key != seller_key:
         sent += push.send_user_push(buyer_key, "Purchase complete",
                                     title + ((" for " + amount_text) if amount_text else ""),
-                                    url, tag="cg-sale")
+                                    url, image=image, tag="cg-sale")
     sent += push.send_owner_push("New card sale",
                                  title + ((" for " + amount_text) if amount_text else ""),
                                  url, image="")

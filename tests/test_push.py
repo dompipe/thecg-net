@@ -272,12 +272,14 @@ class PushTest(unittest.TestCase):
             res = self.client_for(user).post(
                 "/api/push/subscribe", json=dict(SUB, endpoint=endpoint))
             self.assertEqual(res.status_code, 200)
+        photo = pictures.save(ALICE["id"], small_png(), "front")
         card = {"id": "front1", "name": "Michael Jordan", "number": "57",
-                "year": "1986-87", "set": "1986 Fleer"}
+                "year": "1986-87", "set": "1986 Fleer", "photo": photo.name}
         sale = {"title": "1986-87 Fleer Michael Jordan #57", "amount": "100.00",
                 "card_id": "front1"}
-        with unittest.mock.patch.object(push, "_send_one") as send_one:
-            sent = web._push_sale_alerts(sale, card, self.alice_key, self.bob_key)
+        with web.app.test_request_context("/"):
+            with unittest.mock.patch.object(push, "_send_one") as send_one:
+                sent = web._push_sale_alerts(sale, card, self.alice_key, self.bob_key)
         self.assertEqual(sent, 3)
         by_endpoint = {call[0][0]["endpoint"]: json.loads(call[0][1])
                        for call in send_one.call_args_list}
@@ -290,6 +292,32 @@ class PushTest(unittest.TestCase):
                          "New card sale")
         self.assertIn("/trade/card/%s/front1" % self.alice_key,
                       by_endpoint["https://push.example/alice"]["url"])
+
+        # Seller and buyer pushes carry the uploaded card picture on a private,
+        # unguessable URL; the public trade photo route stays closed after the sale.
+        anon = self.client_for()
+        for endpoint in ("https://push.example/alice", "https://push.example/bob"):
+            image_url = by_endpoint[endpoint]["image"]
+            self.assertIn("/sale-photo/", image_url)
+            path = "/" + image_url.split("://", 1)[1].split("/", 1)[1]
+            res = anon.get(path)
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_data(), photo.read_bytes())
+            self.assertIn("no-store", res.headers.get("Cache-Control") or "")
+            res.close()
+        self.assertEqual(by_endpoint["https://push.example/alice"]["image"],
+                         by_endpoint["https://push.example/bob"]["image"])
+        self.assertNotIn("image", by_endpoint["https://push.example/owner"])
+        self.assertEqual(anon.get("/trade/photo/%s/%s" % (self.alice_key, photo.name)).status_code, 404)
+        self.assertEqual(anon.get("/sale-photo/" + "0" * 32).status_code, 404)
+        self.assertEqual(anon.get("/sale-photo/not-a-token").status_code, 404)
+        # An expired token no longer serves the photo.
+        token = by_endpoint["https://push.example/bob"]["image"].rsplit("/", 1)[-1]
+        record_path = web._sale_photo_folder() / (token + ".json")
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        record["expires"] = "2000-01-01T00:00:00Z"
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        self.assertEqual(anon.get("/sale-photo/" + token).status_code, 404)
 
 
 if __name__ == "__main__":
