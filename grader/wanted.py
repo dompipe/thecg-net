@@ -329,6 +329,7 @@ def summary(query: str = "") -> list:
                 "number": row.get("number") or "", "year": row.get("year") or "",
                 "set": row.get("set") or "", "label": row.get("label") or "",
                 "count": 0, "last_added": "", "min_grade": None,
+                "grade_counts": {},
                 "scp_url": str(row.get("scp_url") or ""),
             })
             group["count"] += 1
@@ -336,6 +337,8 @@ def summary(query: str = "") -> list:
             if added > group["last_added"]:
                 group["last_added"] = added
             grade = clean_min_grade(row.get("min_grade"))
+            label = ("Grade " + _grade_text(grade)) if _grade_text(grade) else "Any grade"
+            group["grade_counts"][label] = group["grade_counts"].get(label, 0) + 1
             if grade is not None and (group["min_grade"] is None or grade < group["min_grade"]):
                 group["min_grade"] = grade
             if not group.get("scp_url") and row.get("scp_url"):
@@ -349,9 +352,31 @@ def summary(query: str = "") -> list:
                 continue
         group["has_image"] = has_image(ident)
         group["min_grade_text"] = _grade_text(group.get("min_grade"))
+        grades = sorted(group.pop("grade_counts", {}).items(),
+                        key=lambda pair: (pair[0] == "Any grade", -pair[1], pair[0]))
+        group["grades"] = [{"label": label, "count": count} for label, count in grades]
         rows.append(group)
     rows.sort(key=lambda row: (-int(row.get("count") or 0), (row.get("label") or "").lower()))
     return rows
+
+
+def remove_matching(user_key: str, card: dict) -> int:
+    """Remove a buyer's wanted entries that match the card they just bought."""
+    user_key = str(user_key or "")
+    if not _valid_key(user_key) or not isinstance(card, dict):
+        return 0
+    removed = 0
+    with accounts._user_lock(_LOCK_KEY):
+        rows = list_for(user_key)
+        kept = []
+        for row in rows:
+            if matches(card, row) and grade_ok(card, row):
+                removed += 1
+            else:
+                kept.append(row)
+        if removed:
+            _save(user_key, kept)
+    return removed
 
 
 def find_watchers(card: dict, exclude_key: str = "") -> list:

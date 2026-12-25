@@ -50,6 +50,7 @@
         <span class="pill side">{{ card.side|capitalize }} side</span>
       {% endif %}
       {% if card.for_sale and not card.sold %}<span class="pill green">For sale</span>{% endif %}
+      {% if card.featured_active and card.for_sale and not card.sold %}<span class="pill featured">Featured</span>{% endif %}
       {% if card.sold %}<span class="pill amber">Sold</span>{% endif %}
       {% if is_self %}<span class="pill blue">Yours</span>{% endif %}
       {% if card.price is not none %}<span class="pill price">${{ '%.2f'|format(card.price) }}</span>{% endif %}
@@ -143,6 +144,11 @@
         <button class="btn btn-sm sell-btn" type="button" data-id="{{ card.id }}" data-for-sale="{{ '0' if card.for_sale else '1' }}">{{ "Remove from sale" if card.for_sale else "Sell this card" }}</button>
         {% if card.for_sale and not card.sold %}
           <button class="btn btn-sm mark-sold-btn" type="button" data-id="{{ card.id }}" title="Use after a direct PayPal payment">Mark as sold</button>
+          {% if card.featured_active %}
+          <span class="tiny">Featured until sold</span>
+          {% else %}
+          <a class="btn btn-sm" href="/feature/{{ card.id }}" title="Show first in search results for matching words. From $2, paid now, lasts until sold.">Feature listing · from $2</a>
+          {% endif %}
         {% endif %}
         {% else %}
         <button class="btn btn-sm sell-btn" type="button" disabled title="A card needs both its front and back sides before it can go up for sale. Put the card in the grader and add the other side.">Add the back side to sell</button>

@@ -15,11 +15,20 @@
 
 <main class="daily-main">
   <h1>My list <span class="daily-date" id="list-count">{{ cards|length }} cards</span></h1>
+  {% if request.args.get('feature') == 'success' %}
+  <p class="alert-box" role="status">Featured listing paid. The card now shows first in card search results for its matching words, until it is sold.</p>
+  {% elif request.args.get('feature') == 'cancel' %}
+  <p class="alert-box warn" role="status">Featured listing payment was cancelled. The card was not changed.</p>
+  {% elif request.args.get('feature') == 'already' %}
+  <p class="alert-box warn" role="status">This card is already featured until it is sold.</p>
+  {% elif request.args.get('feature') in ('error', 'missing') %}
+  <p class="alert-box warn" role="status">The featured listing was not changed. Please try again.</p>
+  {% endif %}
   <p class="daily-sub">
     Only you see this list page. Front and back sides of the same card show as one
     card here. Press <b>Sell this card</b> to put a card on the public
-    <a href="/trade">Trade page</a>. A card needs both its front and back sides before
-    it can go up for sale. Anyone can browse it, even before you get the month
+    <a href="/trade">Trade page</a>.     A card needs both its front and back sides before
+    it can go up for sale. A for-sale card can get a <b>Feature listing · from $2</b> spot, paid once with PayPal, that shows it first in search results for its matching words until it is sold. Anyone can browse it, even before you get the month
     pass. Press <b>Show More</b> for the full score breakdown, <b>Show graded version</b>
     to see the graded card, and <b>Put in grader</b> to grade the saved card again.
     Open <b>Card info, price and slab details</b> to fill in the card name, year, maker, set

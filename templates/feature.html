@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Feature listing — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Featured listing</span>
+    <h1>Feature this card</h1>
+    <p>A featured listing goes to the top of card search results for the words that match
+       this card, and to the top of its seller's cards on the Trade page. The spot is paid
+       once, at the time of listing, and lasts until the card is sold.</p>
+    <div class="hero-actions">
+      <a class="btn subtle btn-sm" href="/list">Back to My list</a>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ card.name or "Card" }}{% if card.number %} #{{ card.number }}{% endif %}</h2>
+      {% if card.year or card.set %}<span class="tag">{{ card.year }} {{ card.set }}</span>{% endif %}
+      {% if card.price is not none %}<span class="pill price">${{ '%.2f'|format(card.price) }}</span>{% endif %}
+    </div>
+    {% if card.photo %}<p><img class="feature-photo" src="/my-photo/{{ card.photo }}" alt="Card photo" width="140"></p>{% endif %}
+
+    {% if error == "amount" %}
+    <p class="form-error" role="alert">Enter ${{ '%.2f'|format(min_usd) }} or more, for example 2, 5 or 10.</p>
+    {% elif error == "paypal" %}
+    <p class="form-error" role="alert">PayPal could not start the payment. Try again in a moment.</p>
+    {% endif %}
+
+    {% if featured %}
+    <p class="alert-box"><b>This card is already featured until it is sold.</b>
+      {% if paid_amount %}Spot paid: ${{ paid_amount }}.{% endif %}
+      It shows first in card search for its matching words.</p>
+    <p><a class="btn subtle btn-sm" href="/list">Back to My list</a></p>
+    {% elif not paypal_ready %}
+    <p class="alert-box warn">PayPal is not set up yet, so a featured spot cannot be paid right now.</p>
+    {% else %}
+    <form method="post" action="/feature/{{ item_id }}" class="feature-form">
+      <label for="feature-amount">Featured spot price in US dollars (minimum ${{ '%.2f'|format(min_usd) }})</label>
+      <input id="feature-amount" name="amount" type="number" min="{{ '%.2f'|format(min_usd) }}"
+             step="0.01" value="{{ amount }}" inputmode="decimal" required>
+      <p class="tiny">You pay this amount now to the site with PayPal. The minimum is ${{ '%.2f'|format(min_usd) }}.
+        The spot lasts until the card is sold. There is no monthly charge.</p>
+      <div class="hero-actions">
+        <button class="btn primary" type="submit">Pay with PayPal</button>
+        <a class="btn subtle" href="/list">Cancel</a>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

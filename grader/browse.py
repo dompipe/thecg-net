@@ -329,7 +329,9 @@ def filter_sort(rows: list, prefs: dict) -> list:
     p = search_prefs.sanitize(prefs)
     words = _query_words(p["q"])
     out = [row for row in rows if _matches(row, p, words)]
-    return _sort_rows(out, p["sort"])
+    out = _sort_rows(out, p["sort"])
+    # Paid featured listings sit above all other matching cards, in the chosen order.
+    return sorted(out, key=lambda row: 0 if row["card"].get("featured_active") else 1)
 
 
 def seller_options(rows: list) -> list:

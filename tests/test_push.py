@@ -265,6 +265,19 @@ class PushTest(unittest.TestCase):
         nav = anon.get("/trade").get_data(as_text=True)
         self.assertIn('href="/wanted"', nav)
 
+        # Bob removes his own wish from the public list.
+        jordan_id = wanted.card_row(jordan)["id"]
+        html = bob.get("/wanted?q=jordan").get_data(as_text=True)
+        self.assertIn("Remove my wish", html)
+        res = bob.post("/wanted/remove", data={"want_id": jordan_id, "back": "/wanted"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/wanted")
+        self.assertFalse(wanted.has(self.bob_key, jordan))
+        html = anon.get("/wanted?q=jordan").get_data(as_text=True)
+        self.assertIn("1 want in all", html)
+        self.assertIn("Any grade: 1 want<", html)
+        self.assertNotIn("Grade 9.5+", html)
+
     def test_wanted_check_page_saves_scp_picture_and_min_grade_filters_push(self):
         first = self.add_card(ALICE, "Michael Jordan", for_sale=True, price=100.0,
                               set_name="1986-87 Fleer", number="57", year="1986-87")
@@ -321,8 +334,14 @@ class PushTest(unittest.TestCase):
         page = anon.get("/wanted")
         html = page.get_data(as_text=True)
         self.assertIn('src="/wanted/image/%s.jpg"' % ident, html)
-        self.assertIn("Grade 9.5+ minimum", html)
+        self.assertIn("Grade 9.5+: 1 want<", html)
         self.assertIn("Sports Card Pro page", html)
+        # A second member wants the same card with any grade.
+        wanted.add(self.alice_key, first)
+        html = anon.get("/wanted").get_data(as_text=True)
+        self.assertIn("Any grade: 1 want<", html)
+        self.assertIn("Grade 9.5+: 1 want<", html)
+        self.assertIn("2 wants in all", html)
         image = anon.get("/wanted/image/%s.jpg" % ident)
         self.assertEqual(image.status_code, 200)
         self.assertEqual(image.mimetype, "image/jpeg")
@@ -360,6 +379,34 @@ class PushTest(unittest.TestCase):
         payload = json.loads(send_one.call_args[0][1])
         self.assertIn("A card you want is for sale", payload["title"])
         self.assertIn("/trade/photo/%s/" % self.alice_key, payload["image"])
+
+    def test_buying_a_wanted_card_removes_the_buyers_wish(self):
+        photo = pictures.save(ALICE["id"], small_png(), "front")
+        card = self.add_card(ALICE, "Michael Jordan", for_sale=True, price=100.0,
+                             set_name="1986-87 Fleer", number="57", year="1986-87",
+                             grade=9.5, photo=photo.name)
+        wanted.add(self.bob_key, card, min_grade=9.5)
+        wanted.add(self.alice_key, card)
+        self.assertTrue(wanted.has(self.bob_key, card))
+        self.assertEqual(wanted.summary()[0]["count"], 2)
+        order = {"order_id": "SALE12345", "user_key": self.bob_key, "purpose": "sale",
+                 "amount": "100.00", "seller_key": self.alice_key,
+                 "card_id": card["id"], "escrow": False, "payee_email": ""}
+        with web.app.test_request_context("/"):
+            with unittest.mock.patch.object(web.paypal, "capture_details",
+                                            return_value={"capture_id": "CAP1", "status": "COMPLETED"}), \
+                    unittest.mock.patch.object(web, "_push_sale_alerts", return_value=0):
+                res = web._finish_sale_return(BOB, self.bob_key, order, "SALE12345",
+                                              card, {"status": "COMPLETED"})
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("pay=success", res.headers["Location"])
+        # The buyer's wish is removed; the other member's wish stays.
+        self.assertFalse(wanted.has(self.bob_key, card))
+        self.assertTrue(wanted.has(self.alice_key, card))
+        rows = wanted.summary()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["count"], 1)
+        self.assertEqual([g["label"] for g in rows[0]["grades"]], ["Any grade"])
 
     def test_sale_push_alerts_go_to_seller_buyer_and_owner(self):
         for user, endpoint in ((ALICE, "https://push.example/alice"),

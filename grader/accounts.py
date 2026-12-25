@@ -874,6 +874,12 @@ def merged_cards(cards: list) -> list:
         sold = next((item.get("sold") for item in sides.values()
                      if isinstance(item.get("sold"), dict)), None)
         merged["sold"] = sold
+        flags = [item.get("featured") for item in sides.values()
+                 if isinstance(item.get("featured"), dict)]
+        featured = next((flag for flag in flags if flag.get("active")), None)
+        merged["featured_active"] = bool(featured) and sold is None
+        if featured is not None:
+            merged["featured"] = featured
         active = bool(merged["complete"] and sold is None
                       and all(item.get("for_sale") for item in sides.values()))
         merged["for_sale"] = active
@@ -952,6 +958,28 @@ def set_for_sale(user_id: str, item_id: str, for_sale: bool) -> list:
             if other is not None and other.get("for_sale"):
                 other["for_sale"] = False
                 _end_photo_permission(other)
+        _write(user_id, cards, ledger)
+        return cards
+
+
+def set_featured(user_id: str, item_id: str, featured: dict) -> list:
+    """Mark one for-sale card (and its saved other side) as featured until sold."""
+    with _user_lock(key(user_id)):
+        cards = read(user_id)
+        ledger = sold_ledger(user_id)
+        card = _find_card(cards, item_id)
+        if card is None:
+            raise ValueError("card not found")
+        if not card.get("for_sale") or is_sold(card, ledger):
+            raise ValueError("put the card up for sale before featuring it")
+        other = _other_side(cards, card)
+        if other is not None and (not other.get("for_sale") or is_sold(other, ledger)):
+            raise ValueError("put the card up for sale before featuring it")
+        record = dict(featured if isinstance(featured, dict) else {})
+        record["active"] = True
+        card["featured"] = record
+        if other is not None:
+            other["featured"] = dict(record)
         _write(user_id, cards, ledger)
         return cards
 

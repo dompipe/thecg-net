@@ -356,6 +356,7 @@ def _trade_section(profile: dict, my_key: str, show_direct_pay: bool,
         return None
     for card in cards:
         _decorate_trade_card(profile["key"], card, is_self, member)
+    cards.sort(key=lambda card: 0 if card.get("featured_active") else 1)
     paypal_email = ((profile.get("paypal_email") or "")
                     if (show_contact and show_direct_pay) else "")
     return {
@@ -386,7 +387,9 @@ def _trade_sections(user=None) -> list:
         section = _trade_section(profile, my_key, show_direct_pay, member)
         if section:
             sections.append(section)
-    sections.sort(key=lambda row: (not row["is_self"], (row["name"] or "").lower()))
+    sections.sort(key=lambda row: (
+        not any(card.get("featured_active") for card in row["cards"]),
+        not row["is_self"], (row["name"] or "").lower()))
     board = userreviews.board()
     for section in sections:
         section["rating"] = board["summaries"].get(
@@ -1318,6 +1321,62 @@ def list_page():
                            escrow_enabled=paypal.escrow_enabled())
 
 
+@app.get("/feature/<item_id>")
+def feature_page(item_id):
+    """Pay for a featured listing spot that lasts until the card is sold."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=" + quote("/feature/" + str(item_id or "")))
+    my_key = profiles.key(user["id"])
+    card = _feature_card(my_key, item_id)
+    if not card:
+        return redirect("/list?feature=missing")
+    featured = card.get("featured") if isinstance(card.get("featured"), dict) else {}
+    return render_template("feature.html", user=user, build=BUILD, card=card,
+                           item_id=card.get("id"), amount="%.2f" % FEATURE_MIN_USD,
+                           min_usd=FEATURE_MIN_USD,
+                           featured=bool(featured.get("active")),
+                           paid_amount=str(featured.get("amount") or ""),
+                           error=str(request.args.get("error") or ""),
+                           paypal_ready=paypal.configured())
+
+
+@app.post("/feature/<item_id>")
+def feature_start(item_id):
+    """Start the PayPal payment for a featured listing spot."""
+    user = _signed_in()
+    if not user:
+        return redirect("/login?next=" + quote("/feature/" + str(item_id or "")))
+    my_key = profiles.key(user["id"])
+    card = _feature_card(my_key, item_id)
+    if not card:
+        return redirect("/list?feature=missing")
+    existing = card.get("featured") if isinstance(card.get("featured"), dict) else {}
+    if existing.get("active"):
+        return redirect("/list?feature=already")
+    card_id = quote(str(card.get("id") or ""))
+    amount = _feature_amount(request.form.get("amount") if request.form else None)
+    if amount is None:
+        return redirect("/feature/%s?error=amount" % card_id)
+    if not paypal.configured():
+        return redirect("/feature/%s?error=paypal" % card_id)
+    return_url, cancel_url = _paypal_urls()
+    try:
+        order = paypal.create_order(
+            amount, ("Featured listing: " + _card_title(card))[:PAYPAL_TITLE_MAX],
+            "feature-%s-%s" % (my_key[:12], str(card.get("id") or "")[:40]),
+            return_url, cancel_url)
+        sellers.save_order({
+            "order_id": order["id"], "user_key": my_key, "purpose": "feature",
+            "amount": amount, "seller_key": my_key, "card_id": str(card.get("id") or ""),
+            "title": _card_title(card), "back": "/list",
+        })
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start the featured listing payment: %s", exc)
+        return redirect("/feature/%s?error=paypal" % card_id)
+    return redirect(order["approve_url"])
+
+
 @app.get("/api/list")
 def api_list():
     """The person's list, or the visitor archive of this browser, as JSON."""
@@ -1896,8 +1955,11 @@ def wanted_remove():
     user = _page_user()
     if not user:
         return redirect("/login?next=/alerts")
+    back = str(request.form.get("back") or "/alerts")
+    if not back.startswith("/") or back.startswith("//"):
+        back = "/alerts"
     wanted.remove(profiles.key(user["id"]), str(request.form.get("want_id") or ""))
-    return redirect("/alerts")
+    return redirect(back)
 
 
 @app.get("/wanted/new")
@@ -4980,7 +5042,49 @@ def pay_offer(offer_id):
     return redirect(order["approve_url"])
 
 
-RETURN_PURPOSES = ("sale", "offer", "seller", "pass", "trial", "minutes", "seat", "store_seats", "form_fill")
+RETURN_PURPOSES = ("sale", "offer", "seller", "pass", "trial", "minutes", "seat",
+                   "store_seats", "form_fill", "feature")
+
+FEATURE_MIN_USD = 2.00
+FEATURE_MAX_USD = 10000.00
+
+
+def _feature_amount(value):
+    """A featured listing fee of $2 or more with at most two decimals, or None."""
+    text = str(value if value is not None else "").strip().replace(",", ".")
+    if not text:
+        return None
+    try:
+        amount = float(text)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(amount) or amount < FEATURE_MIN_USD or amount > FEATURE_MAX_USD:
+        return None
+    if abs(amount * 100 - round(amount * 100)) > 1e-6:
+        return None
+    return "%.2f" % round(amount, 2)
+
+
+def _feature_card(user_key: str, item_id: str):
+    card = accounts.get_by_key(user_key, item_id)
+    if not card or not card.get("for_sale") or card.get("sold"):
+        return None
+    if accounts.is_sold(card, accounts.sold_ledger_by_key(user_key)):
+        return None
+    return card
+
+
+def _return_feature_card(order: dict):
+    seller_key = str(order.get("seller_key") or "")
+    card_id = str(order.get("card_id") or "")
+    if not profiles.valid_key(seller_key) or not card_id:
+        return None
+    card = accounts.get_by_key(seller_key, card_id)
+    if not card or not card.get("for_sale") or card.get("sold"):
+        return None
+    if accounts.is_sold(card, accounts.sold_ledger_by_key(seller_key)):
+        return None
+    return card
 
 
 def _sale_detail_url(order: dict) -> str:
@@ -4994,6 +5098,8 @@ def _sale_detail_url(order: dict) -> str:
 
 def _return_fail_url(order: dict, purpose: str, sale_detail: str) -> str:
     """Where to send the buyer after a failed or invalid return."""
+    if purpose == "feature":
+        return "/list?feature=error"
     if purpose in ("sale", "offer"):
         return (sale_detail + "?pay=error") if sale_detail else "/search?pay=error"
     if purpose in ("seat", "store_seats"):
@@ -5217,6 +5323,13 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
     sellers.delete_order(order_id)
     _count_event("sale_paid")
     try:
+        # The buyer got the card they wanted, so remove their wanted entry portion.
+        removed = wanted.remove_matching(my_key, card)
+        if removed:
+            _count_event("card_wanted_bought", user)
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not remove the buyer's wanted card: %s", exc)
+    try:
         _push_sale_alerts(sale, card, str(order.get("seller_key") or ""), my_key)
     except Exception:
         app.logger.warning("sale push alerts failed", exc_info=True)
@@ -5225,6 +5338,8 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
 
 def _return_without_order(order) -> str:
     """Return path when the order is missing or belongs to someone else."""
+    if order and order.get("purpose") == "feature":
+        return "/list?feature=error"
     if order and order.get("purpose") == "form_fill":
         return "/forms?pay=error"
     if order and order.get("purpose") == "trial":
@@ -5250,6 +5365,12 @@ def _prepare_return_order(order: dict, purpose: str):
         card = _return_sale_card(order, sale_detail)
     elif purpose == "offer":
         card = _return_offer_card(order)
+    elif purpose == "feature":
+        card = _return_feature_card(order)
+        amount = _feature_amount(order.get("amount"))
+        if (card is None or amount is None or str(order.get("amount")) != amount
+                or str(order.get("user_key") or "") != str(order.get("seller_key") or "")):
+            return fail, None, [], False
     if purpose in ("sale", "offer") and card is None:
         return fail, None, [], False
     if purpose == "minutes" and order.get("amount") != sellers.LEGACY_MINUTES_PRICE_USD:
@@ -5289,10 +5410,29 @@ def _finish_form_return(user, order: dict, order_id: str, captured: dict):
     return redirect("/forms/%s?pay=success" % token)
 
 
+def _finish_feature_return(user, order: dict, order_id: str, card: dict, captured: dict):
+    """Mark one for-sale listing featured until it is sold, after the fee is paid."""
+    info = paypal.capture_details(captured) if isinstance(captured, dict) else {}
+    paid_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    record = {"active": True, "amount": str(order.get("amount") or ""),
+              "paid_at": paid_at, "capture_id": str(info.get("capture_id") or ""),
+              "order_id": order_id}
+    try:
+        accounts.set_featured(user["id"], str(order.get("card_id") or ""), record)
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not mark the card featured %s: %s", order_id, exc)
+        return None
+    sellers.delete_order(order_id)
+    _count_event("featured_listing_paid")
+    return redirect("/list?feature=success")
+
+
 def _finish_return(user, my_key: str, order: dict, order_id: str, purpose: str,
                    card, store_usages: list, captured: dict, fail: str):
     """Credit a captured order according to its purpose."""
     plan_amount = sellers.PLAN_PRICE_USD
+    if purpose == "feature":
+        return _finish_feature_return(user, order, order_id, card, captured) or redirect(fail)
     if purpose == "form_fill":
         return _finish_form_return(user, order, order_id, captured) or redirect(fail)
     if purpose == "seller":
@@ -5338,7 +5478,7 @@ def paypal_return():
         session.pop("pay_done", None)
         session.pop("pay_back", None)
     lock = (accounts._user_lock(str(order.get("seller_key") or ""))
-            if purpose in ("sale", "offer") else nullcontext())
+            if purpose in ("sale", "offer", "feature") else nullcontext())
     with lock:
         fail, card, store_usages, valid = _prepare_return_order(order, purpose)
         if not valid:
@@ -5368,6 +5508,8 @@ def paypal_cancel():
         session.pop("pay_back", None)
         session.pop("pay_done", None)
         return redirect(_store_back(order, "cancel"))
+    if purpose == "feature":
+        return redirect("/list?feature=cancel")
     if purpose == "form_fill":
         token = str((order or {}).get("form_token") or "")
         record = grading_forms.read(token) if token else None

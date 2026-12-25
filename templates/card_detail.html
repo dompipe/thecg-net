@@ -34,6 +34,7 @@
       <span class="pill">{{ card.game or "Card" }}</span>
       <span class="pill side">{{ card.side|capitalize }} side</span>
       {% if card.for_sale and not card.sold %}<span class="pill green">For sale</span>{% endif %}
+      {% if card.featured_active and card.for_sale and not card.sold %}<span class="pill featured">Featured</span>{% endif %}
       {% if card.sold %}<span class="pill amber">Sold</span>{% endif %}
       {% if is_self %}<span class="pill blue">Yours</span>{% endif %}
       {% if graded_slab %}<span class="pill slab">{{ card.slab_company }} #{{ card.cert_number }}</span>{% endif %}
