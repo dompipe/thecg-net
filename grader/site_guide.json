@@ -9,7 +9,8 @@
     "Expand the prompt with the thesaurus first (the Lichtenstein pass).",
     "Use conversation memory for short follow-ups like next, more details or where does it go.",
     "Answer with the channel route, what happens there, the nested numbered steps, the links on the page, and recovery notes when the user has a problem.",
-    "Tie break: first come, first serve. The first channel or step in listed order wins an equal score."
+    "Tie break: first come, first serve. The first channel or step in listed order wins an equal score.",
+    "When the user asks why, give the channel why and the why of each link."
   ],
   "ordering": {
     "rule": "first come, first serve",
@@ -63,55 +64,64 @@
           "text": "Grader",
           "href": "/",
           "goes_to": "Card grader home and grading studio",
-          "what_to_do": "Take or upload a card photo, check the outline, read the grade report and save the card."
+          "what_to_do": "Take or upload a card photo, check the outline, read the grade report and save the card.",
+          "why": "This link is here so you can take or upload a card photo, check the outline, read the grade report and save the card."
         },
         {
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search with filters and saved settings",
-          "what_to_do": "Filter cards for sale by words, game, slab, grade or price and open a card page."
+          "what_to_do": "Filter cards for sale by words, game, slab, grade or price and open a card page.",
+          "why": "This link is here so you can filter cards for sale by words, game, slab, grade or price and open a card page."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board for cards for sale, chats, seller details and sale reviews",
-          "what_to_do": "Browse sellers, open a card, chat, make an offer or manage your seller account."
+          "what_to_do": "Browse sellers, open a card, chat, make an offer or manage your seller account.",
+          "why": "This link is here so you can browse sellers, open a card, chat, make an offer or manage your seller account."
         },
         {
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "CG Store card shop on thecg.net",
-          "what_to_do": "Search cards for sale, open a card, add to cart and pay with PayPal."
+          "what_to_do": "Search cards for sale, open a card, add to cart and pay with PayPal.",
+          "why": "This link is here so you can search cards for sale, open a card, add to cart and pay with PayPal."
         },
         {
           "text": "Slab lookup",
           "href": "/slab-lookup",
           "goes_to": "PSA slab cert lookup page",
-          "what_to_do": "Enter a PSA cert number and see PSA's record for that slab."
+          "what_to_do": "Enter a PSA cert number and see PSA's record for that slab.",
+          "why": "This link is here so you can enter a PSA cert number and see PSA's record for that slab."
         },
         {
           "text": "More",
           "href": "#more-menu",
           "goes_to": "Extra menu with account, buy/sell and info links",
-          "what_to_do": "Open More to reach Dashboard, Verify ID, Store banner, Analytics, Users online, How to use, worksheets, protection pages, Review, Feedback, Site assistant, Privacy and Terms."
+          "what_to_do": "Open More to reach Dashboard, Verify ID, Store banner, Analytics, Users online, How to use, worksheets, protection pages, Review, Feedback, Site assistant, Privacy and Terms.",
+          "why": "This link is here so you can open More to reach Dashboard, Verify ID, Store banner, Analytics, Users online, How to use, worksheets, protection pages, Review, Feedback, Site assistant, Privacy and Terms."
         },
         {
           "text": "Gold Level Grading for $10",
           "href": "/pay",
           "goes_to": "Payment page for the month pass and trial",
-          "what_to_do": "Sign in and pay $10 for 30 days or take the one-time $1 7-day paid trial."
+          "what_to_do": "Sign in and pay $10 for 30 days or take the one-time $1 7-day paid trial.",
+          "why": "This link is here so you can sign in and pay $10 for 30 days or take the one-time $1 7-day paid trial."
         },
         {
           "text": "Sign in",
           "href": "/login",
           "goes_to": "Sign-in page with Google and passkey",
-          "what_to_do": "Sign in with Google or a passkey. A new user can press Join."
+          "what_to_do": "Sign in with Google or a passkey. A new user can press Join.",
+          "why": "This link is here so you can sign in with Google or a passkey. A new user can press Join."
         },
         {
           "text": "Join",
           "href": "/join",
           "goes_to": "Join page with the terms agreement, Google and passkey",
-          "what_to_do": "Agree to the Terms of use, then create an account with Google or a passkey."
+          "what_to_do": "Agree to the Terms of use, then create an account with Google or a passkey.",
+          "why": "This link is here so you can agree to the Terms of use, then create an account with Google or a passkey."
         }
       ]
     },
@@ -122,43 +132,50 @@
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your signed-in home page",
-          "what_to_do": "See grading time, seller account, recent cards, sales, purchases, offers, sale reviews and setup checklist."
+          "what_to_do": "See grading time, seller account, recent cards, sales, purchases, offers, sale reviews and setup checklist.",
+          "why": "This link is here so you can see grading time, seller account, recent cards, sales, purchases, offers, sale reviews and setup checklist."
         },
         {
           "text": "Verify ID",
           "href": "/verify",
           "goes_to": "Camera-only ID and address check page",
-          "what_to_do": "Take front and back camera pictures of your license, check the filled boxes and send for review."
+          "what_to_do": "Take front and back camera pictures of your license, check the filled boxes and send for review.",
+          "why": "This link is here so you can take front and back camera pictures of your license, check the filled boxes and send for review."
         },
         {
           "text": "Store banner",
           "href": "/store",
           "goes_to": "Store banner start page",
-          "what_to_do": "Create or open a store banner for a team of seats."
+          "what_to_do": "Create or open a store banner for a team of seats.",
+          "why": "This link is here so you can create or open a store banner for a team of seats."
         },
         {
           "text": "Analytics",
           "href": "/analytics",
           "goes_to": "Public site counts",
-          "what_to_do": "Look at page views, top pages and review counts for 7, 30 or 90 days."
+          "what_to_do": "Look at page views, top pages and review counts for 7, 30 or 90 days.",
+          "why": "This link is here so you can look at page views, top pages and review counts for 7, 30 or 90 days."
         },
         {
           "text": "Users online",
           "href": "/users",
           "goes_to": "Users online page",
-          "what_to_do": "See how many users are on the site now and by hour."
+          "what_to_do": "See how many users are on the site now and by hour.",
+          "why": "This link is here so you can see how many users are on the site now and by hour."
         },
         {
           "text": "How to use",
           "href": "/guide",
           "goes_to": "Plain guide to the whole site",
-          "what_to_do": "Read the ten short guide sections with links to each tool."
+          "what_to_do": "Read the ten short guide sections with links to each tool.",
+          "why": "This link is here so you can read the ten short guide sections with links to each tool."
         },
         {
           "text": "Site assistant",
           "href": "/assistant",
           "goes_to": "Tiny on-site guide assistant",
-          "what_to_do": "Ask any question about the site and get nested steps, links and conversation memory."
+          "what_to_do": "Ask any question about the site and get nested steps, links and conversation memory.",
+          "why": "This link is here so you can ask any question about the site and get nested steps, links and conversation memory."
         }
       ]
     },
@@ -169,19 +186,22 @@
           "text": "Submission worksheet ($2)",
           "href": "/forms",
           "goes_to": "PSA or BGS submission worksheet maker",
-          "what_to_do": "Fill the five steps, pay $2 with PayPal and download or print the worksheet PDF."
+          "what_to_do": "Fill the five steps, pay $2 with PayPal and download or print the worksheet PDF.",
+          "why": "This link is here so you can fill the five steps, pay $2 with PayPal and download or print the worksheet PDF."
         },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection information",
-          "what_to_do": "Read how PayPal Purchase Protection works and who decides claims."
+          "what_to_do": "Read how PayPal Purchase Protection works and who decides claims.",
+          "why": "This link is here so you can read how PayPal Purchase Protection works and who decides claims."
         },
         {
           "text": "Seller protection",
           "href": "/seller-protection",
           "goes_to": "Seller protection information",
-          "what_to_do": "Read how PayPal Seller Protection works and what proof to keep."
+          "what_to_do": "Read how PayPal Seller Protection works and what proof to keep.",
+          "why": "This link is here so you can read how PayPal Seller Protection works and what proof to keep."
         }
       ]
     },
@@ -192,25 +212,29 @@
           "text": "Review the site",
           "href": "/review",
           "goes_to": "Anonymous site star review page",
-          "what_to_do": "Press 1 to 5 stars or No thanks. No name or email is kept."
+          "what_to_do": "Press 1 to 5 stars or No thanks. No name or email is kept.",
+          "why": "This link is here so you can press 1 to 5 stars or No thanks. No name or email is kept."
         },
         {
           "text": "Feedback",
           "href": "/feedback",
           "goes_to": "Member feedback form",
-          "what_to_do": "Give stars, write a note, then choose Positive or Negative on whether the stars and note got your feelings correctly."
+          "what_to_do": "Give stars, write a note, then choose Positive or Negative on whether the stars and note got your feelings correctly.",
+          "why": "This link is here so you can give stars, write a note, then choose Positive or Negative on whether the stars and note got your feelings correctly."
         },
         {
           "text": "Privacy",
           "href": "/privacy",
           "goes_to": "Privacy policy",
-          "what_to_do": "Read what the site keeps, what it does not keep, and how to delete pictures on My list."
+          "what_to_do": "Read what the site keeps, what it does not keep, and how to delete pictures on My list.",
+          "why": "This link is here so you can read what the site keeps, what it does not keep, and how to delete pictures on My list."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the rules of use, grade limits, photo permission and pass terms."
+          "what_to_do": "Read the rules of use, grade limits, photo permission and pass terms.",
+          "why": "This link is here so you can read the rules of use, grade limits, photo permission and pass terms."
         }
       ]
     },
@@ -221,19 +245,22 @@
           "text": "My list",
           "href": "/list",
           "goes_to": "Your saved graded cards",
-          "what_to_do": "Search your cards, put cards for sale, take them off sale, delete pictures, mark sold or open a card."
+          "what_to_do": "Search your cards, put cards for sale, take them off sale, delete pictures, mark sold or open a card.",
+          "why": "This link is here so you can search your cards, put cards for sale, take them off sale, delete pictures, mark sold or open a card."
         },
         {
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your home page",
-          "what_to_do": "Open your account, checklist, seller account and recent activity."
+          "what_to_do": "Open your account, checklist, seller account and recent activity.",
+          "why": "This link is here so you can open your account, checklist, seller account and recent activity."
         },
         {
           "text": "Sign out",
           "href": "/logout",
           "goes_to": "Signs you out and returns to the site",
-          "what_to_do": "Use Sign out when you finish on a shared device."
+          "what_to_do": "Use Sign out when you finish on a shared device.",
+          "why": "This link is here so you can use Sign out when you finish on a shared device."
         }
       ]
     }
@@ -1357,6 +1384,21 @@
         "show me how",
         "steps"
       ]
+    },
+    {
+      "intent": "why",
+      "phrases": [
+        "why",
+        "why do",
+        "why does",
+        "why is",
+        "why need",
+        "why should",
+        "why can",
+        "why cannot",
+        "what is the reason",
+        "reason"
+      ]
     }
   ],
   "channels": [
@@ -1469,25 +1511,29 @@
           "text": "Site assistant",
           "href": "/assistant",
           "goes_to": "This chat page",
-          "what_to_do": "Type a question about any part of the site."
+          "what_to_do": "Type a question about any part of the site.",
+          "why": "This link is here so you can type a question about any part of the site."
         },
         {
           "text": "Open the site guide JSON",
           "href": "/site-guide.json",
           "goes_to": "The full nested JSON guide",
-          "what_to_do": "Read or copy the channel map, thesaurus and links."
+          "what_to_do": "Read or copy the channel map, thesaurus and links.",
+          "why": "This link is here so you can read or copy the channel map, thesaurus and links."
         },
         {
           "text": "How to use",
           "href": "/guide",
           "goes_to": "Plain guide page",
-          "what_to_do": "Read the short guide sections."
+          "what_to_do": "Read the short guide sections.",
+          "why": "This link is here so you can read the short guide sections."
         }
       ],
       "if_something_goes_wrong": [
         "If the answer is not the page you meant, add a site word such as Trade, CG Store, pass, verify or feedback.",
         "If memory confuses you, press Start over or send reset."
-      ]
+      ],
+      "why": "It exists so visitors can ask about any public page or action and get the right link and steps without searching the menu."
     },
     {
       "id": "grader",
@@ -1649,67 +1695,78 @@
           "text": "Camera",
           "href": "#camera",
           "goes_to": "The device camera on the grader page",
-          "what_to_do": "Take a fresh card picture."
+          "what_to_do": "Take a fresh card picture.",
+          "why": "This link is here so you can take a fresh card picture."
         },
         {
           "text": "Upload",
           "href": "#upload",
           "goes_to": "The file picker on the grader page",
-          "what_to_do": "Choose an existing card picture."
+          "what_to_do": "Choose an existing card picture.",
+          "why": "This link is here so you can choose an existing card picture."
         },
         {
           "text": "Card page",
           "href": "/card",
           "goes_to": "Public card info page for the read card",
-          "what_to_do": "See grades, population and price by grade."
+          "what_to_do": "See grades, population and price by grade.",
+          "why": "This link is here so you can see grades, population and price by grade."
         },
         {
           "text": "Save to my list",
           "href": "/list",
           "goes_to": "My list page",
-          "what_to_do": "Open saved cards, set prices, slab details and sale state."
+          "what_to_do": "Open saved cards, set prices, slab details and sale state.",
+          "why": "This link is here so you can open saved cards, set prices, slab details and sale state."
         },
         {
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search page",
-          "what_to_do": "Filter cards for sale and open a card."
+          "what_to_do": "Filter cards for sale and open a card.",
+          "why": "This link is here so you can filter cards for sale and open a card."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Browse sellers, chat and make offers."
+          "what_to_do": "Browse sellers, chat and make offers.",
+          "why": "This link is here so you can browse sellers, chat and make offers."
         },
         {
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "CG Store card shop",
-          "what_to_do": "Search cards for sale and pay with PayPal."
+          "what_to_do": "Search cards for sale and pay with PayPal.",
+          "why": "This link is here so you can search cards for sale and pay with PayPal."
         },
         {
           "text": "Slab lookup",
           "href": "/slab-lookup",
           "goes_to": "PSA cert lookup page",
-          "what_to_do": "Look up a PSA slab cert number."
+          "what_to_do": "Look up a PSA slab cert number.",
+          "why": "This link is here so you can look up a PSA slab cert number."
         },
         {
           "text": "Gold Level Grading for $10",
           "href": "/pay",
           "goes_to": "Pass and trial payment page",
-          "what_to_do": "Pay $10 for 30 days or start the $1 7-day trial."
+          "what_to_do": "Pay $10 for 30 days or start the $1 7-day trial.",
+          "why": "This link is here so you can pay $10 for 30 days or start the $1 7-day trial."
         },
         {
           "text": "How to use",
           "href": "/guide",
           "goes_to": "Plain site guide",
-          "what_to_do": "Read the ten short guide sections."
+          "what_to_do": "Read the ten short guide sections.",
+          "why": "This link is here so you can read the ten short guide sections."
         },
         {
           "text": "Site assistant",
           "href": "/assistant",
           "goes_to": "Tiny site assistant",
-          "what_to_do": "Ask how any page works."
+          "what_to_do": "Ask how any page works.",
+          "why": "This link is here so you can ask how any page works."
         }
       ],
       "if_something_goes_wrong": [
@@ -1718,7 +1775,8 @@
         "Free cards gone: wait for 00:00 UTC or pay the $10 month pass.",
         "Seat not paid: pay the seat from /pay or the store banner.",
         "Grade looks wrong: retake a sharper photo with all edges visible in even light."
-      ]
+      ],
+      "why": "It is the main tool of the site. It turns a card photo into a grade report and saves the card to My list."
     },
     {
       "id": "card-page",
@@ -1783,25 +1841,29 @@
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search",
-          "what_to_do": "Find cards for sale."
+          "what_to_do": "Find cards for sale.",
+          "why": "This link is here so you can find cards for sale."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Browse seller cards and make offers."
+          "what_to_do": "Browse seller cards and make offers.",
+          "why": "This link is here so you can browse seller cards and make offers."
         },
         {
           "text": "Slab lookup",
           "href": "/slab-lookup",
           "goes_to": "PSA slab lookup",
-          "what_to_do": "Check a slab cert."
+          "what_to_do": "Check a slab cert.",
+          "why": "This link is here so you can check a slab cert."
         }
       ],
       "if_something_goes_wrong": [
         "No market data: the card may be too new or the outside source is down. Try again later.",
         "Several cards match: pick the exact set, number and year."
-      ]
+      ],
+      "why": "It gives buyers and sellers the card facts, graded population and price by grade before they make a choice."
     },
     {
       "id": "search",
@@ -1907,31 +1969,36 @@
           "text": "Search",
           "href": "/search",
           "goes_to": "This search page",
-          "what_to_do": "Apply filters."
+          "what_to_do": "Apply filters.",
+          "why": "This link is here so you can apply filters."
         },
         {
           "text": "Reset",
           "href": "/search?reset=1",
           "goes_to": "Search with cleared filters",
-          "what_to_do": "Clear saved search settings."
+          "what_to_do": "Clear saved search settings.",
+          "why": "This link is here so you can clear saved search settings."
         },
         {
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "CG Store card shop",
-          "what_to_do": "Search shop cards with their own filters."
+          "what_to_do": "Search shop cards with their own filters.",
+          "why": "This link is here so you can search shop cards with their own filters."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Browse by seller and chat."
+          "what_to_do": "Browse by seller and chat.",
+          "why": "This link is here so you can browse by seller and chat."
         }
       ],
       "if_something_goes_wrong": [
         "No results: remove a filter or press Reset.",
         "Price or grade missing: the seller has not set it yet."
-      ]
+      ],
+      "why": "It helps visitors find cards for sale by many filters and compare them in one place."
     },
     {
       "id": "trade",
@@ -2063,49 +2130,57 @@
           "text": "Chat",
           "href": "/chat?with=<member>",
           "goes_to": "Private chat with that seller",
-          "what_to_do": "Send messages about a card or sale."
+          "what_to_do": "Send messages about a card or sale.",
+          "why": "This link is here so you can send messages about a card or sale."
         },
         {
           "text": "Get the $10 month pass",
           "href": "/pay",
           "goes_to": "Payment page",
-          "what_to_do": "Pay for 30 days of grading, selling and shop buying."
+          "what_to_do": "Pay for 30 days of grading, selling and shop buying.",
+          "why": "This link is here so you can pay for 30 days of grading, selling and shop buying."
         },
         {
           "text": "Save PayPal email",
           "href": "#seller-payout",
           "goes_to": "The PayPal payout form on Trade",
-          "what_to_do": "Save the PayPal email for payouts."
+          "what_to_do": "Save the PayPal email for payouts.",
+          "why": "This link is here so you can save the PayPal email for payouts."
         },
         {
           "text": "Save contact info",
           "href": "#seller-contact",
           "goes_to": "The contact info form on Trade",
-          "what_to_do": "Save contact text for signed-in members."
+          "what_to_do": "Save contact text for signed-in members.",
+          "why": "This link is here so you can save contact text for signed-in members."
         },
         {
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search",
-          "what_to_do": "Filter cards for sale."
+          "what_to_do": "Filter cards for sale.",
+          "why": "This link is here so you can filter cards for sale."
         },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
-          "what_to_do": "Read PayPal Purchase Protection details."
+          "what_to_do": "Read PayPal Purchase Protection details.",
+          "why": "This link is here so you can read PayPal Purchase Protection details."
         },
         {
           "text": "Seller protection",
           "href": "/seller-protection",
           "goes_to": "Seller protection page",
-          "what_to_do": "Read PayPal Seller Protection details."
+          "what_to_do": "Read PayPal Seller Protection details.",
+          "why": "This link is here so you can read PayPal Seller Protection details."
         },
         {
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "CG Store card shop",
-          "what_to_do": "Buy cards with a cart checkout."
+          "what_to_do": "Buy cards with a cart checkout.",
+          "why": "This link is here so you can buy cards with a cart checkout."
         }
       ],
       "if_something_goes_wrong": [
@@ -2113,7 +2188,8 @@
         "Cannot list a card: check the price, both sides and the month pass or seat payment.",
         "Offer not accepted: only the card owner can accept or decline.",
         "Paid but card still for sale: use Mark as sold after a direct payment."
-      ]
+      ],
+      "why": "It is the member marketplace for listing cards, chatting, offers, seller contact details and payout settings."
     },
     {
       "id": "trade-card",
@@ -2239,49 +2315,57 @@
           "text": "Chat with the seller",
           "href": "/chat?with=<member>",
           "goes_to": "Private chat",
-          "what_to_do": "Send a message about the card."
+          "what_to_do": "Send a message about the card.",
+          "why": "This link is here so you can send a message about the card."
         },
         {
           "text": "All cards from this seller",
           "href": "/trade#user-<member>",
           "goes_to": "Seller section on Trade",
-          "what_to_do": "See more cards from the same seller."
+          "what_to_do": "See more cards from the same seller.",
+          "why": "This link is here so you can see more cards from the same seller."
         },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
-          "what_to_do": "Read PayPal Purchase Protection details."
+          "what_to_do": "Read PayPal Purchase Protection details.",
+          "why": "This link is here so you can read PayPal Purchase Protection details."
         },
         {
           "text": "Report seller",
           "href": "/report?user=<member>",
           "goes_to": "Report a user form",
-          "what_to_do": "Send a complaint about this account."
+          "what_to_do": "Send a complaint about this account.",
+          "why": "This link is here so you can send a complaint about this account."
         },
         {
           "text": "Report Transaction",
           "href": "/report-transaction?order=<order>",
           "goes_to": "Transaction report form",
-          "what_to_do": "Report a problem with this paid sale."
+          "what_to_do": "Report a problem with this paid sale.",
+          "why": "This link is here so you can report a problem with this paid sale."
         },
         {
           "text": "Open lookup page",
           "href": "/slab-lookup?cert=<cert>",
           "goes_to": "PSA slab lookup with cert filled",
-          "what_to_do": "Look up the PSA slab record."
+          "what_to_do": "Look up the PSA slab record.",
+          "why": "This link is here so you can look up the PSA slab record."
         },
         {
           "text": "Pay with PayPal",
           "href": "/pay/card/<member>/<item>",
           "goes_to": "PayPal checkout for this card",
-          "what_to_do": "Pay the card price through PayPal."
+          "what_to_do": "Pay the card price through PayPal.",
+          "why": "This link is here so you can pay the card price through PayPal."
         },
         {
           "text": "Pay offer",
           "href": "/pay/offer/<offer>",
           "goes_to": "PayPal checkout for an accepted offer",
-          "what_to_do": "Pay the accepted offer amount."
+          "what_to_do": "Pay the accepted offer amount.",
+          "why": "This link is here so you can pay the accepted offer amount."
         }
       ],
       "if_something_goes_wrong": [
@@ -2289,7 +2373,8 @@
         "Offer button missing: sign in or check that you are not the owner.",
         "Payment cancelled: return to the card page and try again.",
         "Card not marked sold: press Mark as sold after a direct PayPal payment."
-      ]
+      ],
+      "why": "It is the page for one card. It gathers the pictures, facts, offer, chat, payment and report links in one place."
     },
     {
       "id": "chat",
@@ -2362,19 +2447,22 @@
           "text": "Trade page",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Go back to cards and sellers."
+          "what_to_do": "Go back to cards and sellers.",
+          "why": "This link is here so you can go back to cards and sellers."
         },
         {
           "text": "Report user",
           "href": "/report?user=<member>",
           "goes_to": "Report a user form",
-          "what_to_do": "Send a complaint about this person."
+          "what_to_do": "Send a complaint about this person.",
+          "why": "This link is here so you can send a complaint about this person."
         }
       ],
       "if_something_goes_wrong": [
         "Chat opens 404: you do not have a trade or chat with that account, the account is not available, or you opened your own key.",
         "Message refused: remove email, phone, links or handles."
-      ]
+      ],
+      "why": "It lets two people talk about a card or sale without sharing personal contact details in public."
     },
     {
       "id": "cgstore",
@@ -2485,56 +2573,65 @@
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "The shop",
-          "what_to_do": "Reset filters and return to the shop."
+          "what_to_do": "Reset filters and return to the shop.",
+          "why": "This link is here so you can reset filters and return to the shop."
         },
         {
           "text": "Buy",
           "href": "/cgstore/store/buy/<item>",
           "goes_to": "CG Store product purchase",
-          "what_to_do": "Add or buy a CG Store product."
+          "what_to_do": "Add or buy a CG Store product.",
+          "why": "This link is here so you can add or buy a CG Store product."
         },
         {
           "text": "Cart",
           "href": "/cgstore/store/cart",
           "goes_to": "CG Store cart",
-          "what_to_do": "Review items and go to checkout."
+          "what_to_do": "Review items and go to checkout.",
+          "why": "This link is here so you can review items and go to checkout."
         },
         {
           "text": "Checkout",
           "href": "/cgstore/checkout",
           "goes_to": "CG Store checkout",
-          "what_to_do": "Pay for member cards and shop items."
+          "what_to_do": "Pay for member cards and shop items.",
+          "why": "This link is here so you can pay for member cards and shop items."
         },
         {
           "text": "Sign in",
           "href": "/login?next=/cgstore",
           "goes_to": "Sign-in page",
-          "what_to_do": "Sign in and come back to CG Store."
+          "what_to_do": "Sign in and come back to CG Store.",
+          "why": "This link is here so you can sign in and come back to CG Store."
         },
         {
           "text": "Join",
           "href": "/join",
           "goes_to": "Join page",
-          "what_to_do": "Create an account."
+          "what_to_do": "Create an account.",
+          "why": "This link is here so you can create an account."
         },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
-          "what_to_do": "Read PayPal Purchase Protection details."
+          "what_to_do": "Read PayPal Purchase Protection details.",
+          "why": "This link is here so you can read PayPal Purchase Protection details."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "List your own cards or chat with a seller."
+          "what_to_do": "List your own cards or chat with a seller.",
+          "why": "This link is here so you can list your own cards or chat with a seller."
         }
       ],
       "if_something_goes_wrong": [
         "Buy button asks for sign in: sign in and return to /cgstore.",
         "No cards for sale: go to Trade or My list and put a card for sale.",
         "Payment failed: return to checkout and try again."
-      ]
+      ],
+      "why": "It is the CG Store shop front where visitors search, add cards or products to a cart and pay."
     },
     {
       "id": "cgstore-card",
@@ -2601,31 +2698,36 @@
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "Card shop",
-          "what_to_do": "Go back to the shop."
+          "what_to_do": "Go back to the shop.",
+          "why": "This link is here so you can go back to the shop."
         },
         {
           "text": "Checkout",
           "href": "/cgstore/checkout",
           "goes_to": "Checkout page",
-          "what_to_do": "Review and pay for your item."
+          "what_to_do": "Review and pay for your item.",
+          "why": "This link is here so you can review and pay for your item."
         },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
-          "what_to_do": "Read PayPal Purchase Protection details."
+          "what_to_do": "Read PayPal Purchase Protection details.",
+          "why": "This link is here so you can read PayPal Purchase Protection details."
         },
         {
           "text": "Seller protection",
           "href": "/seller-protection",
           "goes_to": "Seller protection page",
-          "what_to_do": "Read seller protection details."
+          "what_to_do": "Read seller protection details.",
+          "why": "This link is here so you can read seller protection details."
         }
       ],
       "if_something_goes_wrong": [
         "Checkout says sign in: sign in and reopen the card.",
         "Offer missing: you may be the owner or signed out."
-      ]
+      ],
+      "why": "It shows one shop card or product and lets a signed-in member make an offer or check out."
     },
     {
       "id": "slab-lookup",
@@ -2707,25 +2809,29 @@
           "text": "Slab lookup",
           "href": "/slab-lookup",
           "goes_to": "This page",
-          "what_to_do": "Look up a PSA cert."
+          "what_to_do": "Look up a PSA cert.",
+          "why": "This link is here so you can look up a PSA cert."
         },
         {
           "text": "Grader",
           "href": "/",
           "goes_to": "Card grader",
-          "what_to_do": "Grade a card or save slab details."
+          "what_to_do": "Grade a card or save slab details.",
+          "why": "This link is here so you can grade a card or save slab details."
         },
         {
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search",
-          "what_to_do": "Find cards for sale."
+          "what_to_do": "Find cards for sale.",
+          "why": "This link is here so you can find cards for sale."
         }
       ],
       "if_something_goes_wrong": [
         "Not found: check the cert number on the slab label.",
         "BGS or CGC slab: slab lookup is PSA only on this site."
-      ]
+      ],
+      "why": "It lets visitors check the PSA record for a slab cert before they buy, sell or grade it."
     },
     {
       "id": "forms",
@@ -2838,38 +2944,44 @@
           "text": "Sample PDF",
           "href": "/forms/sample.pdf",
           "goes_to": "Free sample worksheet PDF",
-          "what_to_do": "Look at a sample before paying."
+          "what_to_do": "Look at a sample before paying.",
+          "why": "This link is here so you can look at a sample before paying."
         },
         {
           "text": "Download PDF",
           "href": "/forms/<code>/pdf",
           "goes_to": "Your paid worksheet PDF",
-          "what_to_do": "Download or open the finished PDF."
+          "what_to_do": "Download or open the finished PDF.",
+          "why": "This link is here so you can download or open the finished PDF."
         },
         {
           "text": "Print worksheet",
           "href": "/forms/<code>/print",
           "goes_to": "Printable worksheet view",
-          "what_to_do": "Open the browser print dialog."
+          "what_to_do": "Open the browser print dialog.",
+          "why": "This link is here so you can open the browser print dialog."
         },
         {
           "text": "Make another worksheet",
           "href": "/forms",
           "goes_to": "The worksheet form",
-          "what_to_do": "Start a new worksheet."
+          "what_to_do": "Start a new worksheet.",
+          "why": "This link is here so you can start a new worksheet."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the rules and limits."
+          "what_to_do": "Read the rules and limits.",
+          "why": "This link is here so you can read the rules and limits."
         }
       ],
       "if_something_goes_wrong": [
         "Payment cancelled: no worksheet was made. Fill and pay again.",
         "Form closed before payment: return to /forms and start again.",
         "PDF missing: make sure you are signed in with the account that paid."
-      ]
+      ],
+      "why": "It helps sellers make a PSA or BGS submission worksheet PDF without filling paper forms by hand."
     },
     {
       "id": "join",
@@ -2943,32 +3055,37 @@
           "text": "Sign in",
           "href": "/login",
           "goes_to": "Sign-in page",
-          "what_to_do": "Sign in to an existing account."
+          "what_to_do": "Sign in to an existing account.",
+          "why": "This link is here so you can sign in to an existing account."
         },
         {
           "text": "Google sign-in",
           "href": "/auth/google",
           "goes_to": "Google login",
-          "what_to_do": "Sign in or join with a Google account."
+          "what_to_do": "Sign in or join with a Google account.",
+          "why": "This link is here so you can sign in or join with a Google account."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the rules."
+          "what_to_do": "Read the rules.",
+          "why": "This link is here so you can read the rules."
         },
         {
           "text": "Privacy",
           "href": "/privacy",
           "goes_to": "Privacy policy",
-          "what_to_do": "Read what data the site keeps."
+          "what_to_do": "Read what data the site keeps.",
+          "why": "This link is here so you can read what data the site keeps."
         }
       ],
       "if_something_goes_wrong": [
         "Agreement box not ticked: the page asks you to agree first.",
         "Passkey not offered: this browser may not support passkeys; use Google.",
         "Google sign-in fails: check the popup or redirect and try again."
-      ]
+      ],
+      "why": "It exists so a new user can agree to the Terms and create an account with Google or a passkey."
     },
     {
       "id": "login",
@@ -3039,25 +3156,29 @@
           "text": "Join",
           "href": "/join",
           "goes_to": "Create an account",
-          "what_to_do": "Agree to terms and join."
+          "what_to_do": "Agree to terms and join.",
+          "why": "This link is here so you can agree to terms and join."
         },
         {
           "text": "Google sign-in",
           "href": "/auth/google",
           "goes_to": "Google sign-in",
-          "what_to_do": "Sign in with Google."
+          "what_to_do": "Sign in with Google.",
+          "why": "This link is here so you can sign in with Google."
         },
         {
           "text": "Sign out",
           "href": "/logout",
           "goes_to": "Sign out",
-          "what_to_do": "Sign out."
+          "what_to_do": "Sign out.",
+          "why": "This link is here so you can sign out."
         }
       ],
       "if_something_goes_wrong": [
         "Passkey not accepted: use Google or add a new passkey on Dashboard after another sign-in.",
         "Wrong account: sign out, then sign in again."
-      ]
+      ],
+      "why": "It keeps cards, pass time, seller tools, messages and purchases tied to the right account."
     },
     {
       "id": "dashboard",
@@ -3166,50 +3287,58 @@
           "text": "My list",
           "href": "/list",
           "goes_to": "Saved cards",
-          "what_to_do": "Manage cards, prices and sale state."
+          "what_to_do": "Manage cards, prices and sale state.",
+          "why": "This link is here so you can manage cards, prices and sale state."
         },
         {
           "text": "Trade and sell",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Browse, chat, sell and set payout."
+          "what_to_do": "Browse, chat, sell and set payout.",
+          "why": "This link is here so you can browse, chat, sell and set payout."
         },
         {
           "text": "How to use the site",
           "href": "/guide",
           "goes_to": "Guide page",
-          "what_to_do": "Read the short guide."
+          "what_to_do": "Read the short guide.",
+          "why": "This link is here so you can read the short guide."
         },
         {
           "text": "Pay",
           "href": "/pay",
           "goes_to": "Month pass and trial page",
-          "what_to_do": "Pay or start the trial."
+          "what_to_do": "Pay or start the trial.",
+          "why": "This link is here so you can pay or start the trial."
         },
         {
           "text": "Verify ID",
           "href": "/verify",
           "goes_to": "ID check page",
-          "what_to_do": "Send a camera license check."
+          "what_to_do": "Send a camera license check.",
+          "why": "This link is here so you can send a camera license check."
         },
         {
           "text": "Store banner",
           "href": "/store",
           "goes_to": "Store banner page",
-          "what_to_do": "Create or open a team store."
+          "what_to_do": "Create or open a team store.",
+          "why": "This link is here so you can create or open a team store."
         },
         {
           "text": "Report Transaction",
           "href": "/report-transaction?order=<order>",
           "goes_to": "Transaction report form",
-          "what_to_do": "Report a problem with a sale or purchase."
+          "what_to_do": "Report a problem with a sale or purchase.",
+          "why": "This link is here so you can report a problem with a sale or purchase."
         }
       ],
       "if_something_goes_wrong": [
         "Dashboard sends you to login: sign in with Google or a passkey.",
         "Passkeys not open: passkeys are not available here; use Google.",
         "Sale is missing: check that PayPal confirmed payment or the seller pressed Mark as sold."
-      ]
+      ],
+      "why": "It gives a signed-in member one home page for status, tools, recent cards and sales."
     },
     {
       "id": "list",
@@ -3317,44 +3446,51 @@
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "See your for-sale cards and seller details."
+          "what_to_do": "See your for-sale cards and seller details.",
+          "why": "This link is here so you can see your for-sale cards and seller details."
         },
         {
           "text": "Seller fee",
           "href": "/trade#seller-fee",
           "goes_to": "Seller fee box on Trade",
-          "what_to_do": "Read the month pass details for selling."
+          "what_to_do": "Read the month pass details for selling.",
+          "why": "This link is here so you can read the month pass details for selling."
         },
         {
           "text": "Photo permission",
           "href": "/terms#photo-permission",
           "goes_to": "Terms photo permission section",
-          "what_to_do": "Read how stored photos are used."
+          "what_to_do": "Read how stored photos are used.",
+          "why": "This link is here so you can read how stored photos are used."
         },
         {
           "text": "Privacy",
           "href": "/privacy#photo-permission",
           "goes_to": "Privacy photo section",
-          "what_to_do": "Read how to delete pictures."
+          "what_to_do": "Read how to delete pictures.",
+          "why": "This link is here so you can read how to delete pictures."
         },
         {
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
-          "what_to_do": "Read PayPal Purchase Protection details."
+          "what_to_do": "Read PayPal Purchase Protection details.",
+          "why": "This link is here so you can read PayPal Purchase Protection details."
         },
         {
           "text": "Store banner",
           "href": "/store",
           "goes_to": "Store banner page",
-          "what_to_do": "Create or open your team store."
+          "what_to_do": "Create or open your team store.",
+          "why": "This link is here so you can create or open your team store."
         }
       ],
       "if_something_goes_wrong": [
         "Put for sale does nothing: check the price and pass state.",
         "Delete picture is refused: the card is part of a paid sale or photo is locked by a listing rule.",
         "Card missing: check search or Show next 20."
-      ]
+      ],
+      "why": "It keeps a member's saved graded cards in one place so they can manage, sell or delete them."
     },
     {
       "id": "pay",
@@ -3495,37 +3631,43 @@
           "text": "Month pass",
           "href": "/paypal/pass",
           "goes_to": "PayPal checkout for the $10 30-day pass",
-          "what_to_do": "Sign in and pay for 30 days."
+          "what_to_do": "Sign in and pay for 30 days.",
+          "why": "This link is here so you can sign in and pay for 30 days."
         },
         {
           "text": "Trial pass",
           "href": "/paypal/trial",
           "goes_to": "PayPal checkout for the $1 7-day trial",
-          "what_to_do": "Sign in and pay $1 for the one-time trial."
+          "what_to_do": "Sign in and pay $1 for the one-time trial.",
+          "why": "This link is here so you can sign in and pay $1 for the one-time trial."
         },
         {
           "text": "Seller pass",
           "href": "/paypal/seller",
           "goes_to": "Month pass start from Trade",
-          "what_to_do": "Start the same pass from the seller page."
+          "what_to_do": "Start the same pass from the seller page.",
+          "why": "This link is here so you can start the same pass from the seller page."
         },
         {
           "text": "Store seat",
           "href": "/paypal/seat/<seat>",
           "goes_to": "PayPal checkout for one seat",
-          "what_to_do": "Pay one seat's month."
+          "what_to_do": "Pay one seat's month.",
+          "why": "This link is here so you can pay one seat's month."
         },
         {
           "text": "All seats",
           "href": "/paypal/store/<code>",
           "goes_to": "PayPal checkout for all seats",
-          "what_to_do": "Store head pays for all seats."
+          "what_to_do": "Store head pays for all seats.",
+          "why": "This link is here so you can store head pays for all seats."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the pass rules."
+          "what_to_do": "Read the pass rules.",
+          "why": "This link is here so you can read the pass rules."
         }
       ],
       "if_something_goes_wrong": [
@@ -3533,7 +3675,8 @@
         "PayPal is not set up: the page shows a payment link and the contact address.",
         "Pass not active after payment: reload /pay or Dashboard. If it is still missing, send the PayPal receipt to the contact address.",
         "Seat still blocked: pay the seat or ask the store head to pay all seats."
-      ]
+      ],
+      "why": "It shows the gold month pass, the one-time paid trial and seat payment in one place."
     },
     {
       "id": "verify",
@@ -3640,19 +3783,22 @@
           "text": "Front picture",
           "href": "/id-check/<me>/front",
           "goes_to": "Your uploaded front license picture",
-          "what_to_do": "View the front picture attached to your check."
+          "what_to_do": "View the front picture attached to your check.",
+          "why": "This link is here so you can view the front picture attached to your check."
         },
         {
           "text": "Back picture",
           "href": "/id-check/<me>/back",
           "goes_to": "Your uploaded back license picture",
-          "what_to_do": "View the back picture attached to your check."
+          "what_to_do": "View the back picture attached to your check.",
+          "why": "This link is here so you can view the back picture attached to your check."
         },
         {
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your account page",
-          "what_to_do": "See the address check status."
+          "what_to_do": "See the address check status.",
+          "why": "This link is here so you can see the address check status."
         }
       ],
       "if_something_goes_wrong": [
@@ -3660,7 +3806,8 @@
         "OCR got the address wrong: type the correct fields before sending.",
         "Check is locked: a verified check needs a change request.",
         "Check rejected: read the note and send a new camera check."
-      ]
+      ],
+      "why": "It checks the name and address on a member's license before that member sells on the site."
     },
     {
       "id": "store-banner",
@@ -3766,44 +3913,51 @@
           "text": "Create store banner",
           "href": "/store/create",
           "goes_to": "Create a store form",
-          "what_to_do": "Name and create your store."
+          "what_to_do": "Name and create your store.",
+          "why": "This link is here so you can name and create your store."
         },
         {
           "text": "Open store banner",
           "href": "/banner/<code>",
           "goes_to": "The store banner page",
-          "what_to_do": "Copy the invite link, approve requests, pay seats or leave."
+          "what_to_do": "Copy the invite link, approve requests, pay seats or leave.",
+          "why": "This link is here so you can copy the invite link, approve requests, pay seats or leave."
         },
         {
           "text": "Pay my seat",
           "href": "/paypal/seat/<seat>",
           "goes_to": "PayPal checkout for one seat",
-          "what_to_do": "Pay $10 for 30 days for this seat."
+          "what_to_do": "Pay $10 for 30 days for this seat.",
+          "why": "This link is here so you can pay $10 for 30 days for this seat."
         },
         {
           "text": "Pay all seats",
           "href": "/paypal/store/<code>",
           "goes_to": "PayPal checkout for all seats",
-          "what_to_do": "Store head pays the month for every seat."
+          "what_to_do": "Store head pays the month for every seat.",
+          "why": "This link is here so you can store head pays the month for every seat."
         },
         {
           "text": "Join store",
           "href": "/banner/<code>/join",
           "goes_to": "Join request form",
-          "what_to_do": "Ask to join the store."
+          "what_to_do": "Ask to join the store.",
+          "why": "This link is here so you can ask to join the store."
         },
         {
           "text": "Leave store",
           "href": "/banner/<code>/leave",
           "goes_to": "Leave store form",
-          "what_to_do": "Remove your seat and leave the store."
+          "what_to_do": "Remove your seat and leave the store.",
+          "why": "This link is here so you can remove your seat and leave the store."
         }
       ],
       "if_something_goes_wrong": [
         "Invite link not valid: check the complete link and that the store still exists.",
         "One store at a time: leave your current store before joining another.",
         "Seat blocked: pay the seat or ask the head to pay all seats."
-      ]
+      ],
+      "why": "It lets a team work under one store name with an invite link, seats and seat payments."
     },
     {
       "id": "report-transaction",
@@ -3870,25 +4024,29 @@
           "text": "Report Transaction",
           "href": "/report-transaction?order=<order>",
           "goes_to": "This report form",
-          "what_to_do": "Report a problem with the sale."
+          "what_to_do": "Report a problem with the sale.",
+          "why": "This link is here so you can report a problem with the sale."
         },
         {
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your account page",
-          "what_to_do": "See recent sales and purchases."
+          "what_to_do": "See recent sales and purchases.",
+          "why": "This link is here so you can see recent sales and purchases."
         },
         {
           "text": "Open sold card",
           "href": "/trade/card/<member>/<card>",
           "goes_to": "The sold card page",
-          "what_to_do": "Review the card and sale review."
+          "what_to_do": "Review the card and sale review.",
+          "why": "This link is here so you can review the card and sale review."
         }
       ],
       "if_something_goes_wrong": [
         "Page is 404: the order is unknown or you are not the buyer or seller.",
         "Already reported: wait for the site team to review the open report."
-      ]
+      ],
+      "why": "It gives a buyer or seller a clear way to tell the site team about a problem with one paid sale."
     },
     {
       "id": "report-user",
@@ -3950,19 +4108,22 @@
           "text": "Report a user",
           "href": "/report?user=<member>",
           "goes_to": "This complaint form",
-          "what_to_do": "Send a complaint about the account."
+          "what_to_do": "Send a complaint about the account.",
+          "why": "This link is here so you can send a complaint about the account."
         },
         {
           "text": "Back to Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Return to cards and sellers."
+          "what_to_do": "Return to cards and sellers.",
+          "why": "This link is here so you can return to cards and sellers."
         }
       ],
       "if_something_goes_wrong": [
         "Page asks you to open a card or chat first: the user link is missing or wrong.",
         "Account not available: you cannot report this account."
-      ]
+      ],
+      "why": "It gives members a way to report conduct that breaks the site rules."
     },
     {
       "id": "feedback",
@@ -4044,26 +4205,30 @@
           "text": "Feedback",
           "href": "/feedback",
           "goes_to": "This feedback form",
-          "what_to_do": "Send stars, note and Positive/Negative."
+          "what_to_do": "Send stars, note and Positive/Negative.",
+          "why": "This link is here so you can send stars, note and Positive/Negative."
         },
         {
           "text": "Review the site",
           "href": "/review",
           "goes_to": "Anonymous star review page",
-          "what_to_do": "Give site stars without a note."
+          "what_to_do": "Give site stars without a note.",
+          "why": "This link is here so you can give site stars without a note."
         },
         {
           "text": "Site assistant",
           "href": "/assistant",
           "goes_to": "Site assistant",
-          "what_to_do": "Ask how the site works."
+          "what_to_do": "Ask how the site works.",
+          "why": "This link is here so you can ask how the site works."
         }
       ],
       "if_something_goes_wrong": [
         "Chooses 1 to 5 stars error: pick a star.",
         "Note error: write a note of 1 to 1000 characters.",
         "Positive/Negative error: choose one of the two feeling answers."
-      ]
+      ],
+      "why": "It lets signed-in members say how well the stars and note express their feelings."
     },
     {
       "id": "sale-review",
@@ -4130,20 +4295,23 @@
           "text": "Dashboard",
           "href": "/dashboard",
           "goes_to": "Your dashboard",
-          "what_to_do": "See pending and received sale reviews."
+          "what_to_do": "See pending and received sale reviews.",
+          "why": "This link is here so you can see pending and received sale reviews."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "See public seller ratings and reviews."
+          "what_to_do": "See public seller ratings and reviews.",
+          "why": "This link is here so you can see public seller ratings and reviews."
         }
       ],
       "if_something_goes_wrong": [
         "No review form: direct PayPal sales marked sold by the seller have no buyer account and get no sale review.",
         "Contact error: remove email, phone, links or handles from the note.",
         "Wrong stars: send the review again with new stars; it replaces the earlier one."
-      ]
+      ],
+      "why": "It lets each side rate the other after a paid sale so other members can see trust signals."
     },
     {
       "id": "site-review",
@@ -4195,18 +4363,21 @@
           "text": "Analytics",
           "href": "/analytics",
           "goes_to": "Site analytics",
-          "what_to_do": "See site review totals and action counts."
+          "what_to_do": "See site review totals and action counts.",
+          "why": "This link is here so you can see site review totals and action counts."
         },
         {
           "text": "Feedback",
           "href": "/feedback",
           "goes_to": "Member feedback form",
-          "what_to_do": "Give stars, a note and a feeling check."
+          "what_to_do": "Give stars, a note and a feeling check.",
+          "why": "This link is here so you can give stars, a note and a feeling check."
         }
       ],
       "if_something_goes_wrong": [
         "Star did not count: reload /review and press a star again."
-      ]
+      ],
+      "why": "It lets any visitor rate the site with stars and see anonymous totals."
     },
     {
       "id": "users",
@@ -4258,18 +4429,21 @@
           "text": "Analytics",
           "href": "/analytics",
           "goes_to": "Site analytics",
-          "what_to_do": "See page views and action counts."
+          "what_to_do": "See page views and action counts.",
+          "why": "This link is here so you can see page views and action counts."
         },
         {
           "text": "Privacy",
           "href": "/privacy",
           "goes_to": "Privacy policy",
-          "what_to_do": "Read what data the site keeps."
+          "what_to_do": "Read what data the site keeps.",
+          "why": "This link is here so you can read what data the site keeps."
         }
       ],
       "if_something_goes_wrong": [
         "Counts look old: the page refreshes counts in time slots. Reload after a minute."
-      ]
+      ],
+      "why": "It shows public interest in the site with simple live and hourly user counts."
     },
     {
       "id": "analytics",
@@ -4330,36 +4504,42 @@
           "text": "Last 7 days",
           "href": "/analytics?days=7",
           "goes_to": "Analytics for 7 days",
-          "what_to_do": "Show 7-day counts."
+          "what_to_do": "Show 7-day counts.",
+          "why": "This link is here so you can show 7-day counts."
         },
         {
           "text": "Last 30 days",
           "href": "/analytics?days=30",
           "goes_to": "Analytics for 30 days",
-          "what_to_do": "Show 30-day counts."
+          "what_to_do": "Show 30-day counts.",
+          "why": "This link is here so you can show 30-day counts."
         },
         {
           "text": "Last 90 days",
           "href": "/analytics?days=90",
           "goes_to": "Analytics for 90 days",
-          "what_to_do": "Show 90-day counts."
+          "what_to_do": "Show 90-day counts.",
+          "why": "This link is here so you can show 90-day counts."
         },
         {
           "text": "Users online",
           "href": "/users",
           "goes_to": "Live user counts",
-          "what_to_do": "See concurrent and hourly users."
+          "what_to_do": "See concurrent and hourly users.",
+          "why": "This link is here so you can see concurrent and hourly users."
         },
         {
           "text": "Give a review",
           "href": "/review",
           "goes_to": "Anonymous site review",
-          "what_to_do": "Rate the site with stars."
+          "what_to_do": "Rate the site with stars.",
+          "why": "This link is here so you can rate the site with stars."
         }
       ],
       "if_something_goes_wrong": [
         "Counts did not change: reload the page or wait for the next hour."
-      ]
+      ],
+      "why": "It shows simple public counts of page views, top pages and reviews."
     },
     {
       "id": "store",
@@ -4411,19 +4591,22 @@
           "text": "Store banner",
           "href": "/banner/<code>",
           "goes_to": "Store invite and seat page",
-          "what_to_do": "Share the link, approve seats and pay seats."
+          "what_to_do": "Share the link, approve seats and pay seats.",
+          "why": "This link is here so you can share the link, approve seats and pay seats."
         },
         {
           "text": "Pay",
           "href": "/pay",
           "goes_to": "Pass page",
-          "what_to_do": "Pay for the month pass."
+          "what_to_do": "Pay for the month pass.",
+          "why": "This link is here so you can pay for the month pass."
         }
       ],
       "if_something_goes_wrong": [
         "Create failed: sign in and type a store name.",
         "Already in a store: open your existing banner or leave it before joining another."
-      ]
+      ],
+      "why": "It is the start page for a member to create a store banner or open an existing one."
     },
     {
       "id": "buyer-protection",
@@ -4483,37 +4666,43 @@
           "text": "Find cards for sale",
           "href": "/search",
           "goes_to": "Card search",
-          "what_to_do": "Look for cards for sale."
+          "what_to_do": "Look for cards for sale.",
+          "why": "This link is here so you can look for cards for sale."
         },
         {
           "text": "How to use this site",
           "href": "/guide",
           "goes_to": "Guide page",
-          "what_to_do": "Read the short guide."
+          "what_to_do": "Read the short guide.",
+          "why": "This link is here so you can read the short guide."
         },
         {
           "text": "Slab lookup",
           "href": "/slab-lookup",
           "goes_to": "PSA slab lookup",
-          "what_to_do": "Check a PSA slab cert."
+          "what_to_do": "Check a PSA slab cert.",
+          "why": "This link is here so you can check a PSA slab cert."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the rules."
+          "what_to_do": "Read the rules.",
+          "why": "This link is here so you can read the rules."
         },
         {
           "text": "Seller protection",
           "href": "/seller-protection",
           "goes_to": "Seller protection page",
-          "what_to_do": "Read the seller side."
+          "what_to_do": "Read the seller side.",
+          "why": "This link is here so you can read the seller side."
         }
       ],
       "if_something_goes_wrong": [
         "Payment not eligible: check whether you paid with PayPal Goods and Services.",
         "Problem with a sale: report the transaction and open a PayPal dispute if needed."
-      ]
+      ],
+      "why": "It explains PayPal Purchase Protection and who decides claims before a buyer pays."
     },
     {
       "id": "seller-protection",
@@ -4575,31 +4764,36 @@
           "text": "Buyer protection",
           "href": "/buyer-protection",
           "goes_to": "Buyer protection page",
-          "what_to_do": "Read the buyer side."
+          "what_to_do": "Read the buyer side.",
+          "why": "This link is here so you can read the buyer side."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "List cards and manage your seller account."
+          "what_to_do": "List cards and manage your seller account.",
+          "why": "This link is here so you can list cards and manage your seller account."
         },
         {
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search",
-          "what_to_do": "See how cards are listed."
+          "what_to_do": "See how cards are listed.",
+          "why": "This link is here so you can see how cards are listed."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the site rules."
+          "what_to_do": "Read the site rules.",
+          "why": "This link is here so you can read the site rules."
         }
       ],
       "if_something_goes_wrong": [
         "Claim opened against you: answer PayPal with tracking, photos and messages.",
         "Card not paid: do not ship until PayPal confirms payment."
-      ]
+      ],
+      "why": "It explains how a seller can keep proof and use PayPal Seller Protection."
     },
     {
       "id": "privacy",
@@ -4660,30 +4854,35 @@
           "text": "My list",
           "href": "/list",
           "goes_to": "Saved cards",
-          "what_to_do": "Delete stored pictures or cards."
+          "what_to_do": "Delete stored pictures or cards.",
+          "why": "This link is here so you can delete stored pictures or cards."
         },
         {
           "text": "Terms photo permission",
           "href": "/terms#photo-permission",
           "goes_to": "Terms photo section",
-          "what_to_do": "Read how pictures are used."
+          "what_to_do": "Read how pictures are used.",
+          "why": "This link is here so you can read how pictures are used."
         },
         {
           "text": "Analytics",
           "href": "/analytics",
           "goes_to": "Analytics page",
-          "what_to_do": "See anonymous counts."
+          "what_to_do": "See anonymous counts.",
+          "why": "This link is here so you can see anonymous counts."
         },
         {
           "text": "Terms",
           "href": "/terms",
           "goes_to": "Terms of use",
-          "what_to_do": "Read the site rules."
+          "what_to_do": "Read the site rules.",
+          "why": "This link is here so you can read the site rules."
         }
       ],
       "if_something_goes_wrong": [
         "Picture still shows after delete: reload My list and the card page. A card tied to a paid sale may be kept as a sale record."
-      ]
+      ],
+      "why": "It tells visitors what data the site keeps, what it does not keep and how to delete pictures."
     },
     {
       "id": "terms",
@@ -4744,24 +4943,28 @@
           "text": "Photo permission",
           "href": "/terms#photo-permission",
           "goes_to": "Terms photo section",
-          "what_to_do": "Read photo rules."
+          "what_to_do": "Read photo rules.",
+          "why": "This link is here so you can read photo rules."
         },
         {
           "text": "Privacy",
           "href": "/privacy",
           "goes_to": "Privacy policy",
-          "what_to_do": "Read data rules."
+          "what_to_do": "Read data rules.",
+          "why": "This link is here so you can read data rules."
         },
         {
           "text": "Join",
           "href": "/join",
           "goes_to": "Join page",
-          "what_to_do": "Agree and create an account."
+          "what_to_do": "Agree and create an account.",
+          "why": "This link is here so you can agree and create an account."
         }
       ],
       "if_something_goes_wrong": [
         "Cannot use an action before agreeing: open /join and accept the current terms."
-      ]
+      ],
+      "why": "It sets the rules for grades, photos, passes, sales and limits."
     },
     {
       "id": "guide",
@@ -4820,48 +5023,56 @@
           "text": "Grader",
           "href": "/",
           "goes_to": "Card grader",
-          "what_to_do": "Grade a card."
+          "what_to_do": "Grade a card.",
+          "why": "This link is here so you can grade a card."
         },
         {
           "text": "Search",
           "href": "/search",
           "goes_to": "Card search",
-          "what_to_do": "Find cards for sale."
+          "what_to_do": "Find cards for sale.",
+          "why": "This link is here so you can find cards for sale."
         },
         {
           "text": "Trade",
           "href": "/trade",
           "goes_to": "Trade board",
-          "what_to_do": "Buy, sell and chat."
+          "what_to_do": "Buy, sell and chat.",
+          "why": "This link is here so you can buy, sell and chat."
         },
         {
           "text": "CG Store",
           "href": "/cgstore",
           "goes_to": "CG Store card shop",
-          "what_to_do": "Buy cards with a cart."
+          "what_to_do": "Buy cards with a cart.",
+          "why": "This link is here so you can buy cards with a cart."
         },
         {
           "text": "Slab lookup",
           "href": "/slab-lookup",
           "goes_to": "PSA slab lookup",
-          "what_to_do": "Check a PSA cert."
+          "what_to_do": "Check a PSA cert.",
+          "why": "This link is here so you can check a PSA cert."
         },
         {
           "text": "Submission worksheet",
           "href": "/forms",
           "goes_to": "Worksheet maker",
-          "what_to_do": "Make a $2 worksheet PDF."
+          "what_to_do": "Make a $2 worksheet PDF.",
+          "why": "This link is here so you can make a $2 worksheet PDF."
         },
         {
           "text": "Site assistant",
           "href": "/assistant",
           "goes_to": "Site assistant",
-          "what_to_do": "Ask a site question."
+          "what_to_do": "Ask a site question.",
+          "why": "This link is here so you can ask a site question."
         }
       ],
       "if_something_goes_wrong": [
         "Link in the guide leads to a 404: use the top bar or ask the assistant for the current route."
-      ]
+      ],
+      "why": "It gives a short plain overview of the site from first grade to safe sale."
     }
   ]
 }

@@ -29,7 +29,7 @@
         a.className = "assistant-link";
         a.href = href;
         a.textContent = link.text || href;
-        a.title = link.goes_to || "";
+        a.title = link.why || link.goes_to || "";
         row.appendChild(a);
       });
       if (row.children.length) wrap.appendChild(row);

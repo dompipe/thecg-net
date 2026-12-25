@@ -50,8 +50,9 @@ class AssistantTest(unittest.TestCase):
         links_total = 0
         for channel in data["channels"]:
             for field in ("id", "channel", "title", "route", "where_it_goes",
-                          "purpose", "who", "steps", "links"):
+                          "purpose", "why", "who", "steps", "links"):
                 self.assertIn(field, channel, channel.get("id"))
+            self.assertTrue(str(channel["why"]).strip(), channel["id"])
             self.assertTrue(channel["steps"], channel["id"])
             for step in channel["steps"]:
                 self.assertTrue(step.get("title"), channel["id"])
@@ -63,7 +64,7 @@ class AssistantTest(unittest.TestCase):
                         self.assertTrue(sub.get("do"))
             for link in channel["links"]:
                 links_total += 1
-                for field in ("text", "href", "goes_to", "what_to_do"):
+                for field in ("text", "href", "goes_to", "what_to_do", "why"):
                     self.assertTrue(link.get(field), (channel["id"], link))
         self.assertGreaterEqual(nested, 8)
         self.assertGreaterEqual(links_total, 100)
@@ -75,6 +76,7 @@ class AssistantTest(unittest.TestCase):
                 hrefs.add(link["href"])
                 self.assertTrue(link["goes_to"])
                 self.assertTrue(link["what_to_do"])
+                self.assertTrue(link.get("why"))
         for href in ("/", "/search", "/trade", "/cgstore", "/slab-lookup", "/pay",
                      "/login", "/join", "/dashboard", "/verify", "/store", "/analytics",
                      "/users", "/guide", "/assistant", "/forms",
@@ -109,6 +111,8 @@ class AssistantTest(unittest.TestCase):
             "How do I leave feedback with stars and a note?": "feedback",
             "How do I chat with a seller?": "chat",
             "How much is the month pass and the trial?": "pay",
+            "Why do I need to verify my ID?": "verify",
+            "Why does the site have a store banner?": "store-banner",
             "How do I create a store banner?": "store-banner",
             "How do I report a seller?": "report-user",
             "where is my list": "list",
@@ -218,6 +222,31 @@ class AssistantTest(unittest.TestCase):
         payload = res.get_json()
         self.assertNotEqual(payload["route"], "/id-checks")
         self.assertNotIn("/id-checks", payload["reply"])
+
+    def test_why_questions_return_channel_and_link_reasons(self):
+        res = self.client.post("/api/assistant", json={"message": "Why do I need to verify my ID?"})
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["channel"], "verify")
+        self.assertIn("Why this page exists:", payload["reply"])
+        self.assertIn("Why: This link is here so you can", payload["reply"])
+        self.assertTrue(payload["links"])
+        for link in payload["links"]:
+            self.assertTrue(link.get("why"), link)
+
+        res = self.client.post("/api/assistant", json={"message": "why"})
+        self.assertEqual(res.status_code, 200)
+        follow = res.get_json()
+        self.assertEqual(follow["channel"], "verify")
+        self.assertTrue(follow["memory_used"])
+        self.assertIn("Why this page exists:", follow["reply"])
+
+        res = self.client.post("/api/assistant", json={"message": "Why does the site have a store banner?"})
+        self.assertEqual(res.status_code, 200)
+        banner = res.get_json()
+        self.assertEqual(banner["channel"], "store-banner")
+        self.assertIn("Why this page exists:", banner["reply"])
+        self.assertIn("Why: ", banner["reply"])
 
     def test_assistant_answers_problem_tips_and_is_public(self):
         res = self.client.post("/api/assistant", json={

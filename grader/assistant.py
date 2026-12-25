@@ -323,6 +323,7 @@ def _links_for_response(channel: dict) -> list:
             "href": str(link.get("href") or ""),
             "goes_to": str(link.get("goes_to") or ""),
             "what_to_do": str(link.get("what_to_do") or ""),
+            "why": str(link.get("why") or ""),
         })
     return rows
 
@@ -337,6 +338,8 @@ def _reply_for_channel(channel: dict, analysis: dict, *, used_memory: bool,
                               channel.get("route") or ""))
     if channel.get("where_it_goes"):
         lines.append("Where it goes: " + str(channel.get("where_it_goes")))
+    if channel.get("why"):
+        lines.append("Why this page exists: " + str(channel.get("why")))
     if channel.get("who"):
         lines.append("Who can use it: " + str(channel.get("who")))
     if channel.get("cost"):
@@ -377,12 +380,16 @@ def _reply_for_channel(channel: dict, analysis: dict, *, used_memory: bool,
     links = channel.get("links") or []
     if links:
         lines.append("Links on this page:")
+        ask_why = "why" in (analysis.get("intents") or [])
         for link in links:
             if not isinstance(link, dict):
                 continue
-            lines.append("- %s -> %s: %s. %s" % (
+            row = "- %s -> %s: %s. %s" % (
                 link.get("text") or "", link.get("href") or "",
-                link.get("goes_to") or "", link.get("what_to_do") or ""))
+                link.get("goes_to") or "", link.get("what_to_do") or "")
+            if ask_why and link.get("why"):
+                row += " Why: %s" % link.get("why")
+            lines.append(row)
     return "\n".join(lines)
 
 
