@@ -1,6 +1,51 @@
-/* Site assistant: answers questions on the /assistant page and in the right-hand help drawer. */
+/* Site assistant: answers questions on the /assistant page and in the right-hand help drawer.
+   The chat and the drawer open state are kept in sessionStorage so they follow the user
+   from page to page in the same tab. */
 (function () {
   "use strict";
+
+  var STORAGE_KEY = "cgAssistantChatV1";
+  var GREETING = "Hi! Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or site counts.";
+
+  function loadState() {
+    try {
+      var raw = window.sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        if (data && typeof data === "object") {
+          return {
+            messages: Array.isArray(data.messages) ? data.messages : [],
+            suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+            closed: !!data.closed,
+            open: !!data.open
+          };
+        }
+      }
+    } catch (e) {}
+    return { messages: [], suggestions: [], closed: false, open: false };
+  }
+
+  function saveState() {
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  function cleanLinks(links) {
+    var out = [];
+    (links || []).forEach(function (link) {
+      if (!link) return;
+      out.push({
+        text: String(link.text || ""),
+        href: String(link.href || ""),
+        goes_to: String(link.goes_to || ""),
+        why: String(link.why || "")
+      });
+    });
+    return out;
+  }
+
+  var state = loadState();
 
   function initAssistant(root) {
     var form = root.querySelector(".assistant-form");
@@ -17,7 +62,7 @@
     var asides = root.querySelectorAll(".assistant-examples-panel, .assistant-examples-inline");
     var busy = false;
 
-    function addMessage(role, text, links) {
+    function addMessage(role, text, links, record) {
       var wrap = document.createElement("div");
       wrap.className = "assistant-msg assistant-msg-" + role;
       var p = document.createElement("p");
@@ -51,13 +96,23 @@
         var body = root.querySelector(".assistant-drawer-body");
         if (body) body.scrollTop = body.scrollHeight;
       }
+      if (record !== false) {
+        state.messages.push({ role: role, text: text || "", links: cleanLinks(links) });
+        if (state.messages.length > 60) state.messages = state.messages.slice(-60);
+        saveState();
+      }
     }
 
-    function setSuggestions(list) {
+    function setSuggestions(list, record) {
       if (!suggestionsEl) return;
       suggestionsEl.innerHTML = "";
-      if (!list || !list.length) {
+      list = list || [];
+      if (!list.length || state.closed) {
         suggestionsEl.hidden = true;
+        if (record !== false) {
+          state.suggestions = [];
+          saveState();
+        }
         return;
       }
       suggestionsEl.hidden = false;
@@ -73,6 +128,10 @@
         btn.addEventListener("click", function () { ask(question); });
         suggestionsEl.appendChild(btn);
       });
+      if (record !== false) {
+        state.suggestions = list.slice(0, 6);
+        saveState();
+      }
     }
 
     function ask(message) {
@@ -110,6 +169,14 @@
       });
     }
 
+    function applyClosed(closed) {
+      log.hidden = closed;
+      form.hidden = closed;
+      for (var a = 0; a < asides.length; a += 1) asides[a].hidden = closed;
+      if (suggestionsEl) suggestionsEl.hidden = closed || !state.suggestions.length;
+      if (feedbackPanel) feedbackPanel.hidden = !closed;
+    }
+
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       ask(input.value);
@@ -135,20 +202,17 @@
         body: JSON.stringify({ message: "reset" })
       }).catch(function () {});
       if (statusEl) statusEl.textContent = "";
-      log.hidden = true;
-      form.hidden = true;
-      if (suggestionsEl) suggestionsEl.hidden = true;
-      for (var a = 0; a < asides.length; a += 1) asides[a].hidden = true;
-      feedbackPanel.hidden = false;
+      state.closed = true;
+      saveState();
+      applyClosed(true);
       feedbackPanel.scrollIntoView({ block: "nearest" });
       var focusEl = feedbackPanel.querySelector("input, a.btn, button");
       if (focusEl) focusEl.focus();
     }
     function reopenChat() {
-      if (feedbackPanel) feedbackPanel.hidden = true;
-      log.hidden = false;
-      form.hidden = false;
-      for (var a = 0; a < asides.length; a += 1) asides[a].hidden = false;
+      state.closed = false;
+      saveState();
+      applyClosed(false);
       input.focus();
     }
     if (closeBtn) closeBtn.addEventListener("click", closeChat);
@@ -159,6 +223,22 @@
         ask(event.currentTarget.getAttribute("data-question") || "");
       });
     }
+
+    // Restore the saved conversation so it follows the user across pages.
+    if (!state.messages.length) {
+      state.messages.push({ role: "bot", text: GREETING, links: [] });
+      saveState();
+    }
+    log.innerHTML = "";
+    state.messages.forEach(function (msg) {
+      addMessage(msg.role || "bot", msg.text || "", msg.links || [], false);
+    });
+    if (state.suggestions.length) {
+      setSuggestions(state.suggestions, false);
+    } else if (suggestionsEl) {
+      suggestionsEl.hidden = true;
+    }
+    if (state.closed) applyClosed(true);
   }
 
   var roots = document.querySelectorAll(".assistant-root");
@@ -170,13 +250,16 @@
   var closeX = document.getElementById("help-drawer-x");
   var backdrop = document.getElementById("help-drawer-backdrop");
 
-  function openDrawer(event) {
+  function openDrawer(event, silent) {
     if (event) event.preventDefault();
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
     if (openBtn) openBtn.setAttribute("aria-expanded", "true");
     if (backdrop) backdrop.hidden = false;
     document.body.classList.add("help-drawer-open");
+    state.open = true;
+    saveState();
+    if (silent) return;
     var field = drawer.querySelector(".assistant-input");
     if (field) setTimeout(function () { field.focus(); }, 40);
   }
@@ -186,6 +269,8 @@
     if (openBtn) openBtn.setAttribute("aria-expanded", "false");
     if (backdrop) backdrop.hidden = true;
     document.body.classList.remove("help-drawer-open");
+    state.open = false;
+    saveState();
   }
   if (openBtn) openBtn.addEventListener("click", openDrawer);
   if (closeX) closeX.addEventListener("click", closeDrawer);
@@ -197,4 +282,5 @@
   for (var t = 0; t < triggers.length; t += 1) {
     triggers[t].addEventListener("click", openDrawer);
   }
+  if (state.open) openDrawer(null, true);
 })();
