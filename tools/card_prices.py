@@ -1,12 +1,15 @@
-"""Hourly market prices for cards for sale, from Sports Card Pro.
+"""Daily market prices for cards for sale, from Sports Card Pro.
 
-The cron job /etc/cron.d/thecg-card-prices runs this every hour:
+The cron job /etc/cron.d/thecg-card-prices runs this every day at 03:30, and a
+card is also checked as soon as it is saved or put up for sale:
 
     cd /var/www/thecg.net && .venv/bin/python tools/card_prices.py
 
 It takes every card for sale on the site with a grade of 6 or higher, reads
 the Sports Card Pro card page for it, and saves the price for the card's grade
-in data/prices/latest.json. The CG Store shows that price on the site.
+in data/prices/latest.json. The CG Store shows that price on the site. Each
+lookup also double-checks the card details and, when possible, the card
+picture. A mismatch is sent up to the owners and saved in data/prices/checks.json.
 """
 
 from __future__ import annotations
@@ -48,6 +51,15 @@ def main(argv=None) -> int:
                 record["price"], record.get("url") or ""))
         else:
             print("  %s: no price - %s" % (label, record.get("note") or "unknown reason"))
+        if record.get("flags"):
+            print("  %s: CHECK SENT UP - %s" % (label, "; ".join(record["flags"])))
+        else:
+            info = record.get("info") or {}
+            look = record.get("look") or {}
+            print("  %s: checks: info %s, look %s" % (
+                label,
+                "ok" if info.get("ok") else "mismatch",
+                look.get("note") or ("ok" if look.get("ok") else "mismatch")))
     print("store: %s" % result["path"])
     return 0
 

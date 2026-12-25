@@ -1356,6 +1356,8 @@ def api_list_add():
                 pictures.delete(user["id"], old_photo)
         view_cards = _own_cards(user, cards)
     _count_event("card_saved", user)
+    if not guest:
+        card_prices.start_refresh_for(user["id"], cards, saved.get("id") or "")
     return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
                     "cards": view_cards})
 
@@ -1799,7 +1801,8 @@ def owner_alerts_page():
     return render_template("alerts.html", user=user, build=BUILD,
                            push_ready=push.configured(),
                            push_public_key=push.public_key(),
-                           push_count=len(push.subscriptions()))
+                           push_count=len(push.subscriptions()),
+                           price_alerts=card_prices.recent_alerts())
 
 
 @app.post("/api/push/subscribe")
@@ -3991,6 +3994,8 @@ def api_card_details(item_id):
         probe = dict(current, **accounts.clean_card_info(info))
         changed_id = accounts.card_id(probe)
         card = next((row for row in cards if row.get("id") == changed_id), None)
+    if card is not None:
+        card_prices.start_refresh_for(user["id"], cards, card.get("id") or item_id)
     _count_event("card_details_saved")
     return jsonify({"ok": True, "card": card})
 
@@ -4108,6 +4113,7 @@ def api_sell(item_id):
     if want:
         # The seller's old saved search filters must not hide the new listing.
         search_prefs.reset_filters_for(user, session)
+        card_prices.start_refresh_for(user["id"], cards, item_id)
     seller = sellers.status(user)
     _count_event("card_listed" if want else "card_unlisted")
     return jsonify({

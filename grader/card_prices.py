@@ -1,29 +1,36 @@
-"""Market prices for cards for sale, from Sports Card Pro card pages.
+"""Market prices for cards, from Sports Card Pro card pages.
 
-The hourly cron job tools/card_prices.py calls update(): it takes every card
-that is for sale on the site with a grade of 6 or higher, reads the Sports Card
-Pro card page for it, and saves the price for the card's grade in
-data/prices/latest.json. The CG Store reads that file and shows the price on
-the storefront cards and on each product page.
+The daily cron job tools/card_prices.py and the save hooks call update() or
+refresh_card(). A card with a grade of 6 or higher, a name and a card number
+is looked up on Sports Card Pro: the job reads the card page for the grade's
+price column and saves it in data/prices/latest.json. The CG Store shows the
+price on the storefront card and on the product page, with a link to the
+Sports Card Pro card page.
 
-The price is Sports Card Pro's own current market price for that grade. It is
-not the seller's asking price. A card with no price is saved with a note that
-says why, and the next hourly run tries again.
+Each lookup also double-checks the Sports Card Pro page against the saved card
+details (name, number, year, set). When a saved card picture and a Sports Card
+Pro picture are both there, it compares the two pictures with a small visual
+fingerprint. When the details or the picture do not match, the check is sent
+up: an alert is saved in data/prices/checks.json, the owners get a mail, and
+the owner phones get a push alert. A picture check that cannot be made (no
+picture, or not clear) is noted and is not sent up.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import html as html_lib
+import io
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import accounts, browse
+from . import accounts, browse, notify, pictures, push
 
 SOURCE_NAME = "Sports Card Pro"
 SITE = "https://www.sportscardspro.com"
@@ -32,6 +39,13 @@ GAME_URL = SITE + "/game/%s"
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 MIN_GRADE = 6.0
+# Picture fingerprint thresholds. A saved card picture and the Sports Card Pro
+# picture of the same card read alike; another card's picture reads much lower.
+MATCH_AHASH = 0.80
+MATCH_DHASH = 0.72
+MISMATCH_AHASH = 0.75
+MISMATCH_DHASH = 0.65
+IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
 
 class PriceError(Exception):
@@ -160,6 +174,18 @@ def _fetch(url: str, timeout: int = 25) -> str:
         raise PriceError("Sports Card Pro could not be read: %s" % exc) from exc
 
 
+def _fetch_image(url: str, timeout: int = 25) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(IMAGE_MAX_BYTES + 1)
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError) as exc:
+        raise PriceError("Sports Card Pro picture could not be read: %s" % exc) from exc
+    if len(raw) > IMAGE_MAX_BYTES:
+        raise PriceError("Sports Card Pro picture is too large")
+    return raw
+
+
 def search_products(card: dict, fetch=None) -> list:
     """The Sports Card Pro search results for this card's name and number."""
     query = "%s %s" % (card.get("name") or "", card.get("number") or "")
@@ -180,8 +206,160 @@ def _stamp(now=None) -> str:
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def price_record(card: dict, fetch=None, now=None) -> dict:
-    """Sports Card Pro price for one card's grade, with a note when absent."""
+def parse_product_info(page: str) -> dict:
+    """The card details printed on a Sports Card Pro card page."""
+    text = str(page or "")
+    found = {"name": "", "set": "", "heading": ""}
+
+    def meta(prop):
+        for tag in re.findall(r"<meta\b[^>]*>", text):
+            if ('itemprop="%s"' % prop) not in tag and ("itemprop='%s'" % prop) not in tag:
+                continue
+            match = re.search(r'content="([^"]*)"', tag) or re.search(r"content='([^']*)'", tag)
+            if match:
+                return html_lib.unescape(match.group(1)).strip()
+        return ""
+
+    heading = ""
+    match = re.search(r"Full Price Guide:\s*(.*?)</h2>", text, re.S)
+    if match:
+        heading = html_lib.unescape(re.sub(r"<[^>]+>", "", match.group(1))).strip()
+    found["heading"] = heading
+    found["name"] = meta("name") or heading
+    found["set"] = meta("operatingSystem")
+    return found
+
+
+def info_check(card: dict, page: str) -> dict:
+    """Double-check the Sports Card Pro page against the saved card details."""
+    found = parse_product_info(page)
+    out = {"checked": False, "ok": True, "mismatches": [],
+           "page_name": found["name"], "page_set": found["set"]}
+    if not found["name"] and not found["set"]:
+        out["note"] = "Sports Card Pro page has no card details to check"
+        return out
+    mismatches = []
+    if found["name"]:
+        want = _norm("%s %s" % (card.get("name") or "", card.get("number") or ""))
+        got = _norm(found["name"])
+        if got != want and not got.startswith(want + " "):
+            mismatches.append("name/number: Sports Card Pro says %s" % found["name"])
+    page_set = found["set"] or found["heading"]
+    years = re.findall(r"\d{4}", str(card.get("year") or ""))
+    if years and page_set and not any(year in page_set for year in years):
+        mismatches.append("year: Sports Card Pro says %s" % page_set)
+    set_words = [word.rstrip("s")
+                 for word in re.findall(r"[a-z0-9]+", str(card.get("set") or "").lower())
+                 if len(word) >= 3]
+    if set_words and page_set and not any(word in _norm(page_set) for word in set_words):
+        mismatches.append("set: Sports Card Pro says %s" % page_set)
+    out["checked"] = True
+    out["ok"] = not mismatches
+    out["mismatches"] = mismatches
+    return out
+
+
+def _fingerprint(image):
+    """Small grey fingerprints: which half is brighter, and where edges fall."""
+    from PIL import Image
+
+    gray = image.convert("L")
+    area = gray.resize((16, 16), Image.Resampling.LANCZOS)
+    grid = _array(area)
+    ahash = grid > (grid.mean() if grid.size else 0)
+    edges = _array(gray.resize((17, 16), Image.Resampling.LANCZOS))
+    dhash = edges[:, 1:] > edges[:, :-1]
+    return ahash, dhash
+
+
+def _array(image):
+    import numpy as np
+
+    return np.asarray(image, dtype=float)
+
+
+def _similarity(first, second) -> tuple:
+    a1, d1 = _fingerprint(first)
+    a2, d2 = _fingerprint(second)
+    return (round(float((a1 == a2).mean()), 3), round(float((d1 == d2).mean()), 3))
+
+
+def _card_front_image(card: dict, owner_key: str):
+    """The plain cropped front picture of a saved card, ready to compare."""
+    from PIL import Image
+
+    owner_key = str(owner_key or "")
+    if not owner_key:
+        return None
+    sides = card.get("sides") if isinstance(card.get("sides"), dict) else {}
+    entries = []
+    if sides:
+        entries = [(str(name), side) for name, side in sides.items()
+                   if isinstance(side, dict)]
+    else:
+        entries = [(str(card.get("side") or "front"), card)]
+    for name, side in entries:
+        if name == "back":
+            continue
+        photo = str(side.get("photo") or "")
+        quad = pictures.card_quad(side)
+        if not photo or not quad:
+            return None
+        try:
+            path = pictures.crop(owner_key, photo, quad, pictures.card_frame(side),
+                                 guides=False)
+            with Image.open(path) as opened:
+                rgba = opened.convert("RGBA")
+        except (OSError, ValueError):
+            return None
+        background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        background.alpha_composite(rgba)
+        return background.convert("RGB")
+    return None
+
+
+def look_check(card: dict, owner_key: str, image_url: str, image_fetch=None) -> dict:
+    """Compare the saved front card picture with the Sports Card Pro picture.
+
+    The check is made only when both pictures are there. A clear difference is
+    a mismatch. A picture check that cannot be made or is not clear is noted
+    and is not a mismatch.
+    """
+    from PIL import Image
+
+    out = {"checked": False, "ok": True, "mismatches": [], "note": "", "score": None}
+    if not str(image_url or "").strip():
+        out["note"] = "Sports Card Pro has no card picture"
+        return out
+    picture = _card_front_image(card, owner_key)
+    if picture is None:
+        out["note"] = "no saved front card picture to compare"
+        return out
+    try:
+        raw = (image_fetch or _fetch_image)(str(image_url))
+        with Image.open(io.BytesIO(raw)) as opened:
+            product = opened.convert("RGB")
+    except Exception:
+        out["note"] = "the Sports Card Pro picture could not be read"
+        return out
+    ahash, dhash = _similarity(picture, product)
+    out["score"] = {"ahash": ahash, "dhash": dhash}
+    if ahash >= MATCH_AHASH or dhash >= MATCH_DHASH:
+        out["checked"] = True
+        out["note"] = "the card picture looks like the Sports Card Pro picture"
+        return out
+    if ahash < MISMATCH_AHASH and dhash < MISMATCH_DHASH:
+        out["checked"] = True
+        out["ok"] = False
+        out["mismatches"] = ["look: the card picture does not look like the Sports Card Pro picture"]
+        return out
+    out["note"] = "the card picture is not a clear match or mismatch"
+    return out
+
+
+def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
+                 image_fetch=None) -> dict:
+    """Sports Card Pro price for one card's grade, with the checks and a note."""
     grade = _grade(card.get("grade"))
     scale = str(card.get("scale") or "bgs")
     designation = str(card.get("designation") or "")
@@ -199,6 +377,10 @@ def price_record(card: dict, fetch=None, now=None) -> dict:
         "source": SOURCE_NAME,
         "updated": _stamp(now),
         "note": "",
+        "image": "",
+        "info": {"checked": False, "ok": True, "mismatches": [], "note": ""},
+        "look": {"checked": False, "ok": True, "mismatches": [], "note": ""},
+        "flags": [],
     }
     if not column:
         record["note"] = "grade is below %g" % MIN_GRADE
@@ -224,11 +406,18 @@ def price_record(card: dict, fetch=None, now=None) -> dict:
         return record
     prices = parse_prices(page)
     value = prices.get(column)
+    image_url = str(product.get("imageUri") or "")
+    info = info_check(card, page)
+    look = look_check(card, owner_key, image_url, image_fetch=image_fetch)
     record.update({
         "product": str(product.get("productName") or ""),
         "set_name": str(product.get("consoleName") or ""),
         "product_id": product_id,
         "url": url,
+        "image": image_url,
+        "info": info,
+        "look": look,
+        "flags": list(info.get("mismatches") or []) + list(look.get("mismatches") or []),
     })
     if value is None:
         record["note"] = "Sports Card Pro has no %s price" % column
@@ -241,8 +430,15 @@ def store_path() -> Path:
     return accounts.root() / "prices" / "latest.json"
 
 
-def _write_store(data: dict) -> Path:
-    target = store_path()
+def alerts_path() -> Path:
+    return accounts.root() / "prices" / "checks.json"
+
+
+_write_lock = threading.Lock()
+_alerts_lock = threading.Lock()
+
+
+def _write_json(target: Path, data) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(target.parent, 0o755)
@@ -255,7 +451,39 @@ def _write_store(data: dict) -> Path:
     except OSError:
         pass
     os.replace(temp, target)
+
+
+def _write_store(data: dict) -> Path:
+    target = store_path()
+    _write_json(target, data)
     return target
+
+
+def _read_store_raw() -> dict:
+    try:
+        data = json.loads(store_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    if not isinstance(data.get("cards"), dict):
+        data["cards"] = {}
+    return data
+
+
+def _merge_records(pairs: list, now=None) -> dict:
+    """Save one or more records in the store, keeping the other saved cards."""
+    stamp = _stamp(now)
+    with _write_lock:
+        store = _read_store_raw()
+        cards = store["cards"]
+        for keys, record in pairs:
+            for key in keys:
+                cards[key] = record
+        store["updated"] = stamp
+        store["source"] = SOURCE_NAME
+        _write_store(store)
+    return store
 
 
 def card_keys(card: dict) -> list[str]:
@@ -274,7 +502,22 @@ def card_keys(card: dict) -> list[str]:
     return keys
 
 
+def qualifies(card: dict) -> bool:
+    """True when a card has the grade and details the price lookup needs."""
+    if not isinstance(card, dict):
+        return False
+    grade = _grade(card.get("grade"))
+    return bool(grade is not None and grade >= MIN_GRADE
+                and str(card.get("name") or "").strip()
+                and str(card.get("number") or "").strip())
+
+
 def for_sale_cards(min_grade: float = MIN_GRADE) -> list:
+    """Every card for sale on the site with a grade of min_grade or higher."""
+    return [row["card"] for row in for_sale_rows(min_grade)]
+
+
+def for_sale_rows(min_grade: float = MIN_GRADE) -> list:
     """Every card for sale on the site with a grade of min_grade or higher."""
     out = []
     for row in browse.listings():
@@ -282,25 +525,194 @@ def for_sale_cards(min_grade: float = MIN_GRADE) -> list:
         grade = _grade(card.get("grade"))
         if grade is None or grade < min_grade:
             continue
-        out.append(card)
+        out.append({"card": card, "key": row.get("key") or ""})
     return out
 
 
-def update(fetch=None, now=None, cards=None) -> dict:
-    """Read the price of every qualifying for-sale card and save the store."""
-    listed = for_sale_cards() if cards is None else list(cards)
+def _site_base() -> str:
+    return (os.environ.get("CARDER_SITE_URL") or "https://thecg.net").rstrip("/")
+
+
+def card_path(card: dict, owner_key: str) -> str:
+    """The site path of one card: its shop page when for sale."""
+    owner_key = str(owner_key or "")
+    card_id = str(card.get("id") or "")
+    if card.get("for_sale") and owner_key and card_id:
+        return "/cgstore/card/%s/%s" % (owner_key, card_id)
+    return "/alerts"
+
+
+def _read_alerts() -> list:
+    try:
+        data = json.loads(alerts_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [row for row in data if isinstance(row, dict)]
+
+
+def recent_alerts(limit: int = 20) -> list:
+    """Saved mismatch alerts for a card price check, newest first."""
+    rows = _read_alerts()
+    rows.sort(key=lambda row: str(row.get("time") or ""), reverse=True)
+    out = []
+    for row in rows[:max(1, int(limit or 20))]:
+        item = dict(row)
+        item["time_text"] = _time_text(row.get("time"))
+        item["reason_text"] = "; ".join(str(part) for part in (row.get("reasons") or []))
+        out.append(item)
+    return out
+
+
+def _append_alert(entry: dict) -> None:
+    with _alerts_lock:
+        rows = _read_alerts()
+        rows.append(entry)
+        _write_json(alerts_path(), rows[-100:])
+
+
+def send_up(card: dict, record: dict, owner_key: str, now=None) -> bool:
+    """Send a mismatch up: save the alert, mail the owners and push their phones.
+
+    This is always done when a check does not match. A mail or push that
+    cannot be sent does not stop the other alert, and the alert is saved in
+    every case.
+    """
+    reasons = [str(part) for part in (record.get("flags") or []) if str(part).strip()]
+    if not reasons:
+        return False
     stamp = _stamp(now)
-    saved = {}
+    name = str(card.get("name") or "Card").strip()
+    number = str(card.get("number") or "").strip()
+    label = "%s #%s" % (name, number) if number else name
+    path = card_path(card, owner_key)
+    link = _site_base() + path if path.startswith("/") else path
+    url = str(record.get("url") or "")
+    entry = {
+        "time": stamp,
+        "title": label,
+        "owner": str(owner_key or ""),
+        "card": str(card.get("id") or ""),
+        "path": path,
+        "url": url,
+        "reasons": reasons,
+        "price": record.get("price"),
+        "grade_label": record.get("grade_label") or "",
+    }
+    try:
+        _append_alert(entry)
+    except OSError:
+        pass
+    lines = ["The card price check found a mismatch for %s." % label, "",
+             "Card on the site: %s" % link]
+    if url:
+        lines.append("Sports Card Pro page: %s" % url)
+    lines.extend(["", "Reasons:"] + ["- %s" % reason for reason in reasons])
+    if record.get("price") is not None:
+        lines.extend(["", "Saved price: $%.2f (%s)" % (
+            float(record["price"]), record.get("grade_label") or "")])
+    try:
+        notify._send_owner_mail("Card price check mismatch: %s" % label,
+                                "\n".join(lines), timeout=10)
+    except Exception:
+        pass
+    try:
+        push.send_owner_push(
+            "Card price check mismatch: %s" % label,
+            "The card details on theCG.net do not match Sports Card Pro. Tap to see.",
+            path or "/alerts", timeout=8)
+    except Exception:
+        pass
+    return True
+
+
+def _after_record(card: dict, record: dict, owner_key: str, now=None) -> None:
+    if record.get("flags"):
+        send_up(card, record, owner_key, now=now)
+
+
+def update(fetch=None, now=None, cards=None, image_fetch=None) -> dict:
+    """Read the price of every qualifying for-sale card and save the store.
+
+    ``cards`` is for a check of given cards (used in tests); with none, every
+    card for sale on the site with grade 6 or higher is checked.
+    """
+    if cards is None:
+        rows = for_sale_rows()
+    else:
+        rows = [{"card": card, "key": ""} for card in cards]
+    stamp = _stamp(now)
+    pairs = []
     results = []
-    for card in listed:
-        record = price_record(card, fetch=fetch, now=now)
-        record["key"] = card_keys(card)[0] if card_keys(card) else ""
-        for key in card_keys(card):
-            saved[key] = record
+    for row in rows:
+        card = row.get("card") or {}
+        owner_key = row.get("key") or ""
+        record = price_record(card, fetch=fetch, now=now, owner_key=owner_key,
+                              image_fetch=image_fetch)
+        keys = card_keys(card)
+        record["key"] = keys[0] if keys else ""
+        pairs.append((keys, record))
         results.append((card, record))
-    store = {"updated": stamp, "source": SOURCE_NAME, "cards": saved}
-    _write_store(store)
-    return {"updated": stamp, "store": store, "results": results, "path": str(store_path())}
+        _after_record(card, record, owner_key, now=now)
+    store = _merge_records(pairs, now=now)
+    return {"updated": stamp, "store": store, "results": results,
+            "path": str(store_path())}
+
+
+def refresh_card(user_id: str, card: dict, fetch=None, now=None, image_fetch=None) -> dict:
+    """Check one saved card now and save its price record."""
+    owner_key = accounts.key(user_id) if user_id else ""
+    record = price_record(card, fetch=fetch, now=now, owner_key=owner_key,
+                          image_fetch=image_fetch)
+    keys = card_keys(card)
+    record["key"] = keys[0] if keys else ""
+    _merge_records([(keys, record)], now=now)
+    _after_record(card, record, owner_key, now=now)
+    return record
+
+
+def _merged_for(cards: list, item_id: str) -> dict | None:
+    """The merged card that holds the item id, with its saved details filled in."""
+    wanted = str(item_id or "")
+    if not wanted:
+        return None
+    for merged in accounts.merged_cards(cards or []):
+        ids = {str(merged.get("id") or "")}
+        for side in (merged.get("sides") or {}).values():
+            if isinstance(side, dict):
+                ids.add(str(side.get("id") or ""))
+        if wanted not in ids:
+            continue
+        card = dict(merged)
+        sides = [side for side in (card.get("sides") or {}).values()
+                 if isinstance(side, dict)]
+        for field in ("name", "year", "set", "number", "game"):
+            if str(card.get(field) or "").strip():
+                continue
+            for side in sides:
+                if str(side.get(field) or "").strip():
+                    card[field] = side.get(field)
+                    break
+        return card
+    return None
+
+
+def start_refresh_for(user_id: str, cards: list, item_id: str, background: bool = True) -> bool:
+    """Check one saved card now when it qualifies; in the background by default."""
+    if not user_id:
+        return False
+    card = _merged_for(cards, item_id)
+    if not qualifies(card):
+        return False
+    if background:
+        try:
+            threading.Thread(target=refresh_card, args=(user_id, card), daemon=True).start()
+        except RuntimeError:
+            return False
+    else:
+        refresh_card(user_id, card)
+    return True
 
 
 _cache = {"mtime": None, "data": None}

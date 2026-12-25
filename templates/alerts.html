@@ -47,6 +47,21 @@
     <p class="tiny" id="push-status" role="status">Checking this phone...</p>
   </section>
 
+  {% if price_alerts %}
+  <section class="panel" style="margin-top:14px;">
+    <div class="panel-head"><h2>Card price checks</h2><span class="tag amber">Sent up</span></div>
+    <p class="tiny">A saved card's details or picture did not match Sports Card Pro. Each check is saved here and mailed to both owners.</p>
+    {% for alert in price_alerts %}
+    <div class="offer-row" style="display:block;">
+      <b>{{ alert.title }}</b> <span class="tiny">{{ alert.time_text }}</span>
+      <p class="tiny" style="margin:4px 0;">{{ alert.reason_text }}</p>
+      {% if alert.url %}<a class="tiny" href="{{ alert.url }}" target="_blank" rel="noopener">Open the Sports Card Pro card page</a>{% endif %}
+      {% if alert.path and alert.path != '/alerts' %}<span aria-hidden="true"> · </span><a class="tiny" href="{{ alert.path }}">Open the card on the site</a>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
   <section class="panel" style="margin-top:14px;">
     <div class="panel-head"><h2>Make it an app on the phone</h2></div>
     <ol style="margin:0;padding-left:20px;color:var(--ink-2);font-size:13.5px;line-height:1.75;">

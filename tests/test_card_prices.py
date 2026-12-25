@@ -22,6 +22,17 @@ def small_png(color):
     return buf.getvalue()
 
 
+def _pattern(seed):
+    import numpy as np
+    from PIL import Image
+
+    rng = np.random.default_rng(seed)
+    blocks = rng.integers(0, 255, size=(8, 6, 3), dtype=np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(blocks).resize((96, 128), Image.Resampling.NEAREST).save(buf, "PNG")
+    return buf.getvalue()
+
+
 SEARCH = json.dumps({"products": [
     {"id": "72528", "productName": "Kareem Abdul-Jabbar #1",
      "consoleName": "Basketball Cards 1986 Fleer", "category": "basketball-cards"},
@@ -31,13 +42,24 @@ SEARCH = json.dumps({"products": [
      "consoleName": "Basketball Cards 1986 Fleer Sticker", "category": "basketball-cards"},
 ]})
 
-PAGE = """<html><body><div id="full-prices"><table>
+PAGE = """<html><body>
+<meta itemprop="name" content="Kareem Abdul-Jabbar #1" />
+<meta itemprop="operatingSystem" content="Basketball Cards 1986 Fleer Sticker" />
+<div id="full-prices"><h2>Full Price Guide: Kareem Abdul-Jabbar #1 (1986 Fleer Sticker)</h2><table>
 <tr><td>Ungraded</td><td class="price js-price">$31.00</td></tr>
 <tr><td>Grade 6</td><td class="price js-price">$17.39</td></tr>
 <tr><td>Grade 7</td><td class="price js-price">$1,234.56</td></tr>
 <tr><td>PSA 10</td><td class="price js-price">$6,100.00</td></tr>
 <tr><td>BGS 10 Black</td><td class="price js-price">-</td></tr>
 </table></div></body></html>"""
+
+WRONG_PAGE = PAGE.replace("Kareem Abdul-Jabbar #1", "Jeff Malone #67").replace(
+    "Basketball Cards 1986 Fleer Sticker", "Baseball Cards 1999 Topps")
+
+WRONG_SEARCH = json.dumps({"products": [
+    {"id": "90916", "productName": "Kareem Abdul-Jabbar #1",
+     "consoleName": "Basketball Cards 1986 Fleer Sticker", "category": "basketball-cards"},
+]})
 
 
 def fake_fetch(url):
@@ -105,6 +127,90 @@ class CardPricesUnitTest(unittest.TestCase):
         low = dict(card, grade=5.5)
         self.assertIn("below 6", card_prices.price_record(low, fetch=fake_fetch)["note"])
 
+    def test_info_check_reads_and_compares_page_details(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers"}
+        good = card_prices.info_check(card, PAGE)
+        self.assertTrue(good["checked"])
+        self.assertTrue(good["ok"])
+        self.assertEqual(good["mismatches"], [])
+        bad = card_prices.info_check(card, WRONG_PAGE)
+        self.assertTrue(bad["checked"])
+        self.assertFalse(bad["ok"])
+        joined = " ".join(bad["mismatches"])
+        self.assertIn("name/number", joined)
+        self.assertIn("year", joined)
+        self.assertIn("set", joined)
+        self.assertFalse(card_prices.info_check(card, "<html>no details</html>")["checked"])
+
+    def test_picture_check_matches_and_finds_a_different_card(self):
+        import numpy as np
+        from PIL import Image
+
+        def pattern(seed):
+            rng = np.random.default_rng(seed)
+            blocks = rng.integers(0, 255, size=(8, 6, 3), dtype=np.uint8)
+            image = Image.fromarray(blocks).resize((96, 128), Image.Resampling.NEAREST)
+            buf = io.BytesIO()
+            image.save(buf, "PNG")
+            return buf.getvalue()
+
+        user = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(user)
+        saved = pictures.save(user["id"], pattern(1), "front")
+        owner_key = accounts.key(user["id"])
+        card = {"sides": {"front": {"photo": saved.name,
+                                   "photo_quad": [[0, 0], [96, 0], [96, 128], [0, 128]]}}}
+        good = card_prices.look_check(card, owner_key, "https://img/1.png",
+                                      image_fetch=lambda url: pattern(1))
+        self.assertTrue(good["checked"])
+        self.assertTrue(good["ok"])
+        bad = card_prices.look_check(card, owner_key, "https://img/2.png",
+                                     image_fetch=lambda url: pattern(2))
+        self.assertTrue(bad["checked"])
+        self.assertFalse(bad["ok"])
+        self.assertIn("look:", " ".join(bad["mismatches"]))
+        missing = card_prices.look_check(card, owner_key, "", image_fetch=None)
+        self.assertFalse(missing["checked"])
+        self.assertTrue(missing["ok"])
+
+    def test_mismatch_is_sent_up_mandatory(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+
+        def bad_fetch(url):
+            if "/api/search" in url:
+                return WRONG_SEARCH
+            if "/game/90916" in url:
+                return WRONG_PAGE.replace("$1,234.56", "$12.34")
+            raise card_prices.PriceError("unexpected URL: %s" % url)
+
+        mail = unittest.mock.Mock(return_value=True)
+        push = unittest.mock.Mock(return_value=1)
+        with unittest.mock.patch.object(card_prices.notify, "_send_owner_mail", mail), \
+                unittest.mock.patch.object(card_prices.push, "send_owner_push", push):
+            result = card_prices.update(cards=[card], fetch=bad_fetch)
+        record = result["results"][0][1]
+        self.assertTrue(record["flags"])
+        self.assertEqual(record["price"], 12.34)
+        self.assertEqual(mail.call_count, 1)
+        self.assertEqual(push.call_count, 1)
+        subject = mail.call_args[0][0]
+        self.assertIn("Card price check mismatch: Kareem Abdul-Jabbar #1", subject)
+        text = mail.call_args[0][1]
+        self.assertIn("https://www.sportscardspro.com/game/90916", text)
+        alerts = card_prices.recent_alerts()
+        self.assertEqual(alerts[0]["title"], "Kareem Abdul-Jabbar #1")
+        self.assertIn("name/number", alerts[0]["reason_text"])
+
+        # A matching card sends nothing up.
+        mail2 = unittest.mock.Mock(return_value=True)
+        with unittest.mock.patch.object(card_prices.notify, "_send_owner_mail", mail2), \
+                unittest.mock.patch.object(card_prices.push, "send_owner_push", push):
+            ok = card_prices.update(cards=[card], fetch=fake_fetch)
+        self.assertEqual(ok["results"][0][1]["flags"], [])
+        self.assertEqual(mail2.call_count, 0)
+
 
 class CardPricesShopTest(unittest.TestCase):
     def setUp(self):
@@ -168,6 +274,94 @@ class CardPricesShopTest(unittest.TestCase):
         self.assertNotIn(low_key, store["cards"])
         low_html = anon.get("/cgstore/card/%s/%s" % (alice_key, low["id"])).get_data(as_text=True)
         self.assertNotIn("Market price:", low_html)
+
+    def test_save_and_listing_requests_start_a_price_refresh(self):
+        alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(alice)
+        agreements.record(alice)
+        client = web.app.test_client()
+        with client.session_transaction() as sess:
+            sess["user"] = alice
+            sess["agreed"] = agreements.JOIN_VERSION
+        started = unittest.mock.Mock(return_value=True)
+        front = pictures.save(alice["id"], small_png((10, 20, 30)), "front")
+        base = {"game": "sports", "set": "Basketball Stickers", "number": "1",
+                "name": "Kareem Abdul-Jabbar", "year": "1986-87", "scale": "bgs",
+                "grade": 7.5}
+        payload = {"card": dict(base, side="front", photo=front.name)}
+        with unittest.mock.patch.object(web.card_prices, "start_refresh_for", started):
+            res = client.post("/api/list", json=payload)
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertEqual(started.call_count, 1)
+        self.assertEqual(started.call_args[0][0], alice["id"])
+        card = accounts.read(alice["id"])[0]
+        with unittest.mock.patch.object(web.card_prices, "start_refresh_for", started):
+            res = client.post("/api/card/details/%s" % card["id"], json={"price": "50.00"})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertEqual(started.call_count, 2)
+
+    def test_picture_mismatch_is_sent_up(self):
+        user = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(user)
+        saved = pictures.save(user["id"], _pattern(1), "front")
+        sides = {"front": {"photo": saved.name,
+                           "photo_quad": [[0, 0], [96, 0], [96, 128], [0, 128]]}}
+        look_card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                     "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs",
+                     "side": "front", "sides": sides}
+
+        def search_with_image(url):
+            if "/api/search" in url:
+                return json.dumps({"products": [{
+                    "id": "90916", "productName": "Kareem Abdul-Jabbar #1",
+                    "consoleName": "Basketball Cards 1986 Fleer Sticker",
+                    "imageUri": "https://img.example/1.png"}]})
+            return fake_fetch(url)
+
+        mail = unittest.mock.Mock(return_value=True)
+        push = unittest.mock.Mock(return_value=1)
+        with unittest.mock.patch.object(card_prices.notify, "_send_owner_mail", mail), \
+                unittest.mock.patch.object(card_prices.push, "send_owner_push", push):
+            record = card_prices.refresh_card(user["id"], look_card, fetch=search_with_image,
+                                              image_fetch=lambda url: _pattern(2))
+        self.assertTrue(record["look"]["checked"], record["look"])
+        self.assertFalse(record["look"]["ok"])
+        self.assertTrue(any("look:" in flag for flag in record["flags"]))
+        self.assertEqual(mail.call_count, 1)
+        self.assertEqual(push.call_count, 1)
+
+        # The same picture passes the look check and sends nothing up.
+        mail2 = unittest.mock.Mock(return_value=True)
+        with unittest.mock.patch.object(card_prices.notify, "_send_owner_mail", mail2), \
+                unittest.mock.patch.object(card_prices.push, "send_owner_push", push):
+            ok = card_prices.refresh_card(user["id"], look_card, fetch=search_with_image,
+                                          image_fetch=lambda url: _pattern(1))
+        self.assertTrue(ok["look"]["checked"], ok["look"])
+        self.assertTrue(ok["look"]["ok"])
+        self.assertEqual(ok["flags"], [])
+        self.assertEqual(mail2.call_count, 0)
+
+    def test_start_refresh_for_checks_qualifying_cards_only(self):
+        alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(alice)
+        good = accounts.add(alice["id"], {
+            "game": "sports", "set": "Basketball Stickers", "number": "1",
+            "name": "Kareem Abdul-Jabbar", "year": "1986-87", "scale": "bgs",
+            "grade": 7.5, "side": "front"})[0]
+        low = accounts.add(alice["id"], {
+            "game": "sports", "set": "Basketball Stickers", "number": "9",
+            "name": "Low Card", "year": "1986-87", "scale": "bgs",
+            "grade": 5.5, "side": "front"})[0]
+        cards = accounts.read(alice["id"])
+        refresh = unittest.mock.Mock(return_value={"flags": []})
+        with unittest.mock.patch.object(card_prices, "refresh_card", refresh):
+            self.assertTrue(card_prices.start_refresh_for(alice["id"], cards, good["id"],
+                                                          background=False))
+            self.assertFalse(card_prices.start_refresh_for(alice["id"], cards, low["id"],
+                                                           background=False))
+        self.assertEqual(refresh.call_count, 1)
+        self.assertEqual(refresh.call_args[0][0], alice["id"])
+        self.assertEqual(refresh.call_args[0][1]["name"], "Kareem Abdul-Jabbar")
 
 
 if __name__ == "__main__":
