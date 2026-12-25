@@ -2945,4 +2945,48 @@
     min-height: 52px;
     font-size: 17px;
   }
+
+  /* Standard action buttons on the phone grader: 125px wide by 60px tall. */
+  body.grader-page .toolbar-workflow,
+  body.grader-page .empty-actions,
+  body.grader-page .slab-actions,
+  body.grader-page .add-other-btns,
+  body.grader-page .btn-row,
+  body.grader-page .modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  body.grader-page .topbar .btn,
+  body.grader-page .toolbar-workflow label[for="file"],
+  body.grader-page #btn-camera,
+  body.grader-page #btn-card,
+  body.grader-page .toolbar-workflow .btn,
+  body.grader-page .toolbar-id .btn,
+  body.grader-page .empty-actions .btn,
+  body.grader-page .slab-actions .btn,
+  body.grader-page .add-other-btns .btn,
+  body.grader-page .panel .btn,
+  body.grader-page .panel .btn.btn-sm,
+  body.grader-page .btn-row .btn,
+  body.grader-page .mobile-bar .mobile-save,
+  body.grader-page .modal .btn,
+  body.grader-page .modal .btn.btn-sm,
+  body.grader-page .modal-actions .btn,
+  body.grader-page .review-prompt .btn {
+    width: 125px;
+    min-width: 125px;
+    max-width: 125px;
+    height: 60px;
+    min-height: 60px;
+    max-height: 60px;
+    padding: 6px 9px;
+    border-radius: 14px;
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: normal;
+  }
 }

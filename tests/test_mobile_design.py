@@ -128,6 +128,31 @@ class MobileDesignTest(unittest.TestCase):
         self.assertTrue(links)
         self.assertIn("mobile.css", links[-1])
 
+    def test_grader_buttons_are_60_by_125(self):
+        css = read(os.path.join("static", "mobile.css"))
+        marker = "/* Standard action buttons on the phone grader: 125px wide by 60px tall. */"
+        self.assertIn(marker, css)
+        block = css[css.index(marker):]
+        self.assertNotIn("@media", block)
+        for needle in (
+            "body.grader-page .topbar .btn",
+            "body.grader-page #btn-camera",
+            "body.grader-page #btn-card",
+            "body.grader-page .empty-actions .btn",
+            "body.grader-page .slab-actions .btn",
+            "body.grader-page .panel .btn",
+            "body.grader-page .modal .btn",
+            "width: 125px;",
+            "min-width: 125px;",
+            "max-width: 125px;",
+            "height: 60px;",
+            "min-height: 60px;",
+            "max-height: 60px;",
+            "display: flex;",
+            "flex-wrap: wrap;",
+        ):
+            self.assertIn(needle, block, needle)
+
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
 
