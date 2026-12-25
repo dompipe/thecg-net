@@ -103,6 +103,13 @@
           "why": "This link is here so you can open More to reach Dashboard, Verify ID, Store banner, Analytics, Users online, How to use, worksheets, protection pages, Review, Feedback, Site assistant, Privacy and Terms."
         },
         {
+          "text": "$1 for a Gold Membership 7-day trial",
+          "href": "/pay#trial-pass",
+          "goes_to": "Trial pass box on the payment page",
+          "what_to_do": "Sign in, then pay $1 for 7 days of Gold Membership.",
+          "why": "This link is here so a new account can find the one-time $1 7-day trial from any page."
+        },
+        {
           "text": "Gold Level Grading for $10",
           "href": "/pay",
           "goes_to": "Payment page for the month pass and trial",
