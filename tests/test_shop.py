@@ -246,6 +246,39 @@ class ShopTest(unittest.TestCase):
         self.assertRegex(html, r"<td>Edges</td>\s*<td>9</td>\s*<td>9\.5</td>\s*<td>9</td>")
         self.assertRegex(html, r"<td>Surface</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
         self.assertRegex(html, r"<td>Side grade \(estimate\)</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
+        # The table replaces the subgrade pills and the top overall tag on the card page.
+        self.assertNotIn("shop-subs", html)
+        self.assertNotIn("Overall 9.5 ", html)
+        # The shop list card uses the same table too.
+        list_html = self.client_for().get("/cgstore").get_data(as_text=True)
+        self.assertIn("Front vs Back", list_html)
+        self.assertIn("Overall (estimate)", list_html)
+        self.assertRegex(list_html, r"<td>Edges</td>\s*<td>9</td>\s*<td>9\s*\.5</td>\s*<td>9</td>")
+
+    def test_shop_card_mark_uses_the_worst_side_designation(self):
+        front_saved = pictures.save(self.alice["id"], small_png((30, 100, 170)), "front")
+        back_saved = pictures.save(self.alice["id"], small_png((170, 100, 30)), "back")
+        base = {
+            "game": "sports", "set": "Base Set", "number": "58", "name": "Pikachu",
+            "year": "1999", "scale": "bgs", "breakdown": {},
+        }
+        accounts.add(self.alice["id"], dict(
+            base, side="back", photo=back_saved.name, grade=9.5,
+            subgrades={"centering": 10.0, "corners": 10.0, "edges": 10.0, "surface": 9.5}),
+            side="back")
+        front = accounts.add(self.alice["id"], dict(
+            base, side="front", photo=front_saved.name, grade=10.0,
+            subgrades={"centering": 10.0, "corners": 10.0, "edges": 10.0, "surface": 10.0}),
+            side="front")[0]
+        accounts.set_details(self.alice["id"], front["id"], price="50.00")
+        accounts.set_for_sale(self.alice["id"], front["id"], True)
+        anon = self.client_for()
+        list_html = anon.get("/cgstore").get_data(as_text=True)
+        self.assertIn("pill pristine", list_html)
+        self.assertNotIn("pill black-label", list_html)
+        card_html = anon.get("/cgstore/card/%s/%s" % (self.alice_key, front["id"])).get_data(as_text=True)
+        self.assertIn("pill pristine", card_html)
+        self.assertNotIn("pill black-label", card_html)
 
     def test_shop_search_game_filter_and_sort(self):
         self.add_card(self.alice, "Michael Jordan", "57", "sports", "125.50")

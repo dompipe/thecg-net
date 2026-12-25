@@ -67,11 +67,6 @@
       <h1>{{ item.title }}</h1>
       <p class="shop-product-seller">Sold by <b>{{ item.owner_name }}</b>{% if item.is_self %} <span class="pill blue">Yours</span>{% endif %}</p>
       <div class="shop-product-tags">
-        {% if item.grade is not none %}
-        <span class="pill green">Overall {{ item.grade }} · {{ (item.scale or 'bgs')|upper }} (estimate)</span>
-        {% else %}
-        <span class="pill">No grade saved</span>
-        {% endif %}
         {% if item.slab_company and item.cert_number %}<span class="pill slab">{{ item.slab_company }} #{{ item.cert_number }}</span>{% endif %}
         {% if desig_ok %}<span class="pill {{ 'black-label' if design == 'Black Label' else 'pristine' }}">{{ design }}</span>{% endif %}
         <span class="pill green">For sale</span>
@@ -168,14 +163,6 @@
         {% endif %}
         {% if member and not item.is_self %}<p class="shop-buy-cart">{{ cart_button() }}</p>{% endif %}
       </div>
-
-      {% if item.subgrades %}
-      <div class="shop-subs">
-        {% for key, value in item.subgrades.items() %}
-        <span class="daily-pill{% if value < 10 %} short{% endif %}">{{ key }} {{ value }}</span>
-        {% endfor %}
-      </div>
-      {% endif %}
 
       <dl class="shop-meta">
         <div><dt>Set</dt><dd>{{ item.set or '—' }}</dd></div>

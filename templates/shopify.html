@@ -101,7 +101,6 @@
         {% else %}
         <span class="shop-no-photo">No saved picture</span>
         {% endif %}
-        {% if item.grade is not none %}<span class="shop-grade">{{ item.grade }} <small>{{ (item.scale or 'bgs')|upper }}</small></span>{% endif %}
         {% if item.designation == 'Black Label' or item.designation == 'Pristine' %}<span class="pill {{ 'black-label' if item.designation == 'Black Label' else 'pristine' }}">{{ item.designation }}</span>{% endif %}
       </a>
       <div class="shop-card-body">
@@ -110,6 +109,30 @@
         <p class="shop-seller">Seller: {{ item.owner_name }}{% if item.slab_company and item.cert_number %} · {{ item.slab_company }} #{{ item.cert_number }}{% endif %}</p>
         {% if item.sides|length > 1 %}
         <button class="btn subtle btn-sm shop-flip" type="button" data-shop-flip aria-pressed="false">Show back</button>
+        {% endif %}
+        {% if item.rubric %}
+        <div class="shop-rubric shop-rubric-card">
+          <h3>Front vs Back <span class="right">worst-side merge</span></h3>
+          <table class="cmp-table">
+            <thead><tr><th>Category</th><th>Front (estimate)</th><th>Back (estimate)</th><th>Overall (estimate)</th></tr></thead>
+            <tbody>
+              {% for row in item.rubric.rows %}
+              <tr>
+                <td>{{ row.label }}</td>
+                <td>{{ row.front }}</td>
+                <td>{{ row.back }}</td>
+                <td>{{ row.overall }}</td>
+              </tr>
+              {% endfor %}
+              <tr class="cmp-total">
+                <td>Side grade (estimate)</td>
+                <td>{{ item.rubric.front_grade }}</td>
+                <td>{{ item.rubric.back_grade }}</td>
+                <td>{{ item.rubric.overall_grade }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         {% endif %}
         <div class="shop-card-foot">
           {% if item.price is not none %}

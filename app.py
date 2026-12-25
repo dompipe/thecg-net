@@ -3218,15 +3218,19 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         if isinstance(side_card, dict) and side_card.get("photo_url"):
             sides.append({"side": side_name, "photo_url": side_card["photo_url"],
                           "grade": side_card.get("grade"),
+                          "subgrades": side_card.get("subgrades") or {},
                           "crop_plain_url": side_card.get("crop_plain_url") or "",
                           "crop_guides_url": side_card.get("crop_guides_url") or ""})
     if not sides and card.get("photo_url"):
         side_name = str(card.get("side") or "front")
         sides.append({"side": side_name if side_name in ("front", "back") else "front",
                       "photo_url": card["photo_url"], "grade": card.get("grade"),
+                      "subgrades": card.get("subgrades") or {},
                       "crop_plain_url": card.get("crop_plain_url") or "",
                       "crop_guides_url": card.get("crop_guides_url") or ""})
-    return {
+    scale = card.get("scale") or "bgs"
+    rubric = _shop_rubric(sides, scale)
+    item = {
         "key": owner_key,
         "id": card_id,
         "cart_id": "%s:%s" % (owner_key, card_id),
@@ -3239,11 +3243,13 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "game": game_key,
         "game_label": games.LABELS.get(game_key, game_key or "Card"),
         "grade": card.get("grade"),
-        "scale": card.get("scale") or "bgs",
+        "scale": scale,
         "subgrades": card.get("subgrades") or {},
+        "rubric": rubric,
         "slab_company": card.get("slab_company") or "",
         "cert_number": card.get("cert_number") or "",
-        "designation": card.get("designation") or "",
+        "designation": ((rubric.get("designation") or "") if rubric
+                        else (card.get("designation") or "")),
         "price": price,
         "price_text": ("$%.2f" % price) if price is not None else "",
         "photo_url": sides[0]["photo_url"] if sides else "",
@@ -3255,6 +3261,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "buy_url": (("/pay/card/%s/%s" % (owner_key, card_id))
                     if (member and paid and price is not None and not is_self) else ""),
     }
+    return item
 
 
 def _shop_listing_items(user) -> list:
@@ -3372,7 +3379,8 @@ def _shop_rubric(sides: list, scale: str) -> dict:
     return {"rows": rows,
             "front_grade": _shop_grade_text(front.get("grade")),
             "back_grade": _shop_grade_text(back.get("grade")),
-            "overall_grade": _shop_grade_text(overall_grade)}
+            "overall_grade": _shop_grade_text(overall_grade),
+            "designation": (combined or {}).get("designation") or ""}
 
 
 def _cgstore_old_path(path: str):
@@ -3625,7 +3633,10 @@ def shopify_card_page(owner_key, item_id):
     item["subgrades"] = card.get("subgrades") or {}
     item["grade"] = card.get("grade")
     item["scale"] = card.get("scale") or "bgs"
-    item["designation"] = card.get("designation") or ""
+    if item.get("rubric"):
+        item["designation"] = item["rubric"].get("designation") or ""
+    else:
+        item["designation"] = card.get("designation") or ""
     item["slab_company"] = card.get("slab_company") or ""
     item["cert_number"] = card.get("cert_number") or ""
     pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
