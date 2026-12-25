@@ -3,6 +3,12 @@
   "use strict";
 
   const API = (window.APP_BASE || "").replace(/\/$/, "");
+  // Short phone vibration. It runs only when a guide handle is grabbed or a
+  // button is pressed, never for pan, pinch or other movement.
+  function haptic(ms) {
+    if (typeof navigator.vibrate !== "function") return;
+    try { navigator.vibrate(ms || 8); } catch (e) {}
+  }
   // The server decodes a photo at its own resolution up to MAX_SOURCE_SIDE
   // (6000 px in grader/imaging.py); a capture is only redrawn when it goes past
   // that, so a phone's full-resolution JPEG is never resized or re-encoded.
@@ -3927,6 +3933,7 @@
 
     if (hit) {
       if (!state.outline && !state.rawPeek && !touchCentering()) return;
+      haptic(8);
       canvas.setPointerCapture(ev.pointerId);
       if (state.outline && hit.kind === "rotate") {
         const start = (state.draftQuad || res.quad).map((pt) => [pt[0], pt[1]]);
@@ -6723,6 +6730,11 @@
   window.addEventListener("resize", alignHeaderTabOrder);
   fillYearOptions();
   fillMakerOptions();
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest
+      ? ev.target.closest("button, .btn, [role='button']") : null;
+    if (btn && !btn.disabled) haptic(8);
+  }, true);
   updateTabs();
   syncEmpty();
   syncChrome();
