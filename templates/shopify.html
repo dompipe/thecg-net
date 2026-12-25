@@ -155,9 +155,6 @@
             {% endif %}
           {% endif %}
         </div>
-        {% if item.market %}
-        <p class="shop-market">Market price: <b>{{ item.market.price_text }}</b> <span>{{ item.market.grade_label }}</span> · <a href="{{ item.market.url }}" target="_blank" rel="noopener">{{ item.market.source }}</a></p>
-        {% endif %}
         <div class="shop-card-links">
           <a href="{{ item.detail_url }}">View card</a>
           {% if not item.is_self %}<span aria-hidden="true">·</span><a href="{{ item.card_url }}">Full scrutiny</a>{% endif %}

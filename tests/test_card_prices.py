@@ -341,23 +341,38 @@ class CardPricesShopTest(unittest.TestCase):
         self.assertEqual(store["cards"][expected_key]["price"], 1234.56)
 
         anon = web.app.test_client()
+        # The sale pages (CG Store) do not show the market price.
         html = anon.get("/cgstore").get_data(as_text=True)
-        self.assertIn("Market price:", html)
+        self.assertNotIn("Market price", html)
+        self.assertNotIn("$1,234.56", html)
+        html = anon.get("/cgstore/card/%s/%s" % (alice_key, card["id"])).get_data(as_text=True)
+        self.assertNotIn("Market price", html)
+
+        # The card details page shows it, with the link to Sports Card Pro.
+        detail_url = "/trade/card/%s/%s" % (alice_key, card["id"])
+        html = anon.get(detail_url).get_data(as_text=True)
+        self.assertIn("Market price", html)
         self.assertIn("$1,234.56", html)
         self.assertIn("Grade 7", html)
         self.assertIn("Sports Card Pro", html)
+        self.assertIn("Updated", html)
+        self.assertIn("https://www.sportscardspro.com/game/90916", html)
 
-        html = anon.get("/cgstore/card/%s/%s" % (alice_key, card["id"])).get_data(as_text=True)
-        self.assertIn("Market price:", html)
+        # The My list card details panel shows it too for the owner.
+        owner = web.app.test_client()
+        with owner.session_transaction() as sess:
+            sess["user"] = alice
+            sess["agreed"] = agreements.JOIN_VERSION
+        html = owner.get("/list").get_data(as_text=True)
+        self.assertIn("Market price", html)
         self.assertIn("$1,234.56", html)
-        self.assertIn("updated", html)
         self.assertIn("https://www.sportscardspro.com/game/90916", html)
 
         # A card below grade 6 gets no market price and is not scraped.
         low_key = "card:" + accounts.base_id(low)
         self.assertNotIn(low_key, store["cards"])
-        low_html = anon.get("/cgstore/card/%s/%s" % (alice_key, low["id"])).get_data(as_text=True)
-        self.assertNotIn("Market price:", low_html)
+        low_html = anon.get("/trade/card/%s/%s" % (alice_key, low["id"])).get_data(as_text=True)
+        self.assertNotIn("Market price", low_html)
 
     def test_save_and_listing_requests_start_a_price_refresh(self):
         alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}

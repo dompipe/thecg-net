@@ -310,6 +310,9 @@
         <div><dt>Maker</dt><dd>{{ card.maker or "—" }}</dd></div>
         <div><dt>Game</dt><dd>{{ card.game or "—" }}</dd></div>
         <div><dt>Slab</dt><dd>{% if graded_slab %}{{ card.slab_company }} #{{ card.cert_number }}{% else %}Raw card{% endif %}</dd></div>
+        {% if market %}
+        <div><dt>Market price</dt><dd><b>{{ market.price_text }}</b> ({{ market.grade_label }}) · <a href="{{ market.url }}" target="_blank" rel="noopener">{{ market.source }}</a>{% if market.updated_text %}<br><span class="tiny">Updated {{ market.updated_text }}</span>{% endif %}</dd></div>
+        {% endif %}
       </dl>
 
       {% if is_self %}

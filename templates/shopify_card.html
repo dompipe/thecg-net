@@ -78,9 +78,6 @@
         {% else %}
         <span class="shop-price shop-price-lg muted">No price set</span>
         {% endif %}
-        {% if item.market %}
-        <p class="tiny shop-market">Market price: <b>{{ item.market.price_text }}</b> ({{ item.market.grade_label }}) on <a href="{{ item.market.url }}" target="_blank" rel="noopener">{{ item.market.source }}</a>{% if item.market.updated_text %}, updated {{ item.market.updated_text }}{% endif %}.</p>
-        {% endif %}
         {% if item.is_self %}
         <p class="tiny">This is your card. Manage its price and sale state in <a href="/list">My list</a>.</p>
         <p><a class="btn btn-sm" href="{{ item.card_url }}">Open card page</a></p>

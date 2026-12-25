@@ -225,9 +225,6 @@
 }
 .shop-price-none,
 .shop-price.muted { color: var(--ink-3); font-size: 12px; font-weight: 500; }
-.shop-market { margin: 6px 0 0; font-size: 11.5px; color: var(--ink-3); }
-.shop-market b { color: var(--ink); }
-.shop-market a { color: var(--amber-bright); }
 .shop-add.in-cart { opacity: 0.6; }
 .shop-add:disabled { cursor: default; }
 .shop-card-links {

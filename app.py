@@ -2357,6 +2357,7 @@ def _decorate_own_cards(cards: list, my_key: str) -> list:
             photo = ""
         card["photo_url"] = ("/my-photo/" + quote(photo)) if photo else ""
         card["detail_url"] = "/trade/card/%s/%s" % (my_key, card.get("id") or "")
+        card["market"] = card_prices.for_card(card)
         _add_crop_urls(card, my_key)
         for side_card in (card.get("sides") or {}).values():
             side_photo = str(side_card.get("photo") or "")
@@ -3141,6 +3142,7 @@ def card_detail_page(owner_key, item_id):
                            buy_url="/pay/card/%s/%s" % (owner_key, card.get("id") or ""),
                            offer_ready=offer_ready, my_offer=my_offer,
                            card_offers=card_offers,
+                           market=card_prices.for_card(card),
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
                            **paypal_fields)
 
@@ -3269,7 +3271,6 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "slab_company": card.get("slab_company") or "",
         "cert_number": card.get("cert_number") or "",
         "designation": _shop_designation(card, rubric, scale),
-        "market": card_prices.for_card(card),
         "price": price,
         "price_text": ("$%.2f" % price) if price is not None else "",
         "photo_url": sides[0]["photo_url"] if sides else "",
