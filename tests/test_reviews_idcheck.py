@@ -218,33 +218,45 @@ class IdCheckTest(BaseCase):
         self.assertEqual(rows["zip"], "different")
         self.assertEqual(rows["city"], "match")
 
-        # The owner verification page shows the photo, saved fields, read text and result.
+        # The word check against the text read on the license front.
+        good = ["ANTHONY DAVID, JR PULSE 3017 FENTON RD FLINT, MI 48507-1574"]
+        rows = idcheck.compare_license_text(saved, good)
+        self.assertEqual([row["result"] for row in rows], ["match"] * len(rows))
+        partly = ["ANTHONY DAVID PULSE FENTON RD FLINT MI 48507-1574"]
+        rows = {row["field"]: row for row in idcheck.compare_license_text(saved, partly)}
+        self.assertEqual(rows["address"]["result"], "partly")
+        self.assertEqual(rows["address"]["read"], "FENTON RD")
+        self.assertEqual(rows["first_name"]["result"], "match")
+        rows = {row["field"]: row["result"] for row in idcheck.compare_license_text(saved, [])}
+        self.assertEqual(set(rows.values()), {"not_read"})
+
+        # The owner verification page shows the photo, saved fields, found words and result.
         key = profiles.key(self.alice["id"])
         folder = idcheck.folder()
         (folder / (key + ".json")).write_text(json.dumps(dict(
             saved, status="pending", submitted_at="2026-12-24T00:00:00Z")), encoding="utf-8")
         (folder / key).mkdir(exist_ok=True)
         (folder / key / "front.jpg").write_bytes(small_png())
-        with unittest.mock.patch.object(idcheck, "scan_license", return_value=read):
+        with unittest.mock.patch.object(idcheck, "_ocr_verify_texts", return_value=good):
             result = idcheck.verify_license(key)
         self.assertTrue(result["checked"])
         self.assertTrue(result["ok"])
-        self.assertIn("All saved fields match", result["note"])
-        with unittest.mock.patch.object(idcheck, "scan_license", return_value=dict(read, zip="48508")):
+        self.assertIn("Every saved field was found", result["note"])
+        with unittest.mock.patch.object(idcheck, "_ocr_verify_texts", return_value=partly):
             result = idcheck.verify_license(key)
         self.assertFalse(result["ok"])
-        self.assertIn("ZIP (different)", result["note"])
-        with unittest.mock.patch.object(idcheck, "scan_license", return_value={}):
+        self.assertIn("Street address (partly found)", result["note"])
+        with unittest.mock.patch.object(idcheck, "_ocr_verify_texts", return_value=[]):
             result = idcheck.verify_license(key)
         self.assertFalse(result["checked"])
         self.assertIn("No printed text", result["note"])
 
         owner = self.client_for(self.owner)
-        with unittest.mock.patch.object(idcheck, "scan_license", return_value=read):
+        with unittest.mock.patch.object(idcheck, "_ocr_verify_texts", return_value=good):
             page = owner.get("/id-checks/" + key)
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
-        for text in ("License verification", "Matches", "Saved field", "Read on license",
+        for text in ("License verification", "Matches", "Saved field", "Found on license",
                      "3017 Fenton Road", "3017 FENTON RD", "Match", "Accept", "Revoke"):
             self.assertIn(text, html)
         anon = self.client_for()

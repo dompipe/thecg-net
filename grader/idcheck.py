@@ -1012,49 +1012,145 @@ def compare_license_fields(saved: dict, read: dict) -> list:
     return rows
 
 
+def _one_edit(a: str, b: str) -> bool:
+    """True when two words are at most one letter apart."""
+    if a == b:
+        return True
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(1 for x, y in zip(a, b) if x != y) <= 1
+    short, long_ = (a, b) if len(a) < len(b) else (b, a)
+    i = j = 0
+    skipped = False
+    while i < len(short) and j < len(long_):
+        if short[i] == long_[j]:
+            i += 1
+            j += 1
+        elif skipped:
+            return False
+        else:
+            skipped = True
+            j += 1
+    return True
+
+
+def _ocr_verify_texts(front_raw: bytes) -> list:
+    """Raw text read on the saved license front in a few tesseract passes."""
+    binary = _tesseract_binary()
+    if not binary:
+        raise OcrUnavailable("the text reader is not installed")
+    try:
+        with Image.open(io.BytesIO(front_raw)) as img:
+            base = ImageOps.autocontrast(img.convert("L"), cutoff=1)
+    except Exception:
+        raise ValueError("the license picture is not a valid image") from None
+    views = [(base, ("3", "4", "6"))]
+    if max(base.size) < 1400:
+        factor = 1400.0 / max(1, max(base.size))
+        big = base.resize((max(1, int(base.width * factor)),
+                           max(1, int(base.height * factor))), Image.LANCZOS)
+        views.append((big, ("6", "11")))
+    texts = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for index, (view, modes) in enumerate(views):
+            source = Path(tmp) / ("front%d.png" % index)
+            view.save(source, "PNG")
+            for mode in modes:
+                try:
+                    done = subprocess.run(
+                        [binary, str(source), "stdout", "--psm", mode, "-l", "eng"],
+                        capture_output=True, timeout=25)
+                except (OSError, subprocess.TimeoutExpired):
+                    raise OcrUnavailable("the text reader failed") from None
+                text = done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
+                if text.strip():
+                    texts.append(text)
+    return texts
+
+
+def compare_license_text(saved: dict, texts) -> list:
+    """Look for each saved field word in the text read on the license front.
+
+    One row per field with ``field``, ``label``, ``saved``, ``read`` (the words
+    found) and ``result``: ``match`` when every saved word is found,
+    ``partly`` when some are found, ``not_found`` when none are found, or
+    ``not_read`` when no text was read from the picture.
+    """
+    saved = saved if isinstance(saved, dict) else {}
+    joined = " ".join(str(text or "") for text in (texts or []))
+    words = set(_norm_text(joined).split())
+    rows = []
+    for field, label in VERIFY_LABELS:
+        saved_text = _clean(saved.get(field))
+        saved_norm = _norm_text(saved_text)
+        tokens = saved_norm.split()
+        found = []
+        for token in tokens:
+            for word in words:
+                if word == token or (len(token) >= 3 and (token in word or word in token)) \
+                        or (token.isalpha() and len(token) >= 4 and _one_edit(token, word)):
+                    found.append(token)
+                    break
+        if not words:
+            result, read_text = "not_read", ""
+        elif tokens and len(found) == len(tokens):
+            result, read_text = "match", " ".join(found)
+        elif found:
+            result, read_text = "partly", " ".join(found)
+        else:
+            result, read_text = "not_found", ""
+        rows.append({"field": field, "label": label, "saved": saved_text,
+                     "read": read_text, "result": result})
+    return rows
+
+
 def verify_license(user_key: str) -> dict:
     """Read the saved license front again and check it against the saved fields.
 
     The owner page calls this to show the saved fields side by side with the
-    text read on the license. Nothing is saved by this check.
+    text found on the license. Nothing is saved by this check.
     """
     key = str(user_key or "")
-    out = {"checked": False, "ok": False, "read": {}, "rows": [], "note": ""}
+    out = {"checked": False, "ok": False, "texts": 0, "rows": [], "note": ""}
     record = _raw(key)
     if not record or not record.get("submitted_at"):
-        out["rows"] = compare_license_fields({}, {})
+        out["rows"] = compare_license_text({}, [])
         out["note"] = "No saved license check was found."
         return out
     front = image_path(key, "front") if _valid_key(key) else None
     if front is None or not front.is_file():
-        out["rows"] = compare_license_fields(record, {})
+        out["rows"] = compare_license_text(record, [])
         out["note"] = "No license front picture is saved. Check the saved fields another way."
         return out
     try:
-        read = scan_license(front.read_bytes())
+        texts = _ocr_verify_texts(front.read_bytes())
     except OcrUnavailable:
-        out["rows"] = compare_license_fields(record, {})
+        out["rows"] = compare_license_text(record, [])
         out["note"] = ("The text reader (tesseract) is not available on this server. "
                        "Check the license picture by eye.")
         return out
     except Exception:
-        out["rows"] = compare_license_fields(record, {})
+        out["rows"] = compare_license_text(record, [])
         out["note"] = "The license front picture could not be read. Check the picture by eye."
         return out
-    rows = compare_license_fields(record, read)
-    out["read"] = read
+    rows = compare_license_text(record, texts)
     out["rows"] = rows
-    if not read:
+    out["texts"] = len(texts)
+    if not texts:
         out["note"] = "No printed text was read on the front picture. Check the picture by eye."
         return out
     out["checked"] = True
     bad = [row for row in rows if row["result"] != "match"]
     out["ok"] = not bad
     if not bad:
-        out["note"] = "All saved fields match the text read on the license front."
+        out["note"] = ("Every saved field was found in the text read on the license front. "
+                       "Look at the picture yourself too.")
     else:
-        names = ", ".join("%s (%s)" % (row["label"], "not read" if row["result"] == "not_read"
-                                       else "different") for row in bad)
+        words = {"partly": "partly found", "not_found": "not found",
+                 "not_read": "not read"}
+        names = ", ".join("%s (%s)" % (row["label"], words.get(row["result"], row["result"]))
+                          for row in bad)
         out["note"] = "Check these fields by eye: %s." % names
     return out
 

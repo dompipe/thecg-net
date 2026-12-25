@@ -53,20 +53,20 @@
       <div class="id-verify-table">
         <table class="data-table">
           <thead>
-            <tr><th>Field</th><th>Saved field</th><th>Read on license</th><th>Result</th></tr>
+            <tr><th>Field</th><th>Saved field</th><th>Found on license</th><th>Result</th></tr>
           </thead>
           <tbody>
             {% for row in verify.rows %}
             <tr>
               <th>{{ row.label }}</th>
               <td>{{ row.saved or '—' }}</td>
-              <td>{% if row.result == 'not_read' %}<span class="tiny">Not read</span>{% else %}{{ row.read }}{% endif %}</td>
-              <td>{% if row.result == 'match' %}<span class="tag green">Match</span>{% elif row.result == 'different' %}<span class="tag amber">Different</span>{% else %}<span class="tag">Not read</span>{% endif %}</td>
+              <td>{% if row.read %}{{ row.read }}{% else %}<span class="tiny">—</span>{% endif %}</td>
+              <td>{% if row.result == 'match' %}<span class="tag green">Match</span>{% elif row.result == 'partly' %}<span class="tag amber">Partly found</span>{% elif row.result == 'not_found' %}<span class="tag amber">Not found</span>{% else %}<span class="tag">Not read</span>{% endif %}</td>
             </tr>
             {% endfor %}
           </tbody>
         </table>
-        <p class="tiny">The automatic check reads the text on the front picture again and compares it with the saved fields. Look at the picture yourself before you accept or revoke.</p>
+        <p class="tiny">The automatic check reads the text on the front picture again in several passes and looks for each saved field word in that text. A photo can be noisy, so a field that is not found is not proof of a wrong card. Look at the picture yourself before you accept or revoke.</p>
       </div>
     </div>
   </section>
