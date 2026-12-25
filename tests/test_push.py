@@ -227,6 +227,44 @@ class PushTest(unittest.TestCase):
         self.assertEqual(res.status_code, 302)
         self.assertEqual(wanted.list_for(self.bob_key), [])
 
+    def test_public_wanted_list_is_searchable(self):
+        jordan = {"name": "Michael Jordan", "number": "57", "year": "1986-87",
+                  "set": "1986-87 Fleer"}
+        kobe = {"name": "Kobe Bryant", "number": "138", "year": "1996-97",
+                "set": "1996 Topps"}
+        wanted.toggle(self.alice_key, jordan)
+        wanted.toggle(self.bob_key, jordan)
+        wanted.toggle(self.bob_key, kobe)
+        anon = self.client_for()
+        page = anon.get("/wanted")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("Cards people want", html)
+        self.assertIn("Michael Jordan", html)
+        self.assertIn("2 wants", html)
+        self.assertIn("Kobe Bryant", html)
+        self.assertIn("1 want<", html)
+        self.assertNotIn("Alice", html)
+        self.assertNotIn("Bob", html)
+        self.assertNotIn("You want this", html)
+
+        html = anon.get("/wanted?q=jordan").get_data(as_text=True)
+        self.assertIn("Michael Jordan", html)
+        self.assertNotIn("Kobe Bryant", html)
+        html = anon.get("/wanted?q=138").get_data(as_text=True)
+        self.assertIn("Kobe Bryant", html)
+        self.assertNotIn("Michael Jordan", html)
+        html = anon.get("/wanted?q=nobody").get_data(as_text=True)
+        self.assertIn("No wanted cards match", html)
+
+        bob = self.client_for(BOB)
+        html = bob.get("/wanted?q=jordan").get_data(as_text=True)
+        self.assertIn("You want this", html)
+        html = self.client_for(ALICE).get("/wanted?q=kobe").get_data(as_text=True)
+        self.assertNotIn("You want this", html)
+        nav = anon.get("/trade").get_data(as_text=True)
+        self.assertIn('href="/wanted"', nav)
+
     def test_sale_push_alerts_go_to_seller_buyer_and_owner(self):
         for user, endpoint in ((ALICE, "https://push.example/alice"),
                                (BOB, "https://push.example/bob"),

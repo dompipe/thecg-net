@@ -2938,6 +2938,11 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .wanted-list { display: grid; gap: 8px; margin-top: 10px; }
 .wanted-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); font-size: 13px; }
 .wanted-row form { margin: 0; }
+.wanted-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+.wanted-search input { flex: 1 1 260px; min-width: 0; }
+.wanted-public-row { align-items: center; }
+.wanted-public-row .tiny { display: block; margin-top: 2px; }
+.wanted-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .detail-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 10px; }
 .detail-meta div { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-void); padding: 7px 10px; }
 .detail-meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-3); }

@@ -55,7 +55,8 @@
       <span class="tag">{% if wanted_cards %}{{ wanted_cards|length }} saved{% else %}None yet{% endif %}</span>
     </div>
     <p class="tiny">Open any card page and press <b>I want this card</b>. When a matching card goes up for sale,
-       your phone gets a push message with the picture of the card that was listed.</p>
+       your phone gets a push message with the picture of the card that was listed.
+       All wanted cards are on the public <a href="/wanted">cards people want</a> list (card details only, no names).</p>
     {% if wanted_cards %}
     <div class="wanted-list">
       {% for row in wanted_cards %}
@@ -96,8 +97,8 @@
       <li>When a card you want is listed, or your card sells, a notification arrives. Tap it to open the card.</li>
     </ol>
     <p class="tiny">The alert works through the browser push service on the phone. The phone must
-       have internet access. You can turn alerts off on this page at any time. Only you can see your
-       wanted cards and alerts.</p>
+       have internet access. You can turn alerts off on this page at any time. Your alerts and phone
+       stay private. The public wanted list shows only the card details, not who wants it.</p>
   </section>
 </main>
 

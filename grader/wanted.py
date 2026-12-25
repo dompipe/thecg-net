@@ -150,6 +150,43 @@ def remove(user_key: str, want_id: str) -> bool:
         return True
 
 
+def summary(query: str = "") -> list:
+    """Public list of wanted cards: card details and how many members want each."""
+    groups = {}
+    try:
+        files = sorted(folder().glob("*.json"))
+    except OSError:
+        files = []
+    for target in files:
+        user_key = target.stem
+        if not _valid_key(user_key):
+            continue
+        for row in list_for(user_key):
+            ident = str(row.get("id") or "")
+            if not ident:
+                continue
+            group = groups.setdefault(ident, {
+                "id": ident, "name": row.get("name") or "",
+                "number": row.get("number") or "", "year": row.get("year") or "",
+                "set": row.get("set") or "", "label": row.get("label") or "",
+                "count": 0, "last_added": "",
+            })
+            group["count"] += 1
+            added = str(row.get("added") or "")
+            if added > group["last_added"]:
+                group["last_added"] = added
+    tokens = _words(query)
+    rows = []
+    for group in groups.values():
+        if tokens:
+            words = _words(group.get("label") or "%s %s" % (group.get("name"), group.get("number")))
+            if not all(any(token in word for word in words) for token in tokens):
+                continue
+        rows.append(group)
+    rows.sort(key=lambda row: (-int(row.get("count") or 0), (row.get("label") or "").lower()))
+    return rows
+
+
 def find_watchers(card: dict, exclude_key: str = "") -> list:
     """Every (user_key, wanted row) pair that wants a matching card."""
     hits = []

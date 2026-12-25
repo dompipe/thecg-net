@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Cards people want — TCG Card Grader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Wanted cards</span>
+    <h1>Cards people want</h1>
+    <p>Members mark cards they want from any card page with <b>I want this card</b>.
+       When a matching card goes up for sale, every member who wants it gets a phone push
+       with the picture of the card that was listed. Sellers can search this list to see
+       what cards to get out for sale next. The list shows card details only, not member names.</p>
+    <div class="hero-actions">
+      <a class="btn subtle btn-sm" href="/alerts">Your phone alerts</a>
+      <a class="btn subtle btn-sm" href="/trade">Browse cards for sale</a>
+    </div>
+  </div>
+
+  <section class="panel">
+    <form class="wanted-search" method="get" action="/wanted" role="search">
+      <input type="search" name="q" value="{{ query }}" maxlength="80"
+             placeholder="Search by player, year, set or card number" aria-label="Search cards people want">
+      <button class="btn primary btn-sm" type="submit">Search</button>
+      {% if query %}<a class="btn subtle btn-sm" href="/wanted">Clear</a>{% endif %}
+    </form>
+    <p class="tiny" role="status">
+      {% if query %}{{ rows|length }} result{{ '' if rows|length == 1 else 's' }} for “{{ query }}”.
+      {% else %}{{ rows|length }} card{{ '' if rows|length == 1 else 's' }} wanted right now.{% endif %}
+    </p>
+    {% if rows %}
+    <div class="wanted-list">
+      {% for row in rows %}
+      <div class="wanted-row wanted-public-row">
+        <div>
+          <b>{{ row.name }}</b>{% if row.number %} #{{ row.number }}{% endif %}
+          {% if row.year or row.set %}<span class="tiny">{{ row.year }} {{ row.set }}</span>{% endif %}
+          {% if row.mine %}<span class="tag green">You want this</span>{% endif %}
+        </div>
+        <div class="wanted-side">
+          <span class="tag">{{ row.count }} want{{ '' if row.count == 1 else 's' }}</span>
+          <a class="btn subtle btn-sm" href="/search?q={{ (row.name ~ ' ' ~ row.number)|urlencode }}">Search for sale</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% elif query %}
+    <div class="empty-state">No wanted cards match that search.</div>
+    {% else %}
+    <div class="empty-state">No cards are wanted yet. Open a card page and press <b>I want this card</b>.</div>
+    {% endif %}
+  </section>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>

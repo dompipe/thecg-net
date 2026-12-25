@@ -1900,6 +1900,19 @@ def wanted_remove():
     return redirect("/alerts")
 
 
+@app.get("/wanted")
+def wanted_page():
+    """Public, searchable list of cards members want, so sellers can list them."""
+    user = _page_user()
+    query = " ".join(str(request.args.get("q") or "").split())[:80]
+    rows = wanted.summary(query)
+    my_ids = wanted.ids_for(profiles.key(user["id"])) if user else set()
+    for row in rows:
+        row["mine"] = str(row.get("id") or "") in my_ids
+    return render_template("wanted.html", user=user, build=BUILD,
+                           query=query, rows=rows)
+
+
 def _card_title(card: dict) -> str:
     """Short card title for a notification: year set name #number."""
     parts = [str(card.get("name") or "").strip(), str(card.get("number") or "").strip(),
