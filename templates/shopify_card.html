@@ -186,6 +186,31 @@
         <div><dt>Slab</dt><dd>{% if item.slab_company and item.cert_number %}{{ item.slab_company }} #{{ item.cert_number }}{% else %}Raw card{% endif %}</dd></div>
       </dl>
 
+      {% if item.rubric %}
+      <div class="shop-rubric">
+        <h3>Front vs Back <span class="right">worst-side merge</span></h3>
+        <table class="cmp-table">
+          <thead><tr><th>Category</th><th>Front (estimate)</th><th>Back (estimate)</th><th>Overall (estimate)</th></tr></thead>
+          <tbody>
+            {% for row in item.rubric.rows %}
+            <tr>
+              <td>{{ row.label }}</td>
+              <td>{{ row.front }}</td>
+              <td>{{ row.back }}</td>
+              <td>{{ row.overall }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="cmp-total">
+              <td>Side grade (estimate)</td>
+              <td>{{ item.rubric.front_grade }}</td>
+              <td>{{ item.rubric.back_grade }}</td>
+              <td>{{ item.rubric.overall_grade }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
       <div class="shop-product-panels">
         <p class="tiny">Every grade is an estimate from photos. <a href="{{ item.card_url }}">Open the complete scrutiny page</a> for the full breakdown, flaw outlines and slab tools.</p>
         <p class="tiny">Read <a href="/buyer-protection">buyer protection</a> and <a href="/seller-protection">seller protection</a> before you pay.</p>

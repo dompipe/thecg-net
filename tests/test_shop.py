@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -216,6 +217,35 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(anon.get("/cgstore/card/%s/nope" % self.alice_key).status_code, 404)
         self.assertEqual(
             anon.get("/cgstore/card/not-a-key/%s" % jordan["id"]).status_code, 404)
+
+    def test_shop_card_page_shows_front_back_rubric_with_overall_column(self):
+        front_saved = pictures.save(self.alice["id"], small_png((30, 100, 170)), "front")
+        back_saved = pictures.save(self.alice["id"], small_png((170, 100, 30)), "back")
+        base = {
+            "game": "sports", "set": "Base Set", "number": "57", "name": "Michael Jordan",
+            "year": "1999", "scale": "psa", "breakdown": {},
+        }
+        accounts.add(self.alice["id"], dict(
+            base, side="back", photo=back_saved.name, grade=9.0,
+            subgrades={"centering": 9.0, "corners": 9.5, "edges": 9.5, "surface": 9.0}),
+            side="back")
+        front = accounts.add(self.alice["id"], dict(
+            base, side="front", photo=front_saved.name, grade=9.5,
+            subgrades={"centering": 9.5, "corners": 9.5, "edges": 9.0, "surface": 9.5}),
+            side="front")[0]
+        accounts.set_details(self.alice["id"], front["id"], price="40.00")
+        accounts.set_for_sale(self.alice["id"], front["id"], True)
+
+        url = "/cgstore/card/%s/%s" % (self.alice_key, front["id"])
+        html = self.client_for().get(url).get_data(as_text=True)
+        for text in ("Front vs Back", "worst-side merge", "Front (estimate)",
+                     "Back (estimate)", "Overall (estimate)", "Side grade (estimate)"):
+            self.assertIn(text, html)
+        self.assertRegex(html, r"<td>Centering</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
+        self.assertRegex(html, r"<td>Corners</td>\s*<td>9\.5</td>\s*<td>9\.5</td>\s*<td>9\.5</td>")
+        self.assertRegex(html, r"<td>Edges</td>\s*<td>9</td>\s*<td>9\.5</td>\s*<td>9</td>")
+        self.assertRegex(html, r"<td>Surface</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
+        self.assertRegex(html, r"<td>Side grade \(estimate\)</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
 
     def test_shop_search_game_filter_and_sort(self):
         self.add_card(self.alice, "Michael Jordan", "57", "sports", "125.50")

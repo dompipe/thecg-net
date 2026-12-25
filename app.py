@@ -3317,13 +3317,62 @@ def _shop_card_sides(card: dict, owner_key: str, is_self: bool, my_key: str) -> 
     for name, side_card in entries:
         url = _card_photo_url(side_card, owner_key, is_self)
         if url:
-            row = {"side": name, "photo_url": url, "grade": side_card.get("grade")}
+            row = {"side": name, "photo_url": url, "grade": side_card.get("grade"),
+                   "subgrades": side_card.get("subgrades") or {}}
             side_id = quote(str(side_card.get("id") or ""))
             base = (("/my-photo/crop/%s/" % side_id) if is_self
                     else ("/trade/photo/crop/%s/%s/" % (quote(owner_key), side_id)))
             row.update(pictures.crop_urls(base, side_card))
             sides.append(row)
     return sides
+
+
+def _shop_grade_text(value) -> str:
+    """A grade as short text; a dash when the side has no value."""
+    if value is None:
+        return "–"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if number == int(number):
+        return "%d" % int(number)
+    return "%.1f" % number
+
+
+def _shop_rubric(sides: list, scale: str) -> dict:
+    """Front vs Back grade table for a shop card, plus the overall column."""
+    front = next((row for row in sides if row.get("side") == "front"), None)
+    back = next((row for row in sides if row.get("side") == "back"), None)
+    if not front or not back:
+        return {}
+    present = {}
+    for row in (front, back):
+        subs = row.get("subgrades") or {}
+        if subs:
+            present[row["side"]] = {"subgrades": subs}
+    combined = scales.combine_sides(present, scale or "bgs") if present else None
+    overall_subs = (combined or {}).get("subgrades") or {}
+    rows = []
+    for key, label in (("centering", "Centering"), ("corners", "Corners"),
+                       ("edges", "Edges"), ("surface", "Surface")):
+        fv = (front.get("subgrades") or {}).get(key)
+        bv = (back.get("subgrades") or {}).get(key)
+        cv = overall_subs.get(key)
+        if fv is None and bv is None and cv is None:
+            continue
+        rows.append({"label": label, "front": _shop_grade_text(fv),
+                     "back": _shop_grade_text(bv), "overall": _shop_grade_text(cv)})
+    overall_grade = (combined or {}).get("grade")
+    if overall_grade is None:
+        grades = [row.get("grade") for row in (front, back) if row.get("grade") is not None]
+        overall_grade = min(grades) if grades else None
+    if not rows and overall_grade is None:
+        return {}
+    return {"rows": rows,
+            "front_grade": _shop_grade_text(front.get("grade")),
+            "back_grade": _shop_grade_text(back.get("grade")),
+            "overall_grade": _shop_grade_text(overall_grade)}
 
 
 def _cgstore_old_path(path: str):
@@ -3572,6 +3621,7 @@ def shopify_card_page(owner_key, item_id):
     item["title"] = _shop_title(card)
     item["sides"] = _shop_card_sides(card, owner_key, is_self, my_key)
     item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
+    item["rubric"] = _shop_rubric(item["sides"], card.get("scale") or "bgs")
     item["subgrades"] = card.get("subgrades") or {}
     item["grade"] = card.get("grade")
     item["scale"] = card.get("scale") or "bgs"
