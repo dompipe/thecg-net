@@ -543,9 +543,13 @@ class ShopTest(unittest.TestCase):
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[product]):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
-        self.assertIn("Discount 5% · Margin 95%", html)
-        self.assertIn("Discount 0% · Margin 120%", html)
-        self.assertIn("Discount 0% · Margin 167%", html)
+        self.assertIn('class="shop-store-badges"', html)
+        self.assertIn('<span class="pill amber shop-store-discount-pill">Discount 5%</span>', html)
+        self.assertIn("Margin 95%", html)
+        self.assertIn("Margin 120%", html)
+        self.assertIn("Margin 167%", html)
+        self.assertNotIn("Discount 5% · Margin", html)
+        self.assertNotIn("Discount 0% · Margin", html)
         self.assertNotIn("Margin None", html)
 
     def test_shopify_admin_cost_failure_keeps_store_items(self):

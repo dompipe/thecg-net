@@ -4209,6 +4209,8 @@ def shop_page():
     store_game_rows = [{"game": key, "game_label": games.LABELS.get(key, key)}
                        for key in sorted(store_games) if key in games.LABELS]
     store_products = _shopify_store_filter(store_products, q, game, sort)
+    for store_product in store_products:
+        store_product["discount_percent"] = _shopify_store_discount(store_product)
     return render_template("shopify.html", user=user, items=items, total=len(all_items),
                            count=len(items), q=q, game=game, sort=sort,
                            sort_options=SHOP_SORTS,
@@ -4270,6 +4272,18 @@ def _shopify_store_filter(store_products: list, q: str, game: str, sort: str) ->
         out.sort(key=lambda item: (item.get("price") is None, -(item.get("price") or 0),
                                    str(item.get("title") or "").lower()))
     return out
+
+
+def _shopify_store_discount(product: dict):
+    """Highest variant discount percent for a store item, or None."""
+    values = []
+    for variant in (product or {}).get("variants") or []:
+        if variant.get("margin_percent") is None:
+            continue
+        discount = variant.get("discount_percent")
+        if discount is not None:
+            values.append(int(discount))
+    return max(values) if values else None
 
 
 def _shopify_store_products() -> tuple[list, str]:

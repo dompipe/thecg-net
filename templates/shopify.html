@@ -210,7 +210,14 @@
           {% else %}
           <span class="shop-no-photo">No picture</span>
           {% endif %}
-          {% if not product.available %}<span class="pill">Sold out</span>{% endif %}
+          {% if product.get('discount_percent') is not none or not product.available %}
+          <div class="shop-store-badges">
+            {% if product.get('discount_percent') is not none %}
+            <span class="pill amber shop-store-discount-pill">Discount {{ product.get('discount_percent') or 0 }}%</span>
+            {% endif %}
+            {% if not product.available %}<span class="pill">Sold out</span>{% endif %}
+          </div>
+          {% endif %}
         </div>
         <div class="shop-card-body">
           <span class="shop-game">CG Store</span>
@@ -224,7 +231,7 @@
               {% endif %}
               <span class="shop-store-variant-price">{{ variant.price_text }}</span>
               {% if variant.get('margin_percent') is not none %}
-              <span class="shop-store-variant-metrics">Discount {{ variant.get('discount_percent') or 0 }}% · Margin {{ variant.margin_percent }}%</span>
+              <span class="shop-store-variant-metrics">Margin {{ variant.margin_percent }}%</span>
               {% endif %}
               {% if variant.get('quantity') is not none %}
               <span class="shop-store-variant-stock">{{ variant.get('quantity') }} available</span>

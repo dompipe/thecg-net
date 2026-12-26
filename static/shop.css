@@ -741,6 +741,21 @@ body.shop-cart-open { overflow: hidden; }
   color: var(--emerald);
 }
 .shop-store-card .shop-thumb .pill { top: 10px; right: 10px; }
+.shop-store-card .shop-thumb .shop-store-badges {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.shop-store-card .shop-thumb .shop-store-badges .pill {
+  position: static;
+  top: auto;
+  right: auto;
+}
 .shop-store-locked { color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
 .shop-store-head .shop-store-locked { margin-top: 8px; color: var(--amber-bright); }
 
