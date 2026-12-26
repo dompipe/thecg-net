@@ -195,6 +195,21 @@ class MobileDesignTest(unittest.TestCase):
         self.assertIn('<button class="btn primary" type="submit">Search</button>', html)
         self.assertIn('class="daily-main search-main"', html)
 
+    def test_my_list_buttons_stay_visible_on_phone(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn(
+            "html.ui-scale .list-page button,\n"
+            "  html.ui-scale .list-page .btn,\n"
+            "  html.ui-scale .list-page .ebay-copy {\n"
+            "    scale: 1;\n"
+            "  }",
+            css,
+        )
+        html = read(os.path.join("templates", "list.html"))
+        self.assertIn('<body class="daily-page list-page">', html)
+        card = read(os.path.join("templates", "_card.html"))
+        self.assertIn('<button class="btn btn-sm" type="submit">Save details</button>', card)
+
     def test_store_search_and_card_page_have_full_details_buttons(self):
         store = read(os.path.join("templates", "shopify.html"))
         self.assertIn('class="btn btn-sm" href="{{ item.detail_url }}">View card</a>', store)

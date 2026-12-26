@@ -53,6 +53,13 @@
     scale: 1;
   }
 
+  /* My list needs visible card, form, search and bulk buttons. */
+  html.ui-scale .list-page button,
+  html.ui-scale .list-page .btn,
+  html.ui-scale .list-page .ebay-copy {
+    scale: 1;
+  }
+
   /* Front page cards: half width, so each card fits its half-size picture. */
   html.ui-scale .landing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
