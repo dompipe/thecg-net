@@ -235,8 +235,9 @@
   font-size: 11.5px;
   color: var(--ink-3);
 }
-.shop-card-links a { color: var(--ink-2); text-decoration: none; }
-.shop-card-links a:hover { color: var(--amber-bright); }
+.shop-card-links a:not(.btn) { color: var(--ink-2); text-decoration: none; }
+.shop-card-links a:not(.btn):hover { color: var(--amber-bright); }
+.shop-details-row { margin: 10px 0 0; }
 .shop-empty {
   padding: 32px 20px;
   border: 1px dashed var(--border-strong);

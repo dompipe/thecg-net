@@ -183,12 +183,25 @@ class MobileDesignTest(unittest.TestCase):
     def test_search_page_buttons_stay_visible_on_phone(self):
         css = read(os.path.join("static", "mobile.css"))
         self.assertIn(
-            "html.ui-scale .search-main button,\n  html.ui-scale .search-main .btn {\n    scale: 1;\n  }",
+            "html.ui-scale .search-main button,\n"
+            "  html.ui-scale .search-main .btn,\n"
+            "  html.ui-scale .shop-main button,\n"
+            "  html.ui-scale .shop-main .btn {\n"
+            "    scale: 1;\n"
+            "  }",
             css,
         )
         html = read(os.path.join("templates", "search.html"))
         self.assertIn('<button class="btn primary" type="submit">Search</button>', html)
         self.assertIn('class="daily-main search-main"', html)
+
+    def test_store_search_and_card_page_have_full_details_buttons(self):
+        store = read(os.path.join("templates", "shopify.html"))
+        self.assertIn('class="btn btn-sm" href="{{ item.detail_url }}">View card</a>', store)
+        self.assertIn('class="btn subtle btn-sm" href="{{ item.card_url }}">Full details</a>', store)
+        card = read(os.path.join("templates", "shopify_card.html"))
+        self.assertIn('class="btn subtle" href="{{ item.card_url }}">Full details</a>', card)
+        self.assertIn('class="daily-main shop-main shop-card-main"', card)
 
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web

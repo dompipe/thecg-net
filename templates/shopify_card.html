@@ -76,6 +76,9 @@
         {% if desig_ok %}<span class="pill {{ 'black-label' if design == 'Black Label' else 'pristine' }}">{{ design }}</span>{% endif %}
         <span class="pill green">For sale</span>
       </div>
+      {% if not item.is_self %}
+      <p class="shop-details-row"><a class="btn subtle" href="{{ item.card_url }}">Full details</a></p>
+      {% endif %}
 
       <div class="shop-buy-box">
         {% if item.price is not none %}
@@ -85,7 +88,7 @@
         {% endif %}
         {% if item.is_self %}
         <p class="tiny">This is your card. Manage its price and sale state in <a href="/list">My list</a>.</p>
-        <p><a class="btn btn-sm" href="{{ item.card_url }}">Open card page</a></p>
+        <p class="shop-details-row"><a class="btn subtle" href="{{ item.card_url }}">Full details</a></p>
         {% if card_offers %}
         <div class="offer-list-box" id="offers">
           <h3>Offers on this card</h3>

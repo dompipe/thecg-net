@@ -39,9 +39,11 @@
     scale: 1;
   }
 
-  /* The search page needs a visible Search button and working page buttons. */
+  /* The search and store pages need visible Search and card buttons. */
   html.ui-scale .search-main button,
-  html.ui-scale .search-main .btn {
+  html.ui-scale .search-main .btn,
+  html.ui-scale .shop-main button,
+  html.ui-scale .shop-main .btn {
     scale: 1;
   }
 
@@ -1376,8 +1378,19 @@
   }
 
   .shop-card-links {
+    display: grid;
+    grid-template-columns: 1fr;
     gap: 10px;
     font-size: 21px;
+  }
+
+  .shop-card-links .btn,
+  .shop-details-row .btn {
+    width: 100%;
+  }
+
+  .shop-details-row {
+    margin: 12px 0 0;
   }
 
   .shop-card-foot {

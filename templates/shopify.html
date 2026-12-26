@@ -161,8 +161,8 @@
           {% endif %}
         </div>
         <div class="shop-card-links">
-          <a href="{{ item.detail_url }}">View card</a>
-          {% if not item.is_self %}<span aria-hidden="true">·</span><a href="{{ item.card_url }}">Full details</a>{% endif %}
+          <a class="btn btn-sm" href="{{ item.detail_url }}">View card</a>
+          {% if not item.is_self %}<a class="btn subtle btn-sm" href="{{ item.card_url }}">Full details</a>{% endif %}
         </div>
       </div>
     </article>
