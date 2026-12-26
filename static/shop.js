@@ -346,6 +346,14 @@
       var cartId = removeBtn.getAttribute("data-cart-remove");
       cart = cart.filter(function (entry) { return entry.cart_id !== cartId; });
       save();
+      if (removeBtn.hasAttribute("data-checkout-remove")) {
+        var remaining = cart.filter(function (entry) {
+          return entry.kind !== "store" && entry.key && entry.id;
+        }).map(function (entry) {
+          return "item=" + encodeURIComponent(entry.key + ":" + entry.id);
+        });
+        window.location.href = "/cgstore/checkout" + (remaining.length ? "?" + remaining.join("&") : "");
+      }
     }
   });
 

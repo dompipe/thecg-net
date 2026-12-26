@@ -384,6 +384,9 @@ class ShopTest(unittest.TestCase):
         self.assertIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
         self.assertIn("PayPal handles the payment to the seller", html)
         self.assertIn("PayPal Wallet", html)
+        self.assertIn('data-cart-remove="%s"' % item, html)
+        self.assertIn("data-checkout-remove", html)
+        self.assertIn("shop.js?v=", html)
         self.assertNotIn("shop-pass-gate", html)
         self.assertNotIn("a month membership is needed to check out", html)
 

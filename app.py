@@ -4533,6 +4533,7 @@ def shopify_checkout_page():
             else:
                 hint = "noseller"
         item["pay_hint"] = hint
+        item["cart_id"] = "%s:%s" % (row["owner_key"], item["id"])
         if (hint == "marketplace" and paypal.configured()
                 and (site_seller or seller_paypal_set) and item["price"] is not None):
             number = len(items) + 1

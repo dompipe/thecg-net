@@ -622,6 +622,7 @@ body.shop-cart-open { overflow: hidden; }
 }
 .shop-checkout-title:hover { color: var(--amber-bright); }
 .shop-checkout-info .tiny { color: var(--ink-3); line-height: 1.5; }
+.shop-checkout-remove { justify-self: start; margin-top: 2px; }
 .shop-checkout-total {
   display: flex;
   align-items: baseline;

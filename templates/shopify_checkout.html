@@ -63,6 +63,7 @@
             {% else %}
             <span class="shop-price shop-price-none">No price yet</span>
             {% endif %}
+            <button class="btn subtle btn-sm shop-checkout-remove" type="button" data-cart-remove="{{ item.cart_id }}" data-checkout-remove>Remove</button>
           </div>
         </li>
         {% endfor %}
@@ -131,6 +132,7 @@
 </main>
 
 {% include "_footer.html" %}
+<script src="{{ url_for('static', filename='shop.js') }}?v={{ build }}"></script>
 {% if paypal_sdk_url %}
 <script src="{{ paypal_sdk_url }}"></script>
 <script src="{{ url_for('static', filename='paypal-bnpl.js') }}?v={{ build }}"></script>
