@@ -4281,7 +4281,7 @@ def _shopify_store_discount(product: dict):
         if variant.get("margin_percent") is None:
             continue
         discount = variant.get("discount_percent")
-        if discount is not None and int(discount) != 0:
+        if discount is not None and int(discount) > 0:
             values.append(int(discount))
     return max(values) if values else None
 

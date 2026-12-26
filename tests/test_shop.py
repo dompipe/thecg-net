@@ -557,7 +557,7 @@ class ShopTest(unittest.TestCase):
     def test_cgstore_shows_shopify_discount_and_margin_percent(self):
         product = self._store_product()
         product["variants"][0].update({"margin_percent": 95, "discount_percent": 5})
-        product["variants"][1].update({"margin_percent": 120, "discount_percent": None})
+        product["variants"][1].update({"margin_percent": 120, "discount_percent": -14})
         product["variants"].append({
             "id": "gid://shopify/ProductVariant/333", "number": "333",
             "title": "Lot of 10", "available": True, "price": 100.0,
