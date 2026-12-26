@@ -57,7 +57,7 @@ FALLBACK_SUPPLIER_MARGIN_PERCENT = 5.0
 # The token that already refused the stock count fields (missing scope).
 _stock_denied_for = ""
 _ADMIN_TOKEN_CACHE = {"token": "", "expires": 0.0, "key": ""}
-_COST_CACHE = {"key": "", "until": 0.0, "costs": {}}
+_COST_CACHE = {"key": "", "until": 0.0, "costs": {}, "inventory": {}}
 
 
 class ShopifyError(Exception):
@@ -422,6 +422,9 @@ def products(limit: int = PRODUCT_LIMIT) -> list:
             costs = {}
         if costs:
             apply_costs(rows, costs)
+        inventory = variant_inventory()
+        if inventory:
+            apply_inventory(rows, inventory)
     return rows
 
 
@@ -433,7 +436,8 @@ query StoreVariantCosts($first: Int!, $after: String) {
       variants(first: 100) {
         nodes {
           id
-          inventoryItem { unitCost { amount } }
+          inventoryQuantity
+          inventoryItem { tracked unitCost { amount } }
         }
       }
     }
@@ -452,9 +456,17 @@ def _admin_amount(value) -> float | None:
     return number if number > 0 else None
 
 
-def _admin_variant_costs() -> dict:
-    """Cost per item for every product variant."""
+def _admin_quantity(value) -> int | None:
+    """A current tracked stock count from Shopify Admin, or None."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return max(0, value)
+
+
+def _admin_variant_data() -> tuple[dict, dict]:
+    """(cost per item, tracked stock count) for every product variant."""
     costs = {}
+    inventory = {}
     after = None
     for _page in range(ADMIN_PRODUCT_PAGES_MAX):
         variables = {"first": ADMIN_PRODUCT_PAGE}
@@ -467,17 +479,21 @@ def _admin_variant_costs() -> dict:
                 variant_id = str((variant or {}).get("id") or "")
                 if not variant_id:
                     continue
-                unit_cost = ((variant or {}).get("inventoryItem") or {}).get("unitCost")
-                cost = _admin_amount(unit_cost)
+                item = (variant or {}).get("inventoryItem") or {}
+                cost = _admin_amount(item.get("unitCost"))
                 if cost is not None:
                     costs[variant_id] = cost
+                if item.get("tracked") is True:
+                    quantity = _admin_quantity((variant or {}).get("inventoryQuantity"))
+                    if quantity is not None:
+                        inventory[variant_id] = quantity
         page = products_node.get("pageInfo") or {}
         if not page.get("hasNextPage"):
             break
         after = str(page.get("endCursor") or "")
         if not after:
             break
-    return costs
+    return costs, inventory
 
 
 def variant_costs() -> dict:
@@ -491,12 +507,44 @@ def variant_costs() -> dict:
             and isinstance(cached.get("costs"), dict)):
         return dict(cached["costs"])
     try:
-        costs = _admin_variant_costs()
+        costs, inventory = _admin_variant_data()
     except (ShopifyError, OSError, ValueError):
-        _COST_CACHE.update({"key": key, "until": now + 60, "costs": {}})
+        _COST_CACHE.update({"key": key, "until": now + 60, "costs": {},
+                            "inventory": {}})
         raise
-    _COST_CACHE.update({"key": key, "until": now + COST_CACHE_SECONDS, "costs": costs})
+    _COST_CACHE.update({"key": key, "until": now + COST_CACHE_SECONDS,
+                        "costs": costs, "inventory": inventory})
     return dict(costs)
+
+
+def variant_inventory() -> dict:
+    """Current tracked stock count by variant id, cached with the costs."""
+    if not admin_configured():
+        return {}
+    key = "%s|%s" % (_domain(), _version())
+    now = time.time()
+    cached = _COST_CACHE
+    fresh = (cached.get("key") == key
+             and float(cached.get("until") or 0.0) > now)
+    if not fresh:
+        try:
+            variant_costs()
+        except (ShopifyError, OSError, ValueError):
+            return {}
+        cached = _COST_CACHE
+    if cached.get("key") != key:
+        return {}
+    stock = cached.get("inventory")
+    return dict(stock) if isinstance(stock, dict) else {}
+
+
+def apply_inventory(rows: list, inventory: dict) -> None:
+    """Put the current Admin stock count on each variant when known."""
+    for product in rows or []:
+        for variant in (product or {}).get("variants") or []:
+            variant_id = str(variant.get("id") or "")
+            if variant_id in inventory:
+                variant["quantity"] = inventory[variant_id]
 
 
 def _round_percent(value: float) -> int:
@@ -572,11 +620,16 @@ def variant_stock(variant_id: str) -> dict | None:
     node = (data.get("data") or {}).get("node")
     if not isinstance(node, dict):
         return None
+    quantity = _quantity(node.get("quantityAvailable"))
+    if quantity is None and admin_configured():
+        inventory = variant_inventory()
+        if variant_id in inventory:
+            quantity = inventory[variant_id]
     return {
         "id": variant_id,
         "title": str(node.get("title") or ""),
         "available": bool(node.get("availableForSale")),
-        "quantity": _quantity(node.get("quantityAvailable")),
+        "quantity": quantity,
     }
 
 

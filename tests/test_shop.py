@@ -474,9 +474,11 @@ class ShopTest(unittest.TestCase):
             "pageInfo": {"hasNextPage": False, "endCursor": ""},
             "nodes": [{"variants": {"nodes": [
                 {"id": "gid://shopify/ProductVariant/111",
-                 "inventoryItem": {"unitCost": {"amount": "15.00"}}},
+                 "inventoryQuantity": 5,
+                 "inventoryItem": {"tracked": True, "unitCost": {"amount": "15.00"}}},
                 {"id": "gid://shopify/ProductVariant/222",
-                 "inventoryItem": {"unitCost": {"amount": "60.00"}}},
+                 "inventoryQuantity": 0,
+                 "inventoryItem": {"tracked": True, "unitCost": {"amount": "60.00"}}},
             ]}}],
         }}}
         token = {"access_token": "shpat_test", "expires_in": 86399}
@@ -523,9 +525,11 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(first["original_price"], 15.79)
         self.assertEqual(first["margin_percent"], -5)
         self.assertEqual(first["discount_percent"], 10)
+        self.assertEqual(first["quantity"], 5)
         self.assertEqual(second["original_price"], 63.16)
         self.assertEqual(second["margin_percent"], 17)
         self.assertEqual(second["discount_percent"], -14)
+        self.assertEqual(second["quantity"], 0)
         self.assertEqual(len(calls), 2)
         token_req, graph_req = calls
         token_body = token_req.data.decode("utf-8")
@@ -805,6 +809,21 @@ class ShopTest(unittest.TestCase):
                                            return_value={"data": {"node": None}}):
             self.assertIsNone(shopify_store.variant_stock(
                 "gid://shopify/ProductVariant/111"))
+
+        # When the storefront token has no stock field, use the Admin count.
+        admin_env = {"SHOPIFY_STOREFRONT_TOKEN": "tok",
+                     "SHOPIFY_ADMIN_TOKEN": "shpat_test"}
+        no_count = {"data": {"node": {
+            "id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
+            "availableForSale": True, "quantityAvailable": None}}}
+        with unittest.mock.patch.dict(os.environ, admin_env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value=no_count), \
+                unittest.mock.patch.object(shopify_store, "variant_inventory",
+                                           return_value={
+                                               "gid://shopify/ProductVariant/111": 5}):
+            stock = shopify_store.variant_stock("gid://shopify/ProductVariant/111")
+        self.assertEqual(stock["quantity"], 5)
 
         env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
         with unittest.mock.patch.dict(os.environ, env), \

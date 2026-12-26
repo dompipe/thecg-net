@@ -204,7 +204,7 @@ Settings are read from the environment or `site.env`. Common names:
   `SHOPIFY_ADMIN_CLIENT_SECRET` (client credentials grant). The app needs the
   `read_products` and `read_inventory` scopes. Server-only; never in a page,
   `carder.zip` or a commit. When set, each CG Store item shows its discount
-  percent. Original price is cost per item divided by
+  percent and current tracked stock count. Original price is cost per item divided by
   (1 - supplier margin percent). Supplier margins are BTCTC 30%, Hall of Fame
   Sports Memorabilia 25%, Pokemon Trainer Jake 5%, and Trading Card World 5%.
   Discount percent is (original price - current price) / original price x 100.
