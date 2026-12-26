@@ -130,7 +130,12 @@
 
       <div class="detail-price-box">
         {% if card.price is not none %}
-          <span class="detail-price">${{ '%.2f'|format(card.price) }}</span>
+          <span class="detail-price-line">
+            <span class="detail-price">${{ '%.2f'|format(card.price) }}</span>
+            {% if discount_percent is not none %}
+            <span class="pill amber shop-store-discount-pill">-{{ discount_percent }}%</span>
+            {% endif %}
+          </span>
           <span class="tiny">Seller's price</span>
         {% else %}
           <span class="detail-price muted">No price set</span>

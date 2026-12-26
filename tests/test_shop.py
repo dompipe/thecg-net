@@ -574,6 +574,26 @@ class ShopTest(unittest.TestCase):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
         self.assertNotIn("shop-store-discount-pill", html)
 
+    def test_card_detail_shows_market_discount_next_to_price(self):
+        card, _front, _back = self.add_card(
+            self.alice, "Michael Jordan", "57", "sports", "250.00")
+        url = "/trade/card/%s/%s" % (self.alice_key, card["id"])
+        market = {"price": 1000.0, "price_text": "$1,000.00",
+                  "grade_label": "Grade 9", "url": "https://example.com",
+                  "source": "Sports Card Pro"}
+        with unittest.mock.patch.object(web.card_prices, "for_card", return_value=market):
+            html = self.client_for().get(url).get_data(as_text=True)
+        self.assertRegex(
+            html,
+            r'<span class="detail-price-line">\s*'
+            r'<span class="detail-price">\$250\.00</span>\s*'
+            r'<span class="pill amber shop-store-discount-pill">-75%</span>',
+        )
+        with unittest.mock.patch.object(web.card_prices, "for_card",
+                                        return_value={"price": 199.99}):
+            html = self.client_for().get(url).get_data(as_text=True)
+        self.assertNotIn("shop-store-discount-pill", html)
+
     def test_cgstore_shows_shopify_discount_and_margin_percent(self):
         product = self._store_product()
         product["variants"][0].update({"margin_percent": 95, "discount_percent": 5})

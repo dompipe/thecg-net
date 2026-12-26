@@ -1328,6 +1328,10 @@
     font-size: 21px;
   }
 
+  .detail-price-line {
+    gap: 10px;
+  }
+
   .detail-price {
     font-size: 42px;
   }

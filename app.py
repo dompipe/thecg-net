@@ -3885,6 +3885,8 @@ def card_detail_page(owner_key, item_id):
             found = offers.buyer_offer(my_key, owner_key, str(card.get("id") or ""))
             my_offer = _offer_view(found) if found else None
     wanted_here = bool(user and not is_self and wanted.has(profiles.key(user["id"]), card))
+    market = card_prices.for_card(card)
+    discount_percent = _shop_market_discount(_shop_price(card.get("price")), market)
     _count_event("card_view", user)
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
@@ -3914,7 +3916,7 @@ def card_detail_page(owner_key, item_id):
                            buy_url="/pay/card/%s/%s" % (owner_key, card.get("id") or ""),
                            offer_ready=offer_ready, my_offer=my_offer,
                            card_offers=card_offers,
-                           market=card_prices.for_card(card),
+                           market=market, discount_percent=discount_percent,
                            wanted_here=wanted_here,
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
                            **paypal_fields)
