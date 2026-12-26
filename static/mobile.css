@@ -882,6 +882,60 @@
     font-size: 22.5px;
   }
 
+  .wanted-public-row .wanted-info {
+    font-size: 18px;
+    line-height: 1.4;
+  }
+
+  .wanted-public-row .wanted-info b {
+    margin-bottom: 2px;
+    font-size: 19px;
+    line-height: 1.25;
+  }
+
+  .wanted-public-row .wanted-info .tiny {
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .wanted-public-row .wanted-grades,
+  .wanted-public-row .wanted-prices {
+    gap: 5px;
+    margin-top: 5px;
+  }
+
+  .wanted-public-row .wanted-grades .tag,
+  .wanted-public-row .wanted-prices .tag {
+    padding: 3px 6px;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  .wanted-public-row .wanted-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 10px;
+  }
+
+  .wanted-public-row .wanted-side > .tag {
+    font-size: 14px;
+  }
+
+  .wanted-public-row .wanted-side .btn {
+    width: auto;
+    flex: 1 1 auto;
+    min-height: 44px;
+    font-size: 18px;
+  }
+
+  .wanted-public-row .wanted-side form {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
   .wanted-more-row {
     margin: 14px 0 0;
   }
