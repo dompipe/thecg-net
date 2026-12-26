@@ -27,10 +27,19 @@ def build_id() -> str:
     if os.path.isdir(static_dir):
         files += [(static_dir, name) for name in os.listdir(static_dir)
                   if name.endswith((".js", ".css"))]
+    extra = [os.path.join(root, "app.py")]
+    templates_dir = os.path.join(root, "templates")
+    if os.path.isdir(templates_dir):
+        extra += [os.path.join(templates_dir, name)
+                  for name in os.listdir(templates_dir) if name.endswith(".html")]
     digest = hashlib.sha256()
     for folder, name in sorted(files, key=lambda item: item[1]):
         with open(os.path.join(folder, name), "rb") as fh:
             digest.update(name.encode("utf-8"))
+            digest.update(fh.read())
+    for path in sorted(p for p in extra if os.path.isfile(p)):
+        with open(path, "rb") as fh:
+            digest.update(os.path.basename(path).encode("utf-8"))
             digest.update(fh.read())
     return digest.hexdigest()[:8]
 
