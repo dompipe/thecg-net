@@ -142,10 +142,10 @@ class MobileDesignTest(unittest.TestCase):
             "body.grader-page .modal .btn",
             "width: 100%;",
             "max-width: 100%;",
-            "height: 120px;",
-            "min-height: 120px;",
-            "max-height: 120px;",
-            "font-size: 40px;",
+            "height: 144px;",
+            "min-height: 144px;",
+            "max-height: 144px;",
+            "font-size: 50px;",
             "font-weight: 600;",
             "display: flex;",
             "flex-wrap: wrap;",
@@ -158,7 +158,7 @@ class MobileDesignTest(unittest.TestCase):
         huge_block = css[css.index(huge):]
         self.assertNotIn("@media", huge_block)
         for needle in (
-            "font-size: 32px;",
+            "font-size: 40px;",
             "body.grader-page .empty h2",
             "font-size: 55px;",
             "body.grader-page .stagebar",

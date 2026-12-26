@@ -2784,14 +2784,14 @@
   body.grader-page .review-prompt .btn {
     width: 100%;
     max-width: 100%;
-    height: 120px;
-    min-height: 120px;
-    max-height: 120px;
-    padding: 14px 20px;
+    height: 144px;
+    min-height: 144px;
+    max-height: 144px;
+    padding: 14px 16px;
     border-radius: 28px;
-    font-size: 40px;
+    font-size: 50px;
     font-weight: 600;
-    line-height: 1.08;
+    line-height: 1.06;
     white-space: normal;
   }
 
@@ -2806,7 +2806,7 @@
 
   /* Controls and spacing are about 4x the desktop sizes; text is 2.5x. */
   body.grader-page {
-    font-size: 32px;
+    font-size: 40px;
     line-height: 1.3;
   }
 
@@ -2822,18 +2822,19 @@
 
   body.grader-page .site-nav-brand-text {
     font-size: 28px;
+    white-space: nowrap;
   }
 
   body.grader-page .site-nav-chip {
-    max-width: 170px;
-    padding: 12px 16px;
-    font-size: 30px;
+    max-width: 150px;
+    padding: 10px 14px;
+    font-size: 34px;
   }
 
   body.grader-page .site-nav .btn {
     min-height: 96px;
     padding: 16px 18px;
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .site-nav .nav-trial-pill,
@@ -2842,7 +2843,7 @@
     grid-row: auto;
     min-height: 88px;
     padding: 12px 16px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.15;
   }
 
@@ -2857,7 +2858,7 @@
     min-height: 112px;
     padding: 12px 8px;
     border-radius: 22px;
-    font-size: 34px;
+    font-size: 42px;
     line-height: 1.08;
   }
 
@@ -2868,14 +2869,14 @@
   }
 
   body.grader-page .nav-menu-title {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .nav-menu a,
   body.grader-page .nav-user-menu a {
     min-height: 84px;
     padding: 14px;
-    font-size: 32px;
+    font-size: 40px;
   }
 
   body.grader-page .topbar {
@@ -2893,7 +2894,7 @@
     min-height: 96px;
     padding: 0;
     border-radius: 24px;
-    font-size: 48px;
+    font-size: 60px;
   }
 
   body.grader-page .topbar .btn .ico {
@@ -2906,7 +2907,7 @@
     min-height: 120px;
     padding: 20px 24px;
     border-radius: 28px;
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .toolbar-id {
@@ -2919,11 +2920,11 @@
   }
 
   body.grader-page .toolbar-id .select span {
-    font-size: 28px;
+    font-size: 35px;
   }
 
   body.grader-page .toolbar-id .select select {
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .toolbar-account {
@@ -2934,7 +2935,7 @@
     min-height: 88px;
     padding: 14px 18px;
     border-radius: 22px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.15;
     white-space: normal;
     text-align: center;
@@ -2951,11 +2952,11 @@
     min-height: 96px;
     padding: 18px 24px;
     border-radius: 22px;
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .mobile-bar-grade {
-    font-size: 48px;
+    font-size: 60px;
   }
 
   body.grader-page .stagebar {
@@ -2975,7 +2976,7 @@
     min-height: 100px;
     padding: 18px 12px;
     border-radius: 22px;
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .sides .sideflag {
@@ -2988,7 +2989,7 @@
   }
 
   body.grader-page .sideflag {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .stage-actions {
@@ -3010,7 +3011,7 @@
     min-height: 86px;
     padding: 8px 4px;
     border-radius: 18px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.1;
     white-space: normal;
   }
@@ -3031,12 +3032,12 @@
     min-height: 96px;
     padding: 16px 12px;
     border-radius: 22px;
-    font-size: 38px;
+    font-size: 48px;
   }
 
   body.grader-page .zbtn.wide {
     padding: 16px 12px;
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .zlabel {
@@ -3045,7 +3046,7 @@
     justify-content: center;
     min-width: 0;
     min-height: 96px;
-    font-size: 38px;
+    font-size: 48px;
   }
 
   body.grader-page .jumpgroup {
@@ -3061,15 +3062,15 @@
     min-height: 96px;
     padding: 14px 12px;
     border-radius: 22px;
-    font-size: 34px;
+    font-size: 42px;
     line-height: 1.12;
   }
 
   body.grader-page .chip.loupe-mag {
-    width: 140px;
-    min-width: 140px;
-    padding: 14px 12px;
-    font-size: 34px;
+    width: 126px;
+    min-width: 126px;
+    padding: 12px 10px;
+    font-size: 42px;
   }
 
   body.grader-page .chip-sep {
@@ -3088,7 +3089,7 @@
     justify-content: flex-start;
     gap: 16px;
     padding: 12px 20px;
-    font-size: 32px;
+    font-size: 40px;
   }
 
   body.grader-page .chk input {
@@ -3107,20 +3108,20 @@
   }
 
   body.grader-page .loupe-ctrl .chip.loupe-mag {
-    flex: 0 0 140px;
+    flex: 0 0 126px;
   }
 
   body.grader-page .side-arrow {
     width: 72px;
     height: 96px;
     border-radius: 18px;
-    font-size: 48px;
+    font-size: 60px;
   }
 
   body.grader-page .side-thumb {
     width: 104px;
     padding: 8px;
-    font-size: 20px;
+    font-size: 25px;
   }
 
   body.grader-page .side-thumb img {
@@ -3132,7 +3133,7 @@
     min-height: 92px;
     padding: 18px 26px;
     border-radius: 22px;
-    font-size: 34px;
+    font-size: 42px;
   }
 
   body.grader-page .empty {
@@ -3146,7 +3147,7 @@
   }
 
   body.grader-page .empty-eyebrow {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .empty h2 {
@@ -3156,13 +3157,13 @@
   }
 
   body.grader-page .empty p {
-    font-size: 32px;
+    font-size: 40px;
     line-height: 1.4;
   }
 
   body.grader-page .empty p.tiny {
     margin-top: 24px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.35;
   }
 
@@ -3172,28 +3173,28 @@
 
   body.grader-page .drop-banner-box {
     padding: 28px 32px;
-    font-size: 32px;
+    font-size: 40px;
   }
 
   body.grader-page .busy {
     padding: 24px 28px;
-    font-size: 30px;
+    font-size: 38px;
   }
 
   body.grader-page .toast {
     padding: 20px 24px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.35;
   }
 
   body.grader-page .stagefoot {
     gap: 10px;
     padding: 18px 16px;
-    font-size: 26px;
+    font-size: 32px;
   }
 
   body.grader-page .stagefoot .mono {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .panel {
@@ -3203,7 +3204,7 @@
   body.grader-page .panel-empty {
     padding: 32px 26px;
     border-radius: 28px;
-    font-size: 30px;
+    font-size: 38px;
     line-height: 1.4;
   }
 
@@ -3221,18 +3222,18 @@
   body.grader-page .card h3 {
     margin-bottom: 20px;
     gap: 12px;
-    font-size: 30px;
+    font-size: 38px;
     line-height: 1.25;
     letter-spacing: 0.03em;
   }
 
   body.grader-page .card h3 .right {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .hintline {
     margin-top: 20px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.35;
   }
 
@@ -3254,27 +3255,27 @@
   }
 
   body.grader-page .slab-scale-tag {
-    font-size: 22px;
+    font-size: 28px;
   }
 
   body.grader-page .slab-num {
-    font-size: 108px;
+    font-size: 135px;
   }
 
   body.grader-page .slab-title {
-    font-size: 26px;
+    font-size: 32px;
     line-height: 1.25;
   }
 
   body.grader-page .slab-profile {
     margin-top: 8px;
-    font-size: 32px;
+    font-size: 40px;
     line-height: 1.3;
   }
 
   body.grader-page .slab-limit {
     margin-top: 10px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.35;
   }
 
@@ -3288,7 +3289,7 @@
     min-height: 96px;
     padding: 16px 18px;
     border-radius: 22px;
-    font-size: 30px;
+    font-size: 38px;
     justify-content: center;
     text-align: center;
   }
@@ -3304,12 +3305,12 @@
   }
 
   body.grader-page .subcell .k {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .subcell .v {
     margin-top: 8px;
-    font-size: 56px;
+    font-size: 70px;
   }
 
   body.grader-page .subcell .subbar {
@@ -3319,7 +3320,7 @@
 
   body.grader-page .provtag {
     margin-top: 12px;
-    font-size: 20px;
+    font-size: 25px;
   }
 
   body.grader-page .slab-actions {
@@ -3333,19 +3334,19 @@
   }
 
   body.grader-page .add-other-copy {
-    font-size: 30px;
+    font-size: 38px;
     line-height: 1.35;
   }
 
   body.grader-page .add-other-copy span {
     margin-top: 8px;
-    font-size: 28px;
+    font-size: 35px;
   }
 
   body.grader-page .alert-box {
     padding: 24px 26px;
     border-radius: 24px;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.4;
   }
 
@@ -3370,20 +3371,20 @@
   }
 
   body.grader-page .defect-kind {
-    font-size: 30px;
+    font-size: 38px;
     line-height: 1.3;
   }
 
   body.grader-page .defect-dims,
   body.grader-page .defect-row .tiny {
-    font-size: 26px;
+    font-size: 32px;
     line-height: 1.35;
   }
 
   body.grader-page .defect-locate {
     padding: 14px 16px;
     border-radius: 16px;
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .nudge-row {
@@ -3391,7 +3392,7 @@
   }
 
   body.grader-page .nudge-label {
-    font-size: 26px;
+    font-size: 32px;
   }
 
   body.grader-page .nbtn {
@@ -3399,7 +3400,7 @@
     min-height: 96px;
     padding: 16px 18px;
     border-radius: 22px;
-    font-size: 36px;
+    font-size: 45px;
   }
 
   body.grader-page .nudge-row .nbtn:not(#btn-scale-reset) {
@@ -3412,7 +3413,7 @@
     min-height: 88px;
     padding: 16px 20px;
     border-radius: 20px;
-    font-size: 32px;
+    font-size: 40px;
   }
 
   body.grader-page .hpill {
@@ -3421,7 +3422,7 @@
     min-height: 96px;
     padding: 16px 18px;
     border-radius: 22px;
-    font-size: 32px;
+    font-size: 40px;
   }
 
   body.grader-page .handle-pills {
@@ -3446,15 +3447,15 @@
 
   body.grader-page .qcell .qk {
     width: 54px;
-    font-size: 28px;
+    font-size: 35px;
   }
 
   body.grader-page .qcell .qv {
-    font-size: 52px;
+    font-size: 65px;
   }
 
   body.grader-page .qcell .qp {
-    font-size: 26px;
+    font-size: 32px;
     line-height: 1.3;
   }
 
@@ -3465,7 +3466,7 @@
 
   body.grader-page .qtag {
     padding: 8px 12px;
-    font-size: 22px;
+    font-size: 28px;
   }
 
   body.grader-page .edgegrid {
@@ -3481,7 +3482,7 @@
   }
 
   body.grader-page .erow .en {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .erow .ebar {
@@ -3489,15 +3490,15 @@
   }
 
   body.grader-page .erow .es {
-    font-size: 22px;
+    font-size: 28px;
   }
 
   body.grader-page .erow .es .esv {
-    font-size: 20px;
+    font-size: 25px;
   }
 
   body.grader-page .erow .eg {
-    font-size: 38px;
+    font-size: 48px;
   }
 
   body.grader-page .stat-chips {
@@ -3512,12 +3513,12 @@
   }
 
   body.grader-page .stat-chip .sk {
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .stat-chip .sv {
     margin-top: 6px;
-    font-size: 38px;
+    font-size: 48px;
   }
 
   body.grader-page .tele-grid {
@@ -3530,40 +3531,40 @@
   }
 
   body.grader-page .tele-cell .tk {
-    font-size: 26px;
+    font-size: 32px;
   }
 
   body.grader-page .tele-cell .tv {
-    font-size: 30px;
+    font-size: 38px;
   }
 
   body.grader-page .kv {
     padding: 12px 0;
-    font-size: 30px;
+    font-size: 38px;
   }
 
   body.grader-page .kv .v {
-    font-size: 28px;
+    font-size: 35px;
   }
 
   body.grader-page details.raw summary {
     min-height: 88px;
     margin-top: 8px;
     padding: 16px 0;
-    font-size: 28px;
+    font-size: 35px;
   }
 
   body.grader-page details.raw .kv {
-    font-size: 28px;
+    font-size: 35px;
   }
 
   body.grader-page .cmp-table {
-    font-size: 26px;
+    font-size: 32px;
   }
 
   body.grader-page .cmp-table th {
     padding: 12px 5px;
-    font-size: 22px;
+    font-size: 28px;
   }
 
   body.grader-page .cmp-table td {
@@ -3576,7 +3577,7 @@
 
   body.grader-page .modal-head h2,
   body.grader-page .modal-title {
-    font-size: 44px;
+    font-size: 55px;
     line-height: 1.2;
   }
 
@@ -3586,7 +3587,7 @@
 
   body.grader-page .modal-body .tiny,
   body.grader-page #camerr {
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.35;
   }
 
@@ -3594,23 +3595,23 @@
     min-height: 88px;
     padding: 16px 20px;
     border-radius: 20px;
-    font-size: 30px;
+    font-size: 38px;
   }
 
   body.grader-page .sc-row {
     padding: 16px 0;
-    font-size: 28px;
+    font-size: 35px;
     line-height: 1.35;
   }
 
   body.grader-page .sc-group h4 {
-    font-size: 26px;
+    font-size: 32px;
   }
 
   body.grader-page kbd {
     min-height: 44px;
     padding: 4px 12px;
-    font-size: 24px;
+    font-size: 30px;
   }
 
   body.grader-page .review-box {
@@ -3619,17 +3620,17 @@
   }
 
   body.grader-page .review-box h2 {
-    font-size: 52px;
+    font-size: 65px;
   }
 
   body.grader-page .review-box p {
-    font-size: 32px;
+    font-size: 40px;
     line-height: 1.4;
   }
 
   body.grader-page .review-star {
     min-width: 92px;
     min-height: 92px;
-    font-size: 56px;
+    font-size: 70px;
   }
 }
