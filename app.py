@@ -16,6 +16,7 @@ import secrets
 import time
 from contextlib import nullcontext
 from urllib.parse import quote, urlencode
+from xml.sax.saxutils import escape as xml_escape
 
 from flask import (Flask, Response, abort, g, jsonify, redirect, render_template,
                    request, send_file, send_from_directory, session)
@@ -1954,6 +1955,55 @@ def id_check_postal(user_key):
     if idcheck.set_checks(user_key, postal=result, name_check=name_result) is None:
         abort(404)
     return redirect("/id-checks")
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    """XML sitemap: public pages and every card for sale."""
+    base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
+    entries = []
+    for path, changefreq, priority in (
+        ("/", "daily", "1.0"),
+        ("/grader", "weekly", "0.9"),
+        ("/cgstore", "daily", "0.9"),
+        ("/trade", "daily", "0.9"),
+        ("/search", "weekly", "0.8"),
+        ("/wanted", "daily", "0.8"),
+        ("/guide", "monthly", "0.7"),
+        ("/slab-lookup", "monthly", "0.6"),
+        ("/join", "monthly", "0.5"),
+        ("/buyer-protection", "yearly", "0.4"),
+        ("/seller-protection", "yearly", "0.4"),
+        ("/terms", "yearly", "0.3"),
+        ("/privacy", "yearly", "0.3"),
+    ):
+        entries.append((base + path, changefreq, priority))
+    seen = set()
+    for row in browse.listings():
+        detail_url = str(row.get("detail_url") or "")
+        owner_key = str(row.get("key") or "")
+        card_id = str((row.get("card") or {}).get("id") or "")
+        paths = []
+        if detail_url.startswith("/trade/card/"):
+            paths.append(detail_url)
+        if owner_key and card_id:
+            paths.append("/cgstore/card/%s/%s" % (quote(owner_key), quote(card_id)))
+        for path in paths:
+            loc = base + path
+            if loc in seen:
+                continue
+            seen.add(loc)
+            entries.append((loc, "weekly", "0.6"))
+    parts = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, changefreq, priority in entries:
+        parts.append("  <url>")
+        parts.append("    <loc>%s</loc>" % xml_escape(loc))
+        parts.append("    <changefreq>%s</changefreq>" % changefreq)
+        parts.append("    <priority>%s</priority>" % priority)
+        parts.append("  </url>")
+    parts.append("</urlset>")
+    return Response("\n".join(parts) + "\n", mimetype="application/xml")
 
 
 @app.get("/sw.js")
