@@ -574,6 +574,13 @@ class ShopTest(unittest.TestCase):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
         self.assertNotIn("shop-store-discount-pill", html)
 
+    def test_cart_drawer_has_checkout_button(self):
+        anon_html = self.client_for().get("/cgstore").get_data(as_text=True)
+        self.assertIn('data-shop-checkout disabled>Sign in to checkout</button>', anon_html)
+        self.assertIn('data-store-checkout disabled hidden>Checkout CG Store items</button>', anon_html)
+        member_html = self.client_for(self.alice).get("/cgstore").get_data(as_text=True)
+        self.assertIn('data-shop-checkout disabled>Checkout</button>', member_html)
+
     def test_card_detail_has_grader_link_for_buyers(self):
         card, _front, _back = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "250.00")

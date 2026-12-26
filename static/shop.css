@@ -787,7 +787,8 @@ body.shop-cart-open { overflow: hidden; }
   font-size: 12px;
 }
 .shop-store-add { white-space: nowrap; }
-.shop-cart-store-btn { width: 100%; }
+.shop-cart-store-btn,
+.shop-cart-checkout-btn { width: 100%; }
 .shop-cart-qty { display: flex; align-items: center; gap: 6px; }
 .shop-cart-qty input {
   width: 58px;
