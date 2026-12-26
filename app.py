@@ -4388,6 +4388,22 @@ def shopify_store_buy(variant_number):
 STORE_CART_MAX_LINES = 20
 
 
+def _shop_store_line_params(values) -> list:
+    """Clean 'variant:qty' CG Store cart lines for checkout links."""
+    lines = []
+    seen = set()
+    for value in values or []:
+        number, sep, qty_text = str(value or "").strip().partition(":")
+        number = number.strip()
+        if not sep or not number.isdigit() or len(number) > 20 or number in seen:
+            continue
+        seen.add(number)
+        lines.append("%s:%d" % (number, _shop_quantity(qty_text)))
+        if len(lines) >= STORE_CART_MAX_LINES:
+            break
+    return lines
+
+
 @app.get("/cgstore/store/cart")
 def shopify_store_cart():
     """Send several CG Store items from the cart to one Shopify checkout."""
@@ -4504,6 +4520,28 @@ def shopify_checkout_page_old():
     return _cgstore_old_path("/cgstore/checkout")
 
 
+@app.get("/cgstore/checkout/proxy")
+def shopify_checkout_proxy():
+    """Mixed cart proxy: CG cards checkout first, then CG Store on Shopify."""
+    user = _page_user()
+    if not _shop_member(user):
+        return redirect("/login?next=/cgstore")
+    item_values = [str(v or "").strip() for v in request.args.getlist("item")
+                   if str(v or "").strip()]
+    line_values = _shop_store_line_params(request.args.getlist("line"))
+    if item_values and line_values:
+        query = urlencode([("item", value) for value in item_values]
+                          + [("line", value) for value in line_values])
+        return redirect("/cgstore/checkout?" + query)
+    if item_values:
+        return redirect("/cgstore/checkout?"
+                        + urlencode([("item", value) for value in item_values]))
+    if line_values:
+        return redirect("/cgstore/store/cart?"
+                        + urlencode([("line", value) for value in line_values]))
+    return redirect("/cgstore")
+
+
 @app.get("/cgstore/checkout")
 def shopify_checkout_page():
     """Shopify checkout: pay the cart cards with PayPal Wallet or the seller's PayPal."""
@@ -4569,6 +4607,10 @@ def shopify_checkout_page():
                 "cancel_url": "/cgstore/checkout?item=%s:%s" % (row["owner_key"], item["id"]),
             })
         items.append(item)
+    store_lines = _shop_store_line_params(request.args.getlist("line"))
+    store_checkout_url = (("/cgstore/store/cart?"
+                           + urlencode([("line", value) for value in store_lines]))
+                          if store_lines else "")
     if items:
         _count_event("shop_checkout")
     return render_template("shopify_checkout.html", user=user, items=items, total=total,
@@ -4576,6 +4618,8 @@ def shopify_checkout_page():
                            member=True, marketplace_ready=marketplace_ready, paid=paid,
                            paypal_sdk_url=(paypal.sdk_url() if checkout_bnpl else ""),
                            checkout_bnpl=checkout_bnpl,
+                           store_checkout_url=store_checkout_url,
+                           store_line_count=len(store_lines),
                            pass_pay_url=pass_pay_url, build=BUILD)
 
 

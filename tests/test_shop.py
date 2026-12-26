@@ -581,6 +581,46 @@ class ShopTest(unittest.TestCase):
         member_html = self.client_for(self.alice).get("/cgstore").get_data(as_text=True)
         self.assertIn('data-shop-checkout disabled>Checkout</button>', member_html)
 
+    def test_mixed_cart_checkout_proxy(self):
+        from urllib.parse import parse_qs, urlsplit
+        card, _front, _back = self.add_card(
+            self.alice, "Michael Jordan", "57", "sports", "125.50")
+        item = "%s:%s" % (self.alice_key, card["id"])
+        line = "53682769297624:2"
+        anon = self.client_for()
+        res = anon.get("/cgstore/checkout/proxy?item=%s&line=%s" % (item, line))
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/login?next=/cgstore")
+        bob = self.client_for(self.bob)
+        # Store-only goes straight to the CG Store (Shopify) checkout.
+        res = bob.get("/cgstore/checkout/proxy?line=" + line)
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"],
+                         "/cgstore/store/cart?line=53682769297624%3A2")
+        # Card-only goes to the normal CG card checkout.
+        res = bob.get("/cgstore/checkout/proxy?item=" + item)
+        self.assertEqual(res.status_code, 302)
+        parts = urlsplit(res.headers["Location"])
+        self.assertEqual(parts.path, "/cgstore/checkout")
+        self.assertEqual(parse_qs(parts.query), {"item": [item]})
+        # Mixed cart opens the CG card checkout first, then offers Shopify next.
+        res = bob.get("/cgstore/checkout/proxy?item=%s&line=%s" % (item, line))
+        self.assertEqual(res.status_code, 302)
+        parts = urlsplit(res.headers["Location"])
+        self.assertEqual(parts.path, "/cgstore/checkout")
+        self.assertEqual(parse_qs(parts.query), {"item": [item], "line": [line]})
+        html = bob.get(res.headers["Location"]).get_data(as_text=True)
+        self.assertIn("CG Store items are next", html)
+        self.assertIn("Continue to CG Store checkout", html)
+        self.assertIn('/cgstore/store/cart?line=53682769297624%3A2', html)
+        self.assertIn("1 CG Store item in your cart", html)
+        # A card-only checkout does not show the CG Store next step.
+        card_only = bob.get("/cgstore/checkout?item=" + item).get_data(as_text=True)
+        self.assertNotIn("CG Store items are next", card_only)
+        script = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                   "static", "shop.js"), encoding="utf-8").read()
+        self.assertIn("/cgstore/checkout/proxy?", script)
+
     def test_card_detail_has_grader_link_for_buyers(self):
         card, _front, _back = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "250.00")

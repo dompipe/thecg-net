@@ -1605,6 +1605,24 @@
     padding: 8px 10px;
   }
 
+  .shop-checkout-store-next {
+    padding: 14px;
+  }
+
+  .shop-checkout-store-next h2 {
+    font-size: 28px;
+    line-height: 1.25;
+  }
+
+  .shop-checkout-store-next p {
+    font-size: 21px;
+    line-height: 1.55;
+  }
+
+  .shop-checkout-store-next .btn {
+    width: 100%;
+  }
+
   .shop-checkout-pay-row {
     display: grid;
     grid-template-columns: 1fr;

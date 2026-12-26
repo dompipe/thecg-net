@@ -129,6 +129,15 @@
   {% else %}
   <div class="shop-empty"><p>No cards to pay for. <a href="/cgstore">Back to the shop</a>.</p></div>
   {% endif %}
+  {% if store_checkout_url %}
+  <section class="shop-checkout-store-next" aria-label="Next step: CG Store checkout">
+    <div>
+      <h2>CG Store items are next</h2>
+      <p>Finish your CG cards here first. Then continue to the CG Store checkout on Shopify for the {{ store_line_count }} CG Store item{{ '' if store_line_count == 1 else 's' }} in your cart.</p>
+    </div>
+    <a class="btn primary" href="{{ store_checkout_url }}">Continue to CG Store checkout</a>
+  </section>
+  {% endif %}
 </main>
 
 {% include "_footer.html" %}

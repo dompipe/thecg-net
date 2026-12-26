@@ -684,6 +684,21 @@ body.shop-cart-open { overflow: hidden; }
 .shop-checkout-pay > .tiny a,
 .shop-checkout-pay > p a { color: var(--amber-bright); }
 .shop-checkout-pay-row .paypal-wallet-btn { justify-self: start; }
+.shop-checkout-store-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--amber-dim);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), transparent);
+}
+.shop-checkout-store-next > div { flex: 1 1 300px; min-width: 0; }
+.shop-checkout-store-next h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.2; }
+.shop-checkout-store-next p { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
 .shop-checkout-pay > .tiny { margin: 0; line-height: 1.6; color: var(--ink-3); }
 
 /* ---- Small screens ---- */

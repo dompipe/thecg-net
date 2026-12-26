@@ -163,8 +163,10 @@
       btn.hidden = !hasCards;
     });
     $all("[data-store-checkout]").forEach(function (btn) {
-      btn.disabled = !hasStore;
-      btn.hidden = !hasStore;
+      // A mixed cart uses the single Checkout button, which sends the CG
+      // cards through checkout first and then continues to Shopify.
+      btn.disabled = !hasStore || hasCards;
+      btn.hidden = !hasStore || hasCards;
     });
   }
 
@@ -329,9 +331,16 @@
       }
       var params = [];
       cart.forEach(function (entry) {
-        params.push("item=" + encodeURIComponent(entry.key + ":" + entry.id));
+        if (entry.kind === "store") {
+          if (entry.number) {
+            params.push("line=" + encodeURIComponent(entry.number + ":" + entry.qty));
+          }
+        } else if (entry.key && entry.id) {
+          params.push("item=" + encodeURIComponent(entry.key + ":" + entry.id));
+        }
       });
-      window.location.href = "/cgstore/checkout?" + params.join("&");
+      if (!params.length) return;
+      window.location.href = "/cgstore/checkout/proxy?" + params.join("&");
       return;
     }
     var closeBtn = target.closest("[data-shop-cart-close]");
