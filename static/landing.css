@@ -278,9 +278,12 @@
   background: var(--bg-control);
 }
 
-.landing-wanted li { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+.landing-wanted li { grid-template-columns: 110px minmax(0, 1fr) auto auto; }
 .landing-wanted img,
-.landing-wanted-blank { display: block; width: 44px; height: 60px; border-radius: 6px; background: rgba(255,255,255,.06); border: 1px solid var(--border); object-fit: contain; }
+.landing-wanted-blank { display: block; width: 110px; height: 150px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1px solid var(--border); object-fit: contain; }
+.landing-wanted-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.landing-wanted-spec { font-size: 11.5px; line-height: 1.35; color: var(--ink-3); overflow-wrap: anywhere; }
+.landing-wanted-name { font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
 
 .landing-sale-title {
   font-size: 12px;

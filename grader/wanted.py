@@ -94,12 +94,15 @@ def card_row(card: dict, min_grade=None) -> dict:
     name = " ".join(str(card.get("name") or "").split())
     year = str(card.get("year") or "").strip()
     set_name = " ".join(str(card.get("set") or "").split())
+    maker = " ".join(str(card.get("maker") or "").split())
+    variant = " ".join(str(card.get("variant") or "").split())
     number = str(card.get("number") or "").strip()
     ident = hashlib.sha1(("|".join([" ".join(_words(name)), _number(number),
                                     _year(year), " ".join(_words(set_name))]))
                          .encode("utf-8")).hexdigest()[:16]
     label = " ".join(part for part in (year, set_name, name, ("#" + number) if number else "") if part)
     return {"id": ident, "name": name, "year": year, "set": set_name,
+            "maker": maker, "variant": variant,
             "number": number, "label": label[:160],
             "min_grade": clean_min_grade(min_grade)}
 
@@ -416,7 +419,8 @@ def summary(query: str = "") -> list:
             group = groups.setdefault(ident, {
                 "id": ident, "name": row.get("name") or "",
                 "number": row.get("number") or "", "year": row.get("year") or "",
-                "set": row.get("set") or "", "label": row.get("label") or "",
+                "set": row.get("set") or "", "maker": row.get("maker") or "",
+                "variant": row.get("variant") or "", "label": row.get("label") or "",
                 "count": 0, "last_added": "", "min_grade": None,
                 "grade_counts": {}, "grade_values": {}, "price_guide": {},
                 "scp_url": str(row.get("scp_url") or ""),
