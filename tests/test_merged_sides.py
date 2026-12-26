@@ -180,6 +180,38 @@ class MergedSidesTest(unittest.TestCase):
             self.assertEqual(len(accounts.active_for_sale(
                 accounts.read(self.alice["id"]), accounts.sold_ledger(self.alice["id"]))), 2 * (index + 1))
 
+    def test_editing_a_card_to_match_another_copy_with_a_new_picture_is_allowed(self):
+        first_front, _first_back, _, _ = self.add_pair(self.alice, number="90")
+        f2 = pictures.save(self.alice["id"], small_png((30, 200, 30)), "front")
+        b2 = pictures.save(self.alice["id"], small_png((200, 200, 30)), "back")
+        second_front = self.add_side(self.alice, "front", number="91", photo=f2.name)
+        self.add_side(self.alice, "back", number="91", photo=b2.name)
+        alice = self.client_for(self.alice)
+        res = alice.post("/api/card/details/%s" % second_front["id"], json={
+            "name": "Charizard", "set": "Base Set", "number": "90", "year": "1999",
+            "maker": ""})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        saved = res.get_json()["card"]
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved["number"], "90")
+        merged = [card for card in accounts.merged_cards(accounts.read(self.alice["id"]))
+                  if str(card.get("number") or "") == "90"]
+        self.assertEqual(len(merged), 2)
+        ids = {card["id"] for card in merged}
+        self.assertEqual(len(ids), 2)
+        self.assertIn(first_front["id"], ids)
+        accounts.set_details(self.alice["id"], saved["id"], price="12.00")
+        by_photo = {card["sides"]["front"]["photo"]: card for card in merged}
+        first_id = by_photo[first_front["photo"]]["id"]
+        accounts.set_details(self.alice["id"], first_id, price="34.00")
+        accounts.set_for_sale(self.alice["id"], first_id, True)
+        accounts.set_for_sale(self.alice["id"], saved["id"], True)
+        active = [card for card in accounts.active_for_sale(
+            accounts.read(self.alice["id"]), accounts.sold_ledger(self.alice["id"]))
+            if str(card.get("number") or "") == "90"]
+        self.assertEqual(len(active), 2)
+        self.assertEqual(sorted(card["price"] for card in active), [12.0, 34.0])
+
     def test_same_group_with_a_new_picture_does_not_replace_the_saved_copy(self):
         f1 = pictures.save(self.alice["id"], small_png((200, 30, 30)), "front")
         b1 = pictures.save(self.alice["id"], small_png((30, 30, 200)), "back")

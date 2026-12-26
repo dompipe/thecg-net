@@ -4725,9 +4725,20 @@ def api_card_details(item_id):
     card = next((row for row in cards if row.get("id") == str(item_id)), None)
     if card is None and info:
         # The card's id changed with its new name, set or number.
-        probe = dict(current, **accounts.clean_card_info(info))
-        changed_id = accounts.card_id(probe)
-        card = next((row for row in cards if row.get("id") == changed_id), None)
+        changed = accounts.clean_card_info(info)
+        if current.get("photo"):
+            # Match the card's own picture first: a duplicate copy may have
+            # received a new copy tag and id in the same edit.
+            card = next((row for row in cards
+                         if row.get("side") == current.get("side")
+                         and row.get("photo") == current.get("photo")
+                         and all(str(row.get(field) or "") == str(
+                             (changed.get(field) if field in changed else current.get(field)) or "")
+                             for field in accounts.CARD_INFO_FIELDS)), None)
+        if card is None:
+            probe = dict(current, **changed)
+            changed_id = accounts.card_id(probe)
+            card = next((row for row in cards if row.get("id") == changed_id), None)
     if card is not None:
         card_prices.start_refresh_for(user["id"], cards, card.get("id") or item_id)
     _count_event("card_details_saved")

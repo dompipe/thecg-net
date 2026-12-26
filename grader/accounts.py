@@ -1132,10 +1132,25 @@ def set_details(user_id: str, item_id: str, *, price=None, slab_company="",
             if not any(target.get("number") or target.get("name") for target in targets):
                 raise ValueError("a card needs a name or a number before it can be saved")
             target_ids = {id(row) for row in targets}
-            new_ids = {str(target.get("id") or "") for target in targets}
-            if any(id(row) not in target_ids and str(row.get("id") or "") in new_ids
-                   for row in cards):
-                raise ValueError("another card in your list already has these details")
+            conflicts = [(target, row) for target in targets for row in cards
+                         if id(row) not in target_ids
+                         and str(row.get("id") or "") == str(target.get("id") or "")]
+            if conflicts:
+                # A different picture makes this card another copy of the
+                # other card, so it gets its own copy tag, price and sale.
+                different_picture = all(
+                    target.get("photo") and row.get("photo")
+                    and target.get("photo") != row.get("photo")
+                    for target, row in conflicts)
+                if not different_picture:
+                    raise ValueError("another card in your list already has these details")
+                details = _details_seed(targets[0])
+                taken = {str(row.get("copy") or "") for row in cards
+                         if id(row) not in target_ids and _details_seed(row) == details}
+                copy_tag = _new_copy_tag(taken)
+                for target in targets:
+                    target["copy"] = copy_tag
+                    target["id"] = card_id(target)
         for target in targets:
             target["price"] = clean_price
             target["slab_company"] = company
