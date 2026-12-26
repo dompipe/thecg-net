@@ -126,9 +126,9 @@ class MobileDesignTest(unittest.TestCase):
         self.assertTrue(links)
         self.assertIn("mobile.css", links[-1])
 
-    def test_grader_buttons_are_60_by_125(self):
+    def test_grader_is_huge_with_moderate_text(self):
         css = read(os.path.join("static", "mobile.css"))
-        marker = "/* Standard action buttons on the phone grader: 125px wide by 60px tall. */"
+        marker = "/* Standard action buttons on the phone grader: 120px tall and full width. */"
         self.assertIn(marker, css)
         block = css[css.index(marker):]
         self.assertNotIn("@media", block)
@@ -140,18 +140,34 @@ class MobileDesignTest(unittest.TestCase):
             "body.grader-page .slab-actions .btn",
             "body.grader-page .panel .btn",
             "body.grader-page .modal .btn",
-            "width: 125px;",
+            "width: 100%;",
             "max-width: 100%;",
-            "height: 60px;",
-            "min-height: 60px;",
-            "max-height: 60px;",
+            "height: 120px;",
+            "min-height: 120px;",
+            "max-height: 120px;",
+            "font-size: 30px;",
             "font-weight: 600;",
             "display: flex;",
             "flex-wrap: wrap;",
         ):
             self.assertIn(needle, block, needle)
-        self.assertNotIn("min-width: 125px;", css)
-        self.assertNotIn("max-width: 125px;", css)
+        self.assertNotIn("width: 125px;", css)
+        self.assertNotIn("height: 60px;\n    min-height: 60px;", css)
+        huge = "/* ---------- phone grader: 4x controls and 2.5x text ---------- */"
+        self.assertIn(huge, css)
+        huge_block = css[css.index(huge):]
+        self.assertNotIn("@media", huge_block)
+        for needle in (
+            "font-size: 32px;",
+            "body.grader-page .empty h2",
+            "font-size: 55px;",
+            "body.grader-page .stagebar",
+            "body.grader-page .nbtn",
+            "min-height: 88px;",
+            "body.grader-page .review-star",
+            "min-height: 92px;",
+        ):
+            self.assertIn(needle, huge_block, needle)
 
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
