@@ -734,6 +734,11 @@
     min-width: 0;
   }
 
+  .list-help summary {
+    font-size: 22px;
+    padding: 4px 0;
+  }
+
   .list-bulk {
     display: grid;
     grid-template-columns: 1fr;
