@@ -1,0 +1,4 @@
+# Every-3-hours new user count job for thecg.net
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+23 */3 * * * carder cd /var/www/thecg.net && .venv/bin/python tools/user_counts_notify.py >> /tmp/thecg-user-counts.log 2>&1

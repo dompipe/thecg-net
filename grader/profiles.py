@@ -115,6 +115,12 @@ def save_profile(user: dict) -> dict:
     if old.get("passkey") or user.get("passkey"):
         data["passkey"] = True
     _write(user_key, data)
+    if not old:
+        try:
+            from . import notify
+            notify.note_new_user(user_key)
+        except Exception:
+            pass
     return data
 
 

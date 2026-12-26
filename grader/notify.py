@@ -290,3 +290,144 @@ def note_paid_member(user_key, now=None, timeout=15) -> int:
         temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.replace(temp, target)
     return count
+
+
+# ---- New signed-in account counts every 3 hours ----
+
+NEW_USER_WINDOW = 3 * 3600
+NEW_USER_KEEP = 7 * 86400
+_NEW_USERS_LOCK = hashlib.sha256(b"carder-new-users").hexdigest()[:32]
+
+
+def _new_users_path():
+    from . import accounts
+    folder = accounts.root() / "alerts"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "new_users.json"
+
+
+def _read_new_users(target) -> dict:
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    events = []
+    for item in data.get("events") if isinstance(data.get("events"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = float(item.get("t"))
+        except (TypeError, ValueError):
+            continue
+        events.append({"t": stamp, "u": str(item.get("u") or "")[:64]})
+    try:
+        last_check = float(data.get("last_check") or 0.0)
+    except (TypeError, ValueError):
+        last_check = 0.0
+    return {"events": events, "last_check": last_check}
+
+
+def _write_new_users(target, data: dict) -> None:
+    temp = target.with_name(target.name + ".%d.tmp" % os.getpid())
+    temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(temp, target)
+
+
+def note_new_user(user_key, now=None) -> None:
+    """Record one newly created signed-in account for the 3-hour count."""
+    from . import accounts
+    current = time.time() if now is None else float(now)
+    key = str(user_key or "")[:64]
+    if not key:
+        return
+    with accounts._user_lock(_NEW_USERS_LOCK):
+        target = _new_users_path()
+        data = _read_new_users(target)
+        cutoff = current - NEW_USER_KEEP
+        events = [item for item in data["events"] if item["t"] > cutoff]
+        if not any(item["u"] == key for item in events):
+            events.append({"t": current, "u": key})
+        data["events"] = events
+        _write_new_users(target, data)
+
+
+def send_new_user_count(count, total=0, hours=3, when="", timeout=15) -> bool:
+    """Mail both owners and push owner phones with the new user count."""
+    try:
+        count = int(count)
+        total = max(0, int(total))
+        hours = max(1, int(hours))
+    except (TypeError, ValueError):
+        return False
+    if count < 1:
+        return False
+    noun = "user" if count == 1 else "users"
+    subject = "%d new %s in the last %d hours" % (count, noun, hours)
+    lines = [
+        "%d new %s joined The Card Game in the last %d hours."
+        % (count, noun, hours),
+    ]
+    if total:
+        lines.append("Signed-in accounts total: %d" % total)
+    when = str(when or "").strip() or _stamp()
+    lines.extend(["", "Time: %s UTC" % when, "", "Open the user counts: /users"])
+    mail_sent = False
+    if configured():
+        try:
+            mail_sent = _send_owner_mail(subject, "\n".join(lines), timeout=timeout)
+        except Exception:
+            mail_sent = False
+    push_sent = 0
+    try:
+        from . import push
+        push_body = "%d new %s joined. Total signed-in accounts: %d. Tap to open the user counts." % (
+            count, noun, total)
+        push_sent = int(push.send_owner_push(subject, push_body, "/users", timeout=timeout) or 0)
+    except Exception:
+        push_sent = 0
+    return bool(mail_sent or push_sent > 0)
+
+
+def run_new_user_notify(now=None, deliver=None, window=NEW_USER_WINDOW) -> dict:
+    """Send the new user count when at least one account joined since the last check.
+
+    The cron job calls this every 3 hours. With no new account it sends nothing
+    and still moves the check time forward. If sending fails, the events stay
+    for the next check.
+    """
+    from . import accounts, profiles
+    current = time.time() if now is None else float(now)
+    try:
+        window = max(60, int(window))
+    except (TypeError, ValueError):
+        window = NEW_USER_WINDOW
+    with accounts._user_lock(_NEW_USERS_LOCK):
+        target = _new_users_path()
+        data = _read_new_users(target)
+        last = data["last_check"]
+        if last <= 0 or last > current:
+            last = current - window
+        keys = set()
+        for item in data["events"]:
+            if last < item["t"] <= current:
+                keys.add(item["u"] or ("anon-%s" % item["t"]))
+        count = len(keys)
+        total = len(profiles.list_profiles())
+        sent = False
+        if count > 0:
+            sender = deliver or send_new_user_count
+            hours = max(1, int(round(window / 3600.0)))
+            try:
+                sent = bool(sender(count, total=total, hours=hours,
+                                   when=_stamp(current)))
+            except Exception:
+                sent = False
+        keep_after = current if (count == 0 or sent) else current - NEW_USER_KEEP
+        events = [item for item in data["events"] if item["t"] > keep_after]
+        out = {"last_check": current if (count == 0 or sent) else last,
+               "events": events}
+        _write_new_users(target, out)
+    return {"count": count, "total": total, "sent": sent,
+            "since": last, "checked": current}
