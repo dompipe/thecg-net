@@ -1,11 +1,24 @@
 /* Mobile and touch screens: larger text, stacked forms and big touch buttons.
    Every rule is inside this media query, so the desktop layout does not change. */
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
-  /* One class scales only the buttons. Change 0.001 to tune their size. */
+  /* One class scales only buttons and button-like controls on every page.
+     Change 0.001 to tune their size. */
   html.ui-scale button,
   html.ui-scale .btn,
   html.ui-scale a.nav-link,
   html.ui-scale .nav-more > summary,
+  html.ui-scale .nav-trial-pill,
+  html.ui-scale .nav-gold-pill,
+  html.ui-scale .nav-user-signout,
+  html.ui-scale .site-nav-chip,
+  html.ui-scale .chk,
+  html.ui-scale .icon-btn,
+  html.ui-scale .tab,
+  html.ui-scale .mtab,
+  html.ui-scale .mview,
+  html.ui-scale .review-star,
+  html.ui-scale .side-arrow,
+  html.ui-scale .ff-row-remove,
   html.ui-scale input[type="button"],
   html.ui-scale input[type="submit"],
   html.ui-scale input[type="reset"] {

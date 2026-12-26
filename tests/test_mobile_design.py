@@ -185,9 +185,16 @@ class MobileDesignTest(unittest.TestCase):
         self.assertIn("scale: 0.001;", css)
         self.assertNotIn("html.ui-scale img,", css)
         self.assertNotIn("zoom: 0.75;", css)
-        for name in ("index.html", "landing.html", "wanted.html", "shopify.html"):
-            html = read(os.path.join("templates", name))
-            self.assertRegex(html, r'<html[^>]*class="[^"]*ui-scale')
+        self.assertIn("html.ui-scale .nav-trial-pill,", css)
+        for path in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")):
+            if not path.endswith(".html"):
+                continue
+            html = read(os.path.join("templates", path))
+            if "<html" not in html:
+                continue
+            self.assertRegex(html, r'<html[^>]*class="[^"]*ui-scale', path)
+            links = re.findall(r'<link[^>]+stylesheet[^>]*>', html)
+            self.assertTrue(links and "mobile.css" in links[-1], path)
 
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
