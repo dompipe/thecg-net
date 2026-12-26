@@ -151,7 +151,7 @@
       <ul class="landing-wanted">
         {% for row in wanted_rows %}
         <li>
-          {% if row.has_image %}<img src="/wanted/image/{{ row.id }}.jpg" alt="{{ row.name }}" loading="lazy" width="44" height="60">{% endif %}
+          {% if row.has_image %}<img src="/wanted/image/{{ row.id }}.jpg" alt="{{ row.name }}" loading="lazy" width="44" height="60">{% else %}<span class="landing-wanted-blank" aria-hidden="true"></span>{% endif %}
           <span class="landing-sale-title">{{ row.label or (row.year ~ ' ' ~ row.set ~ ' ' ~ row.name) }}</span>
           <span class="landing-sale-meta">{{ row.count }} member{{ '' if row.count == 1 else 's' }}</span>
           <span class="tag">{% if row.min_grade_text %}Grade {{ row.min_grade_text }}+{% else %}Any grade{% endif %}</span>

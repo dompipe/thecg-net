@@ -803,11 +803,17 @@
   }
 
   .wanted-thumb,
-  .wanted-thumb-empty {
+  .wanted-thumb-empty,
+  html.ui-scale .wanted-public-row .wanted-thumb,
+  html.ui-scale .wanted-public-row .wanted-thumb-empty {
     width: 84px;
     height: 116px;
     border-radius: 8px;
     font-size: 18px;
+  }
+
+  .wanted-row > .wanted-info:first-child {
+    grid-column: 1 / -1;
   }
 
   .wanted-info {
@@ -829,6 +835,7 @@
     margin-top: 4px;
     font-size: 21px;
     line-height: 1.5;
+    text-align: left;
   }
 
   .wanted-grades,
