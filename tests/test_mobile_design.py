@@ -43,8 +43,8 @@ class MobileDesignTest(unittest.TestCase):
     def test_mobile_text_form_and_button_sizes(self):
         css = read(os.path.join("static", "mobile.css"))
         for needle in (
-            "font-size: 16px;",
-            "min-height: 50px;",
+            "font-size: 24px;",
+            "min-height: 68px;",
             ".btn.btn-sm",
             "grid-template-columns: 1fr;",
             "width: 100%;",
@@ -53,15 +53,20 @@ class MobileDesignTest(unittest.TestCase):
             ".wanted-custom-form",
             ".wanted-search",
             ".site-nav-links",
-            "font-size: 32px;",
+            "font-size: 48px;",
             ".wanted-load-more",
         ):
             self.assertIn(needle, css, needle)
         self.assertIn(".wanted-load-more", css)
-        # Buttons stay at least 44px tall for a finger.
-        self.assertIn("min-height: 44px;", css)
-        self.assertIn("min-height: 46px;", css)
-        self.assertIn("min-height: 48px;", css)
+        # Public buttons and fields are built big for a finger and for reading.
+        public_block = css[:css.index("/* ---------- grader page ---------- */")]
+        for needle in (
+            "min-height: 64px;",
+            "min-height: 56px;",
+            "font-size: 22.5px;",
+            "font-size: 24px;",
+        ):
+            self.assertIn(needle, public_block, needle)
 
     def test_grader_page_mobile_controls_are_larger(self):
         css = read(os.path.join("static", "mobile.css"))
@@ -128,7 +133,7 @@ class MobileDesignTest(unittest.TestCase):
 
     def test_grader_is_huge_with_moderate_text(self):
         css = read(os.path.join("static", "mobile.css"))
-        marker = "/* Standard action buttons on the phone grader: 120px tall and full width. */"
+        marker = "/* Standard action buttons on the phone grader: heavy grid, full width. */"
         self.assertIn(marker, css)
         block = css[css.index(marker):]
         self.assertNotIn("@media", block)
@@ -153,6 +158,7 @@ class MobileDesignTest(unittest.TestCase):
         ):
             self.assertIn(needle, block, needle)
         self.assertNotIn("width: 125px;", css)
+        self.assertNotIn("120px tall", css)
         self.assertNotIn("height: 60px;\n    min-height: 60px;", css)
         huge = "/* ---------- phone grader: 4x controls and 2.5x text ---------- */"
         self.assertIn(huge, css)
