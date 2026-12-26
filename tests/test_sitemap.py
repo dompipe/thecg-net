@@ -64,7 +64,7 @@ class SitemapTest(unittest.TestCase):
                      "/seller-protection"):
             self.assertIn("https://thecg.net" + path, locs)
         self.assertIn("https://thecg.net/trade/card/%s/%s" % (self.alice_key, sold["id"]), locs)
-        self.assertIn("https://thecg.net/cgstore/card/%s/%s" % (self.alice_key, sold["id"]), locs)
+        self.assertNotIn("https://thecg.net/cgstore/card/%s/%s" % (self.alice_key, sold["id"]), locs)
         self.assertNotIn("https://thecg.net/trade/card/%s/%s" % (self.alice_key, private["id"]), locs)
 
     def test_sitemap_is_valid_xml_with_no_cards(self):

@@ -227,7 +227,7 @@
   window.CGPayPalBnpl.renderCardMessage("#paypal-card-message", {{ "%.2f"|format(item.price) }});
   window.CGPayPalBnpl.mountCardButton("paylater-card-button", "paylater-card-error",
     {owner_key: {{ item.key|tojson }}, card_id: {{ item.id|tojson }}},
-    {{ ("/cgstore/card/%s/%s" % (item.key, item.id))|tojson }});
+    {{ ("/trade/card/%s/%s" % (item.key, item.id))|tojson }});
 })();
 </script>
 {% endif %}

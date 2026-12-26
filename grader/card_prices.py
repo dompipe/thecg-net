@@ -717,11 +717,11 @@ def _site_base() -> str:
 
 
 def card_path(card: dict, owner_key: str) -> str:
-    """The site path of one card: its shop page when for sale."""
+    """The site path of one card: its Trade details page when for sale."""
     owner_key = str(owner_key or "")
     card_id = str(card.get("id") or "")
     if card.get("for_sale") and owner_key and card_id:
-        return "/cgstore/card/%s/%s" % (owner_key, card_id)
+        return "/trade/card/%s/%s" % (owner_key, card_id)
     return "/alerts"
 
 

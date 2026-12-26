@@ -2529,7 +2529,7 @@
       "id": "cgstore-card",
       "channel": "CG Store card and checkout",
       "title": "CG Store member card page and checkout",
-      "route": "/cgstore/card/<member>/<item>",
+      "route": "/trade/card/<member>/<item>",
       "where_it_goes": "One shop card page or the checkout page.",
       "purpose": "Inspect a shop card, make an offer, pay with PayPal or Pay Later, and finish the cart.",
       "who": "Anyone can view a card. Signed-in members can offer, checkout and pay.",

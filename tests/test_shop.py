@@ -84,14 +84,15 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         for text in ("The CG Store", "Card shop on thecg.net", "Michael Jordan", "Pikachu",
-                     "/cgstore/card/%s/%s" % (self.alice_key, jordan["id"]),
-                     "/cgstore/card/%s/%s" % (self.bob_key, pika["id"]),
+                     "/trade/card/%s/%s" % (self.alice_key, jordan["id"]),
+                     "/trade/card/%s/%s" % (self.bob_key, pika["id"]),
                      "Only signed-in site members can buy cards", "shop-member-note",
                      "Sign in to buy", "/login?next=/cgstore", "href=\"/join\"",
                      'id="shop-cart"', 'data-shop-member="0"',
                      "shop.js", "shop.css",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo)):
             self.assertIn(text, html)
+        self.assertNotIn("/cgstore/card/", html)
         self.assertNotIn("data-add-cart", html)
         self.assertNotIn('data-price="125.50"', html)
         self.assertNotIn("alice@example.com", html)
@@ -152,71 +153,56 @@ class ShopTest(unittest.TestCase):
         html = anon.get("/cgstore").get_data(as_text=True)
         self.assertNotIn("Michael Jordan", html)
         self.assertIn("Pikachu", html)
+        res = anon.get("/cgstore/card/%s/%s" % (self.alice_key, jordan["id"]))
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"],
+                         "/trade/card/%s/%s" % (self.alice_key, jordan["id"]))
         self.assertEqual(
-            anon.get("/cgstore/card/%s/%s" % (self.alice_key, jordan["id"])).status_code, 404)
+            anon.get("/trade/card/%s/%s" % (self.alice_key, jordan["id"])).status_code, 404)
 
-    def test_shop_product_page_shows_both_pictures_and_checkout_links(self):
+    def test_shop_card_address_redirects_to_trade_card(self):
         jordan, front_photo, back_photo = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "125.50")
         anon = self.client_for()
-        url = "/cgstore/card/%s/%s" % (self.alice_key, jordan["id"])
+        trade_url = "/trade/card/%s/%s" % (self.alice_key, jordan["id"])
         bob = self.client_for(self.bob)
 
-        # A visitor can see the card, but gets only sign-in and join links.
+        # Old shop card addresses send the visitor to the Trade card page.
+        for old in ("/cgstore/card/%s/%s" % (self.alice_key, jordan["id"]),
+                    "/shopify/card/%s/%s" % (self.alice_key, jordan["id"]),
+                    "/shop/card/%s/%s" % (self.alice_key, jordan["id"])):
+            res = anon.get(old)
+            self.assertEqual(res.status_code, 301, old)
+            self.assertEqual(res.headers["Location"], trade_url, old)
+
+        # A visitor sees the card and both pictures, with a sign-in link.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
-            res = anon.get(url)
-        self.assertEqual(res.status_code, 200)
-        html = res.get_data(as_text=True)
+            html = anon.get(trade_url).get_data(as_text=True)
         for text in ("Michael Jordan", "$125.50",
                      "/trade/photo/%s/%s" % (self.alice_key, front_photo),
                      "/trade/photo/%s/%s" % (self.alice_key, back_photo),
-                     "Only signed-in site members can buy cards",
-                     "Sign in to buy", "Join to buy", "/login?next=/cgstore",
-                     "shop-gallery-prev", "shop-gallery-next", "shop-gallery-thumb"):
+                     "Sign in to buy with PayPal"):
             self.assertIn(text, html)
-        self.assertEqual(html.count('data-gallery-src="/trade/photo/'), 2)
-        self.assertNotIn("data-add-cart", html)
-        self.assertNotIn("/cgstore/checkout?item=", html)
         self.assertNotIn("/pay/card/", html)
 
-        # A signed-in member without the $10 pass sees the card and price, but
-        # no buy controls: only the pass note and the pass link.
-        pass_link = "/paypal/pass?next=cgstore" if web.paypal.configured() else "/pay"
+        # A signed-in member sees the buy link and the offer form.
         with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
-            html = bob.get(url).get_data(as_text=True)
-        for text in ("Michael Jordan", "$125.50", "shop-pass-note",
-                     "needed to buy cards", "Pay $10 for 30 days",
-                     'href="%s"' % pass_link):
-            self.assertIn(text, html)
-        for text in ("data-add-cart", "/cgstore/checkout?item=", "/pay/card/"):
-            self.assertNotIn(text, html)
-        self.assertNotIn("Only signed-in site members can buy cards", html)
+            html = bob.get(trade_url).get_data(as_text=True)
+        self.assertIn("/pay/card/%s/%s" % (self.alice_key, jordan["id"]), html)
+        self.assertIn("Make offer", html)
 
-        # After the $10 pass is paid, the member gets the cart and checkout controls.
-        sellers.mark_paid_key(self.bob_key)
-        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=True):
-            html = bob.get(url).get_data(as_text=True)
-        for text in ("Add to cart", "data-add-cart", "PayPal Wallet",
-                     "/cgstore/checkout?item=%s:%s" % (self.alice_key, jordan["id"]),
-                     "/pay/card/%s/%s" % (self.alice_key, jordan["id"])):
-            self.assertIn(text, html)
-        self.assertNotIn("shop-pass-note", html)
-
-        with unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
-            html = bob.get(url).get_data(as_text=True)
-        self.assertIn("Card payments are not active yet", html)
-        self.assertIn("PayPal Wallet opens checkout", html)
-
-        # The owner sees their own card marked, with no add-to-cart button.
+        # The owner sees their own card marked.
         alice = self.client_for(self.alice)
-        html = alice.get(url).get_data(as_text=True)
+        html = alice.get(trade_url).get_data(as_text=True)
         self.assertIn("This is your card", html)
-        self.assertNotIn("data-add-cart", html)
         self.assertIn("/my-photo/" + front_photo, html)
 
-        self.assertEqual(anon.get("/cgstore/card/%s/nope" % self.alice_key).status_code, 404)
-        self.assertEqual(
-            anon.get("/cgstore/card/not-a-key/%s" % jordan["id"]).status_code, 404)
+        res = anon.get("/cgstore/card/%s/nope" % self.alice_key)
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(anon.get("/trade/card/%s/nope" % self.alice_key).status_code, 404)
+        res = anon.get("/cgstore/card/not-a-key/%s" % jordan["id"])
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(anon.get("/trade/card/not-a-key/%s" % jordan["id"]).status_code, 404)
 
     def test_shop_card_page_shows_front_back_rubric_with_overall_column(self):
         front_saved = pictures.save(self.alice["id"], small_png((30, 100, 170)), "front")
@@ -236,20 +222,12 @@ class ShopTest(unittest.TestCase):
         accounts.set_details(self.alice["id"], front["id"], price="40.00")
         accounts.set_for_sale(self.alice["id"], front["id"], True)
 
-        url = "/cgstore/card/%s/%s" % (self.alice_key, front["id"])
-        html = self.client_for().get(url).get_data(as_text=True)
-        for text in ("Front vs Back", "worst-side merge", "Front (estimate)",
-                     "Back (estimate)", "Overall (estimate)", "Side grade (estimate)"):
-            self.assertIn(text, html)
-        self.assertRegex(html, r"<td>Centering</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
-        self.assertRegex(html, r"<td>Corners</td>\s*<td>9\.5</td>\s*<td>9\.5</td>\s*<td>9\.5</td>")
-        self.assertRegex(html, r"<td>Edges</td>\s*<td>9</td>\s*<td>9\.5</td>\s*<td>9</td>")
-        self.assertRegex(html, r"<td>Surface</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
-        self.assertRegex(html, r"<td>Side grade \(estimate\)</td>\s*<td>9\.5</td>\s*<td>9</td>\s*<td>9</td>")
-        # The table replaces the subgrade pills and the top overall tag on the card page.
-        self.assertNotIn("shop-subs", html)
-        self.assertNotIn("Overall 9.5 ", html)
-        # The shop list card uses the same table too.
+        # The old shop card address sends the visitor to the Trade card page.
+        res = self.client_for().get("/cgstore/card/%s/%s" % (self.alice_key, front["id"]))
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"],
+                         "/trade/card/%s/%s" % (self.alice_key, front["id"]))
+        # The shop list card uses the rubric table.
         list_html = self.client_for().get("/cgstore").get_data(as_text=True)
         self.assertIn("Front vs Back", list_html)
         self.assertIn("Overall (estimate)", list_html)
@@ -276,9 +254,10 @@ class ShopTest(unittest.TestCase):
         list_html = anon.get("/cgstore").get_data(as_text=True)
         self.assertIn("pill pristine", list_html)
         self.assertNotIn("pill black-label", list_html)
-        card_html = anon.get("/cgstore/card/%s/%s" % (self.alice_key, front["id"])).get_data(as_text=True)
-        self.assertIn("pill pristine", card_html)
-        self.assertNotIn("pill black-label", card_html)
+        res = anon.get("/cgstore/card/%s/%s" % (self.alice_key, front["id"]))
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"],
+                         "/trade/card/%s/%s" % (self.alice_key, front["id"]))
 
     def test_shop_card_mark_follows_the_bgs_label_rules(self):
         def pair(name, number, scale, front_subs, back_subs, color):
@@ -311,19 +290,11 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(list_html.count('pill black-label">Black Label'), 1)
         self.assertEqual(list_html.count('pill pristine">Pristine'), 1)
 
-        def page(card):
-            return anon.get("/cgstore/card/%s/%s" % (self.alice_key, card["id"])).get_data(as_text=True)
-
-        black_html = page(black)
-        self.assertIn('pill black-label">Black Label', black_html)
-        self.assertNotIn('pill pristine', black_html)
-        pristine_html = page(pristine)
-        self.assertIn('pill pristine">Pristine', pristine_html)
-        self.assertNotIn('pill black-label', pristine_html)
-        for card in (none, psa):
-            html = page(card)
-            self.assertNotIn('pill pristine', html)
-            self.assertNotIn('pill black-label', html)
+        for card in (black, pristine, none, psa):
+            res = anon.get("/cgstore/card/%s/%s" % (self.alice_key, card["id"]))
+            self.assertEqual(res.status_code, 301)
+            self.assertEqual(res.headers["Location"],
+                             "/trade/card/%s/%s" % (self.alice_key, card["id"]))
 
     def test_shop_search_game_filter_and_sort(self):
         self.add_card(self.alice, "Michael Jordan", "57", "sports", "125.50")
@@ -1006,10 +977,14 @@ class ShopTest(unittest.TestCase):
             "PAYPAL_CLIENT_SECRET": "test-client-secret", "CARDER_PAYPAL_CLIENT_SECRET": "",
             "PAYPAL_PARTNER_BN_CODE": "",
         }
-        card_url = "/cgstore/card/%s/%s" % (owner_key, card["id"])
+        card_url = "/trade/card/%s/%s" % (owner_key, card["id"])
+        old_card_url = "/cgstore/card/%s/%s" % (owner_key, card["id"])
         checkout_url = "/cgstore/checkout?item=%s:%s" % (owner_key, card["id"])
         with unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch.object(web.paypal, "marketplace_ready", return_value=False):
+            res = bob.get(old_card_url)
+            self.assertEqual(res.status_code, 301)
+            self.assertEqual(res.headers["Location"], card_url)
             html = bob.get(card_url).get_data(as_text=True)
             self.assertIn('id="paylater-card-button"', html)
             self.assertIn('id="paypal-card-message"', html)

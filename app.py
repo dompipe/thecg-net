@@ -1988,19 +1988,11 @@ def sitemap_xml():
     seen = set()
     for row in browse.listings():
         detail_url = str(row.get("detail_url") or "")
-        owner_key = str(row.get("key") or "")
-        card_id = str((row.get("card") or {}).get("id") or "")
-        paths = []
         if detail_url.startswith("/trade/card/"):
-            paths.append(detail_url)
-        if owner_key and card_id:
-            paths.append("/cgstore/card/%s/%s" % (quote(owner_key), quote(card_id)))
-        for path in paths:
-            loc = base + path
-            if loc in seen:
-                continue
-            seen.add(loc)
-            entries.append((loc, "weekly", "0.6"))
+            loc = base + detail_url
+            if loc not in seen:
+                seen.add(loc)
+                entries.append((loc, "weekly", "0.6"))
     parts = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for loc, changefreq, priority in entries:
@@ -4010,7 +4002,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "sides": sides,
         "owner_name": owner_name or "User",
         "is_self": bool(is_self),
-        "detail_url": "/cgstore/card/%s/%s" % (owner_key, card_id),
+        "detail_url": "/trade/card/%s/%s" % (owner_key, card_id),
         "card_url": "/trade/card/%s/%s" % (owner_key, card_id),
         "buy_url": (("/pay/card/%s/%s" % (owner_key, card_id))
                     if (member and paid and price is not None and not is_self) else ""),
@@ -4366,59 +4358,23 @@ def shopify_store_cart():
     return redirect(url)
 
 
+def _trade_card_old_path(owner_key, item_id):
+    """Send an old /cgstore/card, /shopify/card or /shop/card address to /trade/card."""
+    query = request.query_string.decode("utf-8", "ignore")
+    path = "/trade/card/%s/%s" % (owner_key, item_id)
+    return redirect(path + (("?" + query) if query else ""), code=301)
+
+
 @app.get("/shopify/card/<owner_key>/<item_id>")
 @app.get("/shop/card/<owner_key>/<item_id>")
 def shopify_card_page_old(owner_key, item_id):
-    return _cgstore_old_path("/cgstore/card/%s/%s" % (owner_key, item_id))
+    return _trade_card_old_path(owner_key, item_id)
 
 
 @app.get("/cgstore/card/<owner_key>/<item_id>")
 def shopify_card_page(owner_key, item_id):
-    """One shop product page: pictures, grade, price and the cart button."""
-    user = _page_user()
-    member = _shop_member(user)
-    profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
-    paid = sellers.is_paid(user) if user else False
-    item = _shop_item(card, owner_key, profile.get("name") or "User", is_self, member, paid)
-    item["title"] = _shop_title(card)
-    item["sides"] = _shop_card_sides(card, owner_key, is_self, my_key)
-    item["photo_url"] = item["sides"][0]["photo_url"] if item["sides"] else ""
-    item["rubric"] = _shop_rubric(item["sides"], card.get("scale") or "bgs")
-    item["subgrades"] = card.get("subgrades") or {}
-    item["grade"] = card.get("grade")
-    item["scale"] = card.get("scale") or "bgs"
-    item["designation"] = _shop_designation(
-        card, item.get("rubric"), card.get("scale") or "bgs")
-    item["slab_company"] = card.get("slab_company") or ""
-    item["cert_number"] = card.get("cert_number") or ""
-    pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
-    marketplace_ready = paypal.marketplace_ready()
-    site_seller = _site_card_seller(profile)
-    seller_paypal_set = bool(profile.get("paypal_email"))
-    card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
-    bnpl_ready = bool(member and paid and not is_self
-                      and item.get("price") is not None and card_checkout_ready
-                      and paypal.configured() and (site_seller or seller_paypal_set))
-    card_id = str(card.get("id") or "")
-    offer_ready = bool(member and paid and not is_self
-                       and card.get("for_sale") and not card.get("sold")
-                       and item.get("price") is not None)
-    my_offer = None
-    card_offers = []
-    if user and my_key:
-        if is_self:
-            card_offers = [_offer_view(row) for row in
-                           offers.list_for_card(owner_key, card_id)]
-        else:
-            found = offers.buyer_offer(my_key, owner_key, card_id)
-            my_offer = _offer_view(found) if found else None
-    return render_template("shopify_card.html", user=user, item=item, build=BUILD,
-                           member=member, paid=paid, pass_pay_url=pass_pay_url,
-                           marketplace_ready=marketplace_ready,
-                           card_checkout_ready=card_checkout_ready,
-                           paypal_sdk_url=paypal.sdk_url() if bnpl_ready else "",
-                           offer_ready=offer_ready, my_offer=my_offer,
-                           card_offers=card_offers)
+    """Old shop card address: the card now lives on its Trade details page."""
+    return _trade_card_old_path(owner_key, item_id)
 
 
 SHOP_CHECKOUT_MAX = 20

@@ -398,12 +398,14 @@ class CardPricesShopTest(unittest.TestCase):
         self.assertEqual(store["cards"][expected_key]["price"], 1234.56)
 
         anon = web.app.test_client()
-        # The sale pages (CG Store) do not show the market price.
+        # The shop list does not show the market price.
         html = anon.get("/cgstore").get_data(as_text=True)
         self.assertNotIn("Market price", html)
         self.assertNotIn("$1,234.56", html)
-        html = anon.get("/cgstore/card/%s/%s" % (alice_key, card["id"])).get_data(as_text=True)
-        self.assertNotIn("Market price", html)
+        # The old shop card address goes to the Trade card details page.
+        res = anon.get("/cgstore/card/%s/%s" % (alice_key, card["id"]))
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "/trade/card/%s/%s" % (alice_key, card["id"]))
 
         # The card details page shows it, with the link to Sports Card Pro.
         detail_url = "/trade/card/%s/%s" % (alice_key, card["id"])

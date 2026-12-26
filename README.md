@@ -118,7 +118,8 @@ Pages return HTML. API routes return JSON unless noted:
   `GET /paypal/seat/<key>`, `GET /pay/<owner_key>/<id>`, `GET /paypal/return`,
   `GET /paypal/cancel`.
 - Pages: `/`, `/card`, `/trade`, `/search`, `/cgstore` (old `/shopify` and `/shop`
-  paths redirect to `/cgstore`), `/cgstore/card/<owner key>/<card id>`,
+  paths redirect to `/cgstore`), `/cgstore/card/<owner key>/<card id>` (old
+  address; redirects to `/trade/card/<owner key>/<card id>`),
   `/cgstore/checkout?item=<owner key>:<card id>`,
   `/forms`, `/forms/sample.pdf?grader=PSA` (or `BGS`), `/forms/<token>`,
   `/forms/<token>/pdf`, `/forms/<token>/print`,
