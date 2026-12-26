@@ -204,7 +204,10 @@ Settings are read from the environment or `site.env`. Common names:
   `SHOPIFY_ADMIN_CLIENT_SECRET` (client credentials grant). The app needs the
   `read_products` and `read_inventory` scopes. Server-only; never in a page,
   `carder.zip` or a commit. When set, each CG Store item shows its discount
-  percent and margin percent (price divided by cost per item, times 100).
+  percent and margin percent. Margin percent is price divided by cost per
+  item, times 100. Discount percent is the drop from the compare-at (original)
+  price to the current price. When the compare-at price is not higher, it uses
+  the drop from cost per item; if neither is higher, discount is 0%.
 - eBay sheet tool: `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`.
 - Paths: `CARDER_DATA` (data root, default `data`), `CARDER_CACHE`,
   `CARDER_BORDERS`, `CARDER_CALIBRATION`, `CARDER_MARKET_CACHE`.

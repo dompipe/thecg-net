@@ -423,6 +423,8 @@ query StoreVariantCosts($first: Int!, $after: String) {
       variants(first: 100) {
         nodes {
           id
+          price
+          compareAtPrice
           inventoryItem { unitCost { amount } }
         }
       }
@@ -443,7 +445,7 @@ def _admin_amount(value) -> float | None:
 
 
 def _admin_variant_costs() -> dict:
-    """Cost per item for every product variant, from the Shopify Admin API."""
+    """Cost per item and original price for every product variant."""
     costs = {}
     after = None
     for _page in range(ADMIN_PRODUCT_PAGES_MAX):
@@ -455,10 +457,13 @@ def _admin_variant_costs() -> dict:
         for product in products_node.get("nodes") or []:
             for variant in ((product or {}).get("variants") or {}).get("nodes") or []:
                 variant_id = str((variant or {}).get("id") or "")
+                if not variant_id:
+                    continue
                 unit_cost = ((variant or {}).get("inventoryItem") or {}).get("unitCost")
                 cost = _admin_amount(unit_cost)
-                if variant_id and cost is not None:
-                    costs[variant_id] = cost
+                original = _admin_amount((variant or {}).get("compareAtPrice"))
+                if cost is not None or original is not None:
+                    costs[variant_id] = {"cost": cost, "compare_at": original}
         page = products_node.get("pageInfo") or {}
         if not page.get("hasNextPage"):
             break
@@ -488,10 +493,20 @@ def variant_costs() -> dict:
 
 
 def apply_costs(rows: list, costs: dict) -> None:
-    """Add cost, margin percent and discount percent to each variant."""
+    """Add cost, margin percent and discount percent to each variant.
+
+    Margin percent is the current price divided by Cost per item, times 100.
+    Discount percent is the drop from the compare-at (original) price to the
+    current price. When there is no higher compare-at price, compare Cost per
+    item with the price instead. The discount is 0 when neither is higher.
+    """
     for product in rows or []:
         for variant in (product or {}).get("variants") or []:
-            cost = costs.get(str(variant.get("id") or ""))
+            info = costs.get(str(variant.get("id") or ""))
+            if not isinstance(info, dict):
+                info = {"cost": info, "compare_at": None}
+            cost = info.get("cost")
+            compare_at = info.get("compare_at")
             price = variant.get("price")
             margin = None
             discount = None
@@ -500,8 +515,16 @@ def apply_costs(rows: list, costs: dict) -> None:
                     margin = int(round(float(price) / float(cost) * 100.0))
                 except (TypeError, ValueError, ZeroDivisionError):
                     margin = None
-                if float(cost) > float(price):
-                    discount = int(round((float(cost) - float(price)) / float(cost) * 100.0))
+                discount = 0
+                if compare_at and float(compare_at) > float(price):
+                    discount = int(round((float(compare_at) - float(price))
+                                         / float(compare_at) * 100.0))
+                elif float(cost) > float(price):
+                    discount = int(round((float(cost) - float(price))
+                                         / float(cost) * 100.0))
+            elif compare_at and price is not None and float(compare_at) > float(price):
+                discount = int(round((float(compare_at) - float(price))
+                                     / float(compare_at) * 100.0))
             variant["cost"] = cost
             variant["margin_percent"] = margin
             variant["discount_percent"] = discount

@@ -469,9 +469,11 @@ class ShopTest(unittest.TestCase):
         costs = {"data": {"products": {
             "pageInfo": {"hasNextPage": False, "endCursor": ""},
             "nodes": [{"variants": {"nodes": [
-                {"id": "gid://shopify/ProductVariant/111",
+                {"id": "gid://shopify/ProductVariant/111", "price": "14.25",
+                 "compareAtPrice": None,
                  "inventoryItem": {"unitCost": {"amount": "15.00"}}},
-                {"id": "gid://shopify/ProductVariant/222",
+                {"id": "gid://shopify/ProductVariant/222", "price": "72.00",
+                 "compareAtPrice": "90.00",
                  "inventoryItem": {"unitCost": {"amount": "60.00"}}},
             ]}}],
         }}}
@@ -518,7 +520,7 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(first["margin_percent"], 95)
         self.assertEqual(first["discount_percent"], 5)
         self.assertEqual(second["margin_percent"], 120)
-        self.assertIsNone(second["discount_percent"])
+        self.assertEqual(second["discount_percent"], 20)
         self.assertEqual(len(calls), 2)
         token_req, graph_req = calls
         token_body = token_req.data.decode("utf-8")
@@ -531,14 +533,19 @@ class ShopTest(unittest.TestCase):
         product = self._store_product()
         product["variants"][0].update({"margin_percent": 95, "discount_percent": 5})
         product["variants"][1].update({"margin_percent": 120, "discount_percent": None})
+        product["variants"].append({
+            "id": "gid://shopify/ProductVariant/333", "number": "333",
+            "title": "Lot of 10", "available": True, "price": 100.0,
+            "price_text": "$100.00", "margin_percent": 167, "discount_percent": 0,
+        })
         env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
         with unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[product]):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
         self.assertIn("Discount 5% · Margin 95%", html)
-        self.assertIn("Margin 120%", html)
-        self.assertNotIn("Discount 0%", html)
+        self.assertIn("Discount 0% · Margin 120%", html)
+        self.assertIn("Discount 0% · Margin 167%", html)
         self.assertNotIn("Margin None", html)
 
     def test_shopify_admin_cost_failure_keeps_store_items(self):
