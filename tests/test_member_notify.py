@@ -69,32 +69,43 @@ class MemberNotifyTest(unittest.TestCase):
         return next(row for row in accounts.read(user["id"])
                     if row["id"] == front["id"])
 
-    def test_grader_needs_a_google_or_passkey_login(self):
+    def test_grader_allows_one_free_card_then_needs_a_login(self):
         anon = self.client_for()
         res = anon.get("/")
         self.assertEqual(res.status_code, 200)
         landing = res.get_data(as_text=True)
         self.assertIn("The Card Game", landing)
         self.assertIn('href="/grader"', landing)
+        self.assertIn("Grade one card free each day with no account", landing)
+        # A visitor can open the grader and gets one free card for the day.
         res = anon.get("/grader")
-        self.assertEqual(res.status_code, 302)
-        self.assertEqual(res.headers["Location"], "/login?next=/grader")
-        for path, method in (("/api/analyze", "post"), ("/api/grade", "post"),
-                             ("/api/list", "post"), ("/api/list", "get"),
-                             ("/api/list/card1", "delete"), ("/api/photos", "get"),
-                             ("/api/quota", "get"), ("/api/usage/time", "post")):
-            res = getattr(anon, method)(path, json={})
-            self.assertEqual(res.status_code, 401, path)
-            body = res.get_json()
-            self.assertTrue(body.get("sign_in_required"), path)
-            self.assertEqual(body.get("login"), "/login?next=/grader", path)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("one card free each day", res.get_data(as_text=True))
+        res = anon.get("/api/quota")
+        self.assertEqual(res.status_code, 200)
+        quota = res.get_json()["quota"]
+        self.assertTrue(quota["guest"])
+        self.assertEqual(quota["free_cards"], 1)
+        self.assertEqual(quota["remaining_cards"], 1)
+        # The guest grader endpoints work without a login.
+        res = anon.get("/api/list")
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.get_json()["guest"])
+        self.assertFalse(res.get_json()["signed_in"])
+        res = anon.get("/api/photos")
+        self.assertEqual(res.status_code, 200)
         res = anon.get("/my-photo/nope.png")
-        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.status_code, 404)
         res = anon.get("/my-photo/crop/card1/plain")
         self.assertEqual(res.status_code, 401)
+        # A malformed grade request from a visitor is still a normal 400.
+        res = anon.post("/api/analyze", json={"side": "front",
+                                               "image": "data:image/png;base64,AAAA"})
+        self.assertEqual(res.status_code, 400)
+        # The sign-in page now explains the free visitor card.
         signin = anon.get("/login").get_data(as_text=True)
-        self.assertIn("You need a Google account or a passkey to enter the grader", signin)
-        self.assertNotIn("grade with no account", signin)
+        self.assertIn("one card free each day with no account", signin)
+        self.assertIn("Sign in to grade more than one card each day", signin)
 
         alice = self.client_for(ALICE)
         self.assertEqual(alice.get("/").status_code, 200)

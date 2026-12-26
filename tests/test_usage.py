@@ -52,6 +52,24 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(status["remaining_cards"], usage.FREE_CARDS)
         self.assertNotEqual(status["day"], dec.strftime("%Y-%m-%d"))
 
+    def test_visitor_gets_one_free_card_a_day_then_must_sign_in(self):
+        guest = {"id": "visitor:" + "a" * 32, "email": "", "name": "", "guest": True}
+        dec = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+        self.assertEqual(usage.GUEST_FREE_CARDS, 1)
+        status = usage.status(guest, now=dec)
+        self.assertEqual(status["free_cards"], 1)
+        self.assertEqual(status["remaining_cards"], 1)
+        self.assertTrue(usage.allowed(guest, now=dec))
+        self.assertTrue(usage.photo_allowed(guest, "guest-photo", now=dec))
+        usage.charge_card(guest, "guest-photo", now=dec)
+        self.assertEqual(usage.status(guest, now=dec)["remaining_cards"], 0)
+        self.assertFalse(usage.allowed(guest, now=dec))
+        self.assertFalse(usage.photo_allowed(guest, "guest-photo-2", now=dec))
+        self.assertTrue(usage.photo_allowed(guest, "guest-photo", now=dec))
+        next_day = dec + timedelta(days=1)
+        self.assertTrue(usage.allowed(guest, now=next_day))
+        self.assertEqual(usage.status(guest, now=next_day)["remaining_cards"], 1)
+
     def test_15_dollars_gives_30_days_of_unlimited_grading_and_selling(self):
         from grader import sellers
 

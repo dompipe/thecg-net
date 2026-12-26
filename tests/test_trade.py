@@ -445,11 +445,13 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(card["photo"], saved.name)
         self.assertEqual(card["breakdown"]["centering"]["left_pct"], 50.0)
         self.assertFalse(card["for_sale"])
-        # A visitor who is not signed in must sign in before using the grader.
+        # A visitor who is not signed in uses the browser archive for one free card.
         guest = self.client_for().get("/api/list")
-        self.assertEqual(guest.status_code, 401)
-        self.assertTrue(guest.get_json()["sign_in_required"])
-        self.assertNotIn("cards", guest.get_json())
+        self.assertEqual(guest.status_code, 200)
+        self.assertTrue(guest.get_json()["guest"])
+        self.assertFalse(guest.get_json()["signed_in"])
+        self.assertNotIn("sign_in_required", guest.get_json())
+        self.assertEqual(guest.get_json()["cards"], [])
 
     def test_saved_card_keeps_its_guide_for_grading_again(self):
         alice = self.client_for(self.alice)

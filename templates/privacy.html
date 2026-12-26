@@ -107,9 +107,10 @@
         people can read the conversation. Chat blocks email addresses, phone
         numbers, links, social handles and other contact details. Only the two
         people in a chat can read it on this site.</li>
-    <li><b>Your free cards.</b> We keep your mail address, the UTC day, the content
-        hashes of the photos you graded that day, any month pass end time and any old
-        paid minutes left. We use it to give {{ free_cards }} free cards each day and to
+    <li><b>Your free cards.</b> We keep your mail address (for signed-in accounts), the
+        UTC day, the content hashes of the photos you graded that day, any month pass
+        end time and any old paid minutes left. We use it to give {{ free_cards }} free
+        cards each day to an account and one free card each day to a visitor, and to
         apply the ${{ grading_pass_price }} for {{ grading_pass_days }} days of grading and
         selling rule and the ${{ grading_trial_price }} for {{ grading_trial_days }} days trial.
         A photo you send again is not counted twice. When the month pass or trial
@@ -181,8 +182,9 @@
   <h2>Cookies</h2>
   <p>We use one cookie for sign-in and for your saved search choices in this
      browser when you are not signed in. Signing out removes the sign-in part.
-     Grading needs a signed-in account, so no grading is done without this cookie.
-     The site counts use no cookies.</p>
+     A visitor who grades without signing in gets a visitor cookie that holds a random
+     code for that browser and the one card graded that day. Signing in needs this
+     cookie. The site counts use no cookies.</p>
 
   <h2>Other companies</h2>
   <ul>

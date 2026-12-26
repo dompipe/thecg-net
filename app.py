@@ -201,17 +201,11 @@ def _visitor_hash(create=False):
 
 
 def _grader_user():
-    """Signed-in account for the grader, or None (a Google or passkey login is needed)."""
-    return _signed_in()
-
-
-def _api_sign_in_required():
-    """401 JSON answer for grader API calls without a signed-in account."""
-    return jsonify({
-        "error": "Sign in with Google or a passkey to use the grader.",
-        "signed_in": False, "guest": False, "sign_in_required": True,
-        "login": "/login?next=/grader",
-    }), 401
+    """Signed-in account, or the visitor archive of this browser."""
+    user = _signed_in()
+    if user:
+        return user
+    return visitors.guest_user(_visitor_hash(create=True))
 
 
 def _remember_user(user) -> None:
@@ -477,17 +471,18 @@ def _seat_block_reply(quota: dict, error: str):
 
 
 def _cards_used_reply(user, quota: dict):
-    """402 answer when the day's free cards are used."""
+    """402 answer when the day's free cards are used; visitors must sign in."""
     values = (usage.FREE_CARDS, usage.PASS_PRICE_USD, usage.PASS_DAYS)
     if visitors.is_guest(user):
         return jsonify({
-            "error": "You used your %d free cards today. Sign in and pay $%d for %d days of grading "
-                     "and selling. Your cards and photos are kept for you until then." % values,
+            "error": "You used your free card for today. Sign in with Google or a passkey "
+                     "to grade more cards.",
+            "signed_in": False,
             "guest": True,
+            "sign_in_required": True,
             "quota": quota,
-            "login": "/login?next=/paypal/pass",
-            "pay_url": quota["pay_url"],
-        }), 402
+            "login": "/login?next=/grader",
+        }), 401
     return jsonify({
         "error": "You used your %d free cards today. $%d gives you %d days of grading and selling. "
                  "Free cards start again tomorrow (UTC)." % values,
@@ -509,11 +504,10 @@ def _quota_block(user):
 
 
 def _grading_refusal():
-    """(user, None) for a signed-in account, else (None, 401 reply)."""
-    user = _signed_in()
-    if not user:
-        return None, _api_sign_in_required()
-    _remember_user(user)
+    """(user, None): grading is open to signed-in accounts and visitor archives."""
+    user = _grader_user()
+    if not visitors.is_guest(user):
+        _remember_user(user)
     return user, None
 
 
@@ -723,9 +717,8 @@ def requests_page():
 @app.get("/grader")
 def grader_page():
     user = _signed_in()
-    if not user:
-        return redirect("/login?next=/grader")
-    _remember_user(user)
+    if user:
+        _remember_user(user)
     notice = {
         "owner": "Your owner account has unlimited grading and selling. You do not need a month pass.",
         "pass": "Payment received. %d days of grading and selling were added to your account."
@@ -736,8 +729,9 @@ def grader_page():
         "cancel": "The PayPal payment was cancelled.",
         "error": "The PayPal payment could not be completed. Try again.",
     }.get(str(request.args.get("pay") or ""), "")
-    # The grader now needs a signed-in account (Google or a passkey).
-    grader = user
+    # A visitor grades one free card each day with the visitor archive, then
+    # must sign in with Google or a passkey to grade more.
+    grader = _grader_user()
     return render_template("index.html", build=BUILD, user=user, user_key=grader["id"],
                            google_ready=googleauth.configured(),
                            list_count=len(accounts.merged_cards(
@@ -1507,23 +1501,20 @@ def feature_start(item_id):
 
 @app.get("/api/list")
 def api_list():
-    """The signed-in person's saved card list, as JSON."""
-    user = _signed_in()
-    if not user:
-        return _api_sign_in_required()
-    _remember_user(user)
-    return jsonify({"ok": True, "signed_in": True, "guest": False,
+    """The person's list, or the visitor archive of this browser, as JSON."""
+    user = _grader_user()
+    guest = visitors.is_guest(user)
+    return jsonify({"ok": True, "signed_in": not guest, "guest": guest,
                     "cards": _own_cards(user)})
 
 
 @app.post("/api/list")
 def api_list_add():
-    """Save one graded card side to the signed-in account's list, deduplicated by side."""
-    user = _signed_in()
-    if not user:
-        return _api_sign_in_required()
-    _remember_user(user)
-    guest = False
+    """Save one graded card side to the account's list, deduplicated by side."""
+    # A visitor who is not signed in saves into the archive of this browser;
+    # the card comes with them into the account when they sign in and pay.
+    user = _grader_user()
+    guest = visitors.is_guest(user)
     payload = request.get_json(silent=True)
     card = payload.get("card") if isinstance(payload, dict) else None
     if not isinstance(card, dict):
@@ -1559,12 +1550,9 @@ def api_list_add():
 
 @app.delete("/api/list/<item_id>")
 def api_list_remove(item_id):
-    """Take one card off the signed-in person's list and delete its stored pictures."""
-    user = _signed_in()
-    if not user:
-        return _api_sign_in_required()
-    _remember_user(user)
-    guest = False
+    """Take one card off the person's list and delete its stored pictures."""
+    user = _grader_user()
+    guest = visitors.is_guest(user)
     with accounts._user_lock(profiles.key(user["id"])):
         existing = accounts.read(user["id"])
         card = next((row for row in existing if row.get("id") == str(item_id or "")), None)
@@ -3328,22 +3316,18 @@ def grade():
 
 @app.get("/api/photos")
 def my_photos():
-    """The hashes and names of the photos kept for this signed-in account."""
-    user = _signed_in()
-    if not user:
-        return _api_sign_in_required()
-    _remember_user(user)
+    """The hashes and names of the photos kept for this account or visitor."""
+    user = _grader_user()
+    guest = visitors.is_guest(user)
     photos = [{"hash": key, "name": name}
               for key, name in sorted(pictures.known_hashes(user["id"]).items())]
-    return jsonify({"ok": True, "signed_in": True, "guest": False, "photos": photos})
+    return jsonify({"ok": True, "signed_in": not guest, "guest": guest, "photos": photos})
 
 
 @app.get("/my-photo/<filename>")
 def my_photo(filename):
-    """One graded photo of the signed-in user."""
-    user = _signed_in()
-    if not user:
-        return jsonify({"error": "Sign in to open your photos.", "signed_in": False}), 401
+    """One graded photo of the signed-in user, or of this browser's visitor archive."""
+    user = _grader_user()
     if not _photo_ok(filename):
         return jsonify({"error": "no such photo"}), 404
     folder = pictures.folder(user["id"])

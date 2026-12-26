@@ -1,10 +1,10 @@
 """Each signed-in user's daily free cards, $10 month pass and $1 week trial.
 
-A signed-in account or a visitor archive may grade a limited number of cards
-each UTC day. One card is one photo. The same photo sent again does not use
-another free card. The $10 month pass makes grading unlimited for 30 days and
-also covers selling on Trade and buying in The CG Store on this site. A new
-account can take one trial: $1 for 7 days.
+A signed-in account gets 5 free cards each UTC day. A visitor archive gets one
+free card each UTC day, then the visitor must sign in. One card is one photo.
+The same photo sent again does not use another free card. The $10 month pass
+makes grading unlimited for 30 days and also covers selling on Trade and buying
+in The CG Store on this site. A new account can take one trial: $1 for 7 days.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pathlib import Path
 from . import accounts, sellers
 
 FREE_CARDS = 5
+GUEST_FREE_CARDS = 1
 PASS_DAYS = sellers.PLAN_DAYS
 PASS_PRICE_USD = int(float(sellers.PLAN_PRICE_USD))
 TRIAL_DAYS = 7
@@ -30,6 +31,13 @@ HEX_KEY_CHARS = 32       # characters in a usage-file hash key
 MAX_CARDS_KEPT = 2000    # photo hashes kept per day
 MAX_HASH_CHARS = 64
 _LOCK = threading.Lock()
+
+
+def free_cards_for(user) -> int:
+    """Free cards each UTC day: one for a visitor archive, five for an account."""
+    if isinstance(user, dict) and user.get("guest"):
+        return GUEST_FREE_CARDS
+    return FREE_CARDS
 
 
 def _as_utc(now=None) -> datetime:
@@ -271,8 +279,9 @@ def status(user, now=None) -> dict:
         reason = "pass"
     else:
         reason = ""
+    free_cards = free_cards_for(user)
     used = len(data["cards"])
-    left = max(0, FREE_CARDS - used)
+    left = max(0, free_cards - used)
     return {
         "unlimited": unlimited,
         "unlimited_reason": reason,
@@ -291,7 +300,7 @@ def status(user, now=None) -> dict:
         "trial_days": TRIAL_DAYS,
         "trial_price": TRIAL_PRICE_USD,
         "day": day,
-        "free_cards": FREE_CARDS,
+        "free_cards": free_cards,
         "cards_used": used,
         "cards_left": left,
         "remaining_cards": None if unlimited else left,
@@ -320,7 +329,7 @@ def photo_allowed(user, photo_hash, now=None) -> bool:
         data = _read(user_id, _day(now))
     if digest in data["cards"]:
         return True
-    return len(data["cards"]) < FREE_CARDS
+    return len(data["cards"]) < free_cards_for(user)
 
 
 def charge_card(user, photo_hash, now=None) -> dict:
@@ -337,7 +346,7 @@ def charge_card(user, photo_hash, now=None) -> dict:
     with _LOCK:
         data = _read(user_id, day)
         _stamp_email(data, user)
-        if digest not in data["cards"] and len(data["cards"]) < FREE_CARDS:
+        if digest not in data["cards"] and len(data["cards"]) < free_cards_for(user):
             data["cards"].append(digest)
             _write(user_id, data)
     return status(user, now)

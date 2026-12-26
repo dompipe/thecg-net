@@ -1971,7 +1971,7 @@ class TestApi(unittest.TestCase):
         res = self.client.post("/api/analyze", json={"side": "front", "image": "data:image/png;base64,AAAA"})
         self.assertEqual(res.status_code, 400)
 
-    def test_a_visitor_gets_the_free_cards_without_sign_in(self):
+    def test_a_visitor_gets_one_free_card_without_sign_in(self):
         import app as app_module
 
         anon = app_module.app.test_client()
@@ -1979,12 +1979,18 @@ class TestApi(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         quota = res.get_json()["quota"]
         self.assertTrue(quota["guest"])
-        self.assertEqual(quota["remaining_cards"], usage.FREE_CARDS)
+        self.assertEqual(usage.GUEST_FREE_CARDS, 1)
+        self.assertEqual(quota["free_cards"], usage.GUEST_FREE_CARDS)
+        self.assertEqual(quota["remaining_cards"], usage.GUEST_FREE_CARDS)
         # The browser gets a visitor cookie that holds a random 32 hex hash.
         cookie = res.headers.get("Set-Cookie", "")
         self.assertIn("carder_visitor=", cookie)
         self.assertIn("HttpOnly", cookie)
-        # Grading routes no longer refuse a visitor: they check the payload.
+        # The grader page opens for a visitor without sign-in.
+        page = anon.get("/grader")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("one card free each day", page.get_data(as_text=True))
+        # Grading routes check the payload for a visitor.
         res = anon.post("/api/analyze", json={})
         self.assertEqual(res.status_code, 400)
         res = anon.post("/api/grade", json={})
@@ -1992,7 +1998,7 @@ class TestApi(unittest.TestCase):
         # The old time counter no longer uses a card.
         res = anon.post("/api/usage/time", json={"seconds": 1, "source": "camera"})
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.get_json()["quota"]["remaining_cards"], usage.FREE_CARDS)
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], usage.GUEST_FREE_CARDS)
 
     def test_graded_photo_is_kept_once_in_the_user_folder(self):
         import app as app_module

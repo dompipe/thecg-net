@@ -504,33 +504,46 @@
     const left = q.cards_left != null ? Math.max(0, Number(q.cards_left) || 0)
       : Math.max(0, Number(q.remaining_cards) || 0);
     const { price, days } = quotaPassTerms(q);
-    const key = `c|${left}|${free}|${price}|${days}`;
+    const guest = !!q.guest;
+    const key = `c|${left}|${free}|${price}|${days}|${guest ? "g" : "a"}`;
     if (!force && key === quotaClock.renderKey) return;
     quotaClock.renderKey = key;
     el.classList.remove("quota-empty", "running", "low", "ringing");
-    const tip = `${left} of ${free} free cards left today (UTC). `
-      + `$${price} gives you ${days} days of unlimited grading and selling. `
-      + "The same photo sent again does not use another free card.";
+    const tip = guest
+      ? `${left} of ${free} free cards left today (UTC). Sign in with Google or a passkey `
+        + "to grade more cards. The same photo sent again does not use another free card."
+      : `${left} of ${free} free cards left today (UTC). `
+        + `$${price} gives you ${days} days of unlimited grading and selling. `
+        + "The same photo sent again does not use another free card.";
+    const label = guest
+      ? `${left} free card${free === 1 ? "" : "s"} left today`
+      : `${left} of ${free} cards left today`;
     el.textContent = "";
-    el.appendChild(document.createTextNode(`${left} of ${free} cards left today`));
+    el.appendChild(document.createTextNode(label));
     if (left <= 0) {
       el.classList.add("quota-empty");
-      const paypal = !!window.PAYPAL_READY;
-      const pay = paypal ? "/paypal/pass" : (q.pay_url || window.PAY_URL || "");
-      if (pay) {
+      if (guest) {
         el.appendChild(document.createTextNode(" · "));
         const a = document.createElement("a");
-        a.href = pay;
-        if (!paypal) { a.target = "_blank"; a.rel = "noopener"; }
-        a.textContent = (q.guest && paypal)
-          ? `Sign in and pay $${price} for ${days} days`
-          : `Get ${days} days for $${price}`;
+        a.href = "/login?next=/grader";
+        a.textContent = "Sign in to grade more";
         el.appendChild(a);
+      } else {
+        const paypal = !!window.PAYPAL_READY;
+        const pay = paypal ? "/paypal/pass" : (q.pay_url || window.PAY_URL || "");
+        if (pay) {
+          el.appendChild(document.createTextNode(" · "));
+          const a = document.createElement("a");
+          a.href = pay;
+          if (!paypal) { a.target = "_blank"; a.rel = "noopener"; }
+          a.textContent = `Get ${days} days for $${price}`;
+          el.appendChild(a);
+        }
       }
     }
     el.title = tip;
     if (camEl) {
-      camEl.textContent = `${left} of ${free} cards left today`;
+      camEl.textContent = label;
       camEl.title = tip;
       camEl.classList.remove("quota-empty", "running", "low", "ringing");
       if (left <= 0) camEl.classList.add("quota-empty");
@@ -560,8 +573,8 @@
     const price = q.pass_price != null ? q.pass_price : 10;
     const days = Math.round(Number(q.pass_days) || 30);
     if (q.guest) {
-      toast(`You used your ${free} free cards today. Sign in and pay $${price} for ${days} days of grading and selling. `
-        + "Your cards and photos are kept for you.");
+      toast("You used your free card today. Sign in with Google or a passkey to grade more cards. "
+        + "Your card and photo are kept for you.");
       return;
     }
     toast(`You used your ${free} free cards today. $${price} gives you ${days} days of grading and selling. `
@@ -746,6 +759,14 @@
   }
 
   function beginCameraUse() {
+    const q = window.QUOTA;
+    if (q && q.guest && !q.unlimited) {
+      const left = Number(q.cards_left != null ? q.cards_left : q.remaining_cards) || 0;
+      if (left <= 0) {
+        window.location.assign("/login?next=/grader");
+        return false;
+      }
+    }
     if (!quotaAllowsUse()) return false;
     quotaClock.cameraActive = true;
     renderQuota(false);
@@ -1165,6 +1186,15 @@
     if (window.QUOTA && window.QUOTA.seat_blocked) {
       announceQuotaOut();
       return;
+    }
+    if (window.QUOTA && window.QUOTA.guest && !window.QUOTA.unlimited
+        && !saved) {
+      const left = Number(window.QUOTA.cards_left != null
+        ? window.QUOTA.cards_left : window.QUOTA.remaining_cards) || 0;
+      if (left <= 0) {
+        window.location.assign("/login?next=/grader");
+        return;
+      }
     }
     if (!file.type || !file.type.startsWith("image/")) {
       toast("That file is not an image.");

@@ -1,8 +1,8 @@
 """Visitors who are not signed in keep a card and photo archive in their browser.
 
-A visitor gets the same free cards as an account. Their cookie holds a random
-hash that names the archive. When they sign in with Google and pay, the photos
-and cards of the archive move into the account.
+A visitor gets one free card each day, then must sign in to grade more. Their
+cookie holds a random hash that names the archive. When they sign in with
+Google and pay, the photos and cards of the archive move into the account.
 """
 
 import base64
@@ -59,7 +59,8 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         quota = res.get_json()["quota"]
         self.assertTrue(quota["guest"])
-        self.assertEqual(quota["remaining_cards"], usage.FREE_CARDS)
+        self.assertEqual(quota["free_cards"], usage.GUEST_FREE_CARDS)
+        self.assertEqual(quota["remaining_cards"], usage.GUEST_FREE_CARDS)
 
         raw, saved = self.add_guest_card()
         self.assertTrue(visitors.has_archive(self.hash))
@@ -84,17 +85,20 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertEqual(other.get("/api/list").get_json()["cards"], [])
         self.assertEqual(other.get("/my-photo/" + saved.name).status_code, 404)
 
-    def test_when_the_free_cards_are_up_the_archive_stays_until_payment(self):
+    def test_when_the_free_card_is_used_the_visitor_must_sign_in(self):
         self.add_guest_card()
-        for n in range(usage.FREE_CARDS):
+        for n in range(usage.GUEST_FREE_CARDS):
             usage.charge_card(self.guest, "guest-photo-%d" % n)
         image = "data:image/png;base64," + base64.b64encode(small_png()).decode("ascii")
         res = self.client.post("/api/analyze", json={"side": "front", "image": image})
-        self.assertEqual(res.status_code, 402)
+        self.assertEqual(res.status_code, 401)
         body = res.get_json()
         self.assertTrue(body["guest"])
-        self.assertIn("kept", body["error"])
-        # The photos and the card are still there after the time is used.
+        self.assertTrue(body["sign_in_required"])
+        self.assertFalse(body["signed_in"])
+        self.assertEqual(body["login"], "/login?next=/grader")
+        self.assertIn("Sign in", body["error"])
+        # The photos and the card are still there after the free card is used.
         self.assertTrue(visitors.has_archive(self.hash))
         self.assertEqual(len(self.client.get("/api/list").get_json()["cards"]), 1)
 
