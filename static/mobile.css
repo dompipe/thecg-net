@@ -39,6 +39,14 @@
     scale: 1;
   }
 
+  /* Every form needs its submit and other action buttons visible on phones. */
+  html.ui-scale form button,
+  html.ui-scale form .btn,
+  html.ui-scale form input[type="submit"],
+  html.ui-scale form input[type="button"] {
+    scale: 1;
+  }
+
   /* The search and store pages need visible Search and card buttons. */
   html.ui-scale .search-main button,
   html.ui-scale .search-main .btn,

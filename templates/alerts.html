@@ -98,7 +98,7 @@
           {% if row.min_grade_text %}<span class="tag">Grade {{ row.min_grade_text }}</span>{% endif %}</span>
         <form method="post" action="/wanted/remove">
           <input type="hidden" name="want_id" value="{{ row.id }}">
-          <button class="btn subtle btn-sm" type="submit">Remove</button>
+          <button class="btn subtle btn-sm" type="submit">Remove wanted card</button>
         </form>
       </div>
       {% endfor %}

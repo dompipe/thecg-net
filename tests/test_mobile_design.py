@@ -195,6 +195,31 @@ class MobileDesignTest(unittest.TestCase):
         self.assertIn('<button class="btn primary" type="submit">Search</button>', html)
         self.assertIn('class="daily-main search-main"', html)
 
+    def test_all_form_buttons_stay_visible_on_phone(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn(
+            "html.ui-scale form button,\n"
+            "  html.ui-scale form .btn,\n"
+            "  html.ui-scale form input[type=\"submit\"],\n"
+            "  html.ui-scale form input[type=\"button\"] {\n"
+            "    scale: 1;\n"
+            "  }",
+            css,
+        )
+
+    def test_every_form_has_a_labelled_submit_button(self):
+        templates = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
+        for name in sorted(os.listdir(templates)):
+            if not name.endswith(".html"):
+                continue
+            html = read(os.path.join(templates, name))
+            for form in re.findall(r"<form\b.*?</form>", html, re.S):
+                match = re.search(r'<button\b[^>]*type="submit"[^>]*>(.*?)</button>', form, re.S)
+                self.assertIsNotNone(match, name)
+                label = re.sub(r"<[^>]+>", " ", match.group(1))
+                label = re.sub(r"\s+", " ", label).strip()
+                self.assertTrue(label, name)
+
     def test_my_list_buttons_stay_visible_on_phone(self):
         css = read(os.path.join("static", "mobile.css"))
         self.assertIn(

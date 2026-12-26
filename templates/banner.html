@@ -148,7 +148,7 @@
               {% if s.role != 'head' %}
               <form method="post" action="/banner/{{ token }}/remove" onsubmit="return confirm('Remove this seat from the store?');">
                 <input type="hidden" name="seat" value="{{ s.key }}">
-                <button class="btn subtle btn-sm" type="submit">Remove</button>
+                <button class="btn subtle btn-sm" type="submit">Remove seat</button>
               </form>
               {% endif %}
             </td>
