@@ -106,7 +106,14 @@
         {% else %}
         <span class="shop-no-photo">No saved picture</span>
         {% endif %}
-        {% if item.designation == 'Black Label' or item.designation == 'Pristine' %}<span class="pill {{ 'black-label' if item.designation == 'Black Label' else 'pristine' }}">{{ item.designation }}</span>{% endif %}
+        {% if item.get('discount_percent') is not none or item.designation == 'Black Label' or item.designation == 'Pristine' %}
+        <div class="shop-store-badges">
+          {% if item.get('discount_percent') is not none %}
+          <span class="pill amber shop-store-discount-pill">-{{ item.discount_percent }}%</span>
+          {% endif %}
+          {% if item.designation == 'Black Label' or item.designation == 'Pristine' %}<span class="pill {{ 'black-label' if item.designation == 'Black Label' else 'pristine' }}">{{ item.designation }}</span>{% endif %}
+        </div>
+        {% endif %}
       </a>
       <div class="shop-card-body">
         <span class="shop-game">{{ item.game_label }}</span>

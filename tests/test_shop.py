@@ -554,6 +554,21 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(tcw["margin_percent"], 40)
         self.assertEqual(tcw["discount_percent"], -57)
 
+    def test_cgstore_card_discount_uses_market_price(self):
+        self.add_card(self.alice, "Michael Jordan", "57", "sports", "250.00")
+        with unittest.mock.patch.object(web.card_prices, "for_card",
+                                        return_value={"price": 1000.0}):
+            html = self.client_for().get("/cgstore").get_data(as_text=True)
+        self.assertIn('<span class="pill amber shop-store-discount-pill">-75%</span>', html)
+        self.assertIn('class="shop-store-badges"', html)
+
+    def test_cgstore_card_hides_discount_at_or_above_market_price(self):
+        self.add_card(self.alice, "Michael Jordan", "57", "sports", "300.00")
+        with unittest.mock.patch.object(web.card_prices, "for_card",
+                                        return_value={"price": 199.99}):
+            html = self.client_for().get("/cgstore").get_data(as_text=True)
+        self.assertNotIn("shop-store-discount-pill", html)
+
     def test_cgstore_shows_shopify_discount_and_margin_percent(self):
         product = self._store_product()
         product["variants"][0].update({"margin_percent": 95, "discount_percent": 5})

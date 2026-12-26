@@ -1535,6 +1535,12 @@
     font-size: 27px;
   }
 
+  .shop-store-discount-pill {
+    padding: 7px 12px;
+    font-size: 22px;
+    font-weight: 800;
+  }
+
   .shop-store-buy-form {
     display: grid;
     grid-template-columns: 82px minmax(0, 1fr);

@@ -4001,6 +4001,20 @@ def _shop_designation(card: dict, rubric: dict, scale: str) -> str:
     return ""
 
 
+def _shop_market_discount(price, market) -> int | None:
+    """Discount percent below the saved market price, or None."""
+    if price is None or price <= 0 or not isinstance(market, dict):
+        return None
+    try:
+        market_price = float(market.get("price"))
+    except (TypeError, ValueError):
+        return None
+    if market_price <= 0:
+        return None
+    percent = shopify_store._round_percent((1 - price / market_price) * 100)
+    return percent if percent > 0 else None
+
+
 def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
                member: bool = False, paid: bool = False) -> dict:
     """One shop product built from a public card (a merged listing or one side)."""
@@ -4025,6 +4039,7 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
                       "crop_guides_url": card.get("crop_guides_url") or ""})
     scale = card.get("scale") or "bgs"
     rubric = _shop_rubric(sides, scale)
+    market = card_prices.for_card(card)
     item = {
         "key": owner_key,
         "id": card_id,
@@ -4046,6 +4061,8 @@ def _shop_item(card: dict, owner_key: str, owner_name: str, is_self: bool,
         "designation": _shop_designation(card, rubric, scale),
         "price": price,
         "price_text": ("$%.2f" % price) if price is not None else "",
+        "market": market,
+        "discount_percent": _shop_market_discount(price, market),
         "photo_url": sides[0]["photo_url"] if sides else "",
         "sides": sides,
         "owner_name": owner_name or "User",
