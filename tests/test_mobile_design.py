@@ -145,7 +145,7 @@ class MobileDesignTest(unittest.TestCase):
             "height: 120px;",
             "min-height: 120px;",
             "max-height: 120px;",
-            "font-size: 30px;",
+            "font-size: 40px;",
             "font-weight: 600;",
             "display: flex;",
             "flex-wrap: wrap;",
