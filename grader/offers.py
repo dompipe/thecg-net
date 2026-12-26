@@ -135,6 +135,15 @@ def list_for_seller(owner_key: str) -> list:
                     if row.get("owner_key") == str(owner_key or "")])
 
 
+def between(first_key: str, second_key: str) -> bool:
+    """True when the two people have an offer between them."""
+    pair = {str(first_key or ""), str(second_key or "")}
+    if len(pair) != 2 or "" in pair:
+        return False
+    return any({row.get("buyer_key"), row.get("owner_key")} == pair
+               for row in _read())
+
+
 def buyer_offer(buyer_key: str, owner_key: str, card_id: str) -> dict | None:
     """The newest offer from one buyer on one card, or None."""
     for row in _newest(_read()):

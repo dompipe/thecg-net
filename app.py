@@ -5928,15 +5928,29 @@ def paypal_cancel():
     return redirect("/grader?pay=cancel" if purpose in ("pass", "minutes") else "/trade?pay=cancel")
 
 
+def _sold_to(cards: list, buyer_key: str) -> bool:
+    """True when one card in the list was sold to this buyer."""
+    for card in cards:
+        sold = card.get("sold") if isinstance(card, dict) else None
+        if isinstance(sold, dict) and str(sold.get("buyer_key") or "") == buyer_key:
+            return True
+    return False
+
+
 def _trade_with(my_key: str, other_key: str) -> bool:
-    """True when the two users have a for-sale card, a sale, or a chat already."""
-    if accounts.active_for_sale(accounts.read_by_key(other_key),
-                                accounts.sold_ledger_by_key(other_key)):
+    """True when the users have a sale, an offer, a card for sale, or a chat."""
+    other_cards = accounts.read_by_key(other_key)
+    if accounts.active_for_sale(other_cards, accounts.sold_ledger_by_key(other_key)):
+        return True
+    # The buyer or the seller of a sold card can talk about that sale.
+    if _sold_to(other_cards, my_key) or _sold_to(accounts.read_by_key(my_key), other_key):
         return True
     for sale in sellers.list_sales(limit=1000):
         pair = {str(sale.get("seller_key") or ""), str(sale.get("buyer_key") or "")}
         if pair == {my_key, other_key}:
             return True
+    if offers.between(my_key, other_key):
+        return True
     return chat.has_thread(my_key, other_key)
 
 

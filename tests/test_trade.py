@@ -13,7 +13,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import accounts, agreements, chat, pictures, profiles, sellers, usage  # noqa: E402
+from grader import accounts, agreements, chat, offers, pictures, profiles, sellers, usage  # noqa: E402
 
 
 def small_png() -> bytes:
@@ -152,6 +152,26 @@ class TradeTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 200)
         self.assertEqual(bob.get("/api/chat/%s" % self.alice_key).status_code, 200)
+        html = bob.get("/dashboard").get_data(as_text=True)
+        self.assertIn("Chat with seller", html)
+        self.assertIn("/chat?with=%s" % self.alice_key, html)
+
+    def test_buyer_can_chat_seller_after_a_sold_card_or_an_offer(self):
+        card = self.add_card(self.alice, for_sale=True)
+        offers.create(self.bob_key, "Bob", self.alice_key, card["id"], "50.00")
+        accounts.set_for_sale(self.alice["id"], card["id"], False)
+        bob = self.client_for(self.bob)
+        self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 200)
+
+    def test_buyer_can_chat_seller_after_card_is_marked_sold_to_buyer(self):
+        card = self.add_card(self.alice, for_sale=True)
+        accounts.mark_sold_by_key(self.alice_key, card["id"], {
+            "buyer_key": self.bob_key, "amount": "75.00",
+            "paid_at": "2026-12-20T00:00:00Z"})
+        bob = self.client_for(self.bob)
+        self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 200)
+        self.assertEqual(bob.post("/api/chat/%s" % self.alice_key,
+                                  json={"text": "I got the card, thank you"}).status_code, 200)
 
     def test_trade_page_is_public_and_shows_only_for_sale_cards(self):
         raw = small_png()
