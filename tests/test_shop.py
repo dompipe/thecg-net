@@ -581,6 +581,14 @@ class ShopTest(unittest.TestCase):
         member_html = self.client_for(self.alice).get("/cgstore").get_data(as_text=True)
         self.assertIn('data-shop-checkout disabled>Checkout</button>', member_html)
 
+    def test_cart_drawer_lists_available_stock(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "static", "shop.js"), encoding="utf-8") as fh:
+            script = fh.read()
+        self.assertIn('stock.className = "shop-cart-stock";', script)
+        self.assertIn('stock.textContent = entry.max + " available";', script)
+        self.assertIn("if (entry.max > 0) {", script)
+
     def test_mixed_cart_checkout_proxy(self):
         from urllib.parse import parse_qs, urlsplit
         card, _front, _back = self.add_card(

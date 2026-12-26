@@ -1557,7 +1557,8 @@
 
   .shop-store-desc,
   .shop-store-locked,
-  .shop-store-variant-stock {
+  .shop-store-variant-stock,
+  .shop-cart-stock {
     font-size: 21px;
     line-height: 1.5;
   }

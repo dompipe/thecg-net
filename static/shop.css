@@ -527,6 +527,7 @@ body.shop-cart-open { overflow: hidden; }
 }
 .shop-cart-info a:hover { color: var(--amber-bright); }
 .shop-cart-info .shop-price { font-size: 14px; }
+.shop-cart-stock { color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.4; }
 .shop-cart-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .shop-cart-foot {
   display: grid;

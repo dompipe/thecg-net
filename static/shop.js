@@ -95,6 +95,12 @@
         info.appendChild(price);
 
         if (entry.kind === "store") {
+          if (entry.max > 0) {
+            var stock = document.createElement("span");
+            stock.className = "shop-cart-stock";
+            stock.textContent = entry.max + " available";
+            info.appendChild(stock);
+          }
           var qtyWrap = document.createElement("div");
           qtyWrap.className = "shop-cart-qty";
           var qtyLabel = document.createElement("label");
