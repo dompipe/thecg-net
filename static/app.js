@@ -1202,14 +1202,14 @@
     if (window.indexedDB) indexedDB.deleteDatabase("carder.grader");
   } catch (_) { /* nothing to remove */ }
 
-  async function loadFile(file, saved = null, savedPhoto = "", fromCamera = false) {
+  async function loadFile(file, saved = null, savedPhoto = "", fromCamera = false, sample = false) {
     if (!file) return;
     if (window.QUOTA && window.QUOTA.seat_blocked) {
       announceQuotaOut();
       return;
     }
     if (window.QUOTA && window.QUOTA.guest && !window.QUOTA.unlimited
-        && !saved) {
+        && !saved && !sample) {
       const left = Number(window.QUOTA.cards_left != null
         ? window.QUOTA.cards_left : window.QUOTA.remaining_cards) || 0;
       if (left <= 0) {
@@ -1234,7 +1234,7 @@
           return;
         }
         if (hash) state.lastCameraHash = hash;
-      } else {
+      } else if (!sample) {
         await useExistingPhoto(photo);
       }
       if (state.photos[state.side]) forgetCard();
@@ -1260,6 +1260,10 @@
         }
       } else {
         await analyze(state.side);
+      }
+      if (sample) {
+        beginOutlineMode();
+        toast("Sample card in Adjust outline mode. It does not use your free card.");
       }
     } catch (err) {
       toast(err.message);
@@ -6406,6 +6410,22 @@
     analyze(side, res.warp_quad || res.quad, true, null, true);
   }
 
+  // Put the loaded side into Adjust outline mode with the outline in hand, so
+  // the visitor can drag the corners and see the tool.
+  function beginOutlineMode() {
+    const res = state.results[state.side];
+    if (!res) return;
+    state.outline = true;
+    state.rawPeek = false;
+    const start = state.filter === "limbo" && res.edge_quad ? res.edge_quad : res.quad;
+    enterOutline(res, start);
+    state.view = { z: 1, x: 0.5, y: 0.5 };
+    updateZLabel();
+    syncChrome();
+    draw();
+    renderPanel();
+  }
+
   function onOutlineButton() {
     const res = state.results[state.side];
     if (!res) return;
@@ -6483,6 +6503,30 @@
     });
   }
 
+  // The visitor sample card: the owner's BGS 10 Kareem Abdul-Jabbar sticker,
+  // loaded into Adjust outline mode without using the visitor's free card.
+  let sampleLoading = false;
+
+  async function loadSampleCard() {
+    const sample = window.SAMPLE_CARD;
+    if (!sample || !sample.url || sampleLoading) return;
+    if (state.results.front || state.results.back) return;
+    sampleLoading = true;
+    try {
+      const res = await fetch(sample.url, { credentials: "same-origin" });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const type = blob.type || "image/webp";
+      const name = String(sample.url).split("?")[0].split("/").pop() || "sample.webp";
+      const file = new File([blob], name, { type });
+      await loadFile(file, null, "", false, true);
+    } catch (_) {
+      /* the page stays empty when the sample cannot be loaded */
+    } finally {
+      sampleLoading = false;
+    }
+  }
+
   async function pasteFromClipboard() {
     if (!(navigator.clipboard && navigator.clipboard.read)) {
       toast("Press Ctrl+V (or Cmd+V) to paste an image from your clipboard.", "info");
@@ -6553,6 +6597,8 @@
     }
     bindCameraAndModals();
     bindPasteControls();
+    const sampleBtn = $("#btn-sample");
+    if (sampleBtn) sampleBtn.addEventListener("click", loadSampleCard);
 
     $("#btn-outline").addEventListener("click", onOutlineButton);
 
@@ -6801,4 +6847,5 @@
   const savedCard = query.get("card");
   const savedOwner = query.get("owner") || "";
   if (savedCard) loadSavedCard(savedCard, savedOwner);
+  else if (window.SAMPLE_CARD) loadSampleCard();
 })();

@@ -2156,6 +2156,56 @@ class TestApi(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
         self.assertTrue(res.get_json()["quota"]["unlimited"])
 
+    def test_visitor_sample_card_opens_free_and_keeps_the_free_card(self):
+        import app as app_module
+
+        anon = app_module.app.test_client()
+        page = anon.get("/grader").get_data(as_text=True)
+        self.assertIn("sample-kareem-abdul-jabbar-sticker.webp", page)
+        self.assertIn("BGS 10 Kareem Abdul-Jabbar sticker", page)
+        self.assertIn('id="btn-sample"', page)
+        self.assertIn("window.SAMPLE_CARD", page)
+        # The extra Camera and Upload buttons below the canvas are gone.
+        self.assertNotIn('id="btn-camera2"', page)
+        self.assertNotIn("Choose file", page)
+        # A signed-in account gets no sample card.
+        signed_in = self.client.get("/grader").get_data(as_text=True)
+        self.assertNotIn("sample-kareem-abdul-jabbar-sticker.webp", signed_in)
+        self.assertNotIn("window.SAMPLE_CARD", signed_in)
+
+        path = os.path.join(os.path.dirname(os.path.abspath(app_module.__file__)),
+                            "static", app_module.SAMPLE_CARD_NAME)
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        image = "data:image/webp;base64," + base64.b64encode(raw).decode("ascii")
+
+        # The sample grades for a visitor and uses no free card.
+        res = anon.post("/api/analyze", json={"side": "front", "image": image})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
+        body = res.get_json()
+        self.assertTrue(body.get("sample"))
+        self.assertEqual(body["quota"]["cards_used"], 0)
+        self.assertEqual(body["quota"]["remaining_cards"], usage.GUEST_FREE_CARDS)
+        self.assertNotIn("photo", body)
+        self.assertEqual(anon.get("/api/photos").get_json()["photos"], [])
+
+        # The visitor's own card still uses the one free card.
+        card, _ = synth.make_card()
+        photo, _ = make_photo(card)
+        own = synth.data_url(photo, "PNG")
+        res = anon.post("/api/analyze", json={"side": "front", "image": own})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], 0)
+
+        # With the free card used, the sample still works; a new own photo does not.
+        res = anon.post("/api/analyze", json={"side": "front", "image": image})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
+        self.assertTrue(res.get_json()["sample"])
+        self.assertEqual(res.get_json()["quota"]["remaining_cards"], 0)
+        photo2, _ = make_photo(card, angle=5.0)
+        res = anon.post("/api/analyze", json={"side": "front", "image": synth.data_url(photo2, "PNG")})
+        self.assertEqual(res.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

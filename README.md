@@ -213,8 +213,11 @@ let configuration-dependent tests run without real keys.
 Data is stored as small files under `CARDER_DATA` (default `data/`):
 accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
 chat, analytics, presence and paid or pending form fills. Each signed-in account
-and each visitor gets 5 free cards per Detroit day (one card is one photo; the same
-photo sent again does not use another free card), then a $10 pass gives 30 days
+gets 5 free cards per Detroit day and each visitor gets 1 (one card is one photo; the same
+photo sent again does not use another free card). A visitor who is not signed in
+opens the grader with the BGS 10 Kareem Abdul-Jabbar sticker sample
+(`static/sample-kareem-abdul-jabbar-sticker.webp`) in Adjust outline mode; that
+exact photo never uses or needs the free card. Then a $10 pass gives 30 days
 of unlimited grading and selling (one active pass per account; buying again
 extends it). A signed-in new account can take one trial: $1 for 7 days
 (`/paypal/trial`); the account usage record marks it as a paid $1 trial

@@ -26,6 +26,9 @@
 <script>window.PAY_URL = {{ (pay_url or '')|tojson }};</script>
 <script>window.CONTACT = {{ (contact or '')|tojson }};</script>
 <script>window.PAYPAL_READY = {{ (paypal_ready if paypal_ready is defined else false)|tojson }};</script>
+{% if not user %}
+<script>window.SAMPLE_CARD = { url: {{ (url_for('static', filename='sample-kareem-abdul-jabbar-sticker.webp') ~ '?v=' ~ build)|tojson }}, label: "BGS 10 Kareem Abdul-Jabbar sticker" };</script>
+{% endif %}
 
 {% include "_nav.html" %}
 
@@ -186,16 +189,17 @@
             <h2>Photograph, drop, or paste a card</h2>
             <p>For the best result, lay the card flat on a plain matte surface with even light and fill the frame. Add both the front and the back.</p>
             <div class="empty-actions">
-              <button class="btn primary" id="btn-camera2" type="button">Use camera</button>
-              <label class="btn" for="file" tabindex="0">Choose file</label>
               <button class="btn" id="btn-paste" type="button" title="Paste image from clipboard (Ctrl+V)">Paste image</button>
+              {% if not user %}
+              <button class="btn" id="btn-sample" type="button" title="Open the sample card in Adjust outline mode. It does not use your free card.">Sample card: BGS 10 Kareem Abdul-Jabbar sticker</button>
+              {% endif %}
             </div>
             {% if quota and quota.seat_blocked %}
             <p class="tiny">Your store seat needs its paid month pass: ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
             {% elif user %}
             <p class="tiny">Each account gets {{ free_cards }} free cards each day. The same photo sent again does not use another free card. No tokens. For ${{ grading_pass_price }} you get unlimited cards every day, for {{ grading_pass_days }} days. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere.</p>
             {% else %}
-            <p class="tiny">You can grade one card free each day with no account. Sign in with Google or a passkey to grade more cards. The same photo sent again does not use another free card. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere.</p>
+            <p class="tiny">You can grade one card free each day with no account. Sign in with Google or a passkey to grade more cards. The same photo sent again does not use another free card. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere. The BGS 10 Kareem Abdul-Jabbar sticker sample opens in Adjust outline mode and does not use your free card.</p>
             {% endif %}
           </div>
         </div>

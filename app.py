@@ -3333,6 +3333,22 @@ def _analyse_result(inputs: dict):
         return 413, {"error": "That photo is too large to process. Try a smaller photo."}
 
 
+# The visitor sample card: the owner's BGS 10 Kareem Abdul-Jabbar sticker. It
+# opens in Adjust outline mode for visitors who are not signed in. Only this
+# exact photo is free of the daily count, so it never uses the visitor's one
+# free card for the day.
+SAMPLE_CARD_NAME = "sample-kareem-abdul-jabbar-sticker.webp"
+
+
+def _sample_card_hash() -> str:
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", SAMPLE_CARD_NAME)
+    try:
+        with open(path, "rb") as fh:
+            return pictures.digest(fh.read())
+    except OSError:
+        return ""
+
+
 @app.post("/api/analyze")
 def analyze():
     """Grade one photo. A new photo uses one free card; a repeated photo is free."""
@@ -3351,15 +3367,18 @@ def analyze():
     if error:
         return error
     photo_hash = pictures.digest(inputs["raw"])
-    if not usage.photo_allowed(user, photo_hash):
+    is_sample = bool(photo_hash) and photo_hash == _sample_card_hash()
+    if not is_sample and not usage.photo_allowed(user, photo_hash):
         return _cards_used_reply(user, quota)
     status, body = _analyse_result(inputs)
     elapsed = max(0.0, time.monotonic() - started)
-    if status == 200:
+    if status == 200 and not is_sample:
         usage.charge_card(user, photo_hash)
+    if is_sample:
+        body["sample"] = True
     body["quota"] = _quota(user)
     body["charged_seconds"] = round(elapsed, 3)
-    if status == 200:
+    if status == 200 and not is_sample:
         try:
             saved = pictures.save(user["id"], inputs["raw"], side=inputs["side"])
             body["photo"] = saved.name
