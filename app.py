@@ -2006,6 +2006,36 @@ def sitemap_xml():
     return Response("\n".join(parts) + "\n", mimetype="application/xml")
 
 
+@app.get("/robots.txt")
+def robots_txt():
+    """Crawler rules for public pages, with the sitemap address."""
+    base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /api/",
+        "Disallow: /my-photo/",
+        "Disallow: /pay/",
+        "Disallow: /paypal/",
+        "Disallow: /alerts",
+        "Disallow: /list",
+        "Disallow: /requests",
+        "Disallow: /dashboard",
+        "Disallow: /chat",
+        "Disallow: /assistant",
+        "Disallow: /verify",
+        "Disallow: /id-checks",
+        "Disallow: /moderation",
+        "Disallow: /mod-status",
+        "Disallow: /analytics",
+        "Disallow: /users",
+        "Disallow: /logout",
+        "",
+        "Sitemap: %s/sitemap.xml" % base,
+    ]
+    return Response("\n".join(lines) + "\n", mimetype="text/plain")
+
+
 @app.get("/sw.js")
 def service_worker():
     """Phone app service worker at the site root, so it controls every page."""

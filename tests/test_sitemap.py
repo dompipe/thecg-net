@@ -71,6 +71,16 @@ class SitemapTest(unittest.TestCase):
         locs = self.locs()
         self.assertEqual(locs[0], "https://thecg.net/")
 
+    def test_robots_txt_points_to_the_sitemap(self):
+        res = web.app.test_client().get("/robots.txt")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("text/plain", res.headers["Content-Type"])
+        text = res.get_data(as_text=True)
+        self.assertIn("User-agent: *", text)
+        self.assertIn("Allow: /", text)
+        self.assertIn("Disallow: /api/", text)
+        self.assertIn("Sitemap: https://thecg.net/sitemap.xml", text)
+
 
 if __name__ == "__main__":
     unittest.main()
