@@ -151,9 +151,9 @@ class MergedSidesTest(unittest.TestCase):
 
     def test_different_picture_gets_its_own_copy_and_sale_price(self):
         # Two copies of one card: the second copy has its own pictures, in
-        # the same grader group or with no group, and its own sale price.
-        for index, (group, label) in enumerate((("g1", "same group"), ("", "no group"))):
-            number = "80" if group else "81"
+        # the same grader group or a new group, and its own sale price.
+        for index, (group, label) in enumerate((("g1", "same group"), ("g2", "new group"))):
+            number = "80" if group == "g1" else "81"
             shift = index * 5
             f1 = pictures.save(self.alice["id"], small_png((200, 30 + shift, 30)), "front")
             b1 = pictures.save(self.alice["id"], small_png((30, 30 + shift, 200)), "back")

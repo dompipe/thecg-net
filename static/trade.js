@@ -5,16 +5,65 @@
   function $(sel) { return document.querySelector(sel); }
   function $all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 
-  // Saved card photos show only the card inside its outer border. The photo
+  // Saved card photos show the card from the original large photo. The photo
   // file stays whole: the view is cut to the four saved outline points in
-  // photo pixels. object-view-box makes the view tight to the card; without
-  // it, clip-path alone hides the background around the card.
+  // photo pixels, moved 5 pixels outward from the card edge so the card's own
+  // border is not clipped. object-view-box makes the view tight to the card;
+  // without it, clip-path alone hides the background around the card.
+  const CROP_OUTSIDE_PX = 5;
+
+  function boxFromPoints(points) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const x = points[i][0];
+      const y = points[i][1];
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+    return { points: points, x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+
+  function expandPoints(points, margin, width, height) {
+    if (!(margin > 0) || points.length !== 4) return points;
+    let cx = 0, cy = 0;
+    points.forEach(function (p) { cx += p[0]; cy += p[1]; });
+    cx /= 4; cy /= 4;
+    const lines = [];
+    for (let i = 0; i < 4; i++) {
+      const p0 = points[i];
+      const p1 = points[(i + 1) % 4];
+      const dx = p1[0] - p0[0];
+      const dy = p1[1] - p0[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-6) return points;
+      let nx = dy / len;
+      let ny = -dx / len;
+      const mx = (p0[0] + p1[0]) / 2;
+      const my = (p0[1] + p1[1]) / 2;
+      if ((cx - mx) * nx + (cy - my) * ny > 0) { nx = -nx; ny = -ny; }
+      lines.push({ x: p0[0] + margin * nx, y: p0[1] + margin * ny, dx: dx, dy: dy });
+    }
+    const out = [];
+    for (let i = 0; i < 4; i++) {
+      const a = lines[(i + 3) % 4];
+      const b = lines[i];
+      const det = a.dx * b.dy - a.dy * b.dx;
+      if (Math.abs(det) < 1e-9) return points;
+      const t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / det;
+      out.push([
+        Math.max(0, Math.min(width, a.x + t * a.dx)),
+        Math.max(0, Math.min(height, a.y + t * a.dy)),
+      ]);
+    }
+    return out;
+  }
+
   function cardQuad(raw, width, height) {
     let quad;
     try { quad = JSON.parse(raw); } catch (_) { return null; }
     if (!Array.isArray(quad) || quad.length !== 4) return null;
     const points = [];
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < 4; i++) {
       const point = quad[i];
       if (!Array.isArray(point) || point.length < 2) return null;
@@ -22,11 +71,14 @@
       const y = Math.max(0, Math.min(height, Number(point[1])));
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       points.push([x, y]);
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
-    if (x1 - x0 < 2 || y1 - y0 < 2) return null;
-    return { points: points, x0: x0, y0: y0, x1: x1, y1: y1 };
+    return boxFromPoints(points);
+  }
+
+  function cropQuad(raw, width, height) {
+    const base = cardQuad(raw, width, height);
+    if (!base) return null;
+    return boxFromPoints(expandPoints(base.points, CROP_OUTSIDE_PX, width, height));
   }
 
   function clipCardPhoto(img) {
@@ -35,7 +87,7 @@
     const width = Number(img.naturalWidth);
     const height = Number(img.naturalHeight);
     if (!width || !height) return;
-    const box = cardQuad(raw, width, height);
+    const box = cropQuad(raw, width, height);
     if (!box) return;
     const polygonFor = function (baseX, baseY, baseW, baseH) {
       return "polygon(" + box.points.map(function (p) {
@@ -122,9 +174,11 @@
     let frame;
     try { frame = JSON.parse(frameRaw); } catch (_) { return; }
     if (!frame || typeof frame !== "object") return;
-    const box = cardQuad(img.getAttribute("data-crop-quad"), width, height);
-    if (!box) return;
-    const lines = frameLines(box.points, frame);
+    const raw = img.getAttribute("data-crop-quad");
+    const cardBox = cardQuad(raw, width, height);
+    const box = cropQuad(raw, width, height);
+    if (!cardBox || !box) return;
+    const lines = frameLines(cardBox.points, frame);
     if (!lines.length) return;
     const cropped = !!img.style.objectViewBox;
     let wrap = img.parentNode;

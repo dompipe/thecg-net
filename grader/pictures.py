@@ -33,6 +33,7 @@ CARD_FOLDER = "cards"
 CROP_DIRS = {False: "wo", True: "w"}
 CROP_EXTENSION = "webp"
 CROP_MAX_SIDE = 720
+CROP_OUTSIDE_PX = 5.0  # photo pixels kept outside the card edge in a crop
 CROP_GUIDE_W = 1080
 CROP_GUIDE_H = 1512
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
@@ -242,6 +243,23 @@ def _draw_guides(base: Image.Image, quad: list, frame: dict | None,
     return Image.alpha_composite(base, overlay)
 
 
+def _outside_quad(points: list, width: int, height: int) -> list:
+    """Move the outline 5 photo pixels outward from the card edge."""
+    if CROP_OUTSIDE_PX <= 0 or not points:
+        return points
+    try:
+        import numpy as np
+        from . import detect
+
+        expanded = detect.expand_quad_outward(
+            np.asarray(points, dtype=np.float64), CROP_OUTSIDE_PX)
+        out = [(min(max(float(x), 0.0), float(width)),
+                min(max(float(y), 0.0), float(height))) for x, y in expanded]
+    except Exception:
+        return points
+    return out if len(out) == 4 else points
+
+
 def crop(user_key: str, name: str, quad, frame: dict | None = None,
          guides: bool = False, card_id: str = "", side: str = "") -> Path:
     """A small cropped card picture of one kept photo, made once and kept.
@@ -264,7 +282,8 @@ def crop(user_key: str, name: str, quad, frame: dict | None = None,
     if not name or not source.is_file():
         raise ValueError("no such photo")
     key = hashlib.sha1(json.dumps(
-        [name, points, frame if guides else None, bool(guides), CROP_MAX_SIDE],
+        [name, points, frame if guides else None, bool(guides), CROP_MAX_SIDE,
+         CROP_OUTSIDE_PX],
         sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
     stamp_path = None
     if str(card_id or "").strip():
@@ -287,10 +306,13 @@ def crop(user_key: str, name: str, quad, frame: dict | None = None,
     width, height = image.size
     clamped = [(min(max(x, 0.0), float(width)), min(max(y, 0.0), float(height)))
                for x, y in points]
-    xs = [p[0] for p in clamped]
-    ys = [p[1] for p in clamped]
-    left = max(0, int(min(xs)))
-    top = max(0, int(min(ys)))
+    # Cut from the original kept photo, with 5 px outside the card edge so
+    # the card's own border is not clipped.
+    shown = _outside_quad(clamped, width, height)
+    xs = [p[0] for p in shown]
+    ys = [p[1] for p in shown]
+    left = max(0, int(math.floor(min(xs))))
+    top = max(0, int(math.floor(min(ys))))
     right = min(width, int(math.ceil(max(xs))))
     bottom = min(height, int(math.ceil(max(ys))))
     if right - left < 2 or bottom - top < 2:
@@ -303,7 +325,7 @@ def crop(user_key: str, name: str, quad, frame: dict | None = None,
         (out_w, out_h), Image.Resampling.LANCZOS)
     mask = Image.new("L", (out_w, out_h), 0)
     poly = [((x - left) * out_w / float(crop_w), (y - top) * out_h / float(crop_h))
-            for x, y in clamped]
+            for x, y in shown]
     ImageDraw.Draw(mask).polygon(poly, fill=255)
     piece.putalpha(mask)
     if guides:
@@ -378,7 +400,8 @@ def crop_urls(base: str, card: dict) -> dict:
         return {}
     frame = card_frame(card)
     signature = hashlib.sha1(json.dumps(
-        [name, quad, frame], sort_keys=True, default=str).encode("utf-8")).hexdigest()[:10]
+        [name, quad, frame, CROP_OUTSIDE_PX],
+        sort_keys=True, default=str).encode("utf-8")).hexdigest()[:10]
     base = base.rstrip("/") + "/"
     return {"crop_plain_url": base + "plain?v=" + signature,
             "crop_guides_url": base + "guides?v=" + signature}

@@ -622,15 +622,14 @@ def _target_copy(existing: list, card: dict) -> str:
             copy_tag = next(iter(matches))
             if not photo_taken(copy_tag):
                 return copy_tag
-    # Calls without a grader session (old links, scripts) keep the first copy
-    # only when this side has no different picture.
-    if not group and "" in copies and not photo_taken(""):
-        return ""
+    # Calls without a grader session (old links, scripts) keep the first copy.
+    if not group:
+        return "" if "" in copies else _new_copy_tag(copies)
     # A side with no partner yet takes the next free copy.
     for copy_tag in dict.fromkeys(str(row.get("copy") or "") for row in same):
         if has_copy(copy_tag, other_side) and not has_copy(copy_tag, side):
             return copy_tag
-    if group and group not in copies:
+    if group not in copies:
         return group
     return _new_copy_tag(copies)
 

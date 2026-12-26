@@ -301,6 +301,30 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(pictures.known_hashes("user-a"), {found: first.name})
         temp.unlink()
 
+    def test_card_crop_keeps_5_pixels_outside_the_card_edge_from_the_original(self):
+        from PIL import Image
+
+        picture = Image.new("RGB", (100, 140), (200, 0, 0))
+        picture.paste((0, 0, 200), (20, 30, 80, 110))
+        buf = io.BytesIO()
+        picture.save(buf, "PNG")
+        raw = buf.getvalue()
+        photo = pictures.save("user-a", raw, "front")
+        key = accounts.key("user-a")
+        quad = [[20, 30], [80, 30], [80, 110], [20, 110]]
+        plain = pictures.crop(key, photo.name, quad, None, guides=False,
+                              card_id="card-margin", side="front")
+        with Image.open(plain) as opened:
+            rgba = opened.convert("RGBA")
+            # The crop adds 5 pixels on every side: 60x80 becomes 70x90.
+            self.assertEqual(rgba.size, (70, 90))
+            # A pixel in that outer strip shows the original background.
+            r, g, b, a = rgba.getpixel((2, 40))
+            self.assertEqual(a, 255)
+            self.assertGreater(r, 150)
+            self.assertLess(b, 50)
+        self.assertEqual(pictures.read("user-a", photo.name), raw)
+
     def test_card_crops_use_same_name_in_variant_directories(self):
         from PIL import Image
 
