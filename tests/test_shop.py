@@ -544,10 +544,10 @@ class ShopTest(unittest.TestCase):
                                            return_value=[product]):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
         self.assertIn('class="shop-store-badges"', html)
-        self.assertIn('<span class="pill amber shop-store-discount-pill">Discount 5%</span>', html)
-        self.assertIn("Discount 5% · Margin 95%", html)
-        self.assertIn("Discount 0% · Margin 120%", html)
-        self.assertIn("Discount 0% · Margin 167%", html)
+        self.assertIn('<span class="pill amber shop-store-discount-pill">-5%</span>', html)
+        self.assertIn("-5% · Margin 95%", html)
+        self.assertIn("0% · Margin 120%", html)
+        self.assertIn("0% · Margin 167%", html)
         self.assertNotIn("Margin None", html)
 
     def test_shopify_admin_cost_failure_keeps_store_items(self):
