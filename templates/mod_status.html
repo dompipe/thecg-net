@@ -28,7 +28,7 @@
         <tr><th>Account</th><td>{{ user.name or user.email or 'Account' }}</td></tr>
         <tr><th>Status</th><td>{{ 'Banned' if state.status == 'banned' else 'Suspended' }}</td></tr>
         {% if state.reason %}<tr><th>Reason</th><td>{{ state.reason }}</td></tr>{% endif %}
-        {% if state.updated_at %}<tr><th>Since</th><td>{{ state.updated_at[:16]|replace('T', ' ') }} UTC</td></tr>{% endif %}
+        {% if state.updated_at %}<tr><th>Since</th><td>{{ state.updated_at|detroit_time }} Detroit time</td></tr>{% endif %}
       </tbody>
     </table>
     <p><a class="btn primary" href="/logout">Sign out</a></p>

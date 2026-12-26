@@ -52,7 +52,7 @@
          unlocked and the pass popup is skipped when you list a card.</p>
     {% elif seller.plan_active %}
       <p><span class="pill green">Active</span>
-         Your ${{ seller.fee_usd }} month pass is active until {{ seller.until[:10] }} (UTC).
+         Your ${{ seller.fee_usd }} month pass is active until {{ seller.until|detroit_time('%Y-%m-%d') }} (Detroit time).
          The pass popup is skipped when you list a card, and grading is included. The
          same pass lets you buy cards in The CG Store.</p>
     {% elif seller.paid %}
@@ -144,7 +144,7 @@
       <ul class="deal-review-list">
         {% for row in section.reviews %}
         <li><b class="deal-stars-text">{% for n in range(row.stars) %}★{% endfor %}{% for n in range(5 - row.stars) %}☆{% endfor %}</b>
-          <span class="tiny">{{ row.from_name }} · {{ row.at[:10] }}</span>
+          <span class="tiny">{{ row.from_name }} · {{ row.at|detroit_time('%Y-%m-%d') }}</span>
           {% if row.text %}<p>{{ row.text }}</p>{% endif %}</li>
         {% endfor %}
       </ul>

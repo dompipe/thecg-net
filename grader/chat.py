@@ -208,7 +208,7 @@ def _new_message(sender_key: str, sender_name: str, value: str) -> dict:
         "from": sender_key,
         "name": name,
         "text": value,
-        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
 
 

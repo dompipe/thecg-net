@@ -1,7 +1,7 @@
 """Each signed-in user's daily free cards, $10 month pass and $1 week trial.
 
-A signed-in account gets 5 free cards each UTC day. A visitor archive gets one
-free card each UTC day, then the visitor must sign in. One card is one photo.
+A signed-in account gets 5 free cards each Detroit day. A visitor archive gets
+one free card each Detroit day, then the visitor must sign in. One card is one photo.
 The same photo sent again does not use another free card. The $10 month pass
 makes grading unlimited for 30 days and also covers selling on Trade and buying
 in The CG Store on this site. A new account can take one trial: $1 for 7 days.
@@ -17,7 +17,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import accounts, sellers
+from . import accounts, clock, sellers
 
 FREE_CARDS = 5
 GUEST_FREE_CARDS = 1
@@ -34,7 +34,7 @@ _LOCK = threading.Lock()
 
 
 def free_cards_for(user) -> int:
-    """Free cards each UTC day: one for a visitor archive, five for an account."""
+    """Free cards each Detroit day: one for a visitor archive, five for an account."""
     if isinstance(user, dict) and user.get("guest"):
         return GUEST_FREE_CARDS
     return FREE_CARDS
@@ -49,7 +49,7 @@ def _as_utc(now=None) -> datetime:
 
 
 def _day(now=None) -> str:
-    return _as_utc(now).strftime("%Y-%m-%d")
+    return clock.day(_as_utc(now))
 
 
 def _parse_until(value) -> datetime | None:

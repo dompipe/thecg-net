@@ -18,7 +18,7 @@ try:
 except ImportError:  # Windows has no fcntl; one process is enough for tests.
     fcntl = None
 
-from . import accounts
+from . import accounts, clock
 
 WINDOW_SECONDS = 600         # concurrent users: seen in the last 10 minutes
 HOUR_WINDOW_SECONDS = 3600   # users in the last hour
@@ -311,10 +311,11 @@ def _slot_rows(slots_map: dict, current_slot: str, slot_start: float) -> list:
     rows = []
     for back in range(SHOW_SLOTS - 1, -1, -1):
         key = slot_key(slot_start - back * SLOT_SECONDS)
+        local = clock.to_detroit(key + ":00Z")
         rows.append({
             "start": key,
-            "label": key[11:],
-            "date": key[5:10],
+            "label": local.strftime("%H:%M") if local else key[11:],
+            "date": local.strftime("%m-%d") if local else key[5:10],
             "users": int(slots_map.get(key, 0)),
             "current": key == current_slot,
         })
@@ -325,10 +326,11 @@ def _hour_rows(hours_map: dict, current_hour: str, hour_start: float) -> list:
     rows = []
     for back in range(SHOW_HOURS - 1, -1, -1):
         key = hour_key(hour_start - back * HOUR_WINDOW_SECONDS)
+        local = clock.to_detroit(key + ":00:00Z")
         rows.append({
             "hour": key,
-            "label": key[11:] + ":00",
-            "date": key[5:10],
+            "label": local.strftime("%H:00") if local else key[11:] + ":00",
+            "date": local.strftime("%m-%d") if local else key[5:10],
             "users": int(hours_map.get(key, 0)),
             "current": key == current_hour,
         })
@@ -371,6 +373,7 @@ def summary(now=None) -> dict:
     _set_bars(slots)
     _set_bars(hours)
     peak_key, peak_users = _peak_slot(slots_map, t)
+    peak_local = clock.to_detroit(peak_key + ":00Z")
     return {
         "concurrent": int(counts["concurrent"]),
         "last_hour": int(counts["last_hour"]),
@@ -381,10 +384,10 @@ def summary(now=None) -> dict:
         "hours": hours,
         "peak_slot": {
             "start": peak_key,
-            "label": peak_key[11:],
-            "date": peak_key[5:10],
+            "label": peak_local.strftime("%H:%M") if peak_local else peak_key[11:],
+            "date": peak_local.strftime("%m-%d") if peak_local else peak_key[5:10],
             "users": int(peak_users),
         },
         "current_slot": current_slot,
-        "updated": _utc(t).strftime("%H:%M:%S"),
+        "updated": clock.text(t, "%H:%M:%S"),
     }

@@ -328,7 +328,7 @@
 {% endfor %}</pre>
     </details>
     {% endif %}
-    <p class="tiny">Saved {{ (card.added or '')[:16]|replace('T', ' ') }} · {{ side_names|join(' and ') if side_names else card.side }} side · {{ (card.scale or 'bgs')|upper }} scale</p>
+    <p class="tiny">Saved {{ card.added|detroit_time }} Detroit time · {{ side_names|join(' and ') if side_names else card.side }} side · {{ (card.scale or 'bgs')|upper }} scale</p>
   </div>
   {% endif %}
 

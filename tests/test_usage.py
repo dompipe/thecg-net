@@ -30,7 +30,9 @@ class UsageTest(unittest.TestCase):
 
     def test_free_cards_are_5_a_day_and_reset_the_next_day(self):
         user = {"id": "u1", "email": "u1@example.com"}
-        dec = datetime(2026, 12, 10, 23, 50, tzinfo=timezone.utc)
+        # 23:50 on 9 December in Detroit (UTC-5) is 04:50 UTC on 10 December.
+        dec = datetime(2026, 12, 10, 4, 50, tzinfo=timezone.utc)
+        self.assertEqual(usage._day(dec), "2026-12-09")
         self.assertEqual(usage.FREE_CARDS, 5)
         self.assertTrue(usage.allowed(user, now=dec))
         self.assertEqual(usage.status(user, now=dec)["remaining_cards"], 5)
@@ -50,7 +52,8 @@ class UsageTest(unittest.TestCase):
         status = usage.status(user, now=next_day)
         self.assertEqual(status["cards_used"], 0)
         self.assertEqual(status["remaining_cards"], usage.FREE_CARDS)
-        self.assertNotEqual(status["day"], dec.strftime("%Y-%m-%d"))
+        self.assertEqual(status["day"], "2026-12-10")
+        self.assertNotEqual(status["day"], usage._day(dec))
 
     def test_visitor_gets_one_free_card_a_day_then_must_sign_in(self):
         guest = {"id": "visitor:" + "a" * 32, "email": "", "name": "", "guest": True}

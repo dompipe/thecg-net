@@ -136,7 +136,7 @@
           <span class="detail-price muted">No price set</span>
         {% endif %}
         {% if card.sold %}
-          <p class="tiny">Sold{% if card.sold.paid_at %} on {{ card.sold.paid_at[:10] }}{% endif %}{% if card.sold.amount is not none and card.sold.amount != '' %} for ${{ '%.2f'|format(card.sold.amount|float) }}{% endif %}.{% if card.sold.method == 'direct' %} Marked sold by the seller after a direct PayPal payment.{% endif %}</p>
+          <p class="tiny">Sold{% if card.sold.paid_at %} on {{ card.sold.paid_at|detroit_time('%Y-%m-%d') }}{% endif %}{% if card.sold.amount is not none and card.sold.amount != '' %} for ${{ '%.2f'|format(card.sold.amount|float) }}{% endif %}.{% if card.sold.method == 'direct' %} Marked sold by the seller after a direct PayPal payment.{% endif %}</p>
         {% elif card.for_sale %}
           {% if is_self %}
             <p class="tiny">This is your card. Set its price, grader and cert number in the form below, or in <a href="/list">My list</a>.</p>
@@ -410,7 +410,7 @@
 {% endfor %}</pre>
     </details>
     {% endif %}
-    <p class="tiny">Saved {{ (card.added or '')[:16]|replace('T', ' ') }} · {{ card.side }} side · {{ (card.scale or 'bgs')|upper }} scale</p>
+    <p class="tiny">Saved {{ card.added|detroit_time }} Detroit time · {{ card.side }} side · {{ (card.scale or 'bgs')|upper }} scale</p>
     {% else %}
     <p class="daily-empty">No full breakdown was saved with this card.</p>
     {% endif %}

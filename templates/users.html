@@ -20,7 +20,7 @@
   {% for row in rows %}
   <div class="bar-row"{% if row.current %} data-now="{{ kind }}"{% endif %}>
     <span class="bar-date">{{ row.label }}{% if row.current %} now{% endif %}</span>
-    <div class="bar-track" title="{{ row.date }} {{ row.label }} UTC: {{ row.users }} users"><div class="bar-fill" style="width: {{ row.bar }}%;"></div></div>
+    <div class="bar-track" title="{{ row.date }} {{ row.label }} Detroit time: {{ row.users }} users"><div class="bar-fill" style="width: {{ row.bar }}%;"></div></div>
     <span class="bar-count">{{ row.users }}</span>
   </div>
   {% endfor %}
@@ -64,11 +64,11 @@
     <div class="stat-card good">
       <div class="stat-value green" data-live="peak">{{ stats.peak_slot.users }}</div>
       <div class="stat-label">Busiest {{ stats.slot_minutes }} minutes · 24 h</div>
-      <div class="stat-note" data-live="peak_note">{{ stats.peak_slot.date }} {{ stats.peak_slot.label }} UTC</div>
+      <div class="stat-note" data-live="peak_note">{{ stats.peak_slot.date }} {{ stats.peak_slot.label }} Detroit time</div>
     </div>
     <div class="stat-card">
       <div class="stat-value small" data-live="updated">{{ stats.updated }}</div>
-      <div class="stat-label">Updated (UTC)</div>
+      <div class="stat-label">Updated (Detroit time)</div>
       <div class="stat-note">Refreshes every 30 seconds</div>
     </div>
   </div>
@@ -80,7 +80,7 @@
         <span class="tag">Last {{ stats.slots|length }} slots</span>
       </div>
       <div class="bar-chart">{{ bar_rows(stats.slots, "slot") }}</div>
-      <p class="tiny">Each bar is one {{ stats.slot_minutes }}-minute slot (UTC): the distinct users
+      <p class="tiny">Each bar is one {{ stats.slot_minutes }}-minute slot (Detroit time): the distinct users
         active in it. The last bar is the slot in progress.</p>
     </section>
 
@@ -90,7 +90,7 @@
         <span class="tag">Last {{ stats.hours|length }} hours</span>
       </div>
       <div class="bar-chart">{{ bar_rows(stats.hours, "hour") }}</div>
-      <p class="tiny">Each bar is one clock hour (UTC): the distinct users active in it. The last
+      <p class="tiny">Each bar is one clock hour (Detroit time): the distinct users active in it. The last
         bar is the hour in progress.</p>
     </section>
   </div>
@@ -111,7 +111,7 @@
       <p><b>Signed-in accounts</b> is every account that has signed in once (a Google sign-in
          or a passkey account): one account profile each.</p>
       <p><b>Paying accounts</b> is the accounts with a paid plan active now: a month pass with
-         days left (a paid store seat pass too) or a seller month paid for this UTC month.
+         days left (a paid store seat pass too) or a seller month paid for this month.
          The owner account is in the signed-in accounts and not in the paying accounts.</p>
     </section>
 
@@ -123,7 +123,7 @@
       <p>The live numbers (concurrent users and the last hour) and the 10-minute slots and
          hourly counts stay when the server restarts. A visitor who comes back in the same
          slot or hour is still counted once.</p>
-      <p class="tiny">Times are UTC. The page refreshes the counts every 30 seconds. See the
+      <p class="tiny">Times are Detroit time. The page refreshes the counts every 30 seconds. See the
          <a href="/privacy">privacy policy</a> and
          <a href="/analytics">site analytics</a> for page views and site actions.</p>
     </section>
@@ -137,7 +137,7 @@
     if (!el || !row) return;
     el.querySelector(".bar-count").textContent = row.users;
     el.querySelector(".bar-fill").style.width = row.bar + "%";
-    el.querySelector(".bar-track").title = row.date + " " + row.label + " UTC: " + row.users + " users";
+    el.querySelector(".bar-track").title = row.date + " " + row.label + " Detroit time: " + row.users + " users";
   }
   async function refresh() {
     try {
@@ -152,7 +152,7 @@
         const key = el.dataset.live;
         let value;
         if (key === "peak" && data.peak_slot) value = data.peak_slot.users;
-        else if (key === "peak_note" && data.peak_slot) value = data.peak_slot.date + " " + data.peak_slot.label + " UTC";
+        else if (key === "peak_note" && data.peak_slot) value = data.peak_slot.date + " " + data.peak_slot.label + " Detroit time";
         else value = data[key];
         if (value !== undefined && value !== null) el.textContent = value;
       });

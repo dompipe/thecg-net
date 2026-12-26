@@ -77,12 +77,12 @@
       {% elif quota and quota.pass_active %}
       {% if quota.trial_active %}
       <p><span class="pill green">Active ${{ grading_trial_price }} trial</span> Your ${{ grading_trial_price }} trial is active until
-         {{ quota.pass_until[:10] }} (UTC), with {{ quota.pass_days_left }}
+         {{ quota.pass_until|detroit_time('%Y-%m-%d') }} (Detroit time), with {{ quota.pass_days_left }}
          day{{ "" if quota.pass_days_left == 1 else "s" }} left. When it ends, the
          ${{ grading_pass_price }} month pass gives {{ grading_pass_days }} days.</p>
       {% else %}
       <p><span class="pill green">Active</span> Your pass is active until
-         {{ quota.pass_until[:10] }} (UTC), with {{ quota.pass_days_left }}
+         {{ quota.pass_until|detroit_time('%Y-%m-%d') }} (Detroit time), with {{ quota.pass_days_left }}
          day{{ "" if quota.pass_days_left == 1 else "s" }} left. Buying again adds
          {{ quota.pass_days }} days.</p>
       {% endif %}
@@ -129,7 +129,7 @@
       {% elif seller and seller.owner %}
       <p><span class="pill green">Owner</span> The owner account does not need the trial.</p>
       {% elif quota and quota.trial_active %}
-      <p><span class="pill green">Active ${{ grading_trial_price }} trial</span> Your ${{ grading_trial_price }} trial is active until {{ quota.pass_until[:10] }} (UTC), with {{ quota.pass_days_left }} day{{ "" if quota.pass_days_left == 1 else "s" }} left.</p>
+      <p><span class="pill green">Active ${{ grading_trial_price }} trial</span> Your ${{ grading_trial_price }} trial is active until {{ quota.pass_until|detroit_time('%Y-%m-%d') }} (Detroit time), with {{ quota.pass_days_left }} day{{ "" if quota.pass_days_left == 1 else "s" }} left.</p>
       {% elif quota and quota.trial_available %}
         {% if paypal_ready %}
         <p><a class="btn primary" id="pay-trial" href="/paypal/trial">Start the ${{ grading_trial_price }} {{ grading_trial_days }}-day trial</a></p>

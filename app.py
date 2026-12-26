@@ -59,6 +59,7 @@ REQUIRED_MODULES = (
     "card_prices",
     "chat",
     "cleanup",
+    "clock",
     "defects",
     "detect",
     "ebay",
@@ -115,7 +116,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, feedback, games, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, clock, feedback, games, googleauth,
                     idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
                     search_prefs,
@@ -285,6 +286,12 @@ def _month_label(month: str) -> str:
         return "%s %s" % (MONTHS[int(number) - 1], year)
     except (ValueError, IndexError, TypeError):
         return str(month or "this month")
+
+
+@app.template_filter("detroit_time")
+def _detroit_time_filter(value, fmt="%Y-%m-%d %H:%M"):
+    """Show a stored UTC timestamp in Detroit time."""
+    return clock.text(value, fmt)
 
 
 @app.context_processor
@@ -486,7 +493,7 @@ def _cards_used_reply(user, quota: dict):
         }), 401
     return jsonify({
         "error": "You used your %d free cards today. $%d gives you %d days of grading and selling. "
-                 "Free cards start again tomorrow (UTC)." % values,
+                 "Free cards start again tomorrow at midnight Detroit time." % values,
         "signed_in": True,
         "quota": quota,
         "pay_url": quota["pay_url"],
@@ -682,7 +689,7 @@ def landing_page():
         recent_sales.append({
             "title": str(sale.get("title") or "Card")[:110],
             "amount_text": amount_text,
-            "date_text": str(sale.get("paid_at") or "")[:10],
+            "date_text": clock.date(sale.get("paid_at")),
         })
     wanted_all = wanted.summary("")
     try:
@@ -2693,7 +2700,7 @@ def _transaction_view(sale: dict, my_key: str) -> dict | None:
         "order_id": order_id,
         "title": title,
         "amount_text": amount_text,
-        "date_text": str(sale.get("paid_at") or "")[:10],
+        "date_text": clock.date(sale.get("paid_at")),
         "role": side,
         "other_key": other_key,
         "other_name": str(person.get("name") or "the other person"),
@@ -3086,7 +3093,7 @@ def _decorate_sales(sales: list, purchases: list) -> None:
             sale["amount_text"] = "$%.2f" % float(sale.get("amount") or 0)
         except (TypeError, ValueError):
             sale["amount_text"] = "$%s" % (sale.get("amount") or "0.00")
-        sale["date_text"] = str(sale.get("paid_at") or "")[:10]
+        sale["date_text"] = clock.date(sale.get("paid_at"))
         order_id = str(sale.get("order_id") or "")
         sale["report_url"] = (("/report-transaction?order=" + order_id) if order_id else "")
 
@@ -3716,7 +3723,7 @@ def _offer_view(row: dict) -> dict:
         out["amount_text"] = "$%.2f" % float(out.get("amount") or 0)
     except (TypeError, ValueError):
         out["amount_text"] = "$%s" % (out.get("amount") or "0.00")
-    out["date_text"] = str(out.get("created") or "")[:10]
+    out["date_text"] = clock.date(out.get("created"))
     out["card_url"] = "/trade/card/%s/%s" % (out.get("owner_key") or "",
                                               out.get("card_id") or "")
     return out

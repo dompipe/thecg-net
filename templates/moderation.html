@@ -46,7 +46,7 @@
             · reporter was the {{ item.reporter_role or 'party' }}<br>
             {% endif %}
             <b>{{ item.reporter_name }}</b> about <b>{{ item.target_name }}</b>
-            · {{ item.created[:16]|replace('T', ' ') }} UTC
+            · {{ item.created|detroit_time }} Detroit time
           </p>
         </div>
         <span class="tag{% if item.status == 'open' %} amber{% elif item.status == 'reviewing' %} amber{% elif item.status == 'resolved' %} green{% endif %}">{{ status_labels.get(item.status, item.status) }}</span>
@@ -68,7 +68,7 @@
           <span class="mod-chip mod-chip-action">{{ action_labels.get(entry.action, entry.action) }}</span>
           {% if entry.decision %}<span class="mod-decision-note">{{ entry.decision }}</span>{% endif %}
           <span class="mod-outcome">Outcome: {{ entry.outcome }}</span>
-          <span class="tiny">· {{ entry.user_name }} · {{ entry.by_name }} · {{ entry.at[:16]|replace('T', ' ') }} UTC</span>
+          <span class="tiny">· {{ entry.user_name }} · {{ entry.by_name }} · {{ entry.at|detroit_time }} Detroit time</span>
         </div>
         {% endfor %}
       </div>
@@ -78,7 +78,7 @@
       <div class="mod-closed">
         <span class="tag{% if item.decision == 'upheld' %} green{% endif %}">Decision: {{ decision_labels.get(item.decision, item.decision) }}</span>
         {% if item.outcome %}<span class="mod-outcome">Outcome: {{ item.outcome }}</span>{% endif %}
-        <span class="tiny">· {{ item.decided_by_name }} · {{ item.decided_at[:16]|replace('T', ' ') }} UTC</span>
+        <span class="tiny">· {{ item.decided_by_name }} · {{ item.decided_at|detroit_time }} Detroit time</span>
       </div>
       {% endif %}
 
@@ -146,7 +146,7 @@
             <span class="mod-chip mod-chip-action">{{ action_labels.get(row.last_action.action, row.last_action.action) }}</span>
             {% if row.last_action.decision %}<span class="mod-decision-note">{{ row.last_action.decision }}</span>{% endif %}
             <br><span class="mod-outcome">Outcome: {{ row.last_action.outcome }}</span>
-            <br><span class="tiny">{{ row.last_action.by_name }} · {{ row.last_action.at[:16]|replace('T', ' ') }} UTC</span>
+            <br><span class="tiny">{{ row.last_action.by_name }} · {{ row.last_action.at|detroit_time }} Detroit time</span>
             {% else %}<span class="tiny">No decisions yet</span>{% endif %}
           </td>
           <td>
@@ -169,7 +169,7 @@
     {% for row in moderators %}
     <li class="panel mod-moderator-row">
       <div><b>{{ row.name }}</b>{% if row.email %} <span class="tiny">· {{ row.email }}</span>{% endif %}
-        <br><span class="tiny">{{ row.key }} · added {{ row.added_at[:16]|replace('T', ' ') }} UTC{% if row.added_by_name %} by {{ row.added_by_name }}{% endif %}</span></div>
+        <br><span class="tiny">{{ row.key }} · added {{ row.added_at|detroit_time }} Detroit time{% if row.added_by_name %} by {{ row.added_by_name }}{% endif %}</span></div>
       {% if is_admin %}
       <form method="post" action="/moderation/moderators/remove">
         <input type="hidden" name="user_key" value="{{ row.key }}">
@@ -214,7 +214,7 @@
       <tbody>
         {% for fb in feedback_rows %}
         <tr>
-          <td class="tiny">{{ fb.created[:16]|replace('T', ' ') }} UTC</td>
+          <td class="tiny">{{ fb.created|detroit_time }} Detroit time</td>
           <td>{{ fb.user_name }}</td>
           <td>{% for n in range(fb.stars) %}★{% endfor %}{% for n in range(5 - fb.stars) %}☆{% endfor %} <span class="tiny">({{ fb.stars }})</span></td>
           <td class="mod-feedback-note">{{ fb.note }}</td>
@@ -239,7 +239,7 @@
       <tbody>
         {% for entry in history %}
         <tr>
-          <td class="tiny">{{ entry.at[:16]|replace('T', ' ') }} UTC</td>
+          <td class="tiny">{{ entry.at|detroit_time }} Detroit time</td>
           <td>{{ entry.by_name }}</td>
           <td><span class="mod-chip mod-chip-action">{{ action_labels.get(entry.action, entry.action) }}</span></td>
           <td>{{ entry.user_name }}</td>

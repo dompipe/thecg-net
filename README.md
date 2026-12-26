@@ -212,7 +212,7 @@ let configuration-dependent tests run without real keys.
 Data is stored as small files under `CARDER_DATA` (default `data/`):
 accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
 chat, analytics, presence and paid or pending form fills. Each signed-in account
-and each visitor gets 5 free cards per UTC day (one card is one photo; the same
+and each visitor gets 5 free cards per Detroit day (one card is one photo; the same
 photo sent again does not use another free card), then a $10 pass gives 30 days
 of unlimited grading and selling (one active pass per account; buying again
 extends it). A signed-in new account can take one trial: $1 for 7 days

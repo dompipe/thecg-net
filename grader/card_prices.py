@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import accounts, browse, notify, pictures, push
+from . import accounts, browse, clock, notify, pictures, push
 
 SOURCE_NAME = "Sports Card Pro"
 SITE = "https://www.sportscardspro.com"
@@ -948,11 +948,7 @@ def load() -> dict:
 
 
 def _time_text(stamp) -> str:
-    try:
-        moment = dt.datetime.strptime(str(stamp or ""), "%Y-%m-%dT%H:%M:%SZ")
-    except ValueError:
-        return ""
-    return moment.strftime("%d %b %Y, %H:%M UTC").lstrip("0")
+    return clock.text(stamp, "%d %b %Y, %H:%M Detroit time").lstrip("0")
 
 
 def for_card(card: dict, data: dict | None = None) -> dict | None:

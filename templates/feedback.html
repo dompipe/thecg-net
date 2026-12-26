@@ -60,7 +60,7 @@
       <li>
         <b>{% for n in range(fb.stars) %}★{% endfor %}{% for n in range(5 - fb.stars) %}☆{% endfor %}</b>
         <span class="mod-feel mod-feel-{{ fb.feeling }}">{{ fb.feeling|capitalize }}</span>
-        <span class="tiny">· {{ fb.created[:16]|replace('T', ' ') }} UTC</span>
+        <span class="tiny">· {{ fb.created|detroit_time }} Detroit time</span>
         <p>{{ fb.note }}</p>
       </li>
       {% endfor %}

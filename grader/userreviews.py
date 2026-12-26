@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import accounts, chat, profiles, sellers
+from . import accounts, chat, clock, profiles, sellers
 
 STARS = (1, 2, 3, 4, 5)
 TEXT_MAX = 300
@@ -299,7 +299,7 @@ def overview(user_key: str, limit: int = 20) -> dict:
                 "to_name": str(person.get("name") or "User"),
                 "title": str(sale.get("title") or "Card"),
                 "amount_text": amount_text,
-                "date_text": str(sale.get("paid_at") or "")[:10],
+                "date_text": clock.date(sale.get("paid_at")),
                 "card_url": (("/trade/card/%s/%s" % (sale.get("seller_key"), sale.get("card_id")))
                              if sale.get("seller_key") and sale.get("card_id") else ""),
             })

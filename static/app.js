@@ -466,7 +466,7 @@
       ? (q.guest
           ? `Sign in and pay $${price} for ${days} days. Your cards and photos are kept for you. `
           : `$${price} gives you ${days} days of grading and selling. `)
-        + `PayPal adds the days when the payment is complete. ${freeMins} free minutes start again tomorrow (UTC).`
+        + `PayPal adds the days when the payment is complete. ${freeMins} free minutes start again tomorrow at midnight Detroit time.`
       : window.CONTACT
         ? `$${price} gives you ${days} days of grading and selling. After you pay, send the receipt to ${window.CONTACT} to add the days to your account.`
         : `$${price} gives you ${days} days of grading and selling.`;
@@ -481,7 +481,7 @@
     el.appendChild(alarmFace("0:00", "left today", ringing));
     const stopHint = ringing ? " Click the alarm clock to stop the ring." : "";
     if (!pay) {
-      el.appendChild(document.createTextNode(` \u00b7 ${freeMins} free minutes start again tomorrow (UTC)`));
+      el.appendChild(document.createTextNode(` \u00b7 ${freeMins} free minutes start again tomorrow at midnight Detroit time`));
       el.title = tip + stopHint;
       return;
     }
@@ -510,9 +510,9 @@
     quotaClock.renderKey = key;
     el.classList.remove("quota-empty", "running", "low", "ringing");
     const tip = guest
-      ? `${left} of ${free} free cards left today (UTC). Sign in with Google or a passkey `
+      ? `${left} of ${free} free cards left today (Detroit time). Sign in with Google or a passkey `
         + "to grade more cards. The same photo sent again does not use another free card."
-      : `${left} of ${free} free cards left today (UTC). `
+      : `${left} of ${free} free cards left today (Detroit time). `
         + `$${price} gives you ${days} days of unlimited grading and selling. `
         + "The same photo sent again does not use another free card.";
     const label = guest
@@ -578,7 +578,7 @@
       return;
     }
     toast(`You used your ${free} free cards today. $${price} gives you ${days} days of grading and selling. `
-      + "Free cards start again tomorrow (UTC).");
+      + "Free cards start again tomorrow at midnight Detroit time.");
   }
 
   function handleQuotaEmpty() {
@@ -634,11 +634,32 @@
     return false;
   }
 
+  function nextDetroitMidnight() {
+    const now = new Date();
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Detroit", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      }).formatToParts(now);
+      const get = (kind) => {
+        const part = parts.find((p) => p.type === kind);
+        return Number(part ? part.value : 0) || 0;
+      };
+      const localAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"),
+        get("hour"), get("minute"), get("second"));
+      const offset = Math.round((localAsUtc - now.getTime()) / 1000) * 1000;
+      const nextLocal = Date.UTC(get("year"), get("month") - 1, get("day") + 1, 0, 0, 2);
+      return nextLocal - offset;
+    } catch (_) {
+      const shifted = new Date(now.getTime() - 5 * 60 * 60 * 1000);
+      return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate() + 1, 5, 0, 2);
+    }
+  }
+
   function scheduleMidnightRefresh() {
     clearTimeout(quotaClock.midnightTimer);
     if (!window.QUOTA) return;
-    const now = new Date();
-    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 2);
+    const next = nextDetroitMidnight();
     const refreshAtMidnight = () => {
       refreshQuota().then((ok) => {
         if (ok) scheduleMidnightRefresh();

@@ -123,7 +123,7 @@
         {% if passkey_list %}
         <ul class="plain-list">
           {% for pk in passkey_list %}
-          <li>{{ pk.label }} <span class="tiny">added {{ pk.added[:10] }}</span>
+          <li>{{ pk.label }} <span class="tiny">added {{ pk.added|detroit_time('%Y-%m-%d') }}</span>
             <button class="btn subtle btn-sm" type="button" data-passkey-remove="{{ pk.id }}">Remove</button></li>
           {% endfor %}
         </ul>
@@ -183,8 +183,8 @@
           <h2>Seller account</h2>
           {% if quota.seat_blocked %}<span class="tag amber">Seat not paid</span>
           {% elif seller.owner %}<span class="tag green">Owner · unlimited</span>
-          {% elif seller.plan_active and quota.trial_active %}<span class="tag amber">${{ quota.trial_price }} trial · until {{ seller.until[:10] }}</span>
-          {% elif seller.plan_active %}<span class="tag green">Active · until {{ seller.until[:10] }}</span>
+          {% elif seller.plan_active and quota.trial_active %}<span class="tag amber">${{ quota.trial_price }} trial · until {{ seller.until|detroit_time('%Y-%m-%d') }}</span>
+          {% elif seller.plan_active %}<span class="tag green">Active · until {{ seller.until|detroit_time('%Y-%m-%d') }}</span>
           {% elif seller.paid %}<span class="tag green">Paid · {{ month_label }}</span>
           {% else %}<span class="tag amber">Not active</span>{% endif %}
         </div>
@@ -199,18 +199,18 @@
              skipped, and you can grade without a limit.</p>
         {% elif seller.plan_active %}
           {% if quota.trial_active %}
-          <p><b>Grading and selling are unlocked with your ${{ quota.trial_price }} trial until {{ seller.until[:10] }} (UTC).</b>
+          <p><b>Grading and selling are unlocked with your ${{ quota.trial_price }} trial until {{ seller.until|detroit_time('%Y-%m-%d') }} (Detroit time).</b>
              The trial gives {{ quota.trial_days }} days of grading, selling and the shop. The trial popup is skipped when you list a card.</p>
           <p class="tiny">Your ${{ quota.trial_price }} trial runs for {{ quota.trial_days }} days. When it ends, the ${{ grading_pass_price }} month pass gives {{ quota.pass_days }} days.</p>
           {% else %}
-          <p><b>Grading and selling are unlocked with your month pass until {{ seller.until[:10] }} (UTC).</b>
+          <p><b>Grading and selling are unlocked with your month pass until {{ seller.until|detroit_time('%Y-%m-%d') }} (Detroit time).</b>
              The pass popup is skipped when you list a card. The same pass lets you buy cards in The CG Store.</p>
           <p class="tiny">The month pass runs for {{ quota.pass_days }} days from the time it is added. Buying again adds {{ quota.pass_days }} days to the end.</p>
           {% endif %}
         {% elif seller.paid %}
           <p><b>Your seller month is paid for {{ month_label }}.</b> The fee popup is
              skipped, and <b>grading is included for this month</b>.</p>
-          <p class="tiny">Paid at {{ (seller.paid_at or '')[:16]|replace('T', ' ') }}. The fee covers this calendar month and does not carry over.</p>
+          <p class="tiny">Paid at {{ seller.paid_at|detroit_time }} Detroit time. The fee covers this calendar month and does not carry over.</p>
         {% else %}
           <p>The <b>${{ seller.fee_usd }} month pass</b> gives you {{ quota.pass_days }} days of
              unlimited grading and selling. Selling on Trade uses this pass, and the same
@@ -241,11 +241,11 @@
           {% elif quota.unlimited_reason == 'pass' %}
             {% if quota.trial_active %}
             <p><b>Unlimited grading with your ${{ quota.trial_price }} trial.</b></p>
-            <p class="tiny">Your ${{ quota.trial_price }} trial is active until {{ quota.pass_until[:10] }} (UTC). {{ quota.pass_days_left }} days left. Selling is included.</p>
+            <p class="tiny">Your ${{ quota.trial_price }} trial is active until {{ quota.pass_until|detroit_time('%Y-%m-%d') }} (Detroit time). {{ quota.pass_days_left }} days left. Selling is included.</p>
             <p class="tiny">When the trial ends, the ${{ quota.pass_price }} month pass gives {{ quota.pass_days }} days.</p>
             {% else %}
             <p><b>Unlimited grading with your month pass.</b></p>
-            <p class="tiny">Your ${{ quota.pass_price }} month pass is active until {{ quota.pass_until[:10] }} (UTC). {{ quota.pass_days_left }} days left. Selling is included.</p>
+            <p class="tiny">Your ${{ quota.pass_price }} month pass is active until {{ quota.pass_until|detroit_time('%Y-%m-%d') }} (Detroit time). {{ quota.pass_days_left }} days left. Selling is included.</p>
             <p class="tiny">Buying again adds {{ quota.pass_days }} days to the end.</p>
             {% endif %}
             <p><a class="btn subtle btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Add {{ quota.pass_days }} more days for ${{ quota.pass_price }}</a></p>
@@ -259,7 +259,7 @@
           <div class="progress" title="Free cards used today"><div class="progress-fill" style="width: {{ free_pct }}%;"></div></div>
           <p class="tiny">Free cards used today: {{ cards_used }} of {{ quota.free_cards }}. The same
              photo sent again does not use another free card. Free cards start again at
-             00:00 UTC.</p>
+             00:00 Detroit time.</p>
           <p class="tiny">Each account gets {{ quota.free_cards }} free cards each day. ${{ quota.pass_price }} gives you {{ quota.pass_days }} days of unlimited grading and selling.</p>
           <p class="tiny">No tokens. For ${{ quota.pass_price }} you get unlimited cards every day, for {{ quota.pass_days }} days.</p>
           <p><a class="btn primary btn-sm" href="{% if paypal_ready %}/paypal/pass{% else %}{{ quota.pay_url }}{% endif %}">Get {{ quota.pass_days }} days for ${{ quota.pass_price }}</a></p>
@@ -464,7 +464,7 @@
       {% for row in deal_reviews.received %}
       <li>
         {{ deal_stars(row.stars) }}
-        <span class="tiny">as {{ row.about_role }} · from {{ row.from_name }} · {{ row.at[:10] }}{% if row.title %} · {{ row.title }}{% endif %}</span>
+        <span class="tiny">as {{ row.about_role }} · from {{ row.from_name }} · {{ row.at|detroit_time('%Y-%m-%d') }}{% if row.title %} · {{ row.title }}{% endif %}</span>
         {% if row.text %}<p>{{ row.text }}</p>{% endif %}
       </li>
       {% endfor %}

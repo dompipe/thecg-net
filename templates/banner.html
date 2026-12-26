@@ -85,13 +85,13 @@
     <p class="tiny">These Google accounts opened your invite link and asked for a seat. Approve the people you know.</p>
     <div class="table-wrap">
       <table class="data-table">
-        <thead><tr><th>Person</th><th>Google email</th><th>Asked (UTC)</th><th></th></tr></thead>
+        <thead><tr><th>Person</th><th>Google email</th><th>Asked (Detroit time)</th><th></th></tr></thead>
         <tbody>
           {% for p in pending %}
           <tr>
             <td><b>{{ p.name }}</b></td>
             <td>{{ p.email }}</td>
-            <td>{{ (p.requested or '')[:16]|replace('T', ' ') }}</td>
+            <td>{{ p.requested|detroit_time }}</td>
             <td>
               <form method="post" action="/banner/{{ token }}/approve" style="display:inline;">
                 <input type="hidden" name="seat" value="{{ p.key }}">
@@ -131,7 +131,7 @@
           <tr>
             <td><b>{{ s.name }}</b>{% if is_head and s.email %}<br><span class="tiny">{{ s.email }}</span>{% endif %}{% if s.key == my_key %}<br><span class="tiny">You</span>{% endif %}</td>
             <td>{% if s.role == 'head' %}<span class="tag green">Head</span>{% else %}<span class="tag">Seat</span>{% endif %}</td>
-            <td>{% if s.month.active and s.month.until %}<span class="pill green">Paid · until {{ s.month.until[:10] }}</span> <span class="tiny">{{ s.month.days_left }} day{{ '' if s.month.days_left == 1 else 's' }} left</span>{% elif s.month.active and s.month.reason == 'owner' %}<span class="pill green">Owner · unlimited</span>{% elif s.month.active %}<span class="pill green">Paid this month</span>{% else %}<span class="pill amber">Not paid</span> <span class="tiny">No grading or selling</span>{% endif %}</td>
+            <td>{% if s.month.active and s.month.until %}<span class="pill green">Paid · until {{ s.month.until|detroit_time('%Y-%m-%d') }}</span> <span class="tiny">{{ s.month.days_left }} day{{ '' if s.month.days_left == 1 else 's' }} left</span>{% elif s.month.active and s.month.reason == 'owner' %}<span class="pill green">Owner · unlimited</span>{% elif s.month.active %}<span class="pill green">Paid this month</span>{% else %}<span class="pill amber">Not paid</span> <span class="tiny">No grading or selling</span>{% endif %}</td>
             <td>
               {% if is_head or s.key == my_key %}
                 {% if paypal_ready %}

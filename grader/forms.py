@@ -176,12 +176,9 @@ def money(value) -> str:
 
 
 def date_text(value) -> str:
-    """'22 December 2026' from an ISO timestamp, or today when missing."""
-    when = None
-    try:
-        when = datetime.strptime(str(value or ""), "%Y-%m-%dT%H:%M:%SZ")
-    except ValueError:
-        when = datetime.now(timezone.utc)
+    """'22 December 2026' in Detroit time from an ISO timestamp, or today when missing."""
+    from . import clock
+    when = clock.to_detroit(value) or clock.to_detroit()
     return "%d %s %d" % (when.day, _MONTHS[when.month - 1], when.year)
 
 

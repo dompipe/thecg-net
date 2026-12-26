@@ -16,6 +16,27 @@
     errorBox.hidden = !text;
   }
 
+  function detroitTime(ts) {
+    const text = String(ts || "");
+    if (!text) return "";
+    const stamp = /Z$|[+-]\d\d:?\d\d$/.test(text) ? text : text + "Z";
+    const when = new Date(stamp);
+    if (isNaN(when.getTime())) return text.replace("T", " ");
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Detroit", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(when);
+      const get = (kind) => {
+        const part = parts.find((p) => p.type === kind);
+        return part ? part.value : "";
+      };
+      return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+    } catch (_) {
+      return text.replace("T", " ");
+    }
+  }
+
   function draw(messages) {
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     box.innerHTML = "";
@@ -31,7 +52,7 @@
       row.className = "chat-msg" + (message.mine ? " mine" : "");
       const meta = document.createElement("div");
       meta.className = "chat-meta";
-      meta.textContent = (message.mine ? "You" : (message.name || "User")) + " · " + (message.ts || "").replace("T", " ");
+      meta.textContent = (message.mine ? "You" : (message.name || "User")) + " · " + detroitTime(message.ts);
       const text = document.createElement("div");
       text.className = "chat-text";
       text.textContent = message.text || "";
