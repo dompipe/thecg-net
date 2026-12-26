@@ -967,6 +967,10 @@
     position: static;
   }
 
+  .site-nav:has(.nav-more[open]) {
+    position: relative;
+  }
+
   .site-nav-inner {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
