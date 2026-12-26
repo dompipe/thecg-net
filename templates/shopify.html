@@ -232,8 +232,8 @@
               {% endif %}
               <span class="shop-store-variant-price">{{ variant.price_text }}</span>
               {% if variant.get('margin_percent') is not none %}
-              {% set variant_discount = variant.get('discount_percent') or 0 %}
-              <span class="shop-store-variant-metrics">{% if variant_discount > 0 %}-{% endif %}{{ variant_discount }}% · Margin {{ variant.margin_percent }}%</span>
+              {% set variant_discount = variant.get('discount_percent') %}
+              <span class="shop-store-variant-metrics">{% if variant_discount is not none and variant_discount != 0 %}{% if variant_discount > 0 %}-{% endif %}{{ variant_discount }}% · {% endif %}Margin {{ variant.margin_percent }}%</span>
               {% endif %}
               {% if variant.get('quantity') is not none %}
               <span class="shop-store-variant-stock">{{ variant.get('quantity') }} available</span>

@@ -571,8 +571,9 @@ class ShopTest(unittest.TestCase):
         self.assertIn('class="shop-store-badges"', html)
         self.assertIn('<span class="pill amber shop-store-discount-pill">-5%</span>', html)
         self.assertIn("-5% · Margin 95%", html)
-        self.assertIn("0% · Margin 120%", html)
-        self.assertIn("0% · Margin 167%", html)
+        self.assertIn('<span class="shop-store-variant-metrics">Margin 120%</span>', html)
+        self.assertIn('<span class="shop-store-variant-metrics">Margin 167%</span>', html)
+        self.assertNotIn("0% · Margin", html)
         self.assertNotIn("Margin None", html)
 
     def test_shopify_admin_cost_failure_keeps_store_items(self):
