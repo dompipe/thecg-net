@@ -1840,3 +1840,146 @@ body.help-drawer-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .assistant-drawer { transition: none; }
 }
+
+
+/* ==================================================================
+   Grader page: a normal site page with a hero, a tools panel, a roomy
+   canvas and the report panel, using the same buttons as the other pages.
+   ================================================================== */
+
+body.grader-page {
+  display: block;
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background:
+    radial-gradient(1000px 540px at 8% -8%, rgba(92, 200, 255, 0.16), transparent 62%),
+    radial-gradient(900px 520px at 96% -4%, rgba(167, 139, 250, 0.13), transparent 60%),
+    radial-gradient(1100px 640px at 50% 108%, rgba(63, 224, 165, 0.10), transparent 66%),
+    var(--bg-void);
+}
+
+.grader-shell {
+  width: 100%;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+}
+
+.grader-hero {
+  margin: 0 0 12px;
+  padding: 18px 22px 20px;
+  border-radius: 18px;
+}
+
+.grader-hero .hero-eyebrow { margin-bottom: 8px; }
+.grader-hero h1 { margin: 0 0 6px; font-size: clamp(26px, 2.6vw, 36px); }
+.grader-hero p { margin: 0 0 8px; max-width: 900px; font-size: 13.5px; }
+.grader-hero .hero-actions.toolbar-workflow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  margin-top: 12px;
+}
+.grader-hero .toolbar-workflow .bar-sep { display: none; }
+.grader-hero .toolbar-workflow .btn { width: auto; }
+
+body.grader-page .topbar.grader-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  min-height: 0;
+  height: auto;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(24, 28, 39, 0.96), rgba(16, 19, 26, 0.96));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
+}
+body.grader-page .topbar.grader-tools > .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+}
+body.grader-page .topbar.grader-tools .toolbar-account {
+  justify-self: auto;
+  align-self: center;
+  margin-left: auto;
+}
+body.grader-page .topbar.grader-tools .select { display: inline-flex; }
+body.grader-page .topbar.grader-tools .select select,
+body.grader-page .topbar.grader-tools .select input {
+  height: 32px;
+  min-height: 0;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+body.grader-page .topbar.grader-tools .select span { font-size: 11.5px; }
+body.grader-page .topbar.grader-tools .quota-chip {
+  height: 32px;
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+body.grader-page .topbar.grader-tools .btn {
+  height: 32px;
+  min-height: 0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+body.grader-page .topbar.grader-tools .icon-btn {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  font-size: 13px;
+}
+
+.grader-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 390px);
+  gap: 14px;
+  align-items: start;
+}
+
+.grader-main .stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 480px at 25% 8%, rgba(92, 200, 255, 0.09), transparent 62%),
+    radial-gradient(760px 460px at 88% 95%, rgba(167, 139, 250, 0.08), transparent 62%),
+    var(--bg-void);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.26);
+}
+
+.grader-main .stage .stagebar { padding: 8px 12px; gap: 8px; }
+.grader-main .stagefoot { padding: 8px 12px; }
+
+.grader-main .canvas-wrap {
+  flex: 0 0 auto;
+  height: clamp(400px, 56vh, 720px);
+  min-height: 400px;
+}
+
+.grader-main .panel {
+  overflow: visible;
+  max-height: none;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(24, 28, 39, 0.96), rgba(16, 19, 26, 0.96));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
+}

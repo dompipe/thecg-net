@@ -72,7 +72,7 @@ class MobileDesignTest(unittest.TestCase):
     def test_grader_page_mobile_controls_are_larger(self):
         css = read(os.path.join("static", "mobile.css"))
         for needle in (
-            "body.grader-page .topbar .btn",
+            "body.grader-page .topbar.grader-tools .icon-btn",
             "body.grader-page .toolbar-workflow",
             "body.grader-page .mobile-bar .mtab",
             "body.grader-page .stagebar",
@@ -83,7 +83,7 @@ class MobileDesignTest(unittest.TestCase):
             "body.grader-page .qcell",
             "body.grader-page .erow",
             "body.grader-page .perim-input",
-            "body.grader-page .modal-actions",
+            "body.grader-page .modal {",
         ):
             self.assertIn(needle, css, needle)
         grader_rules = css[css.index("/* ---------- grader page ---------- */"):]
@@ -91,92 +91,69 @@ class MobileDesignTest(unittest.TestCase):
         for size in ("font-size: 16px;", "min-height: 46px;", "min-height: 44px;"):
             self.assertIn(size, grader_rules, size)
 
-    def test_grader_elephant_mobile_sizes(self):
+    def test_grader_mobile_uses_normal_page_layout_and_roomy_canvas(self):
         css = read(os.path.join("static", "mobile.css"))
-        marker = "/* ---------- grader page: elephant mobile ---------- */"
+        marker = "/* ---------- grader page: standard page layout on phones ---------- */"
         self.assertIn(marker, css)
         self.assertEqual(css.count("@media"), 1)
         block = css[css.index(marker):]
         self.assertNotIn("@media", block)
         for needle in (
-            "body.grader-page .topbar .icon-btn",
+            "html.ui-scale body.grader-page button,",
+            "html.ui-scale body.grader-page .btn,",
+            "html.ui-scale body.grader-page canvas#stage,",
+            "scale: 1;",
+            "body.grader-page .grader-shell",
+            "body.grader-page .grader-hero",
+            "body.grader-page .grader-hero .hero-actions",
+            "grid-template-columns: repeat(2, minmax(0, 1fr));",
             "min-height: 56px;",
-            "body.grader-page .empty h2",
-            "font-size: 30px;",
-            "body.grader-page .slab-num",
-            "font-size: 58px;",
-            "body.grader-page .subcell .v",
-            "font-size: 32px;",
-            "body.grader-page .erow",
-            "min-height: 64px;",
-            "body.grader-page .qcell",
-            "min-height: 78px;",
-            "grid-template-rows: minmax(500px, 66vh) auto;",
+            "font-size: 18px;",
+            "body.grader-page .topbar.grader-tools",
+            "body.grader-page .grader-main",
+            "grid-template-columns: 1fr;",
+            "height: clamp(360px, 58vh, 560px);",
+            "min-height: 360px;",
         ):
             self.assertIn(needle, block, needle)
-        self.assertIn("font-size: 17px;", block)
-        self.assertIn("body.grader-page .nudge-row > .nudge-label", css)
-        # Old button sizes are gone; the final button rule is the only source.
+        # The old huge grader styles that crushed the canvas are gone.
         for old in (
-            "min-height: 62px;",
-            "min-height: 58px;",
-            "body.grader-page #btn-card {\n    min-height:",
-            "body.grader-page .panel .btn {\n    min-height:",
-            "body.grader-page .mobile-bar .mobile-save {",
+            "elephant mobile",
+            "4x controls",
+            "Standard action buttons on the phone grader",
+            "min-height: 144px;",
+            "font-size: 40px;",
+            "grid-template-rows: minmax(500px, 66vh) auto;",
         ):
             self.assertNotIn(old, css, old)
+        self.assertNotIn("width: 125px;", css)
+
+    def test_grader_template_is_a_normal_page_with_buttons(self):
+        html = read(os.path.join("templates", "index.html"))
+        for needle in (
+            '<body class="grader-page">',
+            'class="grader-shell page-shell"',
+            'class="page-hero grader-hero"',
+            'class="hero-actions toolbar toolbar-workflow"',
+            '<header class="topbar grader-tools"',
+            '<main class="grader-main">',
+            'id="btn-camera"',
+            'id="btn-outline"',
+            'id="btn-clear"',
+            'id="btn-card"',
+            'id="stage"',
+            'id="panel"',
+            'id="file"',
+        ):
+            self.assertIn(needle, html, needle)
+        self.assertNotIn('<header class="topbar">', html)
+        self.assertEqual(html.count('id="btn-camera"'), 1)
 
     def test_grader_template_loads_mobile_css_last(self):
         html = read(os.path.join("templates", "index.html"))
         links = re.findall(r"<link[^>]+stylesheet[^>]*>", html)
         self.assertTrue(links)
         self.assertIn("mobile.css", links[-1])
-
-    def test_grader_is_huge_with_moderate_text(self):
-        css = read(os.path.join("static", "mobile.css"))
-        marker = "/* Standard action buttons on the phone grader: heavy grid, full width. */"
-        self.assertIn(marker, css)
-        block = css[css.index(marker):]
-        self.assertNotIn("@media", block)
-        for needle in (
-            "body.grader-page .topbar .btn",
-            "body.grader-page #btn-camera",
-            "body.grader-page #btn-card",
-            "body.grader-page .empty-actions .btn",
-            "body.grader-page .slab-actions .btn",
-            "body.grader-page .panel .btn",
-            "body.grader-page .modal .btn",
-            "width: 100%;",
-            "max-width: 100%;",
-            "height: auto;",
-            "min-height: 144px;",
-            "max-height: none;",
-            "font-size: clamp(28px, 9.6vw, 44px);",
-            "font-weight: 600;",
-            "flex-direction: column;",
-            "display: grid;",
-            "grid-template-columns: repeat(2, minmax(0, 1fr));",
-        ):
-            self.assertIn(needle, block, needle)
-        self.assertNotIn("width: 125px;", css)
-        self.assertNotIn("120px tall", css)
-        self.assertNotIn("height: 60px;\n    min-height: 60px;", css)
-        huge = "/* ---------- phone grader: 4x controls and 2.5x text ---------- */"
-        self.assertIn(huge, css)
-        huge_block = css[css.index(huge):]
-        self.assertNotIn("@media", huge_block)
-        for needle in (
-            "font-size: 40px;",
-            "body.grader-page .empty h2",
-            "font-size: 55px;",
-            "body.grader-page .stagebar",
-            "body.grader-page .zoomgroup",
-            "body.grader-page .jumpgroup",
-            "min-height: 96px;",
-            "body.grader-page .review-star",
-            "min-height: 92px;",
-        ):
-            self.assertIn(needle, huge_block, needle)
 
     def test_one_size_class_scales_all_phone_pages(self):
         css = read(os.path.join("static", "mobile.css"))
