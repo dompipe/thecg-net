@@ -1,6 +1,6 @@
-/* Mobile only: larger text, stacked forms and full-width touch buttons.
+/* Mobile and touch screens: larger text, stacked forms and big touch buttons.
    Every rule is inside this media query, so the desktop layout does not change. */
-@media (max-width: 640px) {
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
   html,
   body {
     font-size: 24px;

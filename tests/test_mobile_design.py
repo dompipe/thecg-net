@@ -31,9 +31,10 @@ class MobileDesignTest(unittest.TestCase):
     def test_mobile_css_has_no_rules_outside_the_small_screen_query(self):
         css = read(os.path.join("static", "mobile.css"))
         self.assertTrue(css.lstrip().startswith("/*"))
-        self.assertIn("@media (max-width: 640px) {", css)
+        query = "@media (max-width: 1024px), (hover: none) and (pointer: coarse) {"
+        self.assertIn(query, css)
         # Nothing but comments/whitespace may sit before the single media query.
-        before = css[:css.index("@media (max-width: 640px) {")]
+        before = css[:css.index(query)]
         before = re.sub(r"/\*.*?\*/", "", before, flags=re.S)
         self.assertEqual(before.strip(), "")
         self.assertEqual(css.count("@media"), 1)
