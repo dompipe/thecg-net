@@ -83,51 +83,6 @@
       <p class="daily-empty">No saved photo for this card.</p>
       {% endif %}
 
-      {% if other_side_card %}
-      <div class="detail-other-side">
-        <h3>{{ other_side|capitalize }} side</h3>
-        {% if other_photo_url %}
-        <a class="detail-other-photo" href="{{ other_detail_url }}"><img src="{{ other_guides_url or other_photo_url }}"{% if other_plain_url and other_guides_url %} data-crop-plain="{{ other_plain_url }}" data-crop-guides="{{ other_guides_url }}"{% endif %} alt="{{ other_side|capitalize }} side photo of {{ card.name or 'the card' }}" loading="lazy"></a>
-        {% else %}
-        <p class="tiny">The {{ other_side }} side has no saved photo.</p>
-        {% endif %}
-        <p class="tiny">Saved as the {{ other_side }} side of this card.{% if other_side_card.grade is not none %} Overall grade {{ other_side_card.grade }} (estimate).{% endif %} <a href="{{ other_detail_url }}">Open the {{ other_side }} side page</a></p>
-      </div>
-      {% endif %}
-
-      {% if graded_slab %}
-      <p class="detail-note">This is a graded slab card ({{ card.slab_company }} #{{ card.cert_number }}). Flaw outlines are off for graded cards.{% if card.slab_company == "PSA" %} Use the slab lookup to check the cert.{% endif %}</p>
-      {% elif photo_url and flaws %}
-      <div class="flaw-legend">
-        <h3>Flaw outlines <span class="daily-note">{{ flaws|length }} marked on the photo</span></h3>
-        <ol>
-          {% for flaw in flaws %}
-          <li><b>#{{ loop.index }}</b> {{ flaw.label or flaw.kind }} <span class="tiny">({{ flaw.kind }}){% if flaw.grade is defined %} · zone grade {{ flaw.grade }}{% endif %}{% if flaw.damage_pct is defined %} · {{ flaw.damage_pct }}% damage{% endif %}</span></li>
-          {% endfor %}
-        </ol>
-        <p class="tiny">Outlines mark flaws found on the photo. They are guides, not exact measurements.</p>
-      </div>
-      {% elif photo_url %}
-      <p class="detail-note">No flaw outlines were saved with this card. Grade the card again on the <a href="/grader">grader page</a> to get fresh flaw outlines.</p>
-      {% endif %}
-    </section>
-
-    <section class="detail-info-col">
-      <div class="detail-grade-box">
-        <div>
-          <span class="tiny">Overall grade (estimate)</span>
-          <div class="detail-grade">{{ card.grade if card.grade is not none else "—" }} <small>{{ (card.scale or "bgs")|upper }} (estimate)</small>{% if card.designation == 'Black Label' or card.designation == 'Pristine' %} <span class="pill {{ 'black-label' if card.designation == 'Black Label' else 'pristine' }}">{{ card.designation }}</span>{% endif %}</div>
-          <span class="tiny">{{ card.side|capitalize }} side</span>
-        </div>
-        <div class="detail-subs">
-          {% for key, value in (card.subgrades or {}).items() %}
-            <span class="daily-pill{% if value < 10 %} short{% endif %}">{{ key }} {{ value }}</span>
-          {% else %}
-            <span class="tiny">No subgrades saved.</span>
-          {% endfor %}
-        </div>
-      </div>
-
       <div class="detail-price-box">
         {% if card.price is not none %}
           <span class="detail-price-line">
@@ -229,6 +184,51 @@
         {% if card.for_sale and not card.sold and not is_self %}
           <p class="tiny">Eligible PayPal Goods and Services payments can have <a href="/buyer-protection">PayPal Purchase Protection</a>. PayPal decides each claim.</p>
         {% endif %}
+      </div>
+
+      {% if other_side_card %}
+      <div class="detail-other-side">
+        <h3>{{ other_side|capitalize }} side</h3>
+        {% if other_photo_url %}
+        <a class="detail-other-photo" href="{{ other_detail_url }}"><img src="{{ other_guides_url or other_photo_url }}"{% if other_plain_url and other_guides_url %} data-crop-plain="{{ other_plain_url }}" data-crop-guides="{{ other_guides_url }}"{% endif %} alt="{{ other_side|capitalize }} side photo of {{ card.name or 'the card' }}" loading="lazy"></a>
+        {% else %}
+        <p class="tiny">The {{ other_side }} side has no saved photo.</p>
+        {% endif %}
+        <p class="tiny">Saved as the {{ other_side }} side of this card.{% if other_side_card.grade is not none %} Overall grade {{ other_side_card.grade }} (estimate).{% endif %} <a href="{{ other_detail_url }}">Open the {{ other_side }} side page</a></p>
+      </div>
+      {% endif %}
+
+      {% if graded_slab %}
+      <p class="detail-note">This is a graded slab card ({{ card.slab_company }} #{{ card.cert_number }}). Flaw outlines are off for graded cards.{% if card.slab_company == "PSA" %} Use the slab lookup to check the cert.{% endif %}</p>
+      {% elif photo_url and flaws %}
+      <div class="flaw-legend">
+        <h3>Flaw outlines <span class="daily-note">{{ flaws|length }} marked on the photo</span></h3>
+        <ol>
+          {% for flaw in flaws %}
+          <li><b>#{{ loop.index }}</b> {{ flaw.label or flaw.kind }} <span class="tiny">({{ flaw.kind }}){% if flaw.grade is defined %} · zone grade {{ flaw.grade }}{% endif %}{% if flaw.damage_pct is defined %} · {{ flaw.damage_pct }}% damage{% endif %}</span></li>
+          {% endfor %}
+        </ol>
+        <p class="tiny">Outlines mark flaws found on the photo. They are guides, not exact measurements.</p>
+      </div>
+      {% elif photo_url %}
+      <p class="detail-note">No flaw outlines were saved with this card. Grade the card again on the <a href="/grader">grader page</a> to get fresh flaw outlines.</p>
+      {% endif %}
+    </section>
+
+    <section class="detail-info-col">
+      <div class="detail-grade-box">
+        <div>
+          <span class="tiny">Overall grade (estimate)</span>
+          <div class="detail-grade">{{ card.grade if card.grade is not none else "—" }} <small>{{ (card.scale or "bgs")|upper }} (estimate)</small>{% if card.designation == 'Black Label' or card.designation == 'Pristine' %} <span class="pill {{ 'black-label' if card.designation == 'Black Label' else 'pristine' }}">{{ card.designation }}</span>{% endif %}</div>
+          <span class="tiny">{{ card.side|capitalize }} side</span>
+        </div>
+        <div class="detail-subs">
+          {% for key, value in (card.subgrades or {}).items() %}
+            <span class="daily-pill{% if value < 10 %} short{% endif %}">{{ key }} {{ value }}</span>
+          {% else %}
+            <span class="tiny">No subgrades saved.</span>
+          {% endfor %}
+        </div>
       </div>
 
       {% if is_self and card_offers %}

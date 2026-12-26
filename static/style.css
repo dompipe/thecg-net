@@ -2927,6 +2927,7 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .detail-grade small { font-size: 12px; color: var(--ink-3); font-weight: 500; }
 .detail-subs { display: flex; gap: 6px; flex-wrap: wrap; max-width: 300px; }
 .detail-price-box { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); padding: 12px 14px; margin-bottom: 10px; }
+.detail-photo-col .detail-price-box { margin: 12px 0 0; }
 .detail-price-line { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; vertical-align: middle; }
 .detail-price { font-family: var(--mono); font-size: 24px; font-weight: 600; color: var(--emerald); }
 .shop-store-discount-pill { padding: 7px 13px; font-size: 16px; font-weight: 800; line-height: 1.1; letter-spacing: 0.01em; }

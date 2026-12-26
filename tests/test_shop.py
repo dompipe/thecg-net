@@ -644,6 +644,10 @@ class ShopTest(unittest.TestCase):
             % (card["id"], self.alice_key),
             html,
         )
+        self.assertLess(html.index('id="detail-photo-frame"'),
+                        html.index('class="detail-price-box"'))
+        self.assertLess(html.index('class="detail-price-box"'),
+                        html.index('class="detail-info-col"'))
         owner_html = self.client_for(self.alice).get(url).get_data(as_text=True)
         self.assertNotIn("Check this card in the grader", owner_html)
 
