@@ -58,14 +58,6 @@
     </div>
   </section>
 
-  <section class="landing-stats" aria-label="The Card Game now">
-    <div class="landing-stat"><b>{{ stats.cards_for_sale }}</b><span>Cards for sale</span></div>
-    <div class="landing-stat"><b>{{ stats.deals }}</b><span>Deals below market</span></div>
-    <div class="landing-stat"><b>{{ stats.wanted }}</b><span>Members want a card</span></div>
-    <div class="landing-stat"><b>{{ stats.buckets.searches }}</b><span>Searches counted</span></div>
-    <div class="landing-stat"><b>{{ stats.buckets.grades }}</b><span>Graded cards counted</span></div>
-  </section>
-
   <section class="panel landing-about">
     <h2>Card Grading and Trading at The CG</h2>
     <p>The CG serves collectors from Flint, Michigan, and across the United States. Explore trading cards, connect with fellow collectors, and use online tools to evaluate cards from photographs.</p>
@@ -161,6 +153,14 @@
     {% endfor %}
   </section>
   {% endif %}
+
+  <section class="landing-stats" aria-label="The Card Game now">
+    <div class="landing-stat"><b>{{ stats.cards_for_sale }}</b><span>Cards for sale</span></div>
+    <div class="landing-stat"><b>{{ stats.deals }}</b><span>Deals below market</span></div>
+    <div class="landing-stat"><b>{{ stats.wanted }}</b><span>Members want a card</span></div>
+    <div class="landing-stat"><b>{{ stats.buckets.searches }}</b><span>Searches counted</span></div>
+    <div class="landing-stat"><b>{{ stats.buckets.grades }}</b><span>Graded cards counted</span></div>
+  </section>
 
   <section class="landing-two-col">
     <div class="panel">

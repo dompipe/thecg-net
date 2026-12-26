@@ -87,31 +87,31 @@
 .landing-stats {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0 0 8px;
+  gap: 6px;
+  margin: 0 0 14px;
 }
 
 .landing-stat {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--bg-elevated);
-  padding: 12px 14px;
+  padding: 6px 9px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 1px;
 }
 
 .landing-stat b {
   font-family: var(--mono);
-  font-size: 21px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--amber-bright);
 }
 
 .landing-stat span {
-  font-size: 10.5px;
+  font-size: 8.5px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--ink-3);
 }
 
