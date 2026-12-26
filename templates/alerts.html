@@ -17,7 +17,7 @@
 <body class="daily-page">
 {% include "_nav.html" %}
 
-<main class="daily-main page-shell" id="push-app" data-vapid-public="{{ push_public_key }}">
+<main class="daily-main page-shell wanted-main" id="push-app" data-vapid-public="{{ push_public_key }}">
   <div class="page-hero">
     <span class="hero-eyebrow">{% if is_owner %}Owner and member{% else %}Your account{% endif %}</span>
     <h1>Phone alerts</h1>

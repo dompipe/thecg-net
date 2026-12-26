@@ -212,6 +212,15 @@ class MobileDesignTest(unittest.TestCase):
         html = res.get_data(as_text=True)
         self.assertIn("mobile.css", html)
         self.assertLess(html.index("makeover.css"), html.index("mobile.css"))
+        self.assertIn('class="daily-main page-shell wanted-main"', html)
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn(
+            "html.ui-scale .wanted-main button,\n"
+            "  html.ui-scale .wanted-main .btn {\n"
+            "    scale: 1;\n"
+            "  }",
+            css,
+        )
         res.close()
 
 
