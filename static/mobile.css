@@ -1,7 +1,7 @@
 /* Mobile and touch screens: larger text, stacked forms and big touch buttons.
    Every rule is inside this media query, so the desktop layout does not change. */
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
-  /* One class scales only buttons and button-like controls on every page.
+  /* One class scales buttons and button-like controls, but not the navbar.
      Change 0.001 to tune their size. */
   html.ui-scale button,
   html.ui-scale .btn,
@@ -23,6 +23,28 @@
   html.ui-scale input[type="submit"],
   html.ui-scale input[type="reset"] {
     scale: 0.001;
+    transform-origin: center center;
+  }
+
+  /* Keep the whole navbar at normal size so the menu stays visible. */
+  html.ui-scale .site-nav button,
+  html.ui-scale .site-nav .btn,
+  html.ui-scale .site-nav a.nav-link,
+  html.ui-scale .site-nav .nav-more > summary,
+  html.ui-scale .site-nav .nav-trial-pill,
+  html.ui-scale .site-nav .nav-gold-pill,
+  html.ui-scale .site-nav .nav-user-signout,
+  html.ui-scale .site-nav .site-nav-chip,
+  html.ui-scale .site-nav summary {
+    scale: 1;
+  }
+
+  /* Pictures show at half size. Change 0.5 to tune them. */
+  html.ui-scale img,
+  html.ui-scale canvas#stage,
+  html.ui-scale canvas#cam-quad,
+  html.ui-scale canvas#id-cam-canvas {
+    scale: 0.5;
     transform-origin: center center;
   }
 

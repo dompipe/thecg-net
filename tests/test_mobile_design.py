@@ -183,9 +183,11 @@ class MobileDesignTest(unittest.TestCase):
         self.assertIn("html.ui-scale button,", css)
         self.assertIn("html.ui-scale .btn,", css)
         self.assertIn("scale: 0.001;", css)
-        self.assertNotIn("html.ui-scale img,", css)
+        self.assertIn("html.ui-scale .site-nav .btn,", css)
+        self.assertIn("scale: 1;", css)
+        self.assertIn("html.ui-scale img,", css)
+        self.assertIn("scale: 0.5;", css)
         self.assertNotIn("zoom: 0.75;", css)
-        self.assertIn("html.ui-scale .nav-trial-pill,", css)
         for path in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")):
             if not path.endswith(".html"):
                 continue
