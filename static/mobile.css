@@ -6,7 +6,7 @@
   html.ui-scale canvas#stage,
   html.ui-scale canvas#cam-quad,
   html.ui-scale canvas#id-cam-canvas {
-    scale: 0.025;
+    scale: 0.001;
     transform-origin: center center;
   }
 
