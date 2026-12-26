@@ -1,6 +1,11 @@
 /* Mobile and touch screens: larger text, stacked forms and big touch buttons.
    Every rule is inside this media query, so the desktop layout does not change. */
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  /* One class sets the overall mobile size. Change 0.75 to tune it. */
+  html.ui-scale {
+    zoom: 0.75;
+  }
+
   html,
   body {
     font-size: 24px;

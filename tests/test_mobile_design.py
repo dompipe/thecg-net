@@ -178,6 +178,14 @@ class MobileDesignTest(unittest.TestCase):
         ):
             self.assertIn(needle, huge_block, needle)
 
+    def test_one_size_class_scales_all_phone_pages(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn("html.ui-scale {", css)
+        self.assertIn("zoom: 0.75;", css)
+        for name in ("index.html", "landing.html", "wanted.html", "shopify.html"):
+            html = read(os.path.join("templates", name))
+            self.assertRegex(html, r'<html[^>]*class="[^"]*ui-scale')
+
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
 
