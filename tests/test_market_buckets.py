@@ -174,6 +174,15 @@ class MarketBucketsTest(unittest.TestCase):
         self.assertIn("2 searches", own["reason"])
         self.assertIn("your card is not for sale", own["reason"])
 
+    def test_landing_card_uses_cropped_picture(self):
+        row = {"detail_url": "/trade/card/a/1", "card": {
+            "title": "Card", "photo_url": "/trade/photo/a/photo.jpg",
+            "crop_plain_url": "/trade/photo/crop/a/1/plain?v=abc123"}}
+        self.assertEqual(web._landing_card(row)["image"],
+                         "/trade/photo/crop/a/1/plain?v=abc123")
+        row["card"].pop("crop_plain_url")
+        self.assertEqual(web._landing_card(row)["image"], "/trade/photo/a/photo.jpg")
+
     def test_landing_page_shows_sales_deals_wanted_and_brand(self):
         card = self.add_card(ALICE, "Michael Jordan", for_sale=True, price=80.0)
         market_buckets.record_search("Michael Jordan", 9.5, now=BASE)

@@ -633,7 +633,7 @@ def _landing_card(row: dict, percent=None) -> dict:
     return {
         "title": title,
         "detail_url": row.get("detail_url") or card.get("detail_url") or "/trade",
-        "image": str(card.get("photo_url") or ""),
+        "image": str(card.get("crop_plain_url") or card.get("photo_url") or ""),
         "seller_name": str(row.get("name") or ""),
         "price_text": _landing_price(card.get("price")),
         "grade_text": _landing_grade(card),
