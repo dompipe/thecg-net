@@ -160,12 +160,13 @@ class ListControlsTest(unittest.TestCase):
         self.assertIn('"right": 1000.0', html)
         # Another account cannot get the cropped file.
         self.assertEqual(self.client_for(self.bob).get(old_urls[0]).status_code, 404)
-        # The card page shows the same guide overlay switch.
+        # The card page shows the same cropped photo and guide switch as the
+        # other non-grader pages.
         detail = alice.get("/trade/card/%s/%s" % (self.alice_key, stored["id"]))
         self.assertEqual(detail.status_code, 200)
         detail_html = detail.get_data(as_text=True)
-        self.assertIn("data-guide-quad=", detail_html)
-        self.assertIn("data-guide-frame=", detail_html)
+        self.assertIn("data-crop-plain=\"/my-photo/crop/", detail_html)
+        self.assertIn("data-crop-guides=\"/my-photo/crop/", detail_html)
         self.assertIn("inner-guides-toggle", detail_html)
         # Trade and Search have the switch too, and the public card photo
         # carries its guide frame.

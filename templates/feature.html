@@ -35,7 +35,7 @@
       {% if card.year or card.set %}<span class="tag">{{ card.year }} {{ card.set }}</span>{% endif %}
       {% if card.price is not none %}<span class="pill price">${{ '%.2f'|format(card.price) }}</span>{% endif %}
     </div>
-    {% if card.photo %}<p><img class="feature-photo" src="/my-photo/{{ card.photo }}" alt="Card photo" width="140"></p>{% endif %}
+    {% if card.photo %}<p><img class="feature-photo" src="{{ card.crop_plain_url or ('/my-photo/' ~ card.photo) }}" alt="Card photo" width="140"></p>{% endif %}
 
     {% if error == "amount" %}
     <p class="form-error" role="alert">Enter ${{ '%.2f'|format(min_usd) }} or more, for example 2, 5 or 10.</p>

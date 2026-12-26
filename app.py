@@ -1458,6 +1458,7 @@ def feature_page(item_id):
     card = _feature_card(my_key, item_id)
     if not card:
         return redirect("/list?feature=missing")
+    _add_crop_urls(card, my_key)
     featured = card.get("featured") if isinstance(card.get("featured"), dict) else {}
     return render_template("feature.html", user=user, build=BUILD, card=card,
                            item_id=card.get("id"), amount="%.2f" % FEATURE_MIN_USD,
@@ -2151,13 +2152,16 @@ def wanted_new():
     grade = existing.get("min_grade") if existing else ""
     grade = "" if wanted.clean_min_grade(grade) is None else ("%g" % wanted.clean_min_grade(grade))
     photo_url = ""
+    photo_crop_url = ""
     photo = str(card.get("photo") or "")
     if photo and _photo_ok(photo):
         photo_url = "/trade/photo/%s/%s" % (owner_key, quote(photo))
+    photo_crop_url = _card_crop_urls(card, owner_key, is_self).get("crop_plain_url") or ""
     image_local = ("/wanted/image/%s.jpg" % row["id"]) if wanted.has_image(row["id"]) else ""
     return render_template("wanted_confirm.html", user=user, build=BUILD,
                            card=card, owner_key=owner_key, item_id=item_id,
                            row=row, ref=ref, photo_url=photo_url,
+                           photo_crop_url=photo_crop_url,
                            image_local=image_local, min_grade=grade,
                            existing=bool(existing),
                            error=str(request.args.get("error") or ""),
@@ -2962,6 +2966,19 @@ def _add_crop_urls(card: dict, my_key: str) -> None:
     card.update(pictures.crop_urls("/my-photo/crop/%s/" % quote(card_id), card))
 
 
+def _card_crop_urls(card: dict, owner_key: str, is_self: bool) -> dict:
+    """Cropped picture URLs for one visible card side when its photo has an outline."""
+    card_id = str(card.get("id") or "")
+    photo = str(card.get("photo") or "")
+    if not card_id or not photo or not _photo_ok(photo):
+        return {}
+    if not pictures.exists_by_key(owner_key, photo):
+        return {}
+    base = (("/my-photo/crop/%s/" % quote(card_id)) if is_self
+            else ("/trade/photo/crop/%s/%s/" % (quote(owner_key), quote(card_id))))
+    return pictures.crop_urls(base, card)
+
+
 def _decorate_own_cards(cards: list, my_key: str) -> list:
     """Add photo and public detail URLs to the user's own cards and their sides."""
     for card in cards:
@@ -3718,9 +3735,15 @@ def card_detail_page(owner_key, item_id):
     user = _page_user()
     profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
     photo_url = _card_photo_url(card, owner_key, is_self)
+    card_crops = _card_crop_urls(card, owner_key, is_self)
+    detail_plain_url = card_crops.get("crop_plain_url") or ""
+    detail_guides_url = card_crops.get("crop_guides_url") or ""
     other_card = _other_side_card(card, owner_key, is_self, my_key)
     other_side = "back" if str(card.get("side") or "front") == "front" else "front"
     other_photo_url = _card_photo_url(other_card, owner_key, is_self) if other_card else ""
+    other_crops = _card_crop_urls(other_card, owner_key, is_self) if other_card else {}
+    other_plain_url = other_crops.get("crop_plain_url") or ""
+    other_guides_url = other_crops.get("crop_guides_url") or ""
     other_detail_url = (("/trade/card/%s/%s" % (owner_key, other_card.get("id") or ""))
                         if other_card else "")
     member = _shop_member(user)
@@ -3754,8 +3777,13 @@ def card_detail_page(owner_key, item_id):
     _count_event("card_view", user)
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
+                           detail_plain_url=detail_plain_url,
+                           detail_guides_url=detail_guides_url,
                            other_side=other_side, other_side_card=other_card,
-                           other_photo_url=other_photo_url, other_detail_url=other_detail_url,
+                           other_photo_url=other_photo_url,
+                           other_plain_url=other_plain_url,
+                           other_guides_url=other_guides_url,
+                           other_detail_url=other_detail_url,
                            graded_slab=graded_slab, flaws=flaws,
                            notice=notice,
                            seller_rating=userreviews.summary_for(owner_key),

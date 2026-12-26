@@ -51,8 +51,9 @@
       <ul class="shop-checkout-list">
         {% for item in items %}
         <li class="shop-checkout-item">
-          {% if item.photo_url %}
-          <a class="shop-checkout-thumb" href="{{ item.detail_url }}"><img src="{{ item.photo_url }}" alt="{{ item.title|e }} card picture" loading="lazy"></a>
+          {% set checkout_photo = (item.sides[0].get('crop_plain_url') if item.sides else '') or item.photo_url %}
+          {% if checkout_photo %}
+          <a class="shop-checkout-thumb" href="{{ item.detail_url }}"><img src="{{ checkout_photo }}" alt="{{ item.title|e }} card picture" loading="lazy"></a>
           {% endif %}
           <div class="shop-checkout-info">
             <a class="shop-checkout-title" href="{{ item.detail_url }}">{{ item.title }}</a>

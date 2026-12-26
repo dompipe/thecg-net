@@ -317,7 +317,8 @@
             <tr>
               <td>
                 <div style="display:flex;gap:8px;align-items:center;">
-                  {% if card.photo_url %}<img src="{{ card.photo_url }}" alt="" width="36" height="50" style="object-fit:cover;border-radius:5px;border:1px solid var(--border);flex:none;">{% endif %}
+                  {% set dash_photo = card.crop_plain_url or card.photo_url %}
+                  {% if dash_photo %}<img src="{{ dash_photo }}" alt="" width="36" height="50" style="object-fit:contain;border-radius:5px;border:1px solid var(--border);flex:none;">{% endif %}
                   <div><b>{{ card.name or 'Card' }}</b>{% if card.number %} #{{ card.number }}{% endif %}
                     {% set side_cards = card.sides or {} %}
                     {% for side_name in ('front', 'back') %}

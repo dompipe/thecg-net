@@ -46,7 +46,7 @@
       <figure>
         <figcaption>Photo on the site</figcaption>
         {% if photo_url %}
-        <img src="{{ photo_url }}" alt="Card photo from the listing" width="180">
+        <img src="{{ photo_crop_url or photo_url }}" alt="Card photo from the listing" width="180">
         {% else %}
         <div class="wanted-thumb-empty">No site photo</div>
         {% endif %}

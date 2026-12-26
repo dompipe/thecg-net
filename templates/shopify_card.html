@@ -111,9 +111,10 @@
         {% elif item.price is not none %}
           {% if member and paid %}
           <div class="shop-buy-actions">
+            {% set cart_photo = (item.sides[0].get('crop_plain_url') if item.sides else '') or item.photo_url %}
             <button class="btn primary shop-add" type="button" data-add-cart
                     data-key="{{ item.key }}" data-id="{{ item.id }}" data-title="{{ item.title|e }}"
-                    data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ item.photo_url|e }}"
+                    data-price="{{ '%.2f'|format(item.price) }}" data-photo="{{ cart_photo|e }}"
                     data-url="{{ item.detail_url }}" data-buy="{{ item.buy_url if card_checkout_ready else '' }}">Add to cart</button>
             <a class="paypal-wallet-btn" href="/cgstore/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
           </div>

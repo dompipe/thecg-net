@@ -54,7 +54,7 @@
         <button class="btn btn-sm active" type="button" data-detail-zoom="1">Fit</button>
         <button class="btn btn-sm" type="button" data-detail-zoom="2">2×</button>
         <button class="btn btn-sm" type="button" data-detail-zoom="3">3×</button>
-        {% if detail_quad and detail_frame %}
+        {% if detail_plain_url and detail_guides_url %}
         <button class="btn btn-sm inner-guides-toggle" type="button" aria-pressed="true">Hide inner guides</button>
         {% endif %}
         {% if not graded_slab and flaws %}
@@ -65,8 +65,8 @@
         {% endif %}
       </div>
       <div class="detail-photo-frame zoom-1" id="detail-photo-frame" title="Drag the photo to move around after zooming in" aria-label="Card photo frame. Zoom in, then drag the photo to move around.">
-        <div class="detail-photo-stage" id="detail-photo-stage"{% if detail_quad and detail_frame %} data-guide-quad='{{ detail_quad|tojson }}' data-guide-frame='{{ detail_frame|tojson }}'{% endif %}>
-          <img src="{{ photo_url }}" alt="Saved photo of {{ card.name or 'the card' }}, {{ card.side or 'front' }} side" id="detail-photo-img" draggable="false">
+        <div class="detail-photo-stage" id="detail-photo-stage">
+          <img src="{{ detail_guides_url or photo_url }}"{% if detail_plain_url and detail_guides_url %} data-crop-plain="{{ detail_plain_url }}" data-crop-guides="{{ detail_guides_url }}"{% endif %} alt="Saved photo of {{ card.name or 'the card' }}, {{ card.side or 'front' }} side" id="detail-photo-img" draggable="false">
           {% if not graded_slab and flaws %}
           <div class="flaw-overlay" id="flaw-overlay">
             {% for flaw in flaws %}
@@ -87,7 +87,7 @@
       <div class="detail-other-side">
         <h3>{{ other_side|capitalize }} side</h3>
         {% if other_photo_url %}
-        <a class="detail-other-photo" href="{{ other_detail_url }}"><img src="{{ other_photo_url }}" alt="{{ other_side|capitalize }} side photo of {{ card.name or 'the card' }}" loading="lazy"></a>
+        <a class="detail-other-photo" href="{{ other_detail_url }}"><img src="{{ other_guides_url or other_photo_url }}"{% if other_plain_url and other_guides_url %} data-crop-plain="{{ other_plain_url }}" data-crop-guides="{{ other_guides_url }}"{% endif %} alt="{{ other_side|capitalize }} side photo of {{ card.name or 'the card' }}" loading="lazy"></a>
         {% else %}
         <p class="tiny">The {{ other_side }} side has no saved photo.</p>
         {% endif %}
