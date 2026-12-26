@@ -203,6 +203,11 @@ class MarketBucketsTest(unittest.TestCase):
             html = res.get_data(as_text=True)
             self.assertIn("The Card Game", html)
             self.assertIn("Grade your cards. Find your next card.", html)
+            self.assertIn("Card Grading and Trading at The CG", html)
+            self.assertIn("Explore Card Grading", html)
+            self.assertIn("Discover Cards and Collector Listings", html)
+            self.assertIn("webmaster@thecg.net", html)
+            self.assertIn("+1 810-336-1617", html)
             self.assertIn('href="/grader"', html)
             self.assertIn("Fresh cards for sale", html)
             self.assertIn("Michael Jordan", html)
@@ -226,10 +231,11 @@ class MarketBucketsTest(unittest.TestCase):
             self.assertIn("$80.00 listed", deal["reason"])
             self.assertIn("20% below market price $100.00", deal["reason"])
 
-            # The new front door keeps the grader behind sign-in.
+            # Visitors can open the grader for one free card each day.
             res = anon.get("/grader")
-            self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers["Location"], "/login?next=/grader")
+            self.assertEqual(res.status_code, 200)
+            self.assertIn("one card free each day with no account",
+                          res.get_data(as_text=True))
             res = anon.get("/requests")
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "/login?next=/requests")

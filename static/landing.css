@@ -115,6 +115,46 @@
   color: var(--ink-3);
 }
 
+.landing-about {
+  margin-bottom: 18px;
+  padding: 24px 26px;
+}
+
+.landing-about h2 {
+  margin: 0 0 12px !important;
+  color: var(--ink);
+}
+
+.landing-about h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--amber-bright);
+}
+
+.landing-about p,
+.landing-about li {
+  margin: 0 0 10px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.landing-about ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.landing-about a {
+  color: var(--amber-bright);
+}
+
+.landing-about-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 16px;
+}
+
 .landing-section-head {
   display: flex;
   align-items: baseline;
