@@ -48,6 +48,122 @@
     scale: 1;
   }
 
+  /* Every other card fits its half-size picture, like the front page cards. */
+  html.ui-scale .trade-card-list,
+  html.ui-scale .ebay-list,
+  html.ui-scale .breakdown-pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  html.ui-scale .trade-side img,
+  html.ui-scale .breakdown-pic img,
+  html.ui-scale .flaw-wrap-sm img,
+  html.ui-scale .graded-slab img,
+  html.ui-scale .detail-photo-stage img,
+  html.ui-scale .detail-other-photo img,
+  html.ui-scale .cp-photo img,
+  html.ui-scale .wanted-thumb,
+  html.ui-scale .shop-thumb img,
+  html.ui-scale .shop-gallery-stage img,
+  html.ui-scale .shop-gallery-thumb img,
+  html.ui-scale .shop-cart-item img,
+  html.ui-scale .shop-checkout-thumb img,
+  html.ui-scale .wanted-compare img,
+  html.ui-scale .feature-photo {
+    scale: 1;
+  }
+
+  html.ui-scale .flaw-wrap-sm,
+  html.ui-scale .flaw-wrap-sm .card-crop-wrap {
+    width: 120px;
+    max-width: 100%;
+  }
+
+  html.ui-scale .graded-slab img {
+    max-width: 85px;
+    max-height: 119px;
+  }
+
+  html.ui-scale .graded-no-photo {
+    width: 85px;
+    min-height: 90px;
+  }
+
+  html.ui-scale .detail-photo-frame,
+  html.ui-scale .detail-other-photo,
+  html.ui-scale .cp-photo,
+  html.ui-scale .shop-gallery-stage {
+    width: 50%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  html.ui-scale .detail-other-photo {
+    max-width: 130px;
+  }
+
+  html.ui-scale .wanted-thumb,
+  html.ui-scale .wanted-thumb-empty {
+    width: 42px;
+    height: 58px;
+    padding: 2px;
+    font-size: 10px;
+  }
+
+  html.ui-scale .wanted-thumb-sm {
+    width: 22px;
+    height: 30px;
+  }
+
+  html.ui-scale .wanted-compare img {
+    width: 90px;
+  }
+
+  html.ui-scale .feature-photo {
+    width: 70px;
+  }
+
+  html.ui-scale .shop-grid,
+  html.ui-scale #shop-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  html.ui-scale #shop-card-grid .shop-product-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  html.ui-scale #shop-card-grid .shop-thumb {
+    aspect-ratio: 5 / 7;
+    min-height: 0;
+    height: auto;
+  }
+
+  html.ui-scale .shop-gallery-thumb {
+    width: 44px;
+    padding: 3px;
+  }
+
+  html.ui-scale .shop-cart-item {
+    grid-template-columns: 27px minmax(0, 1fr);
+  }
+
+  html.ui-scale .shop-cart-item img {
+    width: 27px;
+    height: 38px;
+  }
+
+  html.ui-scale .shop-checkout-item {
+    grid-template-columns: 29px minmax(0, 1fr);
+  }
+
+  html.ui-scale .shop-checkout-thumb img {
+    width: 29px;
+    height: 41px;
+  }
+
   /* Pictures show at half size. Change 0.5 to tune them. */
   html.ui-scale img,
   html.ui-scale canvas#stage,
