@@ -220,6 +220,21 @@ class MobileDesignTest(unittest.TestCase):
                 label = re.sub(r"\s+", " ", label).strip()
                 self.assertTrue(label, name)
 
+    def test_cart_drawer_buttons_stay_visible_on_phone(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn(
+            "html.ui-scale .shop-cart-drawer button,\n"
+            "  html.ui-scale .shop-cart-drawer .btn {\n"
+            "    scale: 1;\n"
+            "  }",
+            css,
+        )
+        html = read(os.path.join("templates", "_shop_cart.html"))
+        self.assertIn('class="shop-cart-drawer"', html)
+        script = read(os.path.join("static", "shop.js"))
+        self.assertIn('remove.textContent = "Remove";', script)
+        self.assertIn('remove.setAttribute("data-cart-remove", entry.cart_id);', script)
+
     def test_card_detail_buttons_stay_visible_on_phone(self):
         css = read(os.path.join("static", "mobile.css"))
         self.assertIn(

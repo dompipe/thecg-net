@@ -61,6 +61,12 @@
     scale: 1;
   }
 
+  /* The cart drawer needs visible close, remove and checkout buttons. */
+  html.ui-scale .shop-cart-drawer button,
+  html.ui-scale .shop-cart-drawer .btn {
+    scale: 1;
+  }
+
   /* My list needs visible card, form, search and bulk buttons. */
   html.ui-scale .list-page button,
   html.ui-scale .list-page .btn,
