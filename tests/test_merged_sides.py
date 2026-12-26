@@ -149,6 +149,51 @@ class MergedSidesTest(unittest.TestCase):
         sold = accounts.sold_ledger(self.alice["id"])
         self.assertEqual(accounts.active_for_sale(accounts.read(self.alice["id"]), sold), [])
 
+    def test_different_picture_gets_its_own_copy_and_sale_price(self):
+        # Two copies of one card: the second copy has its own pictures, in
+        # the same grader group or with no group, and its own sale price.
+        for index, (group, label) in enumerate((("g1", "same group"), ("", "no group"))):
+            number = "80" if group else "81"
+            shift = index * 5
+            f1 = pictures.save(self.alice["id"], small_png((200, 30 + shift, 30)), "front")
+            b1 = pictures.save(self.alice["id"], small_png((30, 30 + shift, 200)), "back")
+            f2 = pictures.save(self.alice["id"], small_png((30, 200, 30 + shift)), "front")
+            b2 = pictures.save(self.alice["id"], small_png((200, 200, 30 + shift)), "back")
+            params = {"group": group} if group else {}
+            self.add_side(self.alice, "front", number=number, photo=f1.name, **params)
+            self.add_side(self.alice, "back", number=number, photo=b1.name, **params)
+            self.add_side(self.alice, "front", number=number, photo=f2.name, **params)
+            self.add_side(self.alice, "back", number=number, photo=b2.name, **params)
+            merged = [card for card in accounts.merged_cards(accounts.read(self.alice["id"]))
+                      if str(card.get("number") or "") == number]
+            self.assertEqual(len(merged), 2, label)
+            self.assertTrue(all(card["merged"] for card in merged), label)
+            self.assertNotEqual(merged[0]["id"], merged[1]["id"], label)
+            accounts.set_details(self.alice["id"], merged[0]["id"], price="10.00")
+            accounts.set_details(self.alice["id"], merged[1]["id"], price="25.00")
+            accounts.set_for_sale(self.alice["id"], merged[0]["id"], True)
+            accounts.set_for_sale(self.alice["id"], merged[1]["id"], True)
+            saved = accounts.merged_cards(accounts.read(self.alice["id"]))
+            prices = {str(card.get("id")): card.get("price") for card in saved
+                      if str(card.get("number") or "") == number}
+            self.assertEqual(sorted(prices.values()), [10.0, 25.0], label)
+            self.assertEqual(len(accounts.active_for_sale(
+                accounts.read(self.alice["id"]), accounts.sold_ledger(self.alice["id"]))), 2 * (index + 1))
+
+    def test_same_group_with_a_new_picture_does_not_replace_the_saved_copy(self):
+        f1 = pictures.save(self.alice["id"], small_png((200, 30, 30)), "front")
+        b1 = pictures.save(self.alice["id"], small_png((30, 30, 200)), "back")
+        f2 = pictures.save(self.alice["id"], small_png((30, 200, 30)), "front")
+        b2 = pictures.save(self.alice["id"], small_png((200, 200, 30)), "back")
+        self.add_side(self.alice, "front", number="82", photo=f1.name, group="same")
+        self.add_side(self.alice, "back", number="82", photo=b1.name, group="same")
+        self.add_side(self.alice, "front", number="82", photo=f2.name, group="same")
+        self.add_side(self.alice, "back", number="82", photo=b2.name, group="same")
+        merged = accounts.merged_cards(accounts.read(self.alice["id"]))
+        self.assertEqual(len(merged), 2)
+        photos = {card["sides"]["front"]["photo"] for card in merged}
+        self.assertEqual(photos, {f1.name, f2.name})
+
     def test_duplicate_copy_cannot_reuse_a_picture(self):
         front_photo = pictures.save(self.alice["id"], small_png((200, 30, 30)), "front")
         back_photo = pictures.save(self.alice["id"], small_png((30, 30, 200)), "back")

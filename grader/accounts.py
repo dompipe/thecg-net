@@ -549,6 +549,8 @@ def card_of(payload: dict, side: str = "") -> dict:
 def _carry_old_fields(card: dict, old: dict) -> None:
     if old.get("added"):
         card["added"] = old["added"]
+    if isinstance(old.get("sold"), dict) and not isinstance(card.get("sold"), dict):
+        card["sold"] = dict(old["sold"])
     if old.get("for_sale"):
         card["for_sale"] = True
     if not card.get("photo") and old.get("photo"):
@@ -572,10 +574,10 @@ def _new_copy_tag(taken: set) -> str:
 def _target_copy(existing: list, card: dict) -> str:
     """The copy tag for one saved card side.
 
-    A duplicate of the same card gets a new copy tag, so both copies stay
-    apart and sell one by one. A saved side keeps its place, and a side with
-    no partner yet takes the next free copy. The same picture never makes a
-    new copy.
+    A different picture on the same side makes another copy of the card, so
+    each copy keeps its own price and sale. The same picture on the same side
+    keeps the saved side, and a side with no partner yet takes the next free
+    copy.
     """
     details = _details_seed(card)
     same = [row for row in existing
@@ -591,29 +593,44 @@ def _target_copy(existing: list, card: dict) -> str:
     copies = {str(row.get("copy") or "") for row in same}
     if not photo and not group:
         return ""
-    # A saved card loaded back into the grader keeps its session group.
-    if group:
-        matches = {str(row.get("copy") or "") for row in same
-                   if row.get("group") == group}
-        if len(matches) == 1:
-            return next(iter(matches))
+
+    def has_copy(copy_tag: str, want_side: str) -> bool:
+        return any(str(row.get("copy") or "") == copy_tag
+                   and row.get("side") == want_side for row in same)
+
+    def photo_taken(copy_tag: str) -> bool:
+        """True when this copy already has a different picture on this side."""
+        if not photo:
+            return False
+        return any(str(row.get("copy") or "") == copy_tag
+                   and row.get("side") == side
+                   and row.get("photo") and row.get("photo") != photo
+                   for row in same)
+
     # The same side picture means the same saved side.
     if photo:
         match = next((row for row in same
                       if row.get("side") == side and row.get("photo") == photo), None)
         if match is not None:
             return str(match.get("copy") or "")
-    # Calls without a grader session (old links, scripts) keep the first copy.
-    if not group:
-        return "" if "" in copies else _new_copy_tag(copies)
+    # A saved card loaded back into the grader keeps its session group,
+    # unless this copy already has a different picture on this side.
+    if group:
+        matches = {str(row.get("copy") or "") for row in same
+                   if row.get("group") == group}
+        if len(matches) == 1:
+            copy_tag = next(iter(matches))
+            if not photo_taken(copy_tag):
+                return copy_tag
+    # Calls without a grader session (old links, scripts) keep the first copy
+    # only when this side has no different picture.
+    if not group and "" in copies and not photo_taken(""):
+        return ""
     # A side with no partner yet takes the next free copy.
-    def has_copy(copy_tag: str, want_side: str) -> bool:
-        return any(str(row.get("copy") or "") == copy_tag
-                   and row.get("side") == want_side for row in same)
     for copy_tag in dict.fromkeys(str(row.get("copy") or "") for row in same):
         if has_copy(copy_tag, other_side) and not has_copy(copy_tag, side):
             return copy_tag
-    if group not in copies:
+    if group and group not in copies:
         return group
     return _new_copy_tag(copies)
 
@@ -728,16 +745,19 @@ def _photo_key(card: dict) -> str:
 def _identity_keys(card: dict) -> tuple[str, ...]:
     """Keys of one physical copy for sale and sold checks.
 
-    Duplicate copies of the same printed card have different copy tags, so
-    they sell one by one. A shared picture or a shared slab cert still stops
-    a second sale of the same copy or the same slab.
+    A different picture makes a different copy of the same printed card, so
+    each copy sells with its own price. A shared picture or a shared slab cert
+    still stops a second sale of the same copy or the same slab.
     """
-    keys = ["card:" + base_id(card)]
+    photo = _photo_key(card)
+    primary = "card:" + base_id(card)
+    if photo:
+        primary += "|" + photo
+    keys = [primary]
     company = _clean_slab_company(card.get("slab_company"))
     cert = _clean_cert(card.get("cert_number"))
     if company and cert:
         keys.append("slab:%s:%s" % (company, cert))
-    photo = _photo_key(card)
     if photo:
         keys.append(photo)
     return tuple(dict.fromkeys(keys))
@@ -780,6 +800,11 @@ def _ledger_hit(ledger: dict, card: dict):
         return None
     for name in _identity_keys(card):
         sale = ledger.get(name)
+        if isinstance(sale, dict):
+            return sale
+    # Older sold records used the card key without the picture.
+    if _photo_key(card):
+        sale = ledger.get("card:" + base_id(card))
         if isinstance(sale, dict):
             return sale
     return None
