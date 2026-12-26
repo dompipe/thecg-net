@@ -1,11 +1,14 @@
 /* Mobile and touch screens: larger text, stacked forms and big touch buttons.
    Every rule is inside this media query, so the desktop layout does not change. */
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
-  /* One class scales only the pictures. Change 0.25 to tune their size. */
-  html.ui-scale img,
-  html.ui-scale canvas#stage,
-  html.ui-scale canvas#cam-quad,
-  html.ui-scale canvas#id-cam-canvas {
+  /* One class scales only the buttons. Change 0.001 to tune their size. */
+  html.ui-scale button,
+  html.ui-scale .btn,
+  html.ui-scale a.nav-link,
+  html.ui-scale .nav-more > summary,
+  html.ui-scale input[type="button"],
+  html.ui-scale input[type="submit"],
+  html.ui-scale input[type="reset"] {
     scale: 0.001;
     transform-origin: center center;
   }

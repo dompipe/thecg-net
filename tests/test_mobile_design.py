@@ -180,10 +180,11 @@ class MobileDesignTest(unittest.TestCase):
 
     def test_one_size_class_scales_all_phone_pages(self):
         css = read(os.path.join("static", "mobile.css"))
-        self.assertIn("html.ui-scale img,", css)
+        self.assertIn("html.ui-scale button,", css)
+        self.assertIn("html.ui-scale .btn,", css)
         self.assertIn("scale: 0.001;", css)
+        self.assertNotIn("html.ui-scale img,", css)
         self.assertNotIn("zoom: 0.75;", css)
-        self.assertNotIn("zoom: 0.25;", css)
         for name in ("index.html", "landing.html", "wanted.html", "shopify.html"):
             html = read(os.path.join("templates", name))
             self.assertRegex(html, r'<html[^>]*class="[^"]*ui-scale')
