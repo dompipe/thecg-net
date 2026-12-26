@@ -559,8 +559,13 @@ class ShopTest(unittest.TestCase):
         with unittest.mock.patch.object(web.card_prices, "for_card",
                                         return_value={"price": 1000.0}):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
-        self.assertIn('<span class="pill amber shop-store-discount-pill">-75%</span>', html)
-        self.assertIn('class="shop-store-badges"', html)
+        self.assertNotIn('class="shop-store-badges"', html)
+        self.assertRegex(
+            html,
+            r'<div class="shop-price-line">\s*'
+            r'<span class="shop-price">\$250\.00</span>\s*'
+            r'<span class="pill amber shop-store-discount-pill">-75%</span>',
+        )
 
     def test_cgstore_card_hides_discount_at_or_above_market_price(self):
         self.add_card(self.alice, "Michael Jordan", "57", "sports", "300.00")
@@ -583,12 +588,18 @@ class ShopTest(unittest.TestCase):
                 unittest.mock.patch.object(web.shopify_store, "products",
                                            return_value=[product]):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
-        self.assertIn('class="shop-store-badges"', html)
-        self.assertIn('<span class="pill amber shop-store-discount-pill">-5%</span>', html)
-        self.assertIn("-5% · Margin 95%", html)
+        self.assertNotIn('class="shop-store-badges"', html)
+        self.assertEqual(html.count("shop-store-discount-pill"), 1)
+        self.assertRegex(
+            html,
+            r'<div class="shop-store-price-line">\s*'
+            r'<span class="shop-store-variant-price">\$305\.00</span>\s*'
+            r'<span class="pill amber shop-store-discount-pill">-5%</span>',
+        )
+        self.assertIn('<span class="shop-store-variant-metrics">Margin 95%</span>', html)
         self.assertIn('<span class="shop-store-variant-metrics">Margin 120%</span>', html)
         self.assertIn('<span class="shop-store-variant-metrics">Margin 167%</span>', html)
-        self.assertNotIn("0% · Margin", html)
+        self.assertNotIn("-5% · Margin", html)
         self.assertNotIn("Margin None", html)
 
     def test_shopify_admin_cost_failure_keeps_store_items(self):

@@ -1513,6 +1513,11 @@
     gap: 10px;
   }
 
+  .shop-price-line,
+  .shop-store-price-line {
+    gap: 10px;
+  }
+
   .shop-product-info h1 {
     font-size: 45px;
     line-height: 1.2;
