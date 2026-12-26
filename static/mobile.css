@@ -1400,7 +1400,6 @@
     padding: 10px 12px;
   }
 
-  body.grader-page .topbar .btn,
   body.grader-page .topbar .icon-btn,
   body.grader-page .topbar .select select,
   body.grader-page .topbar .select input,
@@ -1424,14 +1423,6 @@
     min-width: 46px;
     padding: 0;
     font-size: 20px;
-  }
-
-  body.grader-page .toolbar-workflow {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  body.grader-page .toolbar-workflow .btn {
-    width: 100%;
   }
 
   body.grader-page .toolbar-workflow .bar-sep {
@@ -1462,19 +1453,6 @@
 
   body.grader-page .toolbar-id .btn {
     grid-column: 1 / -1;
-    width: 100%;
-  }
-
-  body.grader-page #btn-card {
-    min-height: 56px;
-    padding: 14px 16px;
-    border-radius: 14px;
-    font-size: 17px;
-    font-weight: 600;
-  }
-
-  body.grader-page #btn-clear {
-    grid-column: 1 / -1;
   }
 
   body.grader-page .toolbar-account {
@@ -1491,10 +1469,6 @@
     min-height: 44px;
     padding: 8px 12px;
     font-size: 14px;
-  }
-
-  body.grader-page .toolbar-account .btn {
-    flex: 1 1 auto;
   }
 
   body.grader-page .toolbar-account .icon-btn {
@@ -1522,13 +1496,6 @@
 
   body.grader-page .mobile-bar-grade {
     font-size: 18px;
-  }
-
-  body.grader-page .mobile-bar .mobile-save {
-    min-height: 44px;
-    padding: 10px 16px;
-    border-radius: 10px;
-    font-size: 15px;
   }
 
   /* Stage controls: tabs, filters, zoom, edge jump and checkboxes. */
@@ -1698,19 +1665,6 @@
     line-height: 1.55;
   }
 
-  body.grader-page .empty-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    width: 100%;
-  }
-
-  body.grader-page .empty-actions .btn {
-    width: 100%;
-    min-height: 48px;
-    font-size: 16px;
-  }
-
   body.grader-page .mat-reticle {
     width: 78px;
   }
@@ -1751,19 +1705,6 @@
     border-radius: 14px;
     font-size: 15.5px;
     line-height: 1.6;
-  }
-
-  body.grader-page .panel .btn {
-    min-height: 46px;
-    padding: 11px 14px;
-    border-radius: 11px;
-    font-size: 15px;
-  }
-
-  body.grader-page .panel .btn.btn-sm {
-    min-height: 44px;
-    padding: 10px 12px;
-    font-size: 14px;
   }
 
   body.grader-page .panel .add-other-btns {
@@ -1882,17 +1823,6 @@
     font-size: 10px;
   }
 
-  body.grader-page .slab-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    margin-top: 14px;
-  }
-
-  body.grader-page .slab-actions .btn {
-    width: 100%;
-  }
-
   body.grader-page .add-other-banner {
     flex-direction: column;
     align-items: stretch;
@@ -1908,17 +1838,6 @@
   body.grader-page .add-other-copy span {
     margin-top: 3px;
     font-size: 14px;
-  }
-
-  body.grader-page .add-other-btns {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    width: 100%;
-  }
-
-  body.grader-page .add-other-btns .btn {
-    width: 100%;
   }
 
   body.grader-page .alert-box {
@@ -2160,16 +2079,6 @@
     padding: 8px 3px;
   }
 
-  body.grader-page .btn-row {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  body.grader-page .btn-row .btn {
-    width: 100%;
-  }
-
   /* Camera, shortcuts and review dialogs. */
   body.grader-page .modal {
     padding: 12px;
@@ -2179,31 +2088,6 @@
   body.grader-page .modal-title {
     font-size: 18px;
     line-height: 1.3;
-  }
-
-  body.grader-page .modal .btn {
-    min-height: 48px;
-    padding: 12px 16px;
-    font-size: 16px;
-  }
-
-  body.grader-page .modal .btn.btn-sm {
-    min-height: 44px;
-    font-size: 15px;
-  }
-
-  body.grader-page .modal-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    margin-top: 12px;
-  }
-
-  body.grader-page .modal-actions .btn {
-    width: 100%;
-    min-height: 48px;
-    padding: 12px 16px;
-    font-size: 16px;
   }
 
   body.grader-page .modal-body .tiny,
@@ -2256,11 +2140,6 @@
     font-size: 28px;
   }
 
-  body.grader-page .review-prompt .btn {
-    min-height: 46px;
-    font-size: 15px;
-  }
-
   /* ---------- grader page: elephant mobile ---------- */
 
   /* Big, bold controls that are easy to see and hit on a phone. */
@@ -2277,7 +2156,6 @@
     padding: 12px 12px 14px;
   }
 
-  body.grader-page .topbar .btn,
   body.grader-page .topbar .icon-btn,
   body.grader-page .topbar .select select,
   body.grader-page .topbar .select input,
@@ -2299,17 +2177,6 @@
     min-width: 56px;
     padding: 0;
     font-size: 24px;
-  }
-
-  body.grader-page .toolbar-workflow {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  body.grader-page #btn-camera,
-  body.grader-page .toolbar-workflow label[for="file"] {
-    min-height: 62px;
-    font-size: 18px;
   }
 
   body.grader-page .toolbar-id {
@@ -2354,13 +2221,6 @@
 
   body.grader-page .mobile-bar-grade {
     font-size: 24px;
-  }
-
-  body.grader-page .mobile-bar .mobile-save {
-    min-height: 50px;
-    padding: 12px 18px;
-    border-radius: 12px;
-    font-size: 16px;
   }
 
   body.grader-page .stagebar {
@@ -2494,17 +2354,6 @@
     line-height: 1.55;
   }
 
-  body.grader-page .empty-actions {
-    gap: 12px;
-  }
-
-  body.grader-page .empty-actions .btn {
-    min-height: 58px;
-    border-radius: 14px;
-    font-size: 18px;
-    font-weight: 700;
-  }
-
   body.grader-page .mat-reticle {
     width: 96px;
   }
@@ -2552,20 +2401,6 @@
     margin-top: 12px;
     font-size: 15px;
     line-height: 1.55;
-  }
-
-  body.grader-page .panel .btn {
-    min-height: 54px;
-    padding: 14px 16px;
-    border-radius: 14px;
-    font-size: 17px;
-    font-weight: 700;
-  }
-
-  body.grader-page .panel .btn.btn-sm {
-    min-height: 52px;
-    padding: 12px 14px;
-    font-size: 16px;
   }
 
   body.grader-page .slab-card {
@@ -2651,7 +2486,6 @@
   }
 
   body.grader-page .slab-actions {
-    gap: 12px;
     margin-top: 16px;
   }
 
@@ -2669,10 +2503,6 @@
   body.grader-page .add-other-copy span {
     margin-top: 4px;
     font-size: 15px;
-  }
-
-  body.grader-page .add-other-btns {
-    gap: 12px;
   }
 
   body.grader-page .alert-box {
@@ -2868,37 +2698,13 @@
     padding: 10px 3px;
   }
 
-  body.grader-page .btn-row {
-    gap: 12px;
-  }
-
   body.grader-page .modal-head h2,
   body.grader-page .modal-title {
     font-size: 21px;
   }
 
-  body.grader-page .modal .btn {
-    min-height: 56px;
-    padding: 14px 18px;
-    border-radius: 14px;
-    font-size: 17px;
-  }
-
-  body.grader-page .modal .btn.btn-sm {
-    min-height: 52px;
-    font-size: 16px;
-  }
-
   body.grader-page .modal-actions {
-    gap: 12px;
     margin-top: 14px;
-  }
-
-  body.grader-page .modal-actions .btn {
-    min-height: 56px;
-    padding: 14px 18px;
-    border-radius: 14px;
-    font-size: 17px;
   }
 
   body.grader-page .modal-body .tiny,
@@ -2941,13 +2747,11 @@
     font-size: 32px;
   }
 
-  body.grader-page .review-prompt .btn {
-    min-height: 52px;
-    font-size: 17px;
+  /* Standard action buttons on the phone grader: 125px wide by 60px tall. */
+  body.grader-page .topbar > .toolbar.toolbar-workflow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Standard action buttons on the phone grader: 125px wide by 60px tall. */
-  body.grader-page .toolbar-workflow,
   body.grader-page .empty-actions,
   body.grader-page .slab-actions,
   body.grader-page .add-other-btns,
@@ -2978,15 +2782,22 @@
   body.grader-page .modal-actions .btn,
   body.grader-page .review-prompt .btn {
     width: 125px;
-    min-width: 125px;
-    max-width: 125px;
+    max-width: 100%;
     height: 60px;
     min-height: 60px;
     max-height: 60px;
     padding: 6px 9px;
     border-radius: 14px;
     font-size: 15px;
+    font-weight: 600;
     line-height: 1.2;
     white-space: normal;
+  }
+
+  /* Report and empty-stage actions keep their bold weight. */
+  body.grader-page .panel .btn,
+  body.grader-page .panel .btn.btn-sm,
+  body.grader-page .empty-actions .btn {
+    font-weight: 700;
   }
 }

@@ -93,20 +93,14 @@ class MobileDesignTest(unittest.TestCase):
         block = css[css.index(marker):]
         self.assertNotIn("@media", block)
         for needle in (
-            "body.grader-page .topbar .btn",
+            "body.grader-page .topbar .icon-btn",
             "min-height: 56px;",
-            "body.grader-page #btn-camera",
-            "min-height: 62px;",
             "body.grader-page .empty h2",
             "font-size: 30px;",
-            "body.grader-page .empty-actions .btn",
-            "min-height: 58px;",
             "body.grader-page .slab-num",
             "font-size: 58px;",
             "body.grader-page .subcell .v",
             "font-size: 32px;",
-            "body.grader-page .panel .btn",
-            "min-height: 54px;",
             "body.grader-page .erow",
             "min-height: 64px;",
             "body.grader-page .qcell",
@@ -115,12 +109,16 @@ class MobileDesignTest(unittest.TestCase):
         ):
             self.assertIn(needle, block, needle)
         self.assertIn("font-size: 17px;", block)
-        for extra in (
-            "body.grader-page #btn-card",
-            "body.grader-page #btn-clear",
-            "body.grader-page .nudge-row > .nudge-label",
+        self.assertIn("body.grader-page .nudge-row > .nudge-label", css)
+        # Old button sizes are gone; the final button rule is the only source.
+        for old in (
+            "min-height: 62px;",
+            "min-height: 58px;",
+            "body.grader-page #btn-card {\n    min-height:",
+            "body.grader-page .panel .btn {\n    min-height:",
+            "body.grader-page .mobile-bar .mobile-save {",
         ):
-            self.assertIn(extra, css, extra)
+            self.assertNotIn(old, css, old)
 
     def test_grader_template_loads_mobile_css_last(self):
         html = read(os.path.join("templates", "index.html"))
@@ -143,15 +141,17 @@ class MobileDesignTest(unittest.TestCase):
             "body.grader-page .panel .btn",
             "body.grader-page .modal .btn",
             "width: 125px;",
-            "min-width: 125px;",
-            "max-width: 125px;",
+            "max-width: 100%;",
             "height: 60px;",
             "min-height: 60px;",
             "max-height: 60px;",
+            "font-weight: 600;",
             "display: flex;",
             "flex-wrap: wrap;",
         ):
             self.assertIn(needle, block, needle)
+        self.assertNotIn("min-width: 125px;", css)
+        self.assertNotIn("max-width: 125px;", css)
 
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
