@@ -162,8 +162,9 @@ class MobileDesignTest(unittest.TestCase):
             "body.grader-page .empty h2",
             "font-size: 55px;",
             "body.grader-page .stagebar",
-            "body.grader-page .nbtn",
-            "min-height: 88px;",
+            "body.grader-page .zoomgroup",
+            "body.grader-page .jumpgroup",
+            "min-height: 96px;",
             "body.grader-page .review-star",
             "min-height: 92px;",
         ):

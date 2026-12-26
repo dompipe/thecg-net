@@ -2963,11 +2963,23 @@
     padding: 20px 16px;
   }
 
+  body.grader-page .sides {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+
   body.grader-page .tab {
+    width: 100%;
     min-height: 100px;
-    padding: 18px 26px;
+    padding: 18px 12px;
     border-radius: 22px;
     font-size: 34px;
+  }
+
+  body.grader-page .sides .sideflag {
+    grid-column: 1 / -1;
   }
 
   body.grader-page .side-dot {
@@ -3004,68 +3016,98 @@
   }
 
   body.grader-page .zoomgroup {
-    min-height: 92px;
-    border-radius: 22px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    min-height: 0;
+    padding: 8px;
+    border-radius: 24px;
   }
 
   body.grader-page .zbtn {
-    min-width: 88px;
-    min-height: 88px;
-    padding: 16px 20px;
-    border-radius: 20px;
-    font-size: 36px;
+    width: 100%;
+    min-width: 0;
+    min-height: 96px;
+    padding: 16px 12px;
+    border-radius: 22px;
+    font-size: 38px;
   }
 
   body.grader-page .zbtn.wide {
-    padding: 16px 20px;
-    font-size: 32px;
+    padding: 16px 12px;
+    font-size: 34px;
   }
 
   body.grader-page .zlabel {
-    min-width: 88px;
-    font-size: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 96px;
+    font-size: 38px;
   }
 
   body.grader-page .jumpgroup {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+    width: 100%;
   }
 
   body.grader-page .chip {
-    min-width: 84px;
-    min-height: 84px;
-    padding: 14px 16px;
-    border-radius: 18px;
-    font-size: 28px;
+    width: 100%;
+    min-width: 0;
+    min-height: 96px;
+    padding: 14px 12px;
+    border-radius: 22px;
+    font-size: 34px;
     line-height: 1.12;
   }
 
   body.grader-page .chip.loupe-mag {
-    min-width: 84px;
-    padding: 14px 14px;
-    font-size: 28px;
+    width: 140px;
+    min-width: 140px;
+    padding: 14px 12px;
+    font-size: 34px;
   }
 
   body.grader-page .chip-sep {
-    height: 44px;
+    display: none;
   }
 
   body.grader-page .togglegroup {
-    gap: 16px;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
   }
 
   body.grader-page .chk {
-    min-height: 84px;
-    gap: 14px;
-    font-size: 28px;
+    width: 100%;
+    min-height: 96px;
+    justify-content: flex-start;
+    gap: 16px;
+    padding: 12px 20px;
+    font-size: 32px;
   }
 
   body.grader-page .chk input {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 
   body.grader-page .loupe-ctrl {
-    gap: 14px;
+    width: 100%;
+    display: flex;
+    gap: 12px;
+  }
+
+  body.grader-page .loupe-ctrl .chk {
+    flex: 1 1 auto;
+  }
+
+  body.grader-page .loupe-ctrl .chip.loupe-mag {
+    flex: 0 0 140px;
   }
 
   body.grader-page .side-arrow {
@@ -3242,10 +3284,13 @@
   }
 
   body.grader-page .slab-pills .pill {
-    min-height: 84px;
-    padding: 16px 20px;
-    border-radius: 18px;
-    font-size: 28px;
+    flex: 1 1 calc(50% - 8px);
+    min-height: 96px;
+    padding: 16px 18px;
+    border-radius: 22px;
+    font-size: 30px;
+    justify-content: center;
+    text-align: center;
   }
 
   body.grader-page .subgrid {
@@ -3350,11 +3395,15 @@
   }
 
   body.grader-page .nbtn {
-    min-width: 88px;
-    min-height: 88px;
+    min-width: 0;
+    min-height: 96px;
     padding: 16px 18px;
-    border-radius: 20px;
-    font-size: 34px;
+    border-radius: 22px;
+    font-size: 36px;
+  }
+
+  body.grader-page .nudge-row .nbtn:not(#btn-scale-reset) {
+    flex: 1 1 0;
   }
 
   body.grader-page .perim-input,
@@ -3367,10 +3416,12 @@
   }
 
   body.grader-page .hpill {
-    min-height: 88px;
-    padding: 16px 20px;
-    border-radius: 20px;
-    font-size: 30px;
+    flex: 1 1 calc(50% - 7px);
+    min-width: 0;
+    min-height: 96px;
+    padding: 16px 18px;
+    border-radius: 22px;
+    font-size: 32px;
   }
 
   body.grader-page .handle-pills {
