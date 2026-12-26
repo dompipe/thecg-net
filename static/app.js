@@ -5033,16 +5033,10 @@
       <p>Nothing graded yet for the <b>${state.side}</b>.${otherDone
         ? ` The ${otherSide} side is graded${otherGrades ? ` at <b>${fmtGrade(otherGrades.grade)} (estimate)</b>` : ""} — add this side for a combined card grade.`
         : " Use Camera, Upload, or Paste (Ctrl+V)."}</p>
-      <div class="add-other-btns panel-add-btns">
-        <button class="btn primary btn-sm" id="btn-add-side-cam" type="button">Camera</button>
-        <button class="btn btn-sm" id="btn-add-side-file" type="button">Upload</button>
-        ${otherDone ? `<button class="btn btn-sm" id="btn-show-other-side" type="button">Show the ${otherSide} grade${otherGrades ? ` (${fmtGrade(otherGrades.grade)} estimate)` : ""}</button>` : ""}
-      </div>
+      ${otherDone ? `<div class="add-other-btns panel-add-btns">
+        <button class="btn btn-sm" id="btn-show-other-side" type="button">Show the ${otherSide} grade${otherGrades ? ` (${fmtGrade(otherGrades.grade)} estimate)` : ""}</button>
+      </div>` : ""}
     </div>`;
-    const cam = $("#btn-add-side-cam");
-    if (cam) cam.addEventListener("click", openCamera);
-    const file = $("#btn-add-side-file");
-    if (file) file.addEventListener("click", () => $("#file").click());
     const showOther = $("#btn-show-other-side");
     if (showOther) showOther.addEventListener("click", () => switchSide(otherSide));
     syncSaveButtons();
