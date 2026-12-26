@@ -29,6 +29,9 @@ DIGEST_LEN = 16
 HEX_CHARS = frozenset("0123456789abcdef")
 TMP_SUFFIX = ".tmp"
 CROP_FOLDER = "crops"
+CARD_FOLDER = "cards"
+CROP_DIRS = {False: "wo", True: "w"}
+CROP_EXTENSION = "webp"
 CROP_MAX_SIDE = 720
 CROP_GUIDE_W = 1080
 CROP_GUIDE_H = 1512
@@ -240,7 +243,7 @@ def _draw_guides(base: Image.Image, quad: list, frame: dict | None,
 
 
 def crop(user_key: str, name: str, quad, frame: dict | None = None,
-         guides: bool = False) -> Path:
+         guides: bool = False, card_id: str = "", side: str = "") -> Path:
     """A small cropped card picture of one kept photo, made once and kept.
 
     ``user_key`` is the account hash that names the photo folder. The kept
@@ -263,10 +266,22 @@ def crop(user_key: str, name: str, quad, frame: dict | None = None,
     key = hashlib.sha1(json.dumps(
         [name, points, frame if guides else None, bool(guides), CROP_MAX_SIDE],
         sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
-    target_dir = folder_by_key(user_key) / CROP_FOLDER / name.rsplit(".", 1)[0]
-    target = target_dir / ("%s_%s.webp" % (key, "guides" if guides else "plain"))
-    if target.is_file():
-        return target
+    stamp_path = None
+    if str(card_id or "").strip():
+        target = crop_path(user_key, card_id, side, guides)
+        target_dir = target.parent
+        stamp_path = target.with_name(target.name + ".stamp")
+        if target.is_file() and stamp_path.is_file():
+            try:
+                if stamp_path.read_text(encoding="utf-8").strip() == key:
+                    return target
+            except OSError:
+                pass
+    else:
+        target_dir = folder_by_key(user_key) / CROP_FOLDER / name.rsplit(".", 1)[0]
+        target = target_dir / ("%s_%s.webp" % (key, "guides" if guides else "plain"))
+        if target.is_file():
+            return target
     with Image.open(source) as opened:
         image = ImageOps.exif_transpose(opened).convert("RGBA")
     width, height = image.size
@@ -298,6 +313,8 @@ def crop(user_key: str, name: str, quad, frame: dict | None = None,
     target_dir.mkdir(parents=True, exist_ok=True)
     try:
         _store_photo(target, buf.getvalue())
+        if stamp_path is not None:
+            _store_photo(stamp_path, key.encode("utf-8"))
     except OSError:
         # Another request may have just made the same file and be serving it.
         if not target.is_file():
@@ -327,6 +344,30 @@ def card_frame(card: dict) -> dict | None:
         except (TypeError, ValueError):
             return None
     return None
+
+
+def crop_file_name(card_id: str, side: str, guides: bool = False) -> str:
+    """Name one cropped card picture with a double extension.
+
+    The same card id starts every variant: ``<card_id>.frontwo.webp`` for a
+    front picture without outline and ``<card_id>.frontw.webp`` for one with
+    the outline. The folders ``cards/wo`` and ``cards/w`` keep them apart.
+    """
+    safe = "".join(ch for ch in str(card_id or "") if ch in NAME_CHARS).strip(".")
+    if not safe:
+        safe = "card"
+    side_name = str(side or "").strip().lower()
+    if side_name not in SIDES:
+        side_name = "photo"
+    suffix = "w" if guides else "wo"
+    return "%s.%s%s.%s" % (safe, side_name, suffix, CROP_EXTENSION)
+
+
+def crop_path(user_key: str, card_id: str, side: str, guides: bool = False) -> Path:
+    """Where one cropped card picture lives: cards/wo or cards/w."""
+    variant = CROP_DIRS[bool(guides)]
+    return (folder_by_key(user_key) / CARD_FOLDER / variant
+            / crop_file_name(card_id, side, guides))
 
 
 def crop_urls(base: str, card: dict) -> dict:

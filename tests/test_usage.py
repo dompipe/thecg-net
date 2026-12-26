@@ -280,6 +280,30 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(pictures.known_hashes("user-a"), {found: first.name})
         temp.unlink()
 
+    def test_card_crops_use_same_name_in_variant_directories(self):
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 60), (200, 180, 60)).save(buf, "PNG")
+        raw = buf.getvalue()
+        photo = pictures.save("user-a", raw, "front")
+        key = accounts.key("user-a")
+        quad = [[0, 0], [40, 0], [40, 60], [0, 60]]
+        plain = pictures.crop(key, photo.name, quad, None, guides=False,
+                              card_id="card-123", side="front")
+        guides = pictures.crop(key, photo.name, quad, None, guides=True,
+                               card_id="card-123", side="front")
+        self.assertEqual(plain.relative_to(pictures.folder("user-a")).parts[-3:],
+                         ("cards", "wo", "card-123.frontwo.webp"))
+        self.assertEqual(guides.relative_to(pictures.folder("user-a")).parts[-3:],
+                         ("cards", "w", "card-123.frontw.webp"))
+        self.assertEqual(pictures.crop_file_name("card-123", "back", False),
+                         "card-123.backwo.webp")
+        self.assertEqual(pictures.crop_file_name("card-123", "back", True),
+                         "card-123.backw.webp")
+        self.assertEqual(pictures.crop_path(key, "card-123", "back", True),
+                         pictures.folder("user-a") / "cards" / "w" / "card-123.backw.webp")
+
 
 if __name__ == "__main__":
     unittest.main()

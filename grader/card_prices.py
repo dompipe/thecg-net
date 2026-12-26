@@ -438,7 +438,9 @@ def _card_front_image(card: dict, owner_key: str):
         return None
     try:
         path = pictures.crop(owner_key, photo, quad, pictures.card_frame(side),
-                             guides=False)
+                             guides=False,
+                             card_id=str(side.get("id") or card.get("id") or ""),
+                             side=_name)
         with Image.open(path) as opened:
             rgba = opened.convert("RGBA")
     except (OSError, ValueError):

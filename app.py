@@ -3355,7 +3355,9 @@ def my_photo_crop(card_id, variant):
         return redirect("/my-photo/" + quote(name))
     try:
         path = pictures.crop(profiles.key(user["id"]), name, quad,
-                             pictures.card_frame(card), guides=(variant == "guides"))
+                             pictures.card_frame(card), guides=(variant == "guides"),
+                             card_id=str(card.get("id") or card_id),
+                             side=str(card.get("side") or "front"))
     except (ValueError, OSError):
         return redirect("/my-photo/" + quote(name))
     response = send_file(str(path), mimetype="image/webp", conditional=True, max_age=86400)
@@ -3388,7 +3390,9 @@ def trade_photo_crop(owner_key, card_id, variant):
         return redirect("/trade/photo/%s/%s" % (quote(owner_key), quote(photo)))
     try:
         path = pictures.crop(owner_key, photo, quad, pictures.card_frame(card),
-                             guides=(variant == "guides"))
+                             guides=(variant == "guides"),
+                             card_id=str(card.get("id") or card_id),
+                             side=str(card.get("side") or "front"))
     except (ValueError, OSError):
         return redirect("/trade/photo/%s/%s" % (quote(owner_key), quote(photo)))
     response = send_file(str(path), mimetype="image/webp", conditional=True, max_age=86400)
