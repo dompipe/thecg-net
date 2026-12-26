@@ -120,7 +120,14 @@ class PushTest(unittest.TestCase):
         # The home page links the manifest and registers the service worker.
         home = self.client_for().get("/").get_data(as_text=True)
         self.assertIn('rel="manifest" href="/manifest.webmanifest"', home)
-        self.assertIn('navigator.serviceWorker.register("/sw.js"', home)
+        self.assertIn('name="app-build"', home)
+        self.assertIn('startup.js', home)
+        startup = self.client_for().get("/static/startup.js").get_data(as_text=True)
+        self.assertIn('navigator.serviceWorker.register("/sw.js"', startup)
+        self.assertIn('Notification.requestPermission', startup)
+        key = self.client_for().get("/api/push/key")
+        self.assertEqual(key.status_code, 200)
+        self.assertEqual(json.loads(key.get_data(as_text=True))["public_key"], "BPubKeyTest")
         # The zip build ships the icons too.
         import pathlib
         from tools import build_zip

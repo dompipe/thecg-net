@@ -2047,6 +2047,12 @@ def _push_account():
     return user, profiles.key(user["id"])
 
 
+@app.get("/api/push/key")
+def push_key():
+    """Public push key for the startup notification request."""
+    return jsonify({"configured": push.configured(), "public_key": push.public_key()})
+
+
 @app.post("/api/push/subscribe")
 def push_subscribe():
     """Save the push subscription of one signed-in member's phone."""

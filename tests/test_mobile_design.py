@@ -142,13 +142,14 @@ class MobileDesignTest(unittest.TestCase):
             "body.grader-page .modal .btn",
             "width: 100%;",
             "max-width: 100%;",
-            "height: 144px;",
+            "height: auto;",
             "min-height: 144px;",
-            "max-height: 144px;",
-            "font-size: 50px;",
+            "max-height: none;",
+            "font-size: clamp(28px, 9.6vw, 44px);",
             "font-weight: 600;",
-            "display: flex;",
-            "flex-wrap: wrap;",
+            "flex-direction: column;",
+            "display: grid;",
+            "grid-template-columns: repeat(2, minmax(0, 1fr));",
         ):
             self.assertIn(needle, block, needle)
         self.assertNotIn("width: 125px;", css)

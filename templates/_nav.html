@@ -75,10 +75,4 @@
     </div>
   </div>
 </header>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
-  });
-}
-</script>
+<script src="{{ url_for('static', filename='startup.js') }}?v={{ build }}" defer></script>
