@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import time
@@ -43,6 +44,15 @@ IMAGE_MAX_BYTES = 20 * 1024 * 1024
 IMAGE_TIMEOUT = 25
 IMAGE_HOST = "cdn.shopify.com"
 MAX_QUANTITY = 1000
+
+# Supplier offered margin percent, used to calculate the original retail price.
+SUPPLIER_MARGIN_PERCENT = {
+    "BTCTC": 30.0,
+    "Hall of Fame Sports Memorabilia": 25.0,
+    "Pokemon Trainer Jake": 5.0,
+    "Trading Card World": 5.0,
+}
+FALLBACK_SUPPLIER_MARGIN_PERCENT = 5.0
 
 # The token that already refused the stock count fields (missing scope).
 _stock_denied_for = ""
@@ -423,8 +433,6 @@ query StoreVariantCosts($first: Int!, $after: String) {
       variants(first: 100) {
         nodes {
           id
-          price
-          compareAtPrice
           inventoryItem { unitCost { amount } }
         }
       }
@@ -445,7 +453,7 @@ def _admin_amount(value) -> float | None:
 
 
 def _admin_variant_costs() -> dict:
-    """Cost per item and original price for every product variant."""
+    """Cost per item for every product variant."""
     costs = {}
     after = None
     for _page in range(ADMIN_PRODUCT_PAGES_MAX):
@@ -461,9 +469,8 @@ def _admin_variant_costs() -> dict:
                     continue
                 unit_cost = ((variant or {}).get("inventoryItem") or {}).get("unitCost")
                 cost = _admin_amount(unit_cost)
-                original = _admin_amount((variant or {}).get("compareAtPrice"))
-                if cost is not None or original is not None:
-                    costs[variant_id] = {"cost": cost, "compare_at": original}
+                if cost is not None:
+                    costs[variant_id] = cost
         page = products_node.get("pageInfo") or {}
         if not page.get("hasNextPage"):
             break
@@ -492,40 +499,56 @@ def variant_costs() -> dict:
     return dict(costs)
 
 
-def apply_costs(rows: list, costs: dict) -> None:
-    """Add cost, margin percent and discount percent to each variant.
+def _round_percent(value: float) -> int:
+    """Round a percent to a whole number, with halves away from zero."""
+    if value >= 0:
+        return int(math.floor(value + 0.5))
+    return int(math.ceil(value - 0.5))
 
-    Margin percent is the current price divided by Cost per item, times 100.
-    Discount percent is the drop from the compare-at (original) price to the
-    current price. When there is no higher compare-at price, compare Cost per
-    item with the price instead. The discount is 0 when neither is higher.
+
+def _supplier_margin_percent(tags) -> float:
+    """Original supplier margin percent from a product's supplier tag."""
+    names = {str(tag or "").strip().lower() for tag in (tags or [])}
+    for name, percent in SUPPLIER_MARGIN_PERCENT.items():
+        if name.lower() in names:
+            return percent
+    return FALLBACK_SUPPLIER_MARGIN_PERCENT
+
+
+def apply_costs(rows: list, costs: dict) -> None:
+    """Add cost, current gross margin percent and discount percent.
+
+    Original price is Cost per item divided by (1 - supplier margin percent).
+    Discount percent is (original price - current price) / original price x 100.
+    Margin percent is (current price - Cost per item) / current price x 100.
     """
     for product in rows or []:
+        supplier_margin = _supplier_margin_percent((product or {}).get("tags"))
+        factor = 1.0 - supplier_margin / 100.0
         for variant in (product or {}).get("variants") or []:
             info = costs.get(str(variant.get("id") or ""))
-            if not isinstance(info, dict):
-                info = {"cost": info, "compare_at": None}
-            cost = info.get("cost")
-            compare_at = info.get("compare_at")
-            price = variant.get("price")
+            cost = info.get("cost") if isinstance(info, dict) else info
+            try:
+                cost = round(float(cost), 2) if cost is not None else None
+            except (TypeError, ValueError):
+                cost = None
+            if cost is not None and cost <= 0:
+                cost = None
+            try:
+                price = float(variant.get("price")) if variant.get("price") is not None else None
+            except (TypeError, ValueError):
+                price = None
             margin = None
             discount = None
-            if cost and price is not None:
-                try:
-                    margin = int(round(float(price) / float(cost) * 100.0))
-                except (TypeError, ValueError, ZeroDivisionError):
-                    margin = None
-                discount = 0
-                if compare_at and float(compare_at) > float(price):
-                    discount = int(round((float(compare_at) - float(price))
-                                         / float(compare_at) * 100.0))
-                elif float(cost) > float(price):
-                    discount = int(round((float(cost) - float(price))
-                                         / float(cost) * 100.0))
-            elif compare_at and price is not None and float(compare_at) > float(price):
-                discount = int(round((float(compare_at) - float(price))
-                                     / float(compare_at) * 100.0))
+            original = None
+            if cost is not None and price is not None and price > 0:
+                margin = _round_percent((price - cost) / price * 100.0)
+                if factor > 0:
+                    original = round(cost / factor, 2)
+                    discount = _round_percent((original - price) / original * 100.0)
             variant["cost"] = cost
+            variant["original_price"] = original
+            variant["supplier_margin_percent"] = supplier_margin
             variant["margin_percent"] = margin
             variant["discount_percent"] = discount
 

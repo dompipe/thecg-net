@@ -459,6 +459,7 @@ class ShopTest(unittest.TestCase):
             "id": "gid://shopify/Product/1", "title": "Booster Pack",
             "handle": "booster-pack", "description": "Ten cards.",
             "availableForSale": True, "onlineStoreUrl": "",
+            "tags": ["Pokemon Trainer Jake"],
             "priceRange": {"minVariantPrice": {"amount": "14.25", "currencyCode": "USD"}},
             "variants": {"nodes": [
                 {"id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
@@ -472,11 +473,9 @@ class ShopTest(unittest.TestCase):
         costs = {"data": {"products": {
             "pageInfo": {"hasNextPage": False, "endCursor": ""},
             "nodes": [{"variants": {"nodes": [
-                {"id": "gid://shopify/ProductVariant/111", "price": "14.25",
-                 "compareAtPrice": None,
+                {"id": "gid://shopify/ProductVariant/111",
                  "inventoryItem": {"unitCost": {"amount": "15.00"}}},
-                {"id": "gid://shopify/ProductVariant/222", "price": "72.00",
-                 "compareAtPrice": "90.00",
+                {"id": "gid://shopify/ProductVariant/222",
                  "inventoryItem": {"unitCost": {"amount": "60.00"}}},
             ]}}],
         }}}
@@ -520,10 +519,13 @@ class ShopTest(unittest.TestCase):
             rows = shopify_store.products()
         self.assertEqual(len(rows), 1)
         first, second = rows[0]["variants"]
-        self.assertEqual(first["margin_percent"], 95)
-        self.assertEqual(first["discount_percent"], 5)
-        self.assertEqual(second["margin_percent"], 120)
-        self.assertEqual(second["discount_percent"], 20)
+        # Pokemon Trainer Jake has a 5% supplier margin: original = cost / 0.95.
+        self.assertEqual(first["original_price"], 15.79)
+        self.assertEqual(first["margin_percent"], -5)
+        self.assertEqual(first["discount_percent"], 10)
+        self.assertEqual(second["original_price"], 63.16)
+        self.assertEqual(second["margin_percent"], 17)
+        self.assertEqual(second["discount_percent"], -14)
         self.assertEqual(len(calls), 2)
         token_req, graph_req = calls
         token_body = token_req.data.decode("utf-8")
@@ -531,6 +533,26 @@ class ShopTest(unittest.TestCase):
         self.assertIn("client_id=cid", token_body)
         self.assertIn("shpat_test", list(graph_req.headers.values()))
         self.assertIn("unitCost", json.loads(graph_req.data.decode("utf-8"))["query"])
+
+        # Supplier margins: BTCTC 30%, Hall of Fame 25%, Trading Card World 5%.
+        sample = [
+            {"tags": ["BTCTC"], "variants": [{"id": "a", "price": 980.0}]},
+            {"tags": ["Hall of Fame Sports Memorabilia"],
+             "variants": [{"id": "b", "price": 305.0}]},
+            {"tags": ["Trading Card World"],
+             "variants": [{"id": "c", "price": 55.0}]},
+        ]
+        shopify_store.apply_costs(sample, {"a": 837.90, "b": 299.99, "c": 33.25})
+        btctc, hof, tcw = [row["variants"][0] for row in sample]
+        self.assertEqual(btctc["original_price"], 1197.0)
+        self.assertEqual(btctc["margin_percent"], 15)
+        self.assertEqual(btctc["discount_percent"], 18)
+        self.assertEqual(hof["original_price"], 399.99)
+        self.assertEqual(hof["margin_percent"], 2)
+        self.assertEqual(hof["discount_percent"], 24)
+        self.assertEqual(tcw["original_price"], 35.0)
+        self.assertEqual(tcw["margin_percent"], 40)
+        self.assertEqual(tcw["discount_percent"], -57)
 
     def test_cgstore_shows_shopify_discount_and_margin_percent(self):
         product = self._store_product()
