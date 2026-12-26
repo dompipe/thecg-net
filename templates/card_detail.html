@@ -22,7 +22,7 @@
 <meta name="theme-color" content="#0f1219">
 <meta name="app-build" content="{{ build }}">
 </head>
-<body class="daily-page">
+<body class="daily-page card-detail-page">
 {% from "_trade_info.html" import trade_info with context %}
 {% from "deal_review.html" import deal_review_form, deal_stars %}
 {% include "_nav.html" %}
@@ -139,6 +139,9 @@
           <span class="tiny">Seller's price</span>
         {% else %}
           <span class="detail-price muted">No price set</span>
+        {% endif %}
+        {% if not is_self %}
+        <p><a class="btn subtle btn-sm buyer-grader-link" href="/grader?card={{ card.id }}&amp;owner={{ owner_key }}">Check this card in the grader</a></p>
         {% endif %}
         {% if card.sold %}
           <p class="tiny">Sold{% if card.sold.paid_at %} on {{ card.sold.paid_at|detroit_time('%Y-%m-%d') }}{% endif %}{% if card.sold.amount is not none and card.sold.amount != '' %} for ${{ '%.2f'|format(card.sold.amount|float) }}{% endif %}.{% if card.sold.method == 'direct' %} Marked sold by the seller after a direct PayPal payment.{% endif %}</p>

@@ -574,6 +574,20 @@ class ShopTest(unittest.TestCase):
             html = self.client_for().get("/cgstore").get_data(as_text=True)
         self.assertNotIn("shop-store-discount-pill", html)
 
+    def test_card_detail_has_grader_link_for_buyers(self):
+        card, _front, _back = self.add_card(
+            self.alice, "Michael Jordan", "57", "sports", "250.00")
+        url = "/trade/card/%s/%s" % (self.alice_key, card["id"])
+        html = self.client_for().get(url).get_data(as_text=True)
+        self.assertIn(
+            '<a class="btn subtle btn-sm buyer-grader-link" '
+            'href="/grader?card=%s&amp;owner=%s">Check this card in the grader</a>'
+            % (card["id"], self.alice_key),
+            html,
+        )
+        owner_html = self.client_for(self.alice).get(url).get_data(as_text=True)
+        self.assertNotIn("Check this card in the grader", owner_html)
+
     def test_card_detail_shows_market_discount_next_to_price(self):
         card, _front, _back = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "250.00")

@@ -220,6 +220,19 @@ class MobileDesignTest(unittest.TestCase):
                 label = re.sub(r"\s+", " ", label).strip()
                 self.assertTrue(label, name)
 
+    def test_card_detail_buttons_stay_visible_on_phone(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn(
+            "html.ui-scale .card-detail-page button,\n"
+            "  html.ui-scale .card-detail-page .btn {\n"
+            "    scale: 1;\n"
+            "  }",
+            css,
+        )
+        html = read(os.path.join("templates", "card_detail.html"))
+        self.assertIn('<body class="daily-page card-detail-page">', html)
+        self.assertIn("Check this card in the grader", html)
+
     def test_my_list_buttons_stay_visible_on_phone(self):
         css = read(os.path.join("static", "mobile.css"))
         self.assertIn(
