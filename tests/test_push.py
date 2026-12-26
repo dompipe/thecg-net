@@ -106,10 +106,26 @@ class PushTest(unittest.TestCase):
         manifest = self.client_for().get("/manifest.webmanifest")
         self.assertEqual(manifest.status_code, 200)
         data = json.loads(manifest.get_data(as_text=True))
-        self.assertEqual(data["start_url"], "/alerts")
+        self.assertEqual(data["start_url"], "/")
         self.assertEqual(data["display"], "standalone")
         self.assertEqual(sorted(icon["sizes"] for icon in data["icons"]),
                          ["192x192", "512x512"])
+        self.assertIn('addEventListener("fetch"', sw.get_data(as_text=True))
+        # Every icon in the manifest must be served, or the phone cannot install.
+        for icon in data["icons"]:
+            res = self.client_for().get(icon["src"])
+            self.assertEqual(res.status_code, 200, icon["src"])
+            self.assertEqual(res.data[:8], b"\x89PNG\r\n\x1a\n")
+            res.close()
+        # The home page links the manifest and registers the service worker.
+        home = self.client_for().get("/").get_data(as_text=True)
+        self.assertIn('rel="manifest" href="/manifest.webmanifest"', home)
+        self.assertIn('navigator.serviceWorker.register("/sw.js"', home)
+        # The zip build ships the icons too.
+        import pathlib
+        from tools import build_zip
+        self.assertTrue(build_zip.wanted(pathlib.Path(build_zip.ROOT) / "static" / "icons" / "icon-192.png"))
+        self.assertTrue(build_zip.wanted(pathlib.Path(build_zip.ROOT) / "static" / "icons" / "icon-512.png"))
 
     def test_each_account_keeps_its_own_phones_and_test_alert(self):
         owner = self.client_for(OWNER)

@@ -7,6 +7,10 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(self.clients.claim());
 });
 
+/* A fetch listener lets Chrome offer the app install prompt. We do not cache
+   or change any response; the browser loads every request from the network. */
+self.addEventListener("fetch", function () {});
+
 self.addEventListener("push", function (event) {
   var data = {};
   try {

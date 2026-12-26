@@ -35,7 +35,9 @@ def wanted(path: Path) -> bool:
     if rel.as_posix() in EXCLUDE_FILES:
         return False
     if path.suffix.lower() in EXCLUDE_SUFFIXES:
-        return rel.parts[0] in IMAGE_DIRS and path.suffix.lower() == ".png"
+        if path.suffix.lower() == ".png":
+            return rel.parts[0] in IMAGE_DIRS or rel.parts[:2] == ("static", "icons")
+        return False
     return True
 
 

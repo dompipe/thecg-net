@@ -1981,19 +1981,19 @@ def service_worker():
 def web_app_manifest():
     """Web app manifest: lets the owner add the phone alert app to the home screen."""
     data = {
-        "name": "CG Owner Alerts",
-        "short_name": "CG Alerts",
-        "description": "Owner alerts for thecg.net: new license checks and payments.",
-        "start_url": "/alerts",
+        "name": "The Card Game",
+        "short_name": "Card Game",
+        "description": "Card grading, cards for sale and phone alerts.",
+        "start_url": "/",
         "scope": "/",
         "display": "standalone",
         "background_color": "#0f1219",
         "theme_color": "#0f1219",
         "icons": [
             {"src": "/static/icons/icon-192.png", "sizes": "192x192",
-             "type": "image/png", "purpose": "any maskable"},
+             "type": "image/png", "purpose": "any"},
             {"src": "/static/icons/icon-512.png", "sizes": "512x512",
-             "type": "image/png", "purpose": "any maskable"},
+             "type": "image/png", "purpose": "any"},
         ],
     }
     response = jsonify(data)
