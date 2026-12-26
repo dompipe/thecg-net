@@ -39,6 +39,12 @@
     scale: 1;
   }
 
+  /* The search page needs a visible Search button and working page buttons. */
+  html.ui-scale .search-main button,
+  html.ui-scale .search-main .btn {
+    scale: 1;
+  }
+
   /* Front page cards: half width, so each card fits its half-size picture. */
   html.ui-scale .landing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

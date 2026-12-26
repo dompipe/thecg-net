@@ -180,6 +180,16 @@ class MobileDesignTest(unittest.TestCase):
             links = re.findall(r'<link[^>]+stylesheet[^>]*>', html)
             self.assertTrue(links and "mobile.css" in links[-1], path)
 
+    def test_search_page_buttons_stay_visible_on_phone(self):
+        css = read(os.path.join("static", "mobile.css"))
+        self.assertIn(
+            "html.ui-scale .search-main button,\n  html.ui-scale .search-main .btn {\n    scale: 1;\n  }",
+            css,
+        )
+        html = read(os.path.join("templates", "search.html"))
+        self.assertIn('<button class="btn primary" type="submit">Search</button>', html)
+        self.assertIn('class="daily-main search-main"', html)
+
     def test_wanted_page_gets_the_mobile_stylesheet(self):
         import app as web
 
