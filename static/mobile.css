@@ -1053,6 +1053,10 @@
     grid-column: 2;
   }
 
+  .site-nav .nav-gold-pill.nav-pill-wide {
+    grid-column: 1 / -1;
+  }
+
   .site-nav-links {
     grid-column: 1 / -1;
     grid-row: 3;

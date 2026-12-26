@@ -107,14 +107,14 @@
           "text": "$1 for a Gold Membership 7-day trial",
           "href": "/pay#trial-pass",
           "goes_to": "Trial pass box on the payment page",
-          "what_to_do": "Sign in, then pay $1 for 7 days of Gold Membership.",
+          "what_to_do": "Sign in, then pay $1 for 7 days of Gold Membership. This pill is hidden after the account starts or uses the trial.",
           "why": "This link is here so a new account can find the one-time $1 7-day trial from any page."
         },
         {
           "text": "Gold Level Grading for $10",
           "href": "/pay",
           "goes_to": "Payment page for the month pass and trial",
-          "what_to_do": "Sign in and pay $10 for 30 days or take the one-time $1 7-day paid trial.",
+          "what_to_do": "Sign in and pay $10 for 30 days or take the one-time $1 7-day paid trial. After the $10 pass is paid, this pill changes to Gold Member until the pass ends.",
           "why": "This link is here so you can sign in and pay $10 for 30 days or take the one-time $1 7-day paid trial."
         },
         {

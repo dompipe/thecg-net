@@ -294,17 +294,46 @@ def _detroit_time_filter(value, fmt="%Y-%m-%d %H:%M"):
     return clock.text(value, fmt)
 
 
+def _nav_member_flags(user) -> dict:
+    """Trial and Gold Member pill state for the navigation bar."""
+    if not isinstance(user, dict) or not user.get("id"):
+        return {"trial_open": True, "gold_member": False, "gold_until": ""}
+    try:
+        status = usage.status(user)
+    except Exception:
+        status = {}
+    reason = str(status.get("unlimited_reason") or "")
+    gold_member = bool(reason in ("pass", "seller")
+                       and not status.get("trial_active"))
+    until = str(status.get("pass_until") or "")
+    if gold_member and not until:
+        try:
+            until = str(sellers.status(user).get("until") or "")
+        except Exception:
+            until = ""
+    return {
+        "trial_open": bool(status.get("trial_available")),
+        "gold_member": gold_member,
+        "gold_until": clock.text(until, "%Y-%m-%d") if until else "",
+    }
+
+
 @app.context_processor
 def _grading_pricing():
     """Shared price and free-card values for every template."""
+    user = _signed_in()
+    nav = _nav_member_flags(user)
     return {
         "free_cards": usage.FREE_CARDS,
         "grading_pass_days": usage.PASS_DAYS,
         "grading_pass_price": usage.PASS_PRICE_USD,
         "grading_trial_days": usage.TRIAL_DAYS,
         "grading_trial_price": usage.TRIAL_PRICE_USD,
-        "site_owner": _private_owner(_signed_in()),
-        "site_staff": _staff(_signed_in()),
+        "nav_trial_open": nav["trial_open"],
+        "nav_gold_member": nav["gold_member"],
+        "nav_gold_until": nav["gold_until"],
+        "site_owner": _private_owner(user),
+        "site_staff": _staff(user),
     }
 
 

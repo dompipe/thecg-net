@@ -212,6 +212,15 @@ class UsageTest(unittest.TestCase):
         self.assertTrue(status["trial_active"])
         self.assertEqual(status["trial_paid"], 1)
         self.assertTrue(status["trial_until"])
+        # The trial ends after exactly 7 days (168 hours), not a second more.
+        self.assertEqual(status["pass_until"], "2026-12-17T12:00:00Z")
+        self.assertEqual(status["trial_until"], status["pass_until"])
+        almost = dec + timedelta(hours=7 * 24) - timedelta(seconds=1)
+        self.assertTrue(usage.pass_active(user, now=almost))
+        self.assertTrue(usage.status(user, now=almost)["trial_active"])
+        exactly = dec + timedelta(hours=7 * 24)
+        self.assertFalse(usage.pass_active(user, now=exactly))
+        self.assertFalse(usage.status(user, now=exactly)["trial_active"])
         self.assertFalse(status["trial_available"])
         self.assertFalse(usage.trial_available(user, now=dec))
         # After the trial ends, the trial stays used and cannot run again.

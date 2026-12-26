@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
@@ -791,6 +792,39 @@ class TradeTest(unittest.TestCase):
         self.assertIn("$1 7-day trial", html)
         html = bob.get("/pay?trial=used").get_data(as_text=True)
         self.assertIn("trial is not open", html)
+
+    def test_nav_pills_follow_trial_and_paid_month(self):
+        anon = self.client_for()
+        bob = self.client_for(self.bob)
+        html = anon.get("/pay").get_data(as_text=True)
+        self.assertIn("nav-trial-pill", html)
+        self.assertIn("Gold Level Grading for $10", html)
+        self.assertNotIn("nav-member-pill", html)
+        # A new account sees the $1 trial pill.
+        html = bob.get("/pay").get_data(as_text=True)
+        self.assertIn("nav-trial-pill", html)
+        # After the $1 trial starts, the trial pill is gone and the $10 pill stays.
+        usage.credit_trial(self.bob)
+        html = bob.get("/pay").get_data(as_text=True)
+        self.assertNotIn("nav-trial-pill", html)
+        self.assertIn("Gold Level Grading for $10", html)
+        self.assertNotIn("nav-member-pill", html)
+        # After the $10 pass is paid, the $10 pill becomes the Gold Member pill.
+        usage.credit_pass(self.bob)
+        html = bob.get("/pay").get_data(as_text=True)
+        self.assertNotIn("nav-trial-pill", html)
+        self.assertNotIn("Gold Level Grading for $10", html)
+        self.assertIn("nav-member-pill", html)
+        self.assertIn("Gold Member", html)
+        # When the paid month ends, the $10 pill returns and the trial stays gone.
+        target = usage.path(self.bob["id"])
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        raw["pass_until"] = "2020-01-01T00:00:00Z"
+        target.write_text(json.dumps(raw), encoding="utf-8")
+        html = bob.get("/pay").get_data(as_text=True)
+        self.assertNotIn("nav-trial-pill", html)
+        self.assertNotIn("nav-member-pill", html)
+        self.assertIn("Gold Level Grading for $10", html)
 
     def test_paypal_trial_cancel_and_wrong_amount(self):
         bob = self.client_for(self.bob)

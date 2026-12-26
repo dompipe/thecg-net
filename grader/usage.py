@@ -384,8 +384,10 @@ def credit_trial(user, order_id: str = "", now=None) -> dict:
         data["trial_used"] = _until_text(now)
         data["trial_paid"] = float(TRIAL_PRICE_USD)
         data["trial_order"] = str(order_id or "manual")
-        _extend_pass(data, now, TRIAL_DAYS)
-        data["trial_until"] = data["pass_until"]
+        # The trial ends after exactly 7 days (168 hours) from the payment.
+        end = _until_text(now + timedelta(days=TRIAL_DAYS))
+        data["pass_until"] = end
+        data["trial_until"] = end
         _write(user_id, data)
     return status(user, now)
 
@@ -524,8 +526,10 @@ def credit_trial_by_email(email: str, now=None) -> int:
             clean["trial_used"] = _until_text(now)
             clean["trial_paid"] = float(TRIAL_PRICE_USD)
             clean["trial_order"] = "manual"
-            _extend_pass(clean, now, TRIAL_DAYS)
-            clean["trial_until"] = clean["pass_until"]
+            # The trial ends after exactly 7 days (168 hours) from the payment.
+            end = _until_text(now + timedelta(days=TRIAL_DAYS))
+            clean["pass_until"] = end
+            clean["trial_until"] = end
             _write_target(target, clean)
             changed += 1
     return changed

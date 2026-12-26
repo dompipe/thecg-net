@@ -169,6 +169,8 @@
   white-space: nowrap;
 }
 .site-nav .nav-gold-pill:hover { border-color: #f7d774; color: #ffe9a8; }
+.site-nav .nav-member-pill { cursor: default; }
+.site-nav .nav-member-pill:hover { border-color: #d9a538; color: #f7d774; }
 
 .site-nav .nav-trial-pill {
   display: inline-flex;
