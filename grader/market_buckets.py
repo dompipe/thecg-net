@@ -229,6 +229,23 @@ def stats() -> dict:
     }
 
 
+def top_searches(limit: int = 6) -> list[dict]:
+    """Most searched terms from the search buckets, highest count first."""
+    data = load()
+    rows = []
+    for key, bucket in data["searches"].items():
+        if not isinstance(bucket, dict):
+            continue
+        text = _clean_text(bucket.get("text") or key)
+        count = int(bucket.get("count") or 0)
+        if len(text) < 2 or count <= 0:
+            continue
+        rows.append({"key": key, "text": text, "count": count,
+                     "url": _search_url(text)})
+    rows.sort(key=lambda row: (-row["count"], row["text"].lower()))
+    return rows[:max(1, int(limit or 6))]
+
+
 def _search_url(query, min_grade=None) -> str:
     params = {"q": _clean_text(query)[:80]}
     number = _grade_value(min_grade)

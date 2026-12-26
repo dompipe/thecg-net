@@ -1222,6 +1222,11 @@
     font-size: 27px;
   }
 
+  .landing-search-head b {
+    font-size: 24px;
+    line-height: 1.35;
+  }
+
   .landing-sale-title {
     font-size: 22.5px;
     line-height: 1.4;

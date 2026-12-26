@@ -17,6 +17,22 @@
 <meta name="app-build" content="{{ build }}">
 </head>
 <body class="daily-page landing-page">
+{% macro landing_card(item, market_text='') %}
+<a class="landing-card" href="{{ item.detail_url }}">
+  <div class="landing-card-media">
+    {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
+    {% if item.featured_active %}<span class="pill featured">Featured</span>{% endif %}
+  </div>
+  <div class="landing-card-body">
+    <b>{{ item.title }}</b>
+    <span class="landing-card-meta">{% if market_text %}Market {{ market_text }}{% if item.grade_text %} · {{ item.grade_text }}{% endif %}{% else %}{% if item.grade_text %}{{ item.grade_text }} · {% endif %}{{ item.seller_name }}{% endif %}</span>
+    <span class="landing-card-price-line">
+      <span class="landing-card-price">{{ item.price_text or 'See card' }}</span>
+      {% if item.deal_percent %}<span class="pill deal">-{{ item.deal_percent }}%</span>{% endif %}
+    </span>
+  </div>
+</a>
+{% endmacro %}
 {% include "_nav.html" %}
 
 <main class="daily-main landing-main">
@@ -80,18 +96,7 @@
     </div>
     <div class="landing-grid">
       {% for item in featured %}
-      <a class="landing-card" href="{{ item.detail_url }}">
-        <div class="landing-card-media">
-          {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
-          {% if item.featured_active %}<span class="pill featured">Featured</span>{% endif %}
-          {% if item.deal_percent %}<span class="pill deal">-{{ item.deal_percent }}%</span>{% endif %}
-        </div>
-        <div class="landing-card-body">
-          <b>{{ item.title }}</b>
-          <span class="landing-card-meta">{% if item.grade_text %}{{ item.grade_text }} · {% endif %}{{ item.seller_name }}</span>
-          <span class="landing-card-price">{{ item.price_text or 'See card' }}</span>
-        </div>
-      </a>
+      {{ landing_card(item) }}
       {% endfor %}
     </div>
   </section>
@@ -105,17 +110,7 @@
     </div>
     <div class="landing-grid">
       {% for item in deals %}
-      <a class="landing-card" href="{{ item.detail_url }}">
-        <div class="landing-card-media">
-          {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
-          <span class="pill deal">-{{ item.deal_percent }}%</span>
-        </div>
-        <div class="landing-card-body">
-          <b>{{ item.title }}</b>
-          <span class="landing-card-meta">Market {{ item.market_text }}{% if item.grade_text %} · {{ item.grade_text }}{% endif %}</span>
-          <span class="landing-card-price">{{ item.price_text }}</span>
-        </div>
-      </a>
+      {{ landing_card(item, market_text=item.market_text) }}
       {% endfor %}
     </div>
   </section>
@@ -129,17 +124,7 @@
     {% if new_cards %}
     <div class="landing-grid">
       {% for item in new_cards %}
-      <a class="landing-card" href="{{ item.detail_url }}">
-        <div class="landing-card-media">
-          {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
-          {% if item.deal_percent %}<span class="pill deal">-{{ item.deal_percent }}%</span>{% endif %}
-        </div>
-        <div class="landing-card-body">
-          <b>{{ item.title }}</b>
-          <span class="landing-card-meta">{% if item.grade_text %}{{ item.grade_text }} · {% endif %}{{ item.seller_name }}</span>
-          <span class="landing-card-price">{{ item.price_text or 'See card' }}</span>
-        </div>
-      </a>
+      {{ landing_card(item) }}
       {% endfor %}
     </div>
     {% else %}
@@ -149,6 +134,33 @@
     </div>
     {% endif %}
   </section>
+
+  {% if searched_rows %}
+  <section>
+    <div class="landing-section-head">
+      <h2>Searched for items</h2>
+      <a class="tiny" href="/search">Open card search</a>
+    </div>
+    {% for search in searched_rows %}
+    <div class="landing-search-row">
+      <div class="landing-search-head">
+        <b>{{ search.text }}</b>
+        <span class="landing-sale-meta">{{ search.count }} search{{ '' if search.count == 1 else 'es' }}</span>
+        <a class="tiny" href="{{ search.url }}">Open search page</a>
+      </div>
+      {% if search.cards %}
+      <div class="landing-grid">
+        {% for item in search.cards %}
+        {{ landing_card(item) }}
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="tiny">No cards for sale match this search right now.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
 
   <section class="landing-two-col">
     <div class="panel">

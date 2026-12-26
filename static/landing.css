@@ -217,13 +217,6 @@
   left: 8px;
 }
 
-.landing-card-media .pill.deal {
-  left: auto;
-  right: 8px;
-  background: rgba(52, 211, 153, 0.16);
-  color: var(--emerald);
-  border-color: rgba(52, 211, 153, 0.4);
-}
 
 .landing-card-body {
   padding: 10px 11px 12px;
@@ -244,11 +237,37 @@
   color: var(--ink-3);
 }
 
+.landing-card-price-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .landing-card-price {
   font-family: var(--mono);
   font-size: 14px;
   font-weight: 700;
   color: var(--amber-bright);
+}
+
+.landing-card-price-line .pill.deal {
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.landing-search-row {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.landing-search-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .landing-two-col {

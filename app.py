@@ -721,6 +721,22 @@ def landing_page():
             "date_text": clock.date(sale.get("paid_at")),
         })
     wanted_all = wanted.summary("")
+    searched_rows = []
+    try:
+        for search in market_buckets.top_searches(limit=6):
+            matched = browse.filter_sort(rows, {"q": search["text"]})
+            items = []
+            for row in matched:
+                item = cards_by_url.get(row.get("detail_url") or "")
+                if item and all(item["detail_url"] != seen["detail_url"] for seen in items):
+                    items.append(item)
+                if len(items) >= 4:
+                    break
+            searched_rows.append({"text": search["text"], "count": search["count"],
+                                  "url": search["url"], "cards": items})
+    except Exception:
+        app.logger.warning("landing searched items failed", exc_info=True)
+        searched_rows = []
     try:
         buy_requests = [req for req in market_buckets.build_requests(None, limit=8)["buy"]
                         if req.get("tag") != "deal"][:3]
@@ -737,6 +753,7 @@ def landing_page():
     return render_template("landing.html", user=user, build=BUILD,
                            featured=featured, deals=deals, new_cards=new_cards,
                            recent_sales=recent_sales, wanted_rows=wanted_all[:6],
+                           searched_rows=searched_rows,
                            buy_requests=buy_requests, stats=stats)
 
 

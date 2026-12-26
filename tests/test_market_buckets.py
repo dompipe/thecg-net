@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -223,6 +224,21 @@ class MarketBucketsTest(unittest.TestCase):
             self.assertIn("Kobe Bryant", html)
             self.assertIn("Buy requests from search and grade data", html)
             self.assertIn('href="/requests"', html)
+            self.assertIn("Searched for items", html)
+            self.assertIn('href="/search?q=Michael+Jordan"', html)
+            self.assertRegex(
+                html,
+                r'<span class="landing-card-price-line">\s*'
+                r'<span class="landing-card-price">\$80\.00</span>\s*'
+                r'<span class="pill deal">-20%</span>',
+            )
+            media = re.findall(r'<div class="landing-card-media">(.*?)</div>', html, re.S)
+            self.assertTrue(media)
+            self.assertFalse(any("pill deal" in part for part in media))
+            top = market_buckets.top_searches()
+            self.assertEqual(top[0]["text"], "Michael Jordan")
+            self.assertEqual(top[0]["count"], 2)
+            self.assertEqual(top[0]["url"], "/search?q=Michael+Jordan")
 
             result = market_buckets.build_requests(None)
             deal = next(req for req in result["buy"] if req["tag"] == "deal")
