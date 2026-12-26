@@ -116,32 +116,44 @@
 }
 
 .landing-about {
-  margin-bottom: 18px;
-  padding: 24px 26px;
+  margin: 18px 0;
+  padding: 20px 22px;
 }
 
 .landing-about h2 {
-  margin: 0 0 12px !important;
+  margin: 0 0 8px !important;
   color: var(--ink);
 }
 
+.landing-about-intro {
+  margin: 0 0 14px;
+}
+
 .landing-about h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 6px;
+  font-size: 13px;
   color: var(--amber-bright);
 }
 
 .landing-about p,
 .landing-about li {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--ink-2);
-  font-size: 13.5px;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.landing-about p:last-child {
+  margin-bottom: 0;
 }
 
 .landing-about ul {
   margin: 0;
   padding-left: 18px;
+}
+
+.landing-about li:last-child {
+  margin-bottom: 0;
 }
 
 .landing-about a {
@@ -151,8 +163,31 @@
 .landing-about-cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-  margin-bottom: 16px;
+  align-items: stretch;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.landing-about-box {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-control);
+}
+
+.landing-about-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.landing-about-contact h3 {
+  margin: 0;
+}
+
+.landing-about-contact p {
+  margin: 0;
 }
 
 .landing-section-head {
