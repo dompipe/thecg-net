@@ -250,6 +250,21 @@ class TestDetection(unittest.TestCase):
         for value, want in zip(got["colour"], (204.0, 56.0, 54.0)):
             self.assertAlmostEqual(float(value), want, delta=10.0)
 
+    def test_border_reference_stays_on_the_prevalent_colour_when_corners_wear(self):
+        # Four worn corners must not outvote the four clean side centers, and
+        # the chosen border colour must stay on the side color.
+        quad = np.array([[60.0, 20.0], [560.0, 20.0], [560.0, 720.0], [60.0, 720.0]])
+        card = np.full((800, 640, 3), 200.0, np.float32)
+        card[20:720, 60:560] = (242.0, 238.0, 226.0)
+        for ys, xs in ((slice(20, 75), slice(60, 115)), (slice(20, 75), slice(505, 560)),
+                       (slice(665, 720), slice(60, 115)), (slice(665, 720), slice(505, 560))):
+            card[ys, xs] = (255.0, 255.0, 255.0)
+        got = detect.border_reference(card.astype(np.uint8), quad)
+        for value, want in zip(got["colour"], (242.0, 238.0, 226.0)):
+            self.assertAlmostEqual(float(value), want, delta=6.0)
+        self.assertEqual(got["votes"], 4)
+        self.assertLess(got["spread"], 6.0)
+
     def test_small_image_rejected(self):
         with self.assertRaises(ValueError):
             pipeline.analyse_photo(synth.encode(np.zeros((40, 30, 3), np.uint8), fmt="PNG"))

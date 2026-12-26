@@ -6,6 +6,7 @@ import pathlib
 import tempfile
 import unittest
 
+from grader import geometry
 from tests import fake_cards
 
 
@@ -79,6 +80,14 @@ class TestFakeCards(unittest.TestCase):
             self.assertGreater(res["warp"]["sides"][name]["bow_px"], 10.0, name)
         for name in ("tl", "tr", "bl", "br"):
             self.assertTrue(res["metrics"]["corners"][name].get("warp_lowered"), name)
+
+    def test_small_curled_corner_finds_a_square_auto_outline(self):
+        res = self.res("corner_curl_25")
+        self.assertTrue(res["detection"]["auto"])
+        self.assertFalse(any("not square" in w for w in res["warnings"]), res["warnings"])
+        angles = geometry.corner_angles(res["detection"]["bevel_quad"])
+        for angle in angles:
+            self.assertAlmostEqual(angle, 90.0, delta=5.0, msg=str(angles))
 
     def test_curled_corner_lowers_that_corner_and_its_edges(self):
         res = self.res("corner_curl_25_manual_bow")

@@ -9,6 +9,7 @@ from .geometry import (
     CARD_ASPECT,
     RECTIFIED_WIDTH as _RECTIFIED_WIDTH,
     box_corners_ok,
+    corner_angles,
     fit_line,
     is_convex,
     line_intersect,
@@ -923,29 +924,48 @@ def _side_patch_colours(img: np.ndarray, quad: np.ndarray, size: float) -> dict:
     return out
 
 
-def _dominant_patch_colour(stack: np.ndarray):
-    """Largest tight colour cluster among border patches -> (colour, votes, spread)."""
-    votes = np.zeros(len(stack), dtype=bool)
-    colour = np.median(stack, axis=0)
-    tight = np.inf
-    for centre in stack:
-        for tol in (30.0, 40.0):
-            near = np.linalg.norm(stack - centre, axis=1) <= tol
+PATCH_RADII = (24.0, 32.0, 40.0)   # tighten first; widen only when no colour holds half the votes
+PATCH_SIDE_WEIGHT = 3.0            # side middle patches outvote wear-prone corner patches
+
+
+def _dominant_patch_colour(stack: np.ndarray, weights=None):
+    """Most prevalent tight colour cluster among border patches -> (colour, votes, spread).
+
+    Side-middle patches carry more weight than corner patches, because small
+    corner wear or glare can change a corner patch but not the card border.
+    The first tight cluster that holds at least half the weight is kept as is:
+    nearby but different colours cannot drag the chosen colour away from it.
+    """
+    stack = np.asarray(stack, dtype=np.float32)
+    if stack.ndim != 2 or stack.shape[0] == 0:
+        return np.zeros(3, dtype=np.float32), 0, 0.0
+    n = stack.shape[0]
+    if weights is None:
+        weight = np.ones(n, dtype=np.float64)
+    else:
+        weight = np.asarray(weights, dtype=np.float64).reshape(-1)
+        if weight.shape[0] != n:
+            weight = np.ones(n, dtype=np.float64)
+    total = float(weight.sum()) or 1.0
+    distances = np.linalg.norm(stack[:, None, :] - stack[None, :, :], axis=2)
+    chosen = None
+    for radius in PATCH_RADII:
+        best = None
+        for i in range(n):
+            near = distances[i] <= radius
+            held = float(weight[near].sum())
             count = int(near.sum())
-            if count < int(votes.sum()):
-                continue
-            inside = stack[near]
-            tightness = float(np.mean(np.linalg.norm(inside - inside.mean(axis=0), axis=1)))
-            if count > int(votes.sum()) or tightness < tight:
-                votes, tight, colour = near, tightness, np.median(inside, axis=0)
-    for _ in range(2):
-        near = np.linalg.norm(stack - colour, axis=1) <= 30.0
-        if not near.any():
+            tightness = float((distances[i][near] * weight[near]).sum() / max(held, 1e-9))
+            score = (held, count, -tightness)
+            if best is None or score > best[0]:
+                best = (score, near)
+        chosen = best[1]
+        if float(weight[chosen].sum()) >= 0.5 * total:
             break
-        votes = near
-        colour = np.median(stack[votes], axis=0)
-    spread = float(np.mean(np.linalg.norm(stack[votes] - colour, axis=1))) if votes.any() else 0.0
-    return np.asarray(colour, dtype=np.float32), int(votes.sum()) if votes.any() else 0, spread
+    inside = stack[chosen]
+    colour = np.median(inside, axis=0).astype(np.float32)
+    spread = float(np.average(np.linalg.norm(inside - colour, axis=1), weights=weight[chosen]))
+    return colour, int(chosen.sum()), spread
 
 
 def border_reference(rgb: np.ndarray, quad: np.ndarray, frac: float = 0.06) -> dict:
@@ -953,10 +973,14 @@ def border_reference(rgb: np.ndarray, quad: np.ndarray, frac: float = 0.06) -> d
     img = np.asarray(rgb, dtype=np.float32)
     lengths = side_lengths(quad)
     size = max(4.0, frac * float(min(lengths)))
-    patches = _corner_patch_colours(img, quad, size)
-    patches.update(_side_patch_colours(img, quad, size))
+    corner_patches = _corner_patch_colours(img, quad, size)
+    side_patches = _side_patch_colours(img, quad, size)
+    patches = dict(corner_patches)
+    patches.update(side_patches)
     stack = np.array(list(patches.values()), dtype=np.float32)
-    colour, votes, spread = _dominant_patch_colour(stack)
+    weights = ([1.0] * len(corner_patches)
+               + [PATCH_SIDE_WEIGHT] * len(side_patches))
+    colour, votes, spread = _dominant_patch_colour(stack, weights)
     corners = {name: patches["corner_" + name] for name in ("tl", "tr", "br", "bl")}
     return {
         "corners": corners,
@@ -1299,6 +1323,166 @@ def refine_outline_sides(rgb: np.ndarray, quad, band_frac: float = 0.05) -> tupl
     return refined, info
 
 
+# ---------------------------------------------------------------------------
+# right-angle corner repair for small corner wear
+# ---------------------------------------------------------------------------
+
+SQUARE_FIX_TRIGGER_DEG = 1.0     # worst corner angle off 90 that starts the repair
+SQUARE_FIX_REACH_FRAC = 0.08     # largest corner move, share of the short side
+SQUARE_FIX_MIN_SUPPORT = 0.35    # weakest side score, share of the median side
+SQUARE_FIX_SAMPLES = 25
+SQUARE_FIX_TOP_FRAC = 0.50       # each side is scored on its best-supported part
+SQUARE_FIX_PRIOR = 0.02
+SQUARE_FIX_ROUNDS = 9
+SQUARE_FIX_STEPS = (4.0, 4.0, 0.8, 4.0, 4.0)  # cx, cy, degrees, width, height
+
+
+def _square_rect_quad(params) -> np.ndarray:
+    """Corners of a rectangle with four 90 degree corners from five numbers."""
+    cx, cy, theta, width, height = params
+    a = np.deg2rad(theta)
+    c, s = float(np.cos(a)), float(np.sin(a))
+    local = np.array(
+        [[-width / 2.0, -height / 2.0], [width / 2.0, -height / 2.0],
+         [width / 2.0, height / 2.0], [-width / 2.0, height / 2.0]],
+        dtype=np.float64,
+    )
+    rot = local @ np.array([[c, s], [-s, c]], dtype=np.float64)
+    return order_quad(rot + np.array([cx, cy], dtype=np.float64))
+
+
+def _square_rect_params(quad: np.ndarray) -> list[float]:
+    """Best rectangle start for a detected quad: centre, angle, width, height."""
+    q = order_quad(np.asarray(quad, dtype=np.float64).reshape(4, 2))
+    top = q[1] - q[0]
+    bottom = q[2] - q[3]
+    direction = top / max(float(np.linalg.norm(top)), 1e-9) + bottom / max(float(np.linalg.norm(bottom)), 1e-9)
+    theta = float(np.degrees(np.arctan2(direction[1], direction[0])))
+    if theta > 45.0:
+        theta -= 90.0
+    if theta < -45.0:
+        theta += 90.0
+    lengths = side_lengths(q)
+    centre = q.mean(axis=0)
+    return [float(centre[0]), float(centre[1]), theta,
+            float((lengths[0] + lengths[2]) * 0.5),
+            float((lengths[1] + lengths[3]) * 0.5)]
+
+
+def _square_rect_side_scores(image: np.ndarray, q: np.ndarray) -> list[float]:
+    """Edge strength on the best-supported part of each of the four sides."""
+    centre = q.mean(axis=0)
+    scores = []
+    keep = max(1, int(round(SQUARE_FIX_SAMPLES * SQUARE_FIX_TOP_FRAC)))
+    for i in range(4):
+        p0, p1 = q[i], q[(i + 1) % 4]
+        edge = p1 - p0
+        length = float(np.linalg.norm(edge))
+        if length < 8.0:
+            scores.append(0.0)
+            continue
+        u = edge / length
+        normal = np.array([-u[1], u[0]], dtype=np.float64)
+        if float((centre - (p0 + edge * 0.5)) @ normal) > 0.0:
+            normal = -normal
+        ts = np.linspace(0.10, 0.90, SQUARE_FIX_SAMPLES) * length
+        best = np.zeros(ts.size, dtype=np.float32)
+        for offset in (-2.0, -1.0, 0.0, 1.0, 2.0):
+            xs = p0[0] + ts * u[0] + offset * normal[0]
+            ys = p0[1] + ts * u[1] + offset * normal[1]
+            inside = sample_bilinear(image, xs + normal[0] * 1.5, ys + normal[1] * 1.5)
+            outside = sample_bilinear(image, xs - normal[0] * 1.5, ys - normal[1] * 1.5)
+            contrast = np.sqrt(np.sum((inside - outside) ** 2, axis=-1))
+            best = np.maximum(best, contrast)
+        scores.append(float(np.mean(np.sort(best)[-keep:])))
+    return scores
+
+
+def _square_rect_score(image: np.ndarray, params: list[float], prior: list[float]) -> float:
+    """Rectangle border score, with a small pull to stay near the first outline."""
+    q = _square_rect_quad(params)
+    total = float(sum(_square_rect_side_scores(image, q)))
+    dcx = params[0] - prior[0]
+    dcy = params[1] - prior[1]
+    dtheta = params[2] - prior[2]
+    dw = params[3] - prior[3]
+    dh = params[4] - prior[4]
+    total -= SQUARE_FIX_PRIOR * (dcx * dcx + dcy * dcy)
+    total -= 0.5 * SQUARE_FIX_PRIOR * dtheta * dtheta
+    total -= 0.01 * SQUARE_FIX_PRIOR * (dw * dw + dh * dh)
+    return total
+
+
+def _square_outline_corners(rgb: np.ndarray, quad) -> tuple[np.ndarray, dict | None]:
+    """Find the true border and make every corner 90 degrees when corner wear skews it.
+
+    Small edge wear or a bent corner can pull the traced corner just inside or
+    outside the true border. The four sides are searched in a band around the
+    traced outline for the strongest straight border, with the rectangle kept
+    right-angled, so a damaged corner is rebuilt where the two straight sides
+    meet at 90 degrees.
+    """
+    q = order_quad(np.asarray(quad, dtype=np.float64).reshape(4, 2))
+    angles = corner_angles(q)
+    worst_angle = float(np.max(np.abs(angles - 90.0)))
+    if worst_angle <= SQUARE_FIX_TRIGGER_DEG:
+        return q, None
+    image = box_blur(np.asarray(rgb, dtype=np.float32), 1)
+    params = _square_rect_params(q)
+    prior = list(params)
+    best = _square_rect_score(image, params, prior)
+    steps = list(SQUARE_FIX_STEPS)
+    for _ in range(SQUARE_FIX_ROUNDS):
+        improved = True
+        guard = 0
+        while improved and guard < 40:
+            improved = False
+            guard += 1
+            for i in range(5):
+                if steps[i] < 0.05:
+                    continue
+                for sign in (1.0, -1.0):
+                    trial = list(params)
+                    trial[i] += sign * steps[i]
+                    if trial[3] <= 8.0 or trial[4] <= 8.0:
+                        continue
+                    value = _square_rect_score(image, trial, prior)
+                    if value > best + 1e-6:
+                        best = value
+                        params = trial
+                        improved = True
+                        break
+        steps = [step * 0.5 for step in steps]
+    fixed = _square_rect_quad(params)
+    side_scores = _square_rect_side_scores(image, fixed)
+    median_score = float(np.median(side_scores))
+    short = float(np.min(side_lengths(q)))
+    move = float(np.max(np.linalg.norm(fixed - q, axis=1)))
+    info = {
+        "trigger_deg": round(worst_angle, 2),
+        "move_px": round(move, 1),
+        "side_scores": [round(value, 1) for value in side_scores],
+    }
+    if not np.isfinite(fixed).all() or not is_convex(fixed) or polygon_area(fixed) <= 0.0:
+        info["rejected"] = "shape"
+        return q, info
+    if move > SQUARE_FIX_REACH_FRAC * short + 2.0:
+        info["rejected"] = "far"
+        return q, info
+    if min(side_scores) < max(6.0, SQUARE_FIX_MIN_SUPPORT * median_score):
+        info["rejected"] = "support"
+        return q, info
+    before_aspect = _right_angle_error(q)
+    after_aspect = _right_angle_error(fixed)
+    info.update({
+        "before_deg": [round(float(value), 2) for value in angles],
+        "after_deg": [round(float(value), 2) for value in corner_angles(fixed)],
+        "right_angle_error_before": round(before_aspect, 4),
+        "right_angle_error_after": round(after_aspect, 4),
+    })
+    return fixed, info
+
+
 OUTLINE_SUPPORT_MIN = 12.0      # weakest step that counts as a real edge
 OUTLINE_SUPPORT_NOISE_K = 2.5   # times the photo's own noise
 
@@ -1562,6 +1746,7 @@ def detect_card_outline(rgb: np.ndarray, look: np.ndarray | None = None) -> dict
     quad, method = _choose_quad(seg_quad, rms, rot, own_look, wh, ww)
     quad, side_fit = refine_outline_sides(work, quad, band_frac=LINE_REFINE_BAND_FRAC)
     quad, border_snap = _snap_border(colour_work, quad, method, rms, own_look, wh, ww)
+    quad, square_fix = _square_outline_corners(work, quad)
     _validate_detected_quad(quad, wh, ww)
 
     lengths = side_lengths(quad)
@@ -1590,6 +1775,7 @@ def detect_card_outline(rgb: np.ndarray, look: np.ndarray | None = None) -> dict
         "method": method,
         "side_fit": side_fit,
         "border_snap": border_snap,
+        "square_fix": square_fix,
         "support": round(support, 3),
         "angle": rot["angle"] if (method == "rotation+line-fit" and rot) else 0.0,
         "right_angle_error": round(_right_angle_error(reference_quad), 4),
