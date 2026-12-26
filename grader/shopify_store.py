@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,13 @@ from . import accounts
 ENV_TOKEN = "SHOPIFY_STOREFRONT_TOKEN"
 ENV_DOMAIN = "SHOPIFY_STORE_DOMAIN"
 ENV_VERSION = "SHOPIFY_API_VERSION"
+ENV_ADMIN_TOKEN = "SHOPIFY_ADMIN_TOKEN"
+ENV_ADMIN_CLIENT_ID = "SHOPIFY_ADMIN_CLIENT_ID"
+ENV_ADMIN_CLIENT_SECRET = "SHOPIFY_ADMIN_CLIENT_SECRET"
+ADMIN_TIMEOUT = 12
+ADMIN_PRODUCT_PAGE = 100
+ADMIN_PRODUCT_PAGES_MAX = 20
+COST_CACHE_SECONDS = 300
 DEFAULT_DOMAIN = "thecardgrader.myshopify.com"
 DEFAULT_VERSION = "2026-07"
 STORE_URL = "https://thecardgrader.myshopify.com/"
@@ -38,6 +46,8 @@ MAX_QUANTITY = 1000
 
 # The token that already refused the stock count fields (missing scope).
 _stock_denied_for = ""
+_ADMIN_TOKEN_CACHE = {"token": "", "expires": 0.0, "key": ""}
+_COST_CACHE = {"key": "", "until": 0.0, "costs": {}}
 
 
 class ShopifyError(Exception):
@@ -72,6 +82,105 @@ def _domain() -> str:
 
 def _version() -> str:
     return (os.environ.get(ENV_VERSION) or DEFAULT_VERSION).strip()
+
+
+def _env_first(*names: str) -> str:
+    """First non-empty environment value among these names."""
+    for name in names:
+        value = (os.environ.get(name) or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def admin_configured() -> bool:
+    """True when Shopify Admin API access is set up."""
+    if _env_first(ENV_ADMIN_TOKEN, "SHOPIFY_ADMIN_ACCESS_TOKEN"):
+        return True
+    return bool(_env_first(ENV_ADMIN_CLIENT_ID, "SHOPIFY_CLIENT_ID")
+                and _env_first(ENV_ADMIN_CLIENT_SECRET, "SHOPIFY_CLIENT_SECRET"))
+
+
+def _admin_access_token() -> str:
+    """A Shopify Admin API token: direct token, or client credentials grant."""
+    direct = _env_first(ENV_ADMIN_TOKEN, "SHOPIFY_ADMIN_ACCESS_TOKEN")
+    if direct:
+        return direct
+    client_id = _env_first(ENV_ADMIN_CLIENT_ID, "SHOPIFY_CLIENT_ID")
+    client_secret = _env_first(ENV_ADMIN_CLIENT_SECRET, "SHOPIFY_CLIENT_SECRET")
+    if not client_id or not client_secret:
+        raise ShopifyError("The Shopify admin API is not set up.")
+    seed = hashlib.sha256((client_id + "\n" + client_secret).encode("utf-8")).hexdigest()[:16]
+    key = "%s|%s|%s" % (_domain(), _version(), seed)
+    now = time.time()
+    cached = _ADMIN_TOKEN_CACHE
+    if (cached.get("token") and cached.get("key") == key
+            and float(cached.get("expires") or 0.0) > now + 60):
+        return str(cached["token"])
+    url = "https://%s/admin/oauth/access_token" % _domain()
+    body = urllib.parse.urlencode({
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=body, method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded",
+                 "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=ADMIN_TIMEOUT) as answer:
+            raw = answer.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        raise ShopifyError("Shopify admin sign-in failed (HTTP %d)." % exc.code) from exc
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        raise ShopifyError("Could not reach the Shopify admin API.") from exc
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ShopifyError("Shopify admin sign-in returned a bad answer.") from exc
+    token = str((data or {}).get("access_token") or "")
+    if not token:
+        raise ShopifyError("Shopify admin sign-in returned no token.")
+    try:
+        expires_in = float((data or {}).get("expires_in") or 3600)
+    except (TypeError, ValueError):
+        expires_in = 3600.0
+    _ADMIN_TOKEN_CACHE.update({"token": token, "expires": now + max(0.0, expires_in),
+                               "key": key})
+    return token
+
+
+def _admin_post(body: dict) -> dict:
+    """Send one Shopify Admin GraphQL request."""
+    token = _admin_access_token()
+    url = "https://%s/admin/api/%s/graphql.json" % (_domain(), _version())
+    request = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json",
+                 "X-Shopify-Access-Token": token})
+    try:
+        with urllib.request.urlopen(request, timeout=ADMIN_TIMEOUT) as answer:
+            raw = answer.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise ShopifyError("The Shopify admin API refused the token.") from exc
+        raise ShopifyError("The Shopify admin API returned HTTP %d." % exc.code) from exc
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        raise ShopifyError("Could not reach the Shopify admin API.") from exc
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ShopifyError("The Shopify admin API returned a bad answer.") from exc
+    if isinstance(data, dict) and data.get("errors"):
+        message = "; ".join(
+            str(row.get("message") or "Shopify error")
+            for row in data["errors"] if isinstance(row, dict))
+        if "access denied" in message.lower() or "scope" in message.lower():
+            _ADMIN_TOKEN_CACHE.update({"token": "", "expires": 0.0, "key": ""})
+        raise ShopifyError(message or "Shopify admin API error.")
+    if not isinstance(data, dict) or not isinstance(data.get("data"), dict):
+        raise ShopifyError("The Shopify admin API returned a bad answer.")
+    return data
 
 
 def store_url() -> str:
@@ -234,6 +343,9 @@ def _product(node: dict) -> dict | None:
             "quantity": _quantity(row.get("quantityAvailable")),
             "price": price,
             "price_text": _price_text(price, money.get("currencyCode")),
+            "cost": None,
+            "margin_percent": None,
+            "discount_percent": None,
         })
     images = []
     for image in ((node.get("images") or {}).get("nodes") or []):
@@ -293,7 +405,106 @@ def products(limit: int = PRODUCT_LIMIT) -> list:
         product = _product(node)
         if product and product["variants"]:
             rows.append(product)
+    if rows and admin_configured():
+        try:
+            costs = variant_costs()
+        except (ShopifyError, OSError, ValueError):
+            costs = {}
+        if costs:
+            apply_costs(rows, costs)
     return rows
+
+
+ADMIN_COSTS_QUERY = """
+query StoreVariantCosts($first: Int!, $after: String) {
+  products(first: $first, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      variants(first: 100) {
+        nodes {
+          id
+          inventoryItem { unitCost { amount } }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def _admin_amount(value) -> float | None:
+    """A positive amount from a Shopify Admin money value, or None."""
+    amount = value.get("amount") if isinstance(value, dict) else value
+    try:
+        number = round(float(amount), 2)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _admin_variant_costs() -> dict:
+    """Cost per item for every product variant, from the Shopify Admin API."""
+    costs = {}
+    after = None
+    for _page in range(ADMIN_PRODUCT_PAGES_MAX):
+        variables = {"first": ADMIN_PRODUCT_PAGE}
+        if after:
+            variables["after"] = after
+        data = _admin_post({"query": ADMIN_COSTS_QUERY, "variables": variables})
+        products_node = ((data.get("data") or {}).get("products") or {})
+        for product in products_node.get("nodes") or []:
+            for variant in ((product or {}).get("variants") or {}).get("nodes") or []:
+                variant_id = str((variant or {}).get("id") or "")
+                unit_cost = ((variant or {}).get("inventoryItem") or {}).get("unitCost")
+                cost = _admin_amount(unit_cost)
+                if variant_id and cost is not None:
+                    costs[variant_id] = cost
+        page = products_node.get("pageInfo") or {}
+        if not page.get("hasNextPage"):
+            break
+        after = str(page.get("endCursor") or "")
+        if not after:
+            break
+    return costs
+
+
+def variant_costs() -> dict:
+    """Cost per item by variant id, cached for a few minutes."""
+    if not admin_configured():
+        return {}
+    key = "%s|%s" % (_domain(), _version())
+    now = time.time()
+    cached = _COST_CACHE
+    if (cached.get("key") == key and float(cached.get("until") or 0.0) > now
+            and isinstance(cached.get("costs"), dict)):
+        return dict(cached["costs"])
+    try:
+        costs = _admin_variant_costs()
+    except (ShopifyError, OSError, ValueError):
+        _COST_CACHE.update({"key": key, "until": now + 60, "costs": {}})
+        raise
+    _COST_CACHE.update({"key": key, "until": now + COST_CACHE_SECONDS, "costs": costs})
+    return dict(costs)
+
+
+def apply_costs(rows: list, costs: dict) -> None:
+    """Add cost, margin percent and discount percent to each variant."""
+    for product in rows or []:
+        for variant in (product or {}).get("variants") or []:
+            cost = costs.get(str(variant.get("id") or ""))
+            price = variant.get("price")
+            margin = None
+            discount = None
+            if cost and price is not None:
+                try:
+                    margin = int(round(float(price) / float(cost) * 100.0))
+                except (TypeError, ValueError, ZeroDivisionError):
+                    margin = None
+                if float(cost) > float(price):
+                    discount = int(round((float(cost) - float(price)) / float(cost) * 100.0))
+            variant["cost"] = cost
+            variant["margin_percent"] = margin
+            variant["discount_percent"] = discount
 
 
 def variant_stock(variant_id: str) -> dict | None:

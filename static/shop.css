@@ -745,6 +745,12 @@ body.shop-cart-open { overflow: hidden; }
 .shop-store-head .shop-store-locked { margin-top: 8px; color: var(--amber-bright); }
 
 .shop-store-variant-stock { color: var(--ink-3); font-size: 11.5px; font-weight: 600; }
+.shop-store-variant-metrics {
+  flex: 1 1 100%;
+  color: var(--amber-bright);
+  font-size: 11.5px;
+  font-weight: 600;
+}
 .shop-store-buy-form { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .shop-store-buy-form input {
   width: 58px;

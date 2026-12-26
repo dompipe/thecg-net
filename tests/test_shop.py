@@ -1,6 +1,7 @@
 """Tests for the Shopify shop section: storefront, product pages and cart."""
 
 import io
+import json
 import os
 import re
 import sys
@@ -449,6 +450,119 @@ class ShopTest(unittest.TestCase):
             html = bob.get(url).get_data(as_text=True)
         self.assertIn('/pay/card/%s/%s' % (self.alice_key, jordan["id"]), html)
         self.assertNotIn("a month membership is needed to check out", html)
+
+    def test_shopify_admin_costs_give_discount_and_margin_percent(self):
+        node = {
+            "id": "gid://shopify/Product/1", "title": "Booster Pack",
+            "handle": "booster-pack", "description": "Ten cards.",
+            "availableForSale": True, "onlineStoreUrl": "",
+            "priceRange": {"minVariantPrice": {"amount": "14.25", "currencyCode": "USD"}},
+            "variants": {"nodes": [
+                {"id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
+                 "availableForSale": True,
+                 "price": {"amount": "14.25", "currencyCode": "USD"}},
+                {"id": "gid://shopify/ProductVariant/222", "title": "Lot of 5",
+                 "availableForSale": True,
+                 "price": {"amount": "72.00", "currencyCode": "USD"}},
+            ]},
+        }
+        costs = {"data": {"products": {
+            "pageInfo": {"hasNextPage": False, "endCursor": ""},
+            "nodes": [{"variants": {"nodes": [
+                {"id": "gid://shopify/ProductVariant/111",
+                 "inventoryItem": {"unitCost": {"amount": "15.00"}}},
+                {"id": "gid://shopify/ProductVariant/222",
+                 "inventoryItem": {"unitCost": {"amount": "60.00"}}},
+            ]}}],
+        }}}
+        token = {"access_token": "shpat_test", "expires_in": 86399}
+
+        class FakeAnswer:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def read(self):
+                return json.dumps(self.payload).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        calls = []
+
+        def fake_urlopen(request, timeout=0):
+            calls.append(request)
+            if "admin/oauth/access_token" in request.full_url:
+                return FakeAnswer(token)
+            return FakeAnswer(costs)
+
+        env = {
+            "SHOPIFY_STOREFRONT_TOKEN": "tok",
+            "SHOPIFY_ADMIN_CLIENT_ID": "cid",
+            "SHOPIFY_ADMIN_CLIENT_SECRET": "sec",
+        }
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_ADMIN_TOKEN_CACHE",
+                                           {"token": "", "expires": 0.0, "key": ""}), \
+                unittest.mock.patch.object(shopify_store, "_COST_CACHE",
+                                           {"key": "", "until": 0.0, "costs": {}}), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value={"data": {"products": {"nodes": [node]}}}), \
+                unittest.mock.patch.object(shopify_store.urllib.request, "urlopen",
+                                           side_effect=fake_urlopen):
+            rows = shopify_store.products()
+        self.assertEqual(len(rows), 1)
+        first, second = rows[0]["variants"]
+        self.assertEqual(first["margin_percent"], 95)
+        self.assertEqual(first["discount_percent"], 5)
+        self.assertEqual(second["margin_percent"], 120)
+        self.assertIsNone(second["discount_percent"])
+        self.assertEqual(len(calls), 2)
+        token_req, graph_req = calls
+        token_body = token_req.data.decode("utf-8")
+        self.assertIn("grant_type=client_credentials", token_body)
+        self.assertIn("client_id=cid", token_body)
+        self.assertIn("shpat_test", list(graph_req.headers.values()))
+        self.assertIn("unitCost", json.loads(graph_req.data.decode("utf-8"))["query"])
+
+    def test_cgstore_shows_shopify_discount_and_margin_percent(self):
+        product = self._store_product()
+        product["variants"][0].update({"margin_percent": 95, "discount_percent": 5})
+        product["variants"][1].update({"margin_percent": 120, "discount_percent": None})
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(web.shopify_store, "products",
+                                           return_value=[product]):
+            html = self.client_for().get("/cgstore").get_data(as_text=True)
+        self.assertIn("Discount 5% · Margin 95%", html)
+        self.assertIn("Margin 120%", html)
+        self.assertNotIn("Discount 0%", html)
+        self.assertNotIn("Margin None", html)
+
+    def test_shopify_admin_cost_failure_keeps_store_items(self):
+        node = {
+            "id": "gid://shopify/Product/1", "title": "Booster Pack",
+            "handle": "booster-pack", "description": "Ten cards.",
+            "availableForSale": True, "onlineStoreUrl": "",
+            "priceRange": {"minVariantPrice": {"amount": "14.25", "currencyCode": "USD"}},
+            "variants": {"nodes": [
+                {"id": "gid://shopify/ProductVariant/111", "title": "Single Pack",
+                 "availableForSale": True,
+                 "price": {"amount": "14.25", "currencyCode": "USD"}},
+            ]},
+        }
+        env = {"SHOPIFY_STOREFRONT_TOKEN": "tok", "SHOPIFY_ADMIN_TOKEN": "shpat_test"}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           return_value={"data": {"products": {"nodes": [node]}}}), \
+                unittest.mock.patch.object(shopify_store, "variant_costs",
+                                           side_effect=shopify_store.ShopifyError(
+                                               "Access denied for products field.")):
+            rows = shopify_store.products()
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0]["variants"][0]["margin_percent"])
 
     def _store_product(self):
         return {
