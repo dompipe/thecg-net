@@ -5982,6 +5982,7 @@ def chat_page():
     if not partner:
         abort(404)
     my_key = profiles.key(user["id"])
+    chat.mark_present(my_key, other_key, my_key)
     member = _shop_member(user)
     partner_paypal = ((partner.get("paypal_email") or "")
                       if (member and not paypal.marketplace_ready()) else "")
@@ -6010,6 +6011,7 @@ def api_chat_read(other_key):
     if not partner:
         return jsonify({"error": "You can only chat with people you are trading with."}), 404
     my_key = profiles.key(user["id"])
+    chat.mark_present(my_key, other_key, my_key)
     rows = []
     for row in chat.messages(my_key, other_key):
         rows.append({
@@ -6042,6 +6044,14 @@ def api_chat_send(other_key):
         message = chat.send(my_key, other_key, my_key, name, text)
     except ValueError as exc:
         return jsonify({"error": str(exc), "blocked": chat.CONTACT_ERROR in str(exc)}), 400
+    chat.mark_present(my_key, other_key, my_key)
+    if not chat.present(my_key, other_key, other_key):
+        try:
+            push.send_user_push(
+                other_key, "New chat message from " + name[:80],
+                message["text"][:160], "/chat?with=" + my_key, tag="cg-chat")
+        except Exception:
+            app.logger.warning("chat push alert failed", exc_info=True)
     return jsonify({"ok": True, "message": {
         "id": message["id"], "from": message["from"], "mine": True,
         "name": message["name"], "text": message["text"], "ts": message["ts"],

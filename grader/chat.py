@@ -17,6 +17,7 @@ MESSAGE_CAP = 500        # messages kept per conversation
 HEX_KEY_LENGTH = 32      # hash characters in a conversation file name
 PREVIEW_CHARS = 80       # characters shown in the thread list
 NAME_CHARS = 80          # sender display-name limit
+PRESENT_SECONDS = 15     # a chat page counts as open while it polls within this time
 _LOCK = threading.Lock()
 CONTACT_ERROR = (
     "Do not share email, phone numbers, links, or other contact details here. "
@@ -163,6 +164,33 @@ def has_thread(user_a: str, user_b: str) -> bool:
     with _LOCK:
         data = _read_file(path(user_a, user_b))
     return bool(data["messages"])
+
+
+def _present_file(user_a: str, user_b: str, user_key: str) -> Path:
+    folder_path = folder() / "present" / key(user_a, user_b)
+    folder_path.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(str(user_key or "").encode("utf-8")).hexdigest()[:32]
+    return folder_path / name
+
+
+def mark_present(user_a: str, user_b: str, user_key: str, now=None) -> None:
+    """Remember that this user has the chat page open now."""
+    stamp = time.time() if now is None else float(now)
+    try:
+        _present_file(user_a, user_b, user_key).write_text("%.6f" % stamp, encoding="ascii")
+    except OSError:
+        pass
+
+
+def present(user_a: str, user_b: str, user_key: str, now=None,
+            window: float = PRESENT_SECONDS) -> bool:
+    """True when this user's chat page polled the conversation very recently."""
+    try:
+        seen = float(_present_file(user_a, user_b, user_key).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return False
+    current = time.time() if now is None else float(now)
+    return current - seen <= window
 
 
 def _thread_row(user_key: str, data: dict) -> dict | None:

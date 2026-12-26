@@ -7,6 +7,7 @@ import re
 from datetime import datetime, timedelta, timezone
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -162,6 +163,35 @@ class TradeTest(unittest.TestCase):
         accounts.set_for_sale(self.alice["id"], card["id"], False)
         bob = self.client_for(self.bob)
         self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 200)
+
+    def test_chat_pushes_only_when_the_other_person_is_not_in_the_chat(self):
+        self.add_card(self.alice, for_sale=True)
+        alice = self.client_for(self.alice)
+        bob = self.client_for(self.bob)
+        with unittest.mock.patch.object(web.push, "send_user_push", return_value=1) as push_alert:
+            res = bob.post("/api/chat/%s" % self.alice_key,
+                           json={"text": "Is the card still for sale?"})
+            self.assertEqual(res.status_code, 200)
+            push_alert.assert_called_once()
+            args, kwargs = push_alert.call_args
+            self.assertEqual(args[0], self.alice_key)
+            self.assertIn("New chat message from Bob", args[1])
+            self.assertEqual(args[3], "/chat?with=" + self.bob_key)
+            self.assertEqual(kwargs.get("tag"), "cg-chat")
+
+            # Alice opens the chat page, so she sees new messages there. No push.
+            push_alert.reset_mock()
+            self.assertEqual(alice.get("/chat?with=%s" % self.bob_key).status_code, 200)
+            self.assertEqual(bob.post("/api/chat/%s" % self.alice_key,
+                                      json={"text": "Hello Alice"}).status_code, 200)
+            push_alert.assert_not_called()
+
+            # After Alice leaves the chat page, a new message sends a push again.
+            chat.mark_present(self.alice_key, self.bob_key, self.alice_key,
+                              now=time.time() - chat.PRESENT_SECONDS - 1)
+            self.assertEqual(bob.post("/api/chat/%s" % self.alice_key,
+                                      json={"text": "Are you still there?"}).status_code, 200)
+            push_alert.assert_called_once()
 
     def test_buyer_can_chat_seller_after_card_is_marked_sold_to_buyer(self):
         card = self.add_card(self.alice, for_sale=True)
