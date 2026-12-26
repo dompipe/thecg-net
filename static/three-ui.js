@@ -30,6 +30,10 @@ const SELECTOR = [
 const PAD = 12; // CSS px of canvas around the control for shadow, glow and lift
 const RAISED = new Set(["navActive", "tabActive", "segActive", "chipActive", "mobileActive"]);
 const REST = { rx: -0.17, ry: 0.07, y: 0, s: 1, h: 0 };
+const ZERO_VEL = { rx: 0, ry: 0, y: 0, s: 0, h: 0 };
+const SPRING_K = 0.26;
+const SPRING_DAMP = 0.68;
+const PROX_RADIUS = 58;
 
 let renderer = null;
 let glCanvas = null;
@@ -221,11 +225,21 @@ function layout(entry) {
 
 function targetFor(entry) {
   if (entry.disabled) return { rx: -0.1, ry: 0.035, y: -0.5, s: 1, h: 0 };
-  if (entry.pressed) return { rx: -0.06, ry: 0.03, y: -1.1, s: 0.985, h: 0.3 };
+  if (entry.pressed) return { rx: -0.04, ry: 0.025, y: -1.35, s: 0.978, h: 0.32 };
   if (entry.hover || entry.focus) {
     const nx = entry.hover ? entry.nx : 0;
     const ny = entry.hover ? entry.ny : 0;
-    return { rx: -0.3 + ny * 0.1, ry: 0.11 + nx * 0.16, y: 1.5, s: 1.02, h: 1 };
+    return { rx: -0.32 + ny * 0.12, ry: 0.12 + nx * 0.18, y: 1.75, s: 1.024, h: 1 };
+  }
+  if (entry.prox > 0.02) {
+    const p = entry.prox;
+    return {
+      rx: -0.17 - p * 0.08 + entry.ny * 0.05 * p,
+      ry: 0.07 + entry.nx * 0.08 * p,
+      y: p * 0.85,
+      s: 1 + p * 0.01,
+      h: p * 0.5,
+    };
   }
   if (RAISED.has(entry.lookKey)) return { rx: -0.24, ry: 0.075, y: 0.9, s: 1, h: 0.75 };
   return { ...REST };
@@ -384,12 +398,14 @@ function tick() {
   for (const entry of Array.from(animating)) {
     let done = true;
     for (const key of ["rx", "ry", "y", "s", "h"]) {
-      const diff = entry.target[key] - entry.cur[key];
-      if (Math.abs(diff) > 0.002) {
-        entry.cur[key] += diff * 0.22;
+      const force = (entry.target[key] - entry.cur[key]) * SPRING_K;
+      entry.vel[key] = (entry.vel[key] + force) * SPRING_DAMP;
+      entry.cur[key] += entry.vel[key];
+      if (Math.abs(entry.target[key] - entry.cur[key]) > 0.0018 || Math.abs(entry.vel[key]) > 0.0018) {
         done = false;
       } else {
         entry.cur[key] = entry.target[key];
+        entry.vel[key] = 0;
       }
     }
     render(entry);
@@ -432,6 +448,7 @@ function bindEvents(entry) {
   el.addEventListener("pointerdown", (ev) => {
     if (entry.disabled || ev.button > 0) return;
     entry.pressed = true;
+    entry.vel.y -= 0.45;
     refresh(entry);
   });
   const release = () => {
@@ -501,10 +518,12 @@ function enhance(el) {
     hover: false,
     focus: false,
     pressed: false,
+    prox: 0,
     nx: 0,
     ny: 0,
     cur: { ...REST },
     target: { ...REST },
+    vel: { ...ZERO_VEL },
     visible: true,
     sig: "",
   };
@@ -630,6 +649,39 @@ function start() {
     attributes: true,
     attributeFilter: ["class", "disabled", "hidden", "open", "aria-disabled", "aria-expanded", "aria-pressed"],
   });
+
+  // Anticipatory magnetic proximity: nearby controls pre-lift as the pointer approaches.
+  if (!reduceMotion) {
+    let proxTimer = 0;
+    window.addEventListener("pointermove", (ev) => {
+      if (ev.pointerType === "touch" || proxTimer) return;
+      proxTimer = requestAnimationFrame(() => {
+        proxTimer = 0;
+        const px = ev.clientX;
+        const py = ev.clientY;
+        for (const entry of entries.values()) {
+          if (!entry.visible || entry.disabled || entry.hover || entry.pressed) {
+            if (entry.prox) { entry.prox = 0; aim(entry); }
+            continue;
+          }
+          const r = entry.el.getBoundingClientRect();
+          if (!r.width || !r.height) continue;
+          const cx = Math.max(r.left, Math.min(px, r.right));
+          const cy = Math.max(r.top, Math.min(py, r.bottom));
+          const dist = Math.hypot(px - cx, py - cy);
+          const nextProx = dist < PROX_RADIUS ? (1 - dist / PROX_RADIUS) : 0;
+          if (Math.abs(nextProx - entry.prox) > 0.04) {
+            entry.prox = nextProx;
+            if (nextProx > 0) {
+              entry.nx = Math.max(-1, Math.min(1, (px - (r.left + r.width / 2)) / (r.width * 0.5 + PROX_RADIUS)));
+              entry.ny = Math.max(-1, Math.min(1, (py - (r.top + r.height / 2)) / (r.height * 0.5 + PROX_RADIUS)));
+            }
+            aim(entry);
+          }
+        }
+      });
+    }, { passive: true });
+  }
 
   // A pointerup outside the control must still lift the pressed key back up.
   window.addEventListener("pointerup", () => {

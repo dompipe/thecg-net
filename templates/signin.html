@@ -26,7 +26,7 @@
   <p class="daily-sub">Sign in to grade more than one card each day, keep your own list and open your photos. You can grade one card free each day with no account. Each signed-in account gets {{ free_cards }} free cards each day; ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
 
   {% if ready %}
-    <p><a class="btn google-btn google-wide" href="/auth/google">
+    <p><a class="btn google-btn google-wide" id="google-signin-btn" href="/auth/google">
       <svg class="ico gmark" viewBox="0 0 18 18" aria-hidden="true">
         <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z"/>
         <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.81.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18Z"/>
@@ -35,6 +35,23 @@
       </svg>
       <span>Sign in with Google</span>
     </a></p>
+    {% if not error %}
+    <p class="tiny" id="google-auto-status" role="status" hidden>Starting Google sign-in automatically… <a href="/login?manual=1" id="google-auto-cancel">Use passkey or cancel</a></p>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get("manual") === "1") return;
+        var status = document.getElementById("google-auto-status");
+        var cancel = document.getElementById("google-auto-cancel");
+        var cancelled = false;
+        if (status) status.hidden = false;
+        if (cancel) cancel.addEventListener("click", function () { cancelled = true; });
+        setTimeout(function () {
+          if (!cancelled) window.location.assign("/auth/google");
+        }, 600);
+      })();
+    </script>
+    {% endif %}
   {% else %}
     <p class="daily-sub">Google sign-in is not open at the moment.</p>
   {% endif %}

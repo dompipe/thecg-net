@@ -1,6 +1,7 @@
 {% set nav_user = user if user is defined else none %}
 {% set nav_path = request.path or '/' %}
 {% set nav_root = request.script_root or '' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='contemporary.css') }}?v={{ build }}">
 <header class="site-nav" role="banner">
   <div class="site-nav-inner">
     <a class="site-nav-brand" href="{{ nav_root }}/" title="The Card Game home">
@@ -54,6 +55,11 @@
 
     <a class="pill nav-trial-pill" href="{{ nav_root }}/pay#trial-pass" title="Gold Membership 7-day trial for $1">${{ grading_trial_price }} for a Gold Membership {{ grading_trial_days }}-day trial</a>
     <a class="pill nav-gold-pill" href="{{ nav_root }}/pay" title="Gold Level Grading membership">Gold Level Grading for ${{ grading_pass_price }}</a>
+
+    <button class="cg-cmd-trigger" type="button" data-cmd-open title="Quick jump & gestures (⌘K or /)" aria-label="Quick jump and gestures">
+      <span>Jump</span>
+      <kbd>⌘K</kbd>
+    </button>
 
     <div class="site-nav-account">
       {% if nav_user %}

@@ -1,0 +1,476 @@
+/* Contemporary Spatial & Pure-Gesture Design System
+   Loaded after style.css, makeover.css, landing.css, and mobile.css.
+   Grounds visual hierarchy in Gibsonian affordances, Fitts's Law ergonomics,
+   and low-cognitive-load progressive disclosure. */
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  --bg-void: #06070a;
+  --bg-chrome: rgba(11, 13, 19, 0.78);
+  --bg-elevated: rgba(18, 21, 30, 0.74);
+  --bg-control: rgba(27, 31, 44, 0.84);
+  --bg-control-hover: rgba(37, 43, 60, 0.92);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --border-specular: rgba(255, 255, 255, 0.22);
+
+  --display: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif;
+  --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ease-spring: cubic-bezier(0.22, 1.25, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --gesture-glow: rgba(56, 189, 248, 0.22);
+  --gesture-amber: rgba(251, 191, 36, 0.24);
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--bg-void);
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(245, 158, 11, 0.08), transparent 60%),
+    radial-gradient(1000px 600px at 88% 4%, rgba(56, 189, 248, 0.08), transparent 60%),
+    var(--bg-void);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, .landing-hero-copy h1, .page-hero h1 {
+  font-family: var(--display);
+  letter-spacing: -0.035em;
+}
+
+/* ------------------------------------------------ Scroll-linked progress */
+
+.cg-scroll-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 200;
+  pointer-events: none;
+  background: transparent;
+}
+
+.cg-scroll-rail-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--amber-bright), var(--cyan), var(--emerald));
+  opacity: 0.85;
+  will-change: transform;
+}
+
+/* ------------------------------------------------ Contemporary Glass Nav */
+
+.site-nav {
+  background: rgba(8, 10, 15, 0.72) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35) !important;
+}
+
+.site-nav-inner {
+  padding: 10px 22px !important;
+}
+
+.site-nav a.nav-link,
+.site-nav .nav-more > summary {
+  border-radius: 999px !important;
+  padding: 7px 13px !important;
+  transition: color 0.18s var(--ease-out-expo), background 0.18s var(--ease-out-expo), transform 0.25s var(--ease-spring) !important;
+}
+
+.site-nav a.nav-link:active,
+.site-nav .nav-more > summary:active {
+  transform: scale(0.96);
+}
+
+.cg-cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.25s var(--ease-spring);
+}
+
+.cg-cmd-trigger:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.cg-cmd-trigger kbd {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* ------------------------------------------------ Elevated Panels & Hero */
+
+.landing-hero,
+.panel,
+.trade-panel,
+.page-hero,
+.landing-cta {
+  background: var(--bg-elevated) !important;
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid var(--border-strong) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 20px 50px rgba(0, 0, 0, 0.36);
+}
+
+.landing-hero {
+  border-radius: 26px !important;
+  padding: 38px 36px !important;
+  position: relative;
+  overflow: hidden;
+}
+
+.landing-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(600px circle at var(--mx, 75%) var(--my, 30%), rgba(56, 189, 248, 0.09), transparent 55%);
+  opacity: 0.9;
+}
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--amber-bright);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.landing-stat {
+  border-radius: 18px !important;
+  background: rgba(18, 21, 30, 0.65) !important;
+  border: 1px solid var(--border) !important;
+  transition: transform 0.32s var(--ease-spring), border-color 0.22s ease, background 0.22s ease;
+}
+
+.landing-stat:hover {
+  transform: translateY(-3px);
+  border-color: rgba(251, 191, 36, 0.35) !important;
+  background: rgba(26, 30, 42, 0.85) !important;
+}
+
+/* ------------------------------------------------ Pure-Gesture Physical Cards */
+
+.cg-gesture-surface {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.45s var(--ease-spring), box-shadow 0.3s ease, border-color 0.25s ease;
+  touch-action: pan-y;
+}
+
+.cg-gesture-surface.is-dragging {
+  transition: none !important;
+  cursor: grabbing !important;
+}
+
+.cg-gesture-foil {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  background: radial-gradient(
+    280px circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 255, 255, 0.18),
+    rgba(56, 189, 248, 0.08) 38%,
+    rgba(245, 158, 11, 0.05) 58%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+}
+
+.cg-gesture-surface:hover .cg-gesture-foil,
+.cg-gesture-surface.is-active .cg-gesture-foil {
+  opacity: 1;
+}
+
+/* Subtle corner-curl Gibsonian affordance on flippable cards */
+.cg-gesture-surface[data-can-flip="1"]::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 14px;
+  height: 14px;
+  border-top: 2px solid rgba(251, 191, 36, 0.45);
+  border-right: 2px solid rgba(251, 191, 36, 0.45);
+  border-top-right-radius: 5px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.45;
+  transition: opacity 0.2s ease, transform 0.3s var(--ease-spring);
+}
+
+.cg-gesture-surface[data-can-flip="1"]:hover::before {
+  opacity: 1;
+  transform: translate(2px, -2px) scale(1.1);
+}
+
+/* Hero interactive 3D card */
+.landing-mark-card {
+  position: relative;
+  cursor: grab;
+  user-select: none;
+  transform-style: preserve-3d;
+  transition: transform 0.55s var(--ease-spring), box-shadow 0.35s ease;
+}
+
+.landing-mark-card:active {
+  cursor: grabbing;
+}
+
+.landing-mark-hint {
+  margin-top: 8px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  opacity: 0.85;
+}
+
+.landing-card,
+.ebay-card.trade-card,
+.landing-feature {
+  border-radius: 18px !important;
+  border: 1px solid var(--border) !important;
+  background: rgba(18, 21, 30, 0.72) !important;
+  transition: transform 0.38s var(--ease-spring), border-color 0.24s ease, box-shadow 0.3s ease !important;
+}
+
+.landing-card:hover,
+.ebay-card.trade-card:hover,
+.landing-feature:hover {
+  border-color: rgba(56, 189, 248, 0.36) !important;
+  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(56, 189, 248, 0.12) !important;
+}
+
+/* ------------------------------------------------ Gesture HUD & Feedback Pill */
+
+.cg-gesture-hud {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(18px) scale(0.95);
+  z-index: 260;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(12, 15, 23, 0.88);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.35s var(--ease-spring);
+}
+
+.cg-gesture-hud.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.cg-gesture-hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan);
+}
+
+/* ------------------------------------------------ Gesture Command Palette (⌘K) */
+
+.cg-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 24px;
+  background: rgba(4, 6, 10, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.cg-palette-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cg-palette {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 22px;
+  background: rgba(14, 17, 26, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  transform: translateY(-10px) scale(0.97);
+  transition: transform 0.32s var(--ease-spring);
+}
+
+.cg-palette-backdrop.is-open .cg-palette {
+  transform: translateY(0) scale(1);
+}
+
+.cg-palette-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cg-palette-input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+}
+
+.cg-palette-input::placeholder {
+  color: var(--ink-3);
+}
+
+.cg-palette-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cg-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.2s var(--ease-spring);
+}
+
+.cg-palette-item:hover,
+.cg-palette-item.is-selected {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.cg-palette-item small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.cg-palette-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------ Drop-Anywhere Portal */
+
+.cg-drop-portal {
+  position: fixed;
+  inset: 14px;
+  z-index: 280;
+  border-radius: 26px;
+  border: 2px dashed rgba(56, 189, 248, 0.65);
+  background: rgba(8, 12, 20, 0.82);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ink);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 0.2s ease, transform 0.3s var(--ease-spring);
+}
+
+.cg-drop-portal.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.cg-drop-portal b {
+  font-family: var(--display);
+  font-size: 22px;
+  color: var(--cyan);
+}
+
+/* ------------------------------------------------ Reduced Motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-gesture-surface,
+  .landing-mark-card,
+  .landing-stat,
+  .cg-palette,
+  .cg-gesture-hud {
+    transition: none !important;
+    animation: none !important;
+  }
+}

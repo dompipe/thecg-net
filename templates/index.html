@@ -4,13 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>The Card Game — Card Grading Studio · Holiday Edition</title>
+<title>The Card Game — Card Grading Studio</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2308090c'/><rect x='8' y='4' width='16' height='24' rx='2.5' fill='none' stroke='%23f59e0b' stroke-width='2'/><path d='M12 10h8M12 15h8M12 20h5' stroke='%2338bdf8' stroke-width='1.6' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='christmas.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -28,9 +27,6 @@
 <script>window.PAYPAL_READY = {{ (paypal_ready if paypal_ready is defined else false)|tojson }};</script>
 
 {% include "_nav.html" %}
-
-<div class="xmas-garland" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-<div class="xmas-snow" aria-hidden="true"><canvas></canvas></div>
 
 <div class="grader-shell page-shell">
 {% if notice %}<div class="site-notice alert-box warn">{{ notice }}</div>{% endif %}
@@ -298,7 +294,6 @@
     <p><button class="btn subtle btn-sm" type="button" data-review-skip>No thanks</button></p>
   </div>
 </div>
-<script src="{{ url_for('static', filename='snow.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ build }}"></script>
 <script src="{{ url_for('static', filename='review.js') }}?v={{ build }}"></script>
 {% include "_footer.html" %}

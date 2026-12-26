@@ -5,7 +5,7 @@
   "use strict";
 
   var STORAGE_KEY = "cgAssistantChatV1";
-  var GREETING = "Hi! Ask me about grading, Search, Trade, CG Store, offers, payments, the $2 worksheet, verification, feedback, reports or site counts.";
+  var GREETING = "Hi! Ask me about grading a card, searching listings, making an offer, or getting a pass — I'll keep the steps short and clear.";
 
   function loadState() {
     try {

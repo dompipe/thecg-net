@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="The Card Game (CG) — grade cards from photos, search and trade cards, see deals, and find what buyers and sellers want.">
-<title>{% if user %}{{ user.name or user.email }} — {% endif %}The Card Game — Grade, buy and sell cards</title>
+<title>{% if user %}{{ user.name or user.email }} — {% endif %}Trading card grading and tcg card grading | The CG</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
@@ -32,11 +32,12 @@
       </div>
       <p class="landing-hero-note">Grade one card free each day with no account. Sign in with Google or a passkey to grade more. Card grades are photo estimates, not official grades.</p>
     </div>
-    <div class="landing-hero-card" aria-hidden="true">
-      <div class="landing-mark-card">
+    <div class="landing-hero-card">
+      <div class="landing-mark-card" role="button" tabindex="0" aria-label="Interactive card: drag or tap to flip">
         <span class="landing-mark-cg">CG</span>
         <b>THE CARD GAME</b>
         <span>Grade · Search · Trade</span>
+        <span class="landing-mark-hint">Drag or tap to flip</span>
       </div>
     </div>
   </section>
