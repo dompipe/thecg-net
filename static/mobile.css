@@ -39,6 +39,15 @@
     scale: 1;
   }
 
+  /* Front page cards: half width, so each card fits its half-size picture. */
+  html.ui-scale .landing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html.ui-scale .landing-card img {
+    scale: 1;
+  }
+
   /* Pictures show at half size. Change 0.5 to tune them. */
   html.ui-scale img,
   html.ui-scale canvas#stage,

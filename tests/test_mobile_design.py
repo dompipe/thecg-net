@@ -185,6 +185,8 @@ class MobileDesignTest(unittest.TestCase):
         self.assertIn("scale: 0.001;", css)
         self.assertIn("html.ui-scale .site-nav .btn,", css)
         self.assertIn("scale: 1;", css)
+        self.assertIn("html.ui-scale .landing-grid {", css)
+        self.assertIn("html.ui-scale .landing-card img {", css)
         self.assertIn("html.ui-scale img,", css)
         self.assertIn("scale: 0.5;", css)
         self.assertNotIn("zoom: 0.75;", css)
