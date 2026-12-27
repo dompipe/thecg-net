@@ -38,13 +38,14 @@
     <section class="panel mod-complaint" id="complaint-{{ item.id }}">
       <div class="mod-complaint-head">
         <div>
-          <h3>{% if item.kind == 'transaction' %}Transaction report #{{ item.id }}{% else %}Complaint #{{ item.id }}{% endif %}</h3>
+          <h3>{% if item.kind == 'transaction' %}Transaction report #{{ item.id }}{% elif item.kind == 'image' %}Picture report #{{ item.id }}{% else %}Complaint #{{ item.id }}{% endif %}</h3>
           <p class="tiny">
             {% if item.kind == 'transaction' %}
             <span class="mod-chip mod-chip-action">Transaction</span>
             {{ item.order_id }} · {{ item.transaction_title or 'Card' }} · {{ item.transaction_amount }}
             · reporter was the {{ item.reporter_role or 'party' }}<br>
             {% endif %}
+            {% if item.kind == 'image' %}<span class="mod-chip mod-chip-action">Picture</span>{% endif %}
             <b>{{ item.reporter_name }}</b> about <b>{{ item.target_name }}</b>
             · {{ item.created|detroit_time }} Detroit time
           </p>
@@ -52,6 +53,12 @@
         <span class="tag{% if item.status == 'open' %} amber{% elif item.status == 'reviewing' %} amber{% elif item.status == 'resolved' %} green{% endif %}">{{ status_labels.get(item.status, item.status) }}</span>
       </div>
       <p class="mod-complaint-text">{{ item.text }}</p>
+      {% if item.kind == 'image' %}
+      <div class="mod-chat-photo-wrap">
+        <a href="/moderation/chat-photo/{{ item.id }}" target="_blank" rel="noopener"><img class="mod-chat-photo" src="/moderation/chat-photo/{{ item.id }}" alt="Flagged chat picture" loading="lazy"></a>
+        <span class="tiny">Flagged chat picture · message {{ item.message_id or 'unknown' }}</span>
+      </div>
+      {% endif %}
       <p class="tiny mod-others">
         <b>Other users on this complaint:</b>
         {% if item.other_users %}

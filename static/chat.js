@@ -90,6 +90,64 @@
         wrap.appendChild(caption);
         row.appendChild(wrap);
       }
+      if (message.photos && message.photos.length) {
+        const strip = document.createElement("div");
+        strip.className = "chat-photos";
+        message.photos.forEach(function (photo) {
+          const wrap = document.createElement("div");
+          wrap.className = "chat-photo" + (photo.flagged ? " flagged" : "");
+          const link = document.createElement("a");
+          link.href = photo.url || "";
+          link.target = "_blank";
+          link.rel = "noopener";
+          const image = document.createElement("img");
+          image.loading = "lazy";
+          image.src = photo.url || "";
+          image.alt = "Chat picture";
+          link.appendChild(image);
+          wrap.appendChild(link);
+          if (photo.flagged) {
+            const badge = document.createElement("span");
+            badge.className = "chat-photo-flag";
+            badge.textContent = "Flagged for review";
+            wrap.appendChild(badge);
+          }
+          if (!message.mine && !photo.flagged) {
+            const report = document.createElement("button");
+            report.type = "button";
+            report.className = "chat-photo-report";
+            report.textContent = "Report picture";
+            report.addEventListener("click", function () {
+              if (!window.confirm("Report this picture to the moderation team?")) return;
+              report.disabled = true;
+              showError("");
+              fetch("/api/chat/" + encodeURIComponent(info.with) + "/photos/"
+                    + encodeURIComponent(photo.id) + "/report", {
+                method: "POST",
+                headers: { "Accept": "application/json" },
+              })
+                .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+                .then(function (out) {
+                  if (out.status === 401) { location.assign("/login"); return; }
+                  if (out.status !== 200) {
+                    showError((out.body && out.body.error) || "The picture was not reported.");
+                    report.disabled = false;
+                    return;
+                  }
+                  lastRaw = "";
+                  load();
+                })
+                .catch(function () {
+                  showError("The picture was not reported. Try again.");
+                  report.disabled = false;
+                });
+            });
+            wrap.appendChild(report);
+          }
+          strip.appendChild(wrap);
+        });
+        row.appendChild(strip);
+      }
       if (message.text) {
         const text = document.createElement("div");
         text.className = "chat-text";
@@ -118,16 +176,59 @@
       .catch(function () { /* polling can try again */ });
   }
 
+  const fileInput = document.querySelector("#chat-files");
+  const fileNote = document.querySelector("#chat-files-note");
+  const maxPhotos = (info && info.maxPhotos) || 4;
+
+  function selectedFiles() {
+    if (!fileInput || !fileInput.files) return [];
+    return Array.prototype.slice.call(fileInput.files).filter(function (file) {
+      return file && file.name;
+    });
+  }
+
+  function showPicked() {
+    const files = selectedFiles();
+    if (!fileNote) return;
+    if (!files.length) {
+      fileNote.textContent = "";
+    } else if (files.length > maxPhotos) {
+      fileNote.textContent = "Choose up to " + maxPhotos + " pictures.";
+    } else {
+      fileNote.textContent = files.length === 1
+        ? files[0].name
+        : files.length + " pictures selected";
+    }
+  }
+
+  if (fileInput) fileInput.addEventListener("change", showPicked);
+
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
     const text = (input.value || "").trim();
-    if (!text) return;
+    const files = selectedFiles();
+    if (!text && !files.length) return;
+    if (files.length > maxPhotos) {
+      showError("Choose up to " + maxPhotos + " pictures.");
+      return;
+    }
     showError("");
-    fetch("/api/chat/" + encodeURIComponent(info.with), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text }),
-    })
+    const sending = files.length
+      ? (function () {
+          const data = new FormData();
+          if (text) data.append("text", text);
+          files.forEach(function (file) { data.append("photos", file); });
+          return fetch("/api/chat/" + encodeURIComponent(info.with), {
+            method: "POST",
+            body: data,
+          });
+        })()
+      : fetch("/api/chat/" + encodeURIComponent(info.with), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text }),
+        });
+    sending
       .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
       .then(function (out) {
         if (out.status === 401) { location.assign("/login"); return; }
@@ -136,6 +237,8 @@
           return;
         }
         input.value = "";
+        if (fileInput) fileInput.value = "";
+        showPicked();
         lastRaw = "";
         load();
       })

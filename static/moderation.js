@@ -115,8 +115,10 @@
     complaintBox.innerHTML = "";
     var title = document.createElement("p");
     var strong = document.createElement("b");
-    strong.textContent = (complaint.kind === "transaction" ? "Transaction report #" : "Complaint #")
-      + complaint.id + (complaint.kind === "transaction" ? " against " : " about ")
+    var kindLabel = complaint.kind === "transaction" ? "Transaction report #"
+      : (complaint.kind === "image" ? "Picture report #" : "Complaint #");
+    strong.textContent = kindLabel + complaint.id
+      + (complaint.kind === "transaction" ? " against " : " about ")
       + complaint.target_name;
     title.appendChild(strong);
     if (complaint.kind === "transaction") {
@@ -127,6 +129,25 @@
         + " · " + (complaint.transaction_amount || "")
         + " · reporter was the " + (complaint.reporter_role || "party");
       complaintBox.appendChild(tx);
+    }
+    if (complaint.kind === "image") {
+      var photoWrap = document.createElement("div");
+      photoWrap.className = "mod-chat-photo-wrap";
+      var photoLink = document.createElement("a");
+      photoLink.href = "/moderation/chat-photo/" + encodeURIComponent(complaint.id);
+      photoLink.target = "_blank";
+      photoLink.rel = "noopener";
+      var photo = document.createElement("img");
+      photo.className = "mod-chat-photo";
+      photo.src = photoLink.href;
+      photo.alt = "Flagged chat picture";
+      photoLink.appendChild(photo);
+      photoWrap.appendChild(photoLink);
+      var photoNote = document.createElement("span");
+      photoNote.className = "tiny";
+      photoNote.textContent = "Flagged chat picture · message " + (complaint.message_id || "unknown");
+      photoWrap.appendChild(photoNote);
+      complaintBox.appendChild(photoWrap);
     }
     var text = document.createElement("p");
     text.className = "mod-complaint-box-text";

@@ -1867,6 +1867,28 @@
     width: 240px;
   }
 
+  .chat-compose-tools {
+    gap: 10px;
+  }
+
+  .chat-compose-tools .btn {
+    width: auto;
+  }
+
+  .chat-attach-hint {
+    font-size: 18px;
+  }
+
+  .chat-files-note,
+  .chat-photo-flag,
+  .chat-photo-report {
+    font-size: 18px;
+  }
+
+  .chat-photo img {
+    width: 220px;
+  }
+
   .site-notice {
     top: 16px;
     width: calc(100vw - 24px);

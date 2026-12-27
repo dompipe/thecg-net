@@ -50,7 +50,8 @@ COMPLAINT_DECISION_LABELS = {
 }
 KIND_USER = "user"
 KIND_TRANSACTION = "transaction"
-KINDS = (KIND_USER, KIND_TRANSACTION)
+KIND_IMAGE = "image"
+KINDS = (KIND_USER, KIND_TRANSACTION, KIND_IMAGE)
 REPORTER_ROLES = ("", "buyer", "seller")
 TEXT_MAX = 2000
 NOTE_MAX = 500
@@ -199,6 +200,8 @@ def _clean_complaints(raw) -> list:
             "order_id": str(item.get("order_id") or "")[:40],
             "transaction_title": _clean(item.get("transaction_title"), 160),
             "transaction_amount": _clean(item.get("transaction_amount"), 32),
+            "photo_id": str(item.get("photo_id") or "")[:32],
+            "message_id": str(item.get("message_id") or "")[:32],
             "reporter_role": role,
             "reporter_key": reporter_key,
             "reporter_name": _clean(item.get("reporter_name"), NAME_MAX) or "Member",
@@ -437,8 +440,9 @@ def file_complaint(reporter_key: str, reporter_name: str, target_key: str,
                    target_name: str, text: str, other_text: str = "",
                    other_users: list | None = None, kind: str = KIND_USER,
                    order_id: str = "", transaction_title: str = "",
-                   transaction_amount: str = "", reporter_role: str = "") -> dict:
-    """Save one complaint (user or transaction) and return it."""
+                   transaction_amount: str = "", reporter_role: str = "",
+                   photo_id: str = "", message_id: str = "") -> dict:
+    """Save one complaint (user, transaction or flagged picture) and return it."""
     reporter_key = str(reporter_key or "")
     target_key = str(target_key or "")
     if not valid_key(reporter_key) or not valid_key(target_key):
@@ -468,6 +472,8 @@ def file_complaint(reporter_key: str, reporter_name: str, target_key: str,
             "order_id": str(order_id or "")[:40],
             "transaction_title": _clean(transaction_title, 160),
             "transaction_amount": _clean(transaction_amount, 32),
+            "photo_id": str(photo_id or "")[:32],
+            "message_id": str(message_id or "")[:32],
             "reporter_role": reporter_role,
             "reporter_key": reporter_key,
             "reporter_name": _clean(reporter_name, NAME_MAX) or "Member",

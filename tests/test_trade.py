@@ -15,7 +15,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import accounts, agreements, chat, offers, pictures, profiles, sellers, usage  # noqa: E402
+from grader import accounts, agreements, chat, moderation, offers, pictures, profiles, sellers, usage  # noqa: E402
 
 
 def small_png() -> bytes:
@@ -230,6 +230,114 @@ class TradeTest(unittest.TestCase):
                        json={"text": "mail me at bob@example.com",
                              "card": {"owner": self.alice_key, "id": listed["id"]}})
         self.assertEqual(res.status_code, 400)
+
+    def test_chat_picture_attachments_and_reporting_a_flagged_picture(self):
+        self.add_card(self.alice, for_sale=True)
+        owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        agreements.record(owner)
+        alice = self.client_for(self.alice)
+        bob = self.client_for(self.bob)
+        owner_client = self.client_for(owner)
+        png = small_png()
+
+        # Bob attaches a picture to a message with a caption.
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       data={"text": "Here is a picture",
+                             "photos": (io.BytesIO(png), "card.png")},
+                       content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        message = res.get_json()["message"]
+        self.assertEqual(message["text"], "Here is a picture")
+        self.assertEqual(len(message["photos"]), 1)
+        photo = message["photos"][0]
+        photo_id = photo["id"]
+        self.assertTrue(chat.valid_photo_id(photo_id))
+        self.assertFalse(photo["flagged"])
+        self.assertEqual(photo["url"], "/chat/attachment/%s/%s" % (self.alice_key, photo_id))
+        stored = chat.photo_path(self.alice_key, self.bob_key, photo_id)
+        self.assertTrue(stored.is_file())
+        self.assertEqual(stored.suffix, ".webp")
+        from PIL import Image
+        with Image.open(stored) as picture:
+            self.assertEqual(picture.format, "WEBP")
+
+        # Both people in the chat can open the picture. Others cannot.
+        self.assertEqual(bob.get(photo["url"]).status_code, 200)
+        self.assertEqual(bob.get(photo["url"]).mimetype, "image/webp")
+        alice_url = "/chat/attachment/%s/%s" % (self.bob_key, photo_id)
+        self.assertEqual(alice.get(alice_url).status_code, 200)
+        self.assertEqual(self.client_for().get(photo["url"]).status_code, 401)
+        self.assertEqual(owner_client.get(photo["url"]).status_code, 404)
+        rows = alice.get("/api/chat/%s" % self.bob_key).get_json()["messages"]
+        self.assertEqual(rows[0]["photos"][0]["url"], alice_url)
+
+        # A picture with no caption is a complete message.
+        res = alice.post("/api/chat/%s" % self.bob_key,
+                         data={"photos": (io.BytesIO(png), "reply.png")},
+                         content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        reply = res.get_json()["message"]
+        self.assertEqual(reply["text"], "")
+        self.assertEqual(len(reply["photos"]), 1)
+
+        # A bad file, too many files and a contact caption are refused with no leftover.
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       data={"photos": (io.BytesIO(b"not an image"), "bad.png")},
+                       content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        before = set(stored.parent.iterdir())
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       data={"text": "mail me at bob@example.com",
+                             "photos": (io.BytesIO(png), "card.png")},
+                       content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(set(stored.parent.iterdir()), before)
+        from werkzeug.datastructures import MultiDict
+        too_many = MultiDict([("photos", (io.BytesIO(png), "p%d.png" % i)) for i in range(5)])
+        res = bob.post("/api/chat/%s" % self.alice_key, data=too_many,
+                       content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 400)
+
+        # Alice flags Bob's picture. A picture report goes to moderation.
+        res = alice.post("/api/chat/%s/photos/%s/report" % (self.bob_key, photo_id))
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        self.assertTrue(res.get_json()["flagged"])
+        flagged_rows = [row for row in moderation.list_complaints()
+                        if row.get("kind") == moderation.KIND_IMAGE]
+        self.assertEqual(len(flagged_rows), 1)
+        complaint = flagged_rows[0]
+        self.assertEqual(complaint["reporter_key"], self.alice_key)
+        self.assertEqual(complaint["target_key"], self.bob_key)
+        self.assertEqual(complaint["photo_id"], photo_id)
+        self.assertEqual(complaint["message_id"], message["id"])
+        rows_bob = bob.get("/api/chat/%s" % self.alice_key).get_json()["messages"]
+        self.assertTrue(rows_bob[0]["photos"][0]["flagged"])
+
+        # The same person cannot flag the same picture twice.
+        res = alice.post("/api/chat/%s/photos/%s/report" % (self.bob_key, photo_id))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.get_json().get("already"))
+        self.assertEqual(len([row for row in moderation.list_complaints()
+                              if row.get("kind") == moderation.KIND_IMAGE]), 1)
+        # Nobody reports their own picture, or a picture that is not there.
+        res = bob.post("/api/chat/%s/photos/%s/report" % (self.alice_key, photo_id))
+        self.assertEqual(res.status_code, 400)
+        reply_id = reply["photos"][0]["id"]
+        res = alice.post("/api/chat/%s/photos/%s/report" % (self.bob_key, reply_id))
+        self.assertEqual(res.status_code, 400)
+        res = alice.post("/api/chat/%s/photos/%s/report" % (self.bob_key, "0" * 16))
+        self.assertEqual(res.status_code, 404)
+
+        # Only moderation staff can see the flagged picture on the report.
+        mod_url = "/moderation/chat-photo/%s" % complaint["id"]
+        self.assertEqual(self.client_for().get(mod_url).status_code, 404)
+        self.assertEqual(self.client_for(self.alice).get(mod_url).status_code, 404)
+        self.assertEqual(owner_client.get(mod_url).status_code, 200)
+        self.assertEqual(owner_client.get(mod_url).mimetype, "image/webp")
+        html = owner_client.get("/moderation").get_data(as_text=True)
+        self.assertIn("Picture report #", html)
+        self.assertIn(mod_url, html)
 
     def test_chat_pushes_only_when_the_other_person_is_not_in_the_chat(self):
         self.add_card(self.alice, for_sale=True)

@@ -2923,6 +2923,8 @@ def moderation_page():
             "order_id": item.get("order_id") or "",
             "transaction_title": item.get("transaction_title") or "",
             "transaction_amount": item.get("transaction_amount") or "",
+            "photo_id": item.get("photo_id") or "",
+            "message_id": item.get("message_id") or "",
             "reporter_role": item.get("reporter_role") or "",
             "target_key": item.get("target_key") or "",
             "target_name": item.get("target_name") or "User",
@@ -2949,6 +2951,25 @@ def moderation_page():
         feedback_rows=feedback.list_feedback(limit=100),
         feedback_summary=feedback.summary(),
         notice=notice, error=error, build=BUILD)
+
+
+@app.get("/moderation/chat-photo/<complaint_id>")
+def moderation_chat_photo(complaint_id):
+    """The picture on a picture report, for moderation staff only."""
+    user = _page_user()
+    _staff_only(user)
+    complaint = moderation.get_complaint(complaint_id)
+    if not complaint or complaint.get("kind") != moderation.KIND_IMAGE:
+        abort(404)
+    target = chat.photo_path(complaint.get("reporter_key") or "",
+                             complaint.get("target_key") or "",
+                             complaint.get("photo_id") or "")
+    if target is None or not target.is_file():
+        abort(404)
+    response = send_file(str(target), mimetype="image/webp", conditional=True, max_age=0)
+    response.cache_control.private = True
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.post("/api/moderation/action")
@@ -6165,6 +6186,24 @@ def _chat_card_view(row: dict, my_key: str, other_key: str) -> dict | None:
     }
 
 
+def _chat_photo_views(row: dict, other_key: str) -> list[dict]:
+    """Pictures attached to one chat message, as links for this viewer."""
+    raw = row.get("photos")
+    if not isinstance(raw, list):
+        return []
+    flags = row.get("photo_flags") if isinstance(row.get("photo_flags"), dict) else {}
+    out = []
+    for item in raw:
+        if not chat.valid_photo_id(item):
+            continue
+        out.append({
+            "id": item,
+            "url": "/chat/attachment/%s/%s" % (quote(other_key), quote(item)),
+            "flagged": bool(flags.get(item)),
+        })
+    return out
+
+
 def _chat_message_view(row: dict, my_key: str, other_key: str) -> dict:
     return {
         "id": row.get("id") or "",
@@ -6174,6 +6213,7 @@ def _chat_message_view(row: dict, my_key: str, other_key: str) -> dict:
         "text": row.get("text") or "",
         "ts": row.get("ts") or "",
         "card": _chat_card_view(row, my_key, other_key),
+        "photos": _chat_photo_views(row, other_key),
     }
 
 
@@ -6232,6 +6272,7 @@ def chat_page():
     return render_template("chat.html", user=user, partner=partner_view,
                            my_key=my_key, seller=sellers.status(user),
                            cards_at_hand=_chat_cards_at_hand(user, partner),
+                           photo_max=chat.PHOTO_MAX,
                            paypal_ready=paypal.configured(), pay_url=_pay_url(),
                            month_label=_month_label(sellers.status(user)["month"]),
                            build=BUILD)
@@ -6273,6 +6314,26 @@ def chat_photo(other_key, owner_key, card_id):
     return send_from_directory(str(pictures.folder_by_key(owner_key)), name)
 
 
+@app.get("/chat/attachment/<other_key>/<photo_id>")
+def chat_attachment(other_key, photo_id):
+    """One picture attached to a chat, for the two people in that chat."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to view chat pictures", "signed_in": False}), 401
+    partner = _chat_partner(user, other_key)
+    if not partner or not chat.valid_photo_id(photo_id):
+        return jsonify({"error": "no such picture"}), 404
+    my_key = profiles.key(user["id"])
+    if not chat.photo_message(my_key, partner["key"], photo_id):
+        return jsonify({"error": "no such picture"}), 404
+    target = chat.photo_path(my_key, partner["key"], photo_id)
+    if target is None or not target.is_file():
+        return jsonify({"error": "no such picture"}), 404
+    response = send_file(str(target), mimetype="image/webp", conditional=True, max_age=0)
+    response.cache_control.private = True
+    return response
+
+
 @app.get("/api/chat/<other_key>")
 def api_chat_read(other_key):
     user = _signed_in()
@@ -6298,31 +6359,107 @@ def api_chat_send(other_key):
     partner = _chat_partner(user, other_key)
     if not partner:
         return jsonify({"error": "You can only chat with people you are trading with."}), 404
-    payload = request.get_json(silent=True)
-    payload = payload if isinstance(payload, dict) else {}
-    text = payload.get("text") or ""
+    my_key = profiles.key(user["id"])
+    if request.files:
+        text = request.form.get("text") or ""
+        payload = {}
+    else:
+        payload = request.get_json(silent=True)
+        payload = payload if isinstance(payload, dict) else {}
+        text = payload.get("text") or ""
     card_ref = None
     if payload.get("card") is not None:
         try:
             card_ref = _chat_card_ref(user, partner, payload.get("card"))
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
-    my_key = profiles.key(user["id"])
+    photo_ids: list[str] = []
+    if request.files:
+        uploads = [item for item in request.files.getlist("photos")
+                   if item and item.filename]
+        if len(uploads) > chat.PHOTO_MAX:
+            return jsonify({"error": "You can attach up to %d pictures in one message."
+                            % chat.PHOTO_MAX}), 400
+        try:
+            for item in uploads:
+                raw = item.read(chat.PHOTO_MAX_BYTES + 1)
+                photo_ids.append(chat.save_photo(my_key, other_key, raw))
+        except ValueError as exc:
+            for photo_id in photo_ids:
+                chat.delete_photo(my_key, other_key, photo_id)
+            return jsonify({"error": str(exc)}), 400
     name = user.get("name") or user.get("email") or "User"
     try:
-        message = chat.send(my_key, other_key, my_key, name, text, card=card_ref)
+        message = chat.send(my_key, other_key, my_key, name, text, card=card_ref,
+                            photos=photo_ids or None)
     except ValueError as exc:
+        for photo_id in photo_ids:
+            chat.delete_photo(my_key, other_key, photo_id)
         return jsonify({"error": str(exc), "blocked": chat.CONTACT_ERROR in str(exc)}), 400
     chat.mark_present(my_key, other_key, my_key)
     if not chat.present(my_key, other_key, other_key):
         try:
-            preview = message["text"][:160] if message.get("text") else "Sent a photo of a card"
+            if message.get("text"):
+                preview = message["text"][:160]
+            elif message.get("photos"):
+                preview = "Sent you a picture"
+            else:
+                preview = "Sent a photo of a card"
             push.send_user_push(
                 other_key, "New chat message from " + name[:80],
                 preview, "/chat?with=" + my_key, tag="cg-chat")
         except Exception:
             app.logger.warning("chat push alert failed", exc_info=True)
     return jsonify({"ok": True, "message": _chat_message_view(message, my_key, other_key)})
+
+
+@app.post("/api/chat/<other_key>/photos/<photo_id>/report")
+def api_chat_photo_report(other_key, photo_id):
+    """Flag one picture the other person sent and report it to moderation."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to chat", "signed_in": False}), 401
+    _remember_user(user)
+    partner = _chat_partner(user, other_key)
+    if not partner:
+        return jsonify({"error": "You can only chat with people you are trading with."}), 404
+    my_key = profiles.key(user["id"])
+    row = chat.photo_message(my_key, partner["key"], photo_id)
+    if not row:
+        return jsonify({"error": "That picture is not in this chat."}), 404
+    if str(row.get("from") or "") != partner["key"]:
+        return jsonify({"error": "You can only report a picture from the other person."}), 400
+    existing = next((item for item in moderation.list_complaints()
+                     if item.get("kind") == moderation.KIND_IMAGE
+                     and item.get("photo_id") == photo_id
+                     and item.get("reporter_key") == my_key
+                     and item.get("status") in (moderation.COMPLAINT_OPEN,
+                                                moderation.COMPLAINT_REVIEWING)), None)
+    if existing:
+        chat.flag_photo(my_key, partner["key"], photo_id, my_key)
+        return jsonify({"ok": True, "flagged": True, "already": True,
+                        "message": _chat_message_view(row, my_key, partner["key"])})
+    my_name = _actor_name(user, my_key)
+    partner_name = partner.get("name") or "User"
+    try:
+        complaint = moderation.file_complaint(
+            my_key, my_name, partner["key"], partner_name,
+            "A picture sent in chat was flagged for moderation review.",
+            kind=moderation.KIND_IMAGE, photo_id=photo_id,
+            message_id=str(row.get("id") or ""))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    chat.flag_photo(my_key, partner["key"], photo_id, my_key)
+    _count_event("image_report", user)
+    try:
+        push.send_owner_push(
+            "Flagged chat picture from " + partner_name,
+            "%s reported a picture sent by %s." % (my_name, partner_name),
+            "/moderation")
+    except Exception as exc:
+        app.logger.debug("picture report push skipped: %s", exc)
+    return jsonify({"ok": True, "flagged": True, "complaint": complaint.get("id") or "",
+                    "message": _chat_message_view(row, my_key, partner["key"])})
 
 
 @app.errorhandler(413)

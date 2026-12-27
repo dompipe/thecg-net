@@ -2821,6 +2821,20 @@ body.daily-page { height: auto; min-height: 100%; overflow-x: hidden; overflow-y
 .chat-text { font-size: 13px; color: var(--ink); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
 .chat-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 .chat-form textarea { width: 100%; min-height: 54px; }
+.chat-compose { display: grid; gap: 6px; min-width: 0; }
+.chat-compose-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.chat-attach-btn { cursor: pointer; }
+.chat-files-note { color: var(--ink-3); }
+.chat-attach-hint { margin: 6px 0 0; color: var(--ink-3); }
+.chat-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
+.chat-photo { display: grid; gap: 3px; justify-items: start; max-width: 100%; }
+.chat-photo img { display: block; width: 160px; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-void); }
+.chat-photo.flagged img { border-color: rgba(235, 90, 90, 0.65); opacity: 0.85; }
+.chat-photo-flag { font-size: 10px; color: var(--coral); }
+.chat-photo-report { font: inherit; font-size: 10px; color: var(--ink-2); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+.chat-photo-report:hover, .chat-photo-report:focus-visible { color: var(--coral); border-color: var(--coral); outline: none; }
+.chat-photo-report:disabled { opacity: 0.6; cursor: wait; }
 .chat-error { margin: 8px 0 0; color: var(--coral); font-size: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

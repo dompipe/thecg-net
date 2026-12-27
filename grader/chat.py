@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 from . import accounts
 
@@ -18,6 +22,12 @@ HEX_KEY_LENGTH = 32      # hash characters in a conversation file name
 PREVIEW_CHARS = 80       # characters shown in the thread list
 NAME_CHARS = 80          # sender display-name limit
 PRESENT_SECONDS = 15     # a chat page counts as open while it polls within this time
+PHOTO_MAX = 4            # pictures in one message
+PHOTO_MAX_BYTES = 8 * 1024 * 1024
+PHOTO_SIDE = 1600        # longest side of a stored chat picture, in pixels
+PHOTO_MAX_PIXELS = 40_000_000
+PHOTO_QUALITY = 82
+PHOTO_ID_CHARS = 16
 _LOCK = threading.Lock()
 CONTACT_ERROR = (
     "Do not share email, phone numbers, links, or other contact details here. "
@@ -204,6 +214,8 @@ def _thread_row(user_key: str, data: dict) -> dict | None:
     preview = str(last.get("text") or "")[:PREVIEW_CHARS]
     if not preview and isinstance(last.get("card"), dict):
         preview = "[card photo]"
+    if not preview and last.get("photos"):
+        preview = "[picture]"
     return {
         "key": other,
         "ts": str(last.get("ts") or ""),
@@ -244,10 +256,144 @@ def _clean_card(raw) -> dict | None:
     return {"owner": owner, "id": item}
 
 
-def _new_message(sender_key: str, sender_name: str, value: str, card: dict | None = None) -> dict:
+def valid_photo_id(value) -> bool:
+    """True for a 16-character lowercase hex chat picture id."""
+    text = str(value or "")
+    return len(text) == PHOTO_ID_CHARS and all(ch in "0123456789abcdef" for ch in text)
+
+
+def _photo_folder(user_a: str, user_b: str) -> Path:
+    target = folder() / "attachments" / key(user_a, user_b)
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def photo_path(user_a: str, user_b: str, photo_id: str) -> Path | None:
+    """Path of one chat picture, or None when its id is not valid."""
+    if not valid_photo_id(photo_id):
+        return None
+    return folder() / "attachments" / key(user_a, user_b) / (str(photo_id) + ".webp")
+
+
+def save_photo(user_a: str, user_b: str, raw: bytes) -> str:
+    """Store one chat picture as WebP with no metadata and return its id."""
+    if not raw:
+        raise ValueError("Choose a picture first.")
+    if len(raw) > PHOTO_MAX_BYTES:
+        raise ValueError("Each picture must be 8 MB or smaller.")
+    try:
+        image = Image.open(io.BytesIO(raw))
+    except Exception as exc:
+        raise ValueError("That file is not a picture the chat can use.") from exc
+    if image.width * image.height > PHOTO_MAX_PIXELS:
+        raise ValueError("That picture is too large. Choose a smaller picture.")
+    try:
+        image.load()
+    except Exception as exc:
+        raise ValueError("That file is not a picture the chat can use.") from exc
+    image = ImageOps.exif_transpose(image)
+    if image.mode != "RGB":
+        if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+            rgba = image.convert("RGBA")
+            flat = Image.new("RGB", rgba.size, (0, 0, 0))
+            flat.paste(rgba, mask=rgba.split()[3])
+            image = flat
+        else:
+            image = image.convert("RGB")
+    width, height = image.size
+    longest = max(width, height)
+    if longest > PHOTO_SIDE:
+        scale = PHOTO_SIDE / float(longest)
+        image = image.resize((max(1, int(round(width * scale))),
+                              max(1, int(round(height * scale)))), Image.LANCZOS)
+    ident = secrets.token_hex(PHOTO_ID_CHARS // 2)
+    target = _photo_folder(user_a, user_b) / (ident + ".webp")
+    temp = target.with_name(target.name + ".tmp")
+    try:
+        image.save(temp, "WEBP", quality=PHOTO_QUALITY, method=4)
+        os.replace(temp, target)
+    except OSError as exc:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+        raise ValueError("That picture could not be saved.") from exc
+    return ident
+
+
+def delete_photo(user_a: str, user_b: str, photo_id: str) -> None:
+    """Remove one stored chat picture (used when its message is refused)."""
+    target = photo_path(user_a, user_b, photo_id)
+    if target is None:
+        return
+    try:
+        target.unlink()
+    except OSError:
+        pass
+
+
+def _clean_photos(raw) -> list[str]:
+    """Checked picture ids for one message, without repeats."""
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError("that picture is not available")
+    out = []
+    for item in raw:
+        if not valid_photo_id(item):
+            raise ValueError("that picture is not available")
+        if item not in out:
+            out.append(item)
+    if len(out) > PHOTO_MAX:
+        raise ValueError("You can attach up to %d pictures in one message." % PHOTO_MAX)
+    return out
+
+
+def photo_message(user_a: str, user_b: str, photo_id: str) -> dict | None:
+    """The stored message that holds one chat picture, or None."""
+    if not valid_photo_id(photo_id):
+        return None
+    with _LOCK:
+        data = _read_file(path(user_a, user_b))
+    for row in reversed(data["messages"]):
+        photos = row.get("photos")
+        if isinstance(photos, list) and photo_id in photos:
+            return row
+    return None
+
+
+def flag_photo(user_a: str, user_b: str, photo_id: str, reporter_key: str) -> dict | None:
+    """Mark one chat picture as flagged and return its message."""
+    if not valid_photo_id(photo_id):
+        return None
+    with _LOCK:
+        data = _read_file(path(user_a, user_b))
+        found = None
+        for row in reversed(data["messages"]):
+            photos = row.get("photos")
+            if isinstance(photos, list) and photo_id in photos:
+                found = row
+                break
+        if found is None:
+            return None
+        flags = found.get("photo_flags")
+        if not isinstance(flags, dict):
+            flags = {}
+        flags[photo_id] = str(reporter_key or "")[:32]
+        found["photo_flags"] = flags
+        _write(user_a, user_b, data)
+        return found
+
+
+def _new_message(sender_key: str, sender_name: str, value: str,
+                 card: dict | None = None, photos: list[str] | None = None) -> dict:
     stamp = time.time()
     name = " ".join(str(sender_name or "User").split())[:NAME_CHARS] or "User"
-    seed = value if not card else "%s|%s" % (value, json.dumps(card, sort_keys=True))
+    seed = value
+    if card:
+        seed = "%s|%s" % (seed, json.dumps(card, sort_keys=True))
+    if photos:
+        seed = "%s|%s" % (seed, ",".join(photos))
     out = {
         "id": hashlib.sha1(("%s|%s|%.6f" % (sender_key, seed, stamp)).encode("utf-8")).hexdigest()[:16],
         "from": sender_key,
@@ -257,12 +403,14 @@ def _new_message(sender_key: str, sender_name: str, value: str, card: dict | Non
     }
     if card:
         out["card"] = card
+    if photos:
+        out["photos"] = list(photos)
     return out
 
 
 def send(user_a: str, user_b: str, sender_key: str, sender_name: str, text: str = "",
-         card: dict | None = None) -> dict:
-    """Store one clean message or card photo message and return it."""
+         card: dict | None = None, photos: list[str] | None = None) -> dict:
+    """Store one clean message, card photo or attached pictures, and return it."""
     _clean_sender(user_a, user_b, sender_key)
     value = clean_text(text) if str(text or "").strip() else ""
     ref = None
@@ -270,9 +418,10 @@ def send(user_a: str, user_b: str, sender_key: str, sender_name: str, text: str 
         ref = _clean_card(card)
         if ref is None:
             raise ValueError("that card photo is not available")
-    if not value and ref is None:
+    picture_ids = _clean_photos(photos)
+    if not value and ref is None and not picture_ids:
         raise ValueError("type a message first")
-    message = _new_message(sender_key, sender_name, value, ref)
+    message = _new_message(sender_key, sender_name, value, ref, picture_ids or None)
     with _LOCK:
         data = _read_file(path(user_a, user_b))
         data["users"] = sorted((str(user_a), str(user_b)))
