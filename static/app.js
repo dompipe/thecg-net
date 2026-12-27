@@ -152,6 +152,7 @@
     gradeTimer: null,
     busy: 0,
     saveBusy: false,
+    savedGrades: null,   // the grades object last saved to My list
     pointer: null,
     hover: null,
     drawToken: 0,
@@ -1245,6 +1246,7 @@
       if (state.photos[state.side]) forgetCard();
       state.photos[state.side] = photo;
       state.results[state.side] = null;
+      state.savedGrades = null;
       state.guideReq[state.side] = null;
       state.frames[state.side] = saved && saved.frame ? { ...saved.frame } : null;
       state.frameDirty[state.side] = !!(saved && saved.frame);
@@ -5433,6 +5435,7 @@
     }
     state.saveBusy = true;
     syncSaveButtons();
+    let saved = false;
     try {
       for (const side of sides) {
         const res = await fetch("/api/list", {
@@ -5451,6 +5454,8 @@
         }
       }
       const both = sides.length > 1;
+      state.savedGrades = grades;
+      saved = true;
       toast(window.USER ? (both ? "Saved both sides to My list." : "Saved to My list.")
         : "Saved. Your cards and photos are kept until you join and pay.", "info");
     } catch (_) {
@@ -5459,6 +5464,8 @@
       state.saveBusy = false;
       syncSaveButtons();
     }
+    // The grading is safe in My list now, so a new build may take the page.
+    if (saved && typeof window.cgCheckBuild === "function") window.cgCheckBuild();
   }
 
   // The guide on the card in hand, for the saved card: the outline request that
@@ -6698,6 +6705,7 @@
     updateZLabel();
     const other = s === "front" ? "back" : "front";
     if (!state.results[other]) state.grades = null;
+    state.savedGrades = null;
     updateTabs();
     syncEmpty();
     syncChrome();
@@ -6715,6 +6723,7 @@
     state.frameDirty = { front: false, back: false };
     state.growth = { front: 0, back: 0 };
     state.grades = null;
+    state.savedGrades = null;
     resetOutlineState();
     state.imgs.clear();
     state.filterCache.clear();
@@ -6839,11 +6848,13 @@
 
   // True while this page holds work a reload would throw away: a photo taken,
   // an analysis or upload in flight, the camera open, or the phone camera app
-  // just back with its photo on the way. startup.js asks this before it
+  // just back with its photo on the way. A saved grading is safe in My list,
+  // so it does not hold the update back. startup.js asks this before it
   // reloads the page for a new build, so the camera return never wipes a photo.
   window.cgPageHasWork = function () {
     if (state.busy > 0 || quotaClock.cameraActive || quotaClock.nativeStop) return true;
     if (quotaClock.nativeReturnAt && Date.now() - quotaClock.nativeReturnAt < NATIVE_CAMERA_RETURN_MS) return true;
+    if (state.savedGrades && state.savedGrades === state.grades) return false;
     for (const side of ["front", "back"]) {
       const photo = state.photos[side];
       if (photo && !photo.sample) return true;

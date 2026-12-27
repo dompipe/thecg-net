@@ -38,6 +38,10 @@
     }).catch(function () {});
   }
 
+  /* The grader calls this after a save: the grading is safe in My list, so a
+     new build may reload the page then. */
+  window.cgCheckBuild = refreshBuild;
+
   function registerWorker() {
     if (!("serviceWorker" in navigator)) return;
     var hadController = !!navigator.serviceWorker.controller;
