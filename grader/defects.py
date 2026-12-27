@@ -27,6 +27,7 @@ EDGE_BAND_FRAC = 0.072        # maximum edge band depth as a share of card width
 CORNER_AREA_FULL = 0.22       # damaged corner patch share scoring 100
 EDGE_AREA_FULL = 0.25         # damaged edge zone share scoring 100
 FRAME_EXCLUDE = 5             # px inside the frame line reserved for surface, not border
+SURFACE_COVER_GAP = 60        # px frame-depth gap above which surface covers the blind strip
 EDGE_WEAR_BAND_MIN_FRAC = 0.5  # wear depth is half the narrowest printed border
 WEAR_DEPTH_MIN_PX = 6.0       # lower clamp on computed wear depth
 WEAR_DEPTH_MAX_FRAC = 0.25    # upper clamp as a share of the short card side
@@ -1857,6 +1858,21 @@ def _printed_area(ctx: dict, frame: dict) -> np.ndarray:
     x = np.arange(w, dtype=np.int32)[None, :]
     y = np.arange(h, dtype=np.int32)[:, None]
     left, right, top, bottom = _frame_lines(ctx, frame)
+    # The border stage only measures a band along each card edge. When a frame
+    # line sits far deeper than that band (a border detector landing on print),
+    # the strip between the band and the line belongs to no stage and damage
+    # there is never measured. Surface starts at the inner edge of the border
+    # band on that side, so the whole card is covered by one stage or the other.
+    inner = float(FRINGE + ctx["edge_band"])
+    deep = inner + SURFACE_COVER_GAP
+    if left > deep:
+        left = inner
+    if (w - 1) - right > deep:
+        right = (w - 1) - inner
+    if top > deep:
+        top = inner
+    if (h - 1) - bottom > deep:
+        bottom = (h - 1) - inner
     return (
         (x >= left + FRAME_EXCLUDE)
         & (x <= right - FRAME_EXCLUDE)
@@ -2081,39 +2097,40 @@ def _fade_candidates(ctx: dict, valid: np.ndarray, valid_area: float) -> tuple[l
     flat, soft = _colour_flat_mask(ctx["rgb"], valid)
     hue, sat = _hue_sat(soft)
     lum = luminance(soft)
-    marks: list[dict] = []
-    total_area = 0.0
+    pale = np.zeros(flat.shape, dtype=bool)
     for ink in _ink_palette(soft, flat, valid):
         ink_h, ink_s = _hue_sat(ink.reshape(1, 1, 3))
         ink_lum = float(luminance(ink.reshape(1, 1, 3))[0, 0])
         dh = np.abs((hue - float(ink_h[0, 0]) + 180.0) % 360.0 - 180.0)
-        pale = (
+        pale |= (
             flat
             & (dh <= FADE_HUE_TOL)
             & (sat >= FADE_SAT_LOW)
             & (sat <= FADE_SAT_RATIO * float(ink_s[0, 0]))
             & (lum >= ink_lum + FADE_LUM_STEP)
         )
-        parts, _labels = _components(pale, FADE_MIN_AREA)
-        for c in parts:
-            bw, bh = c["x1"] - c["x0"] + 1, c["y1"] - c["y0"] + 1
-            if min(bw, bh) < FADE_MIN_SIDE:
-                continue
-            if c["area"] / float(bw * bh) < FADE_MIN_FILL:
-                continue
-            area = int(c["area"])
-            share = area / valid_area
-            total_area += float(area)
-            marks.append({
-                "box": [int(c["x0"]), int(c["y0"]), int(bw), int(bh)],
-                "kind": "fade",
-                "colour": False,
-                "length": float(max(bw, bh)),
-                "thickness": 0.0,
-                "area": area,
-                "area_pct": round(share * 100.0, 4),
-                "severity": round(100.0 * share / FADE_AREA_FULL, 3),
-            })
+    marks: list[dict] = []
+    total_area = 0.0
+    parts, _labels = _components(pale, FADE_MIN_AREA)
+    for c in parts:
+        bw, bh = c["x1"] - c["x0"] + 1, c["y1"] - c["y0"] + 1
+        if min(bw, bh) < FADE_MIN_SIDE:
+            continue
+        if c["area"] / float(bw * bh) < FADE_MIN_FILL:
+            continue
+        area = int(c["area"])
+        share = area / valid_area
+        total_area += float(area)
+        marks.append({
+            "box": [int(c["x0"]), int(c["y0"]), int(bw), int(bh)],
+            "kind": "fade",
+            "colour": False,
+            "length": float(max(bw, bh)),
+            "thickness": 0.0,
+            "area": area,
+            "area_pct": round(share * 100.0, 4),
+            "severity": round(100.0 * share / FADE_AREA_FULL, 3),
+        })
     return marks, total_area
 
 

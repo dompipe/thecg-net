@@ -1332,6 +1332,19 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertEqual(fade[0]["label"], "Faded print")
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
+    def test_a_deep_frame_line_leaves_no_blind_strip(self):
+        # A border detector that lands on print can put a frame line far inside
+        # the card. The strip between the border band and that line must still
+        # be measured, or damage there is seen by no stage at all.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        card[90:400, 140:940] = (198, 45, 78)
+        card[90:400, 560:940] = (239, 190, 193)
+        frame = {"left": 100.0, "right": 980.0, "top": 452.0, "bottom": 1412.0}
+        metrics = defects.analyse(np.clip(card, 0, 255).astype(np.uint8),
+                                  synth.MAT, 1.0, frame, corner_as_edge=True)
+        self.assertEqual(metrics["surface"]["counts"]["fade"], 1, metrics["surface"])
+
     def test_a_two_tone_printed_block_is_not_faded_print(self):
         # Two flat pinkish-red blocks of the same print are design: the pale
         # block keeps too much of the ink's own saturation to be washed out.
