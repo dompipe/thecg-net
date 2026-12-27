@@ -52,12 +52,12 @@ class TradeTest(unittest.TestCase):
                 sess["agreed"] = agreements.JOIN_VERSION
         return client
 
-    def add_card(self, user, photo_name="", for_sale=False):
+    def add_card(self, user, photo_name="", for_sale=False, name="Michael Jordan", number="57"):
         payload = {
             "game": "sports",
             "set": "1986-87 Fleer",
-            "number": "57",
-            "name": "Michael Jordan",
+            "number": number,
+            "name": name,
             "year": "1986-87",
             "scale": "psa",
             "grade": 9.0,
@@ -164,6 +164,72 @@ class TradeTest(unittest.TestCase):
         accounts.set_for_sale(self.alice["id"], card["id"], False)
         bob = self.client_for(self.bob)
         self.assertEqual(bob.get("/chat?with=%s" % self.alice_key).status_code, 200)
+
+    def test_chat_brings_up_card_photos_at_hand(self):
+        photo = pictures.save(self.alice["id"], small_png(), "front")
+        listed = self.add_card(self.alice, photo_name=photo.name, for_sale=True)
+        private_photo = pictures.save(self.alice["id"], small_png(), "front")
+        private = self.add_card(self.alice, name="Unlisted Card", photo_name=private_photo.name,
+                                number="58")
+        alice = self.client_for(self.alice)
+        bob = self.client_for(self.bob)
+        # Before any trade link, the chat photo route is closed.
+        early = "/chat/photo/%s/%s/%s" % (self.alice_key, self.alice_key, listed["id"])
+        self.assertEqual(bob.get(early).status_code, 404)
+        # Bob sees Alice's card for sale in the picker at hand, but cannot open
+        # the chat photo until it is brought up in the chat.
+        html = bob.get("/chat?with=%s" % self.alice_key).get_data(as_text=True)
+        self.assertIn("Card photos at hand", html)
+        self.assertIn("Alice&#39;s cards for sale", html)
+        self.assertIn("Michael Jordan", html)
+        self.assertIn("/trade/photo/crop/%s/%s/plain" % (self.alice_key, listed["id"]), html)
+        photo_url = "/chat/photo/%s/%s/%s" % (self.alice_key, self.alice_key, listed["id"])
+        self.assertEqual(bob.get(photo_url).status_code, 404)
+        # Bob brings up Alice's card photo with a caption.
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       json={"text": "Is this the one?",
+                             "card": {"owner": self.alice_key, "id": listed["id"]}})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        message = res.get_json()["message"]
+        self.assertEqual(message["text"], "Is this the one?")
+        self.assertEqual(message["card"]["photo_url"], photo_url)
+        self.assertIn("Michael Jordan", message["card"]["name"])
+        self.assertEqual(message["card"]["detail_url"],
+                         "/trade/card/%s/%s" % (self.alice_key, listed["id"]))
+        self.assertEqual(bob.get(photo_url).status_code, 200)
+        # Alice sees the card photo message and can open the same photo.
+        rows = alice.get("/api/chat/%s" % self.bob_key).get_json()["messages"]
+        self.assertEqual(len(rows), 1)
+        alice_url = "/chat/photo/%s/%s/%s" % (self.bob_key, self.alice_key, listed["id"])
+        self.assertEqual(rows[0]["card"]["photo_url"], alice_url)
+        self.assertEqual(alice.get(alice_url).status_code, 200)
+        # Alice's chat brings up her own cards at hand, listed or not.
+        html = alice.get("/chat?with=%s" % self.bob_key).get_data(as_text=True)
+        self.assertIn("Your cards", html)
+        self.assertIn("Unlisted Card", html)
+        self.assertIn("/my-photo/crop/%s/plain" % private["id"], html)
+        # Bob cannot bring up Alice's private card himself.
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       json={"card": {"owner": self.alice_key, "id": private["id"]}})
+        self.assertEqual(res.status_code, 400)
+        # Alice brings up her private card with no caption; Bob can see it.
+        res = alice.post("/api/chat/%s" % self.bob_key,
+                         json={"card": {"owner": self.alice_key, "id": private["id"]}})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        sent = res.get_json()["message"]
+        self.assertEqual(sent["text"], "")
+        self.assertEqual(sent["card"]["detail_url"],
+                         "/trade/card/%s/%s" % (self.alice_key, private["id"]))
+        rows = bob.get("/api/chat/%s" % self.alice_key).get_json()["messages"]
+        card_rows = [row for row in rows if row.get("card")]
+        self.assertEqual(len(card_rows), 2)
+        self.assertEqual(card_rows[1]["card"]["detail_url"], "")
+        self.assertEqual(bob.get(card_rows[1]["card"]["photo_url"]).status_code, 200)
+        # The contact filter still checks a card caption.
+        res = bob.post("/api/chat/%s" % self.alice_key,
+                       json={"text": "mail me at bob@example.com",
+                             "card": {"owner": self.alice_key, "id": listed["id"]}})
+        self.assertEqual(res.status_code, 400)
 
     def test_chat_pushes_only_when_the_other_person_is_not_in_the_chat(self):
         self.add_card(self.alice, for_sale=True)

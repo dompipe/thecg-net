@@ -6068,6 +6068,141 @@ def _chat_partner(user, other_key: str):
     return partner
 
 
+def _chat_card_title(card: dict) -> str:
+    parts = [str(card.get(key) or "").strip() for key in ("year", "set", "name")]
+    title = " ".join(part for part in parts if part)
+    number = str(card.get("number") or "").strip()
+    if number:
+        title = (title + " #" + number).strip()
+    return title or "Card"
+
+
+def _chat_photo_side(owner_key: str, card: dict) -> dict | None:
+    """The saved side record of one card that has a photo on disk."""
+    rows = []
+    for side in ("front", "back"):
+        row = (card.get("sides") or {}).get(side)
+        if isinstance(row, dict):
+            rows.append(row)
+    rows.append(card)
+    for row in rows:
+        photo = str(row.get("photo") or "")
+        if photo and _photo_ok(photo) and pictures.exists_by_key(owner_key, photo):
+            return row
+    return None
+
+
+def _chat_card_entry(owner_key: str, card: dict, base: str) -> dict | None:
+    row = _chat_photo_side(owner_key, card)
+    if not row:
+        return None
+    card_id = str(row.get("id") or "")
+    if not card_id:
+        return None
+    return {
+        "owner": owner_key,
+        "id": card_id,
+        "name": _chat_card_title(row),
+        "grade": row.get("grade"),
+        "scale": str(row.get("scale") or "").upper(),
+        "photo_url": "%s/%s/plain" % (base, card_id),
+    }
+
+
+def _chat_cards_at_hand(user, partner: dict) -> list[dict]:
+    """Card photos each person can bring up in this chat, in two groups."""
+    my_key = profiles.key(user["id"])
+    partner_key = partner["key"]
+    groups = []
+    own = []
+    for card in accounts.merged_cards(accounts.graded_cards(accounts.read(user["id"]))):
+        entry = _chat_card_entry(my_key, card, "/my-photo/crop")
+        if entry:
+            own.append(entry)
+    if own:
+        groups.append({"label": "Your cards", "cards": own})
+    theirs = []
+    base = "/trade/photo/crop/" + quote(partner_key)
+    for card in accounts.active_for_sale(accounts.read_by_key(partner_key),
+                                         accounts.sold_ledger_by_key(partner_key)):
+        entry = _chat_card_entry(partner_key, card, base)
+        if entry:
+            theirs.append(entry)
+    if theirs:
+        groups.append({"label": (partner.get("name") or "User") + "'s cards for sale",
+                       "cards": theirs})
+    return groups
+
+
+def _chat_card_view(row: dict, my_key: str, other_key: str) -> dict | None:
+    """The card photo in one chat message for this viewer."""
+    ref = row.get("card")
+    if not isinstance(ref, dict):
+        return None
+    owner = str(ref.get("owner") or "")
+    card_id = str(ref.get("id") or "")
+    if not profiles.valid_key(owner) or not card_id:
+        return None
+    card = accounts.get_by_key(owner, card_id)
+    if not card:
+        return None
+    photo = str(card.get("photo") or "")
+    if not photo or not _photo_ok(photo) or not pictures.exists_by_key(owner, photo):
+        return None
+    sold = card.get("sold") if isinstance(card.get("sold"), dict) else None
+    public = bool(card.get("for_sale") and not sold) or bool(sold and sold.get("buyer_key") == my_key)
+    detail = (("/trade/card/%s/%s" % (owner, card_id))
+              if (owner == my_key or public) else "")
+    return {
+        "owner": owner,
+        "id": card_id,
+        "name": _chat_card_title(card),
+        "grade": card.get("grade"),
+        "scale": str(card.get("scale") or "").upper(),
+        "side": str(card.get("side") or "front"),
+        "photo_url": "/chat/photo/%s/%s/%s" % (quote(other_key), quote(owner), quote(card_id)),
+        "detail_url": detail,
+    }
+
+
+def _chat_message_view(row: dict, my_key: str, other_key: str) -> dict:
+    return {
+        "id": row.get("id") or "",
+        "from": row.get("from") or "",
+        "mine": row.get("from") == my_key,
+        "name": row.get("name") or "User",
+        "text": row.get("text") or "",
+        "ts": row.get("ts") or "",
+        "card": _chat_card_view(row, my_key, other_key),
+    }
+
+
+def _chat_card_ref(user, partner: dict, raw) -> dict:
+    """Check a card photo the sender picked and return its stored reference."""
+    if not isinstance(raw, dict):
+        raise ValueError("That card photo is not available.")
+    my_key = profiles.key(user["id"])
+    other_key = partner["key"]
+    owner = str(raw.get("owner") or "").strip()
+    card_id = str(raw.get("id") or "").strip()
+    if owner not in (my_key, other_key) or not card_id:
+        raise ValueError("That card photo is not available.")
+    card = accounts.get_by_key(owner, card_id)
+    photo = str((card or {}).get("photo") or "")
+    if not card or not photo or not _photo_ok(photo) or not pictures.exists_by_key(owner, photo):
+        raise ValueError("That card photo is not available.")
+    if owner == other_key:
+        shown = set()
+        for row in accounts.active_for_sale(accounts.read_by_key(owner),
+                                            accounts.sold_ledger_by_key(owner)):
+            shown.add(str(row.get("id") or ""))
+            for side in (row.get("sides") or {}).values():
+                shown.add(str(side.get("id") or ""))
+        if card_id not in shown:
+            raise ValueError("That card photo is not available.")
+    return {"owner": owner, "id": card_id}
+
+
 @app.get("/chat")
 def chat_page():
     """A private chat with a person you are trading with."""
@@ -6096,9 +6231,46 @@ def chat_page():
     }
     return render_template("chat.html", user=user, partner=partner_view,
                            my_key=my_key, seller=sellers.status(user),
+                           cards_at_hand=_chat_cards_at_hand(user, partner),
                            paypal_ready=paypal.configured(), pay_url=_pay_url(),
                            month_label=_month_label(sellers.status(user)["month"]),
                            build=BUILD)
+
+
+@app.get("/chat/photo/<other_key>/<owner_key>/<card_id>")
+def chat_photo(other_key, owner_key, card_id):
+    """A card photo brought up in a chat, for the two people in that chat."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "sign in to view chat photos", "signed_in": False}), 401
+    partner = _chat_partner(user, other_key)
+    if not partner:
+        return jsonify({"error": "no such photo"}), 404
+    my_key = profiles.key(user["id"])
+    if owner_key not in (my_key, partner["key"]) or moderation.blocked_key(owner_key):
+        return jsonify({"error": "no such photo"}), 404
+    sent = any(isinstance(row.get("card"), dict)
+               and str(row["card"].get("owner") or "") == owner_key
+               and str(row["card"].get("id") or "") == card_id
+               for row in chat.messages(my_key, other_key))
+    if not sent:
+        return jsonify({"error": "no such photo"}), 404
+    card = accounts.get_by_key(owner_key, card_id)
+    name = str((card or {}).get("photo") or "")
+    if not card or not name or not _photo_ok(name) or not pictures.exists_by_key(owner_key, name):
+        return jsonify({"error": "no such photo"}), 404
+    quad = pictures.card_quad(card)
+    if quad:
+        try:
+            path = pictures.crop(owner_key, name, quad, pictures.card_frame(card),
+                                 guides=False, card_id=str(card.get("id") or card_id),
+                                 side=str(card.get("side") or "front"))
+            response = send_file(str(path), mimetype="image/webp", conditional=True, max_age=86400)
+            response.cache_control.private = True
+            return response
+        except (ValueError, OSError):
+            pass
+    return send_from_directory(str(pictures.folder_by_key(owner_key)), name)
 
 
 @app.get("/api/chat/<other_key>")
@@ -6111,16 +6283,7 @@ def api_chat_read(other_key):
         return jsonify({"error": "You can only chat with people you are trading with."}), 404
     my_key = profiles.key(user["id"])
     chat.mark_present(my_key, other_key, my_key)
-    rows = []
-    for row in chat.messages(my_key, other_key):
-        rows.append({
-            "id": row.get("id") or "",
-            "from": row.get("from") or "",
-            "mine": row.get("from") == my_key,
-            "name": row.get("name") or "User",
-            "text": row.get("text") or "",
-            "ts": row.get("ts") or "",
-        })
+    rows = [_chat_message_view(row, my_key, other_key) for row in chat.messages(my_key, other_key)]
     return jsonify({"ok": True, "with": {"key": partner["key"],
                                           "name": partner.get("name") or "User"},
                     "messages": rows})
@@ -6136,25 +6299,30 @@ def api_chat_send(other_key):
     if not partner:
         return jsonify({"error": "You can only chat with people you are trading with."}), 404
     payload = request.get_json(silent=True)
-    text = payload.get("text") if isinstance(payload, dict) else ""
+    payload = payload if isinstance(payload, dict) else {}
+    text = payload.get("text") or ""
+    card_ref = None
+    if payload.get("card") is not None:
+        try:
+            card_ref = _chat_card_ref(user, partner, payload.get("card"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
     my_key = profiles.key(user["id"])
     name = user.get("name") or user.get("email") or "User"
     try:
-        message = chat.send(my_key, other_key, my_key, name, text)
+        message = chat.send(my_key, other_key, my_key, name, text, card=card_ref)
     except ValueError as exc:
         return jsonify({"error": str(exc), "blocked": chat.CONTACT_ERROR in str(exc)}), 400
     chat.mark_present(my_key, other_key, my_key)
     if not chat.present(my_key, other_key, other_key):
         try:
+            preview = message["text"][:160] if message.get("text") else "Sent a photo of a card"
             push.send_user_push(
                 other_key, "New chat message from " + name[:80],
-                message["text"][:160], "/chat?with=" + my_key, tag="cg-chat")
+                preview, "/chat?with=" + my_key, tag="cg-chat")
         except Exception:
             app.logger.warning("chat push alert failed", exc_info=True)
-    return jsonify({"ok": True, "message": {
-        "id": message["id"], "from": message["from"], "mine": True,
-        "name": message["name"], "text": message["text"], "ts": message["ts"],
-    }})
+    return jsonify({"ok": True, "message": _chat_message_view(message, my_key, other_key)})
 
 
 @app.errorhandler(413)

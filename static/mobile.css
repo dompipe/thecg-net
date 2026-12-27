@@ -1850,6 +1850,23 @@
     width: 100%;
   }
 
+  .chat-card-pick {
+    width: 140px;
+  }
+
+  .chat-card-name,
+  .chat-card-grade {
+    font-size: 19px;
+  }
+
+  .chat-card-caption {
+    font-size: 19px;
+  }
+
+  .chat-card-message img {
+    width: 240px;
+  }
+
   .site-notice {
     top: 16px;
     width: calc(100vw - 24px);

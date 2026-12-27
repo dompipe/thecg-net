@@ -2795,6 +2795,22 @@ body.daily-page { height: auto; min-height: 100%; overflow-x: hidden; overflow-y
 .chat-main { max-width: 860px; }
 .chat-partner { margin-top: 10px; }
 .chat-people { list-style: none; margin: 10px 0 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.chat-cards { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); }
+.chat-cards-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.chat-cards-head h3 { margin: 0; font-size: 13px; }
+.chat-card-group { margin-top: 8px; }
+.chat-card-group-label { display: block; margin-bottom: 4px; }
+.chat-card-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.chat-card-pick { flex: 0 0 auto; width: 104px; display: grid; gap: 3px; padding: 6px; text-align: left; color: var(--ink); background: var(--bg-void); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.chat-card-pick:hover, .chat-card-pick:focus-visible { border-color: var(--amber-dim); outline: none; }
+.chat-card-pick:disabled { opacity: 0.6; cursor: wait; }
+.chat-card-pick img { width: 100%; aspect-ratio: 5 / 7; object-fit: cover; border-radius: 5px; background: var(--bg-control); }
+.chat-card-name { font-size: 10px; line-height: 1.3; color: var(--ink-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.chat-card-grade { font-size: 10px; color: var(--amber-bright); }
+.chat-card-message { display: grid; gap: 4px; justify-items: start; }
+.chat-card-message img { display: block; width: 180px; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-void); }
+.chat-card-caption { font-size: 11px; color: var(--ink-2); }
+.chat-card-caption a { color: var(--amber-bright); text-decoration: none; }
 .chat-messages { margin: 12px 0; padding: 12px; min-height: 220px; max-height: 480px; overflow-y: auto;
   border: 1px solid var(--border); border-radius: 10px; background: var(--bg-void);
   display: grid; gap: 8px; align-content: start; }

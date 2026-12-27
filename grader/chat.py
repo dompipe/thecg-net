@@ -201,10 +201,13 @@ def _thread_row(user_key: str, data: dict) -> dict | None:
     if other == user_key:
         return None
     last = data["messages"][-1]
+    preview = str(last.get("text") or "")[:PREVIEW_CHARS]
+    if not preview and isinstance(last.get("card"), dict):
+        preview = "[card photo]"
     return {
         "key": other,
         "ts": str(last.get("ts") or ""),
-        "last": str(last.get("text") or "")[:PREVIEW_CHARS],
+        "last": preview,
     }
 
 
@@ -228,23 +231,48 @@ def _clean_sender(user_a: str, user_b: str, sender_key: str) -> None:
         raise ValueError("a chat needs two different people")
 
 
-def _new_message(sender_key: str, sender_name: str, value: str) -> dict:
+def _clean_card(raw) -> dict | None:
+    """One card reference kept with a chat message, or None."""
+    if not isinstance(raw, dict):
+        return None
+    owner = str(raw.get("owner") or "").strip()
+    item = str(raw.get("id") or "").strip()
+    if not valid_key(owner) or not item or len(item) > 64:
+        return None
+    if any(ch not in "0123456789abcdef" for ch in item):
+        return None
+    return {"owner": owner, "id": item}
+
+
+def _new_message(sender_key: str, sender_name: str, value: str, card: dict | None = None) -> dict:
     stamp = time.time()
     name = " ".join(str(sender_name or "User").split())[:NAME_CHARS] or "User"
-    return {
-        "id": hashlib.sha1(("%s|%s|%.6f" % (sender_key, value, stamp)).encode("utf-8")).hexdigest()[:16],
+    seed = value if not card else "%s|%s" % (value, json.dumps(card, sort_keys=True))
+    out = {
+        "id": hashlib.sha1(("%s|%s|%.6f" % (sender_key, seed, stamp)).encode("utf-8")).hexdigest()[:16],
         "from": sender_key,
         "name": name,
         "text": value,
         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+    if card:
+        out["card"] = card
+    return out
 
 
-def send(user_a: str, user_b: str, sender_key: str, sender_name: str, text: str) -> dict:
-    """Store one clean message and return it."""
+def send(user_a: str, user_b: str, sender_key: str, sender_name: str, text: str = "",
+         card: dict | None = None) -> dict:
+    """Store one clean message or card photo message and return it."""
     _clean_sender(user_a, user_b, sender_key)
-    value = clean_text(text)
-    message = _new_message(sender_key, sender_name, value)
+    value = clean_text(text) if str(text or "").strip() else ""
+    ref = None
+    if card is not None:
+        ref = _clean_card(card)
+        if ref is None:
+            raise ValueError("that card photo is not available")
+    if not value and ref is None:
+        raise ValueError("type a message first")
+    message = _new_message(sender_key, sender_name, value, ref)
     with _LOCK:
         data = _read_file(path(user_a, user_b))
         data["users"] = sorted((str(user_a), str(user_b)))
