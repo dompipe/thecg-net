@@ -6845,7 +6845,6 @@
     if (state.busy > 0 || quotaClock.cameraActive || quotaClock.nativeStop) return true;
     if (quotaClock.nativeReturnAt && Date.now() - quotaClock.nativeReturnAt < NATIVE_CAMERA_RETURN_MS) return true;
     for (const side of ["front", "back"]) {
-      if (state.results[side] || state.guideReq[side]) return true;
       const photo = state.photos[side];
       if (photo && !photo.sample) return true;
     }
