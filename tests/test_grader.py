@@ -1064,6 +1064,52 @@ class TestBorderWearScoring(unittest.TestCase):
             self.assertEqual(item["damage_pct"], 0.0, name)
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
+    def test_a_thin_dark_edge_shadow_along_the_right_edge_is_not_wear(self):
+        # The card edge in a holder casts a dark shadow on the outer ~0.5 mm.
+        # On a white border that line is the edge, not a stain or wear.
+        card = self.card(border_colour=(236, 234, 228)).astype(np.float32)
+        card[:, -7:] = (175, 174, 162)
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0, metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 10.0)
+        self.assertFalse(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+
+    def test_a_dark_stain_inside_the_edge_shadow_guard_still_counts(self):
+        card = self.card(border_colour=(236, 234, 228)).astype(np.float32)
+        card[420:450, 1030:1055] = (150, 148, 138)
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0)
+        self.assertLess(g["subgrades"]["edges"], 10.0)
+
+    def test_a_shallow_background_triangle_on_the_right_edge_is_not_wear(self):
+        # A long, shallow triangle of mat colour along the right edge is the
+        # background showing at the edge, not a missing wedge of card. Judge it
+        # by the triangle's height, not its long edge.
+        card = self.card(border_colour=(236, 234, 228)).astype(np.float32)
+        h, w = card.shape[:2]
+        for y in range(360, 841):
+            depth = int(round(12.0 * (1.0 - abs(y - 600) / 240.0)))
+            if depth > 0:
+                card[y, w - depth:w] = synth.MAT
+        card = np.clip(card, 0, 255).astype(np.uint8)
+        metrics, g = self.grades(card)
+        self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0, metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 10.0)
+        self.assertFalse(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+
+    def test_a_shallow_background_corner_triangle_is_not_wear(self):
+        # A small triangular mat-coloured corner (a little under 1 mm high on
+        # the rectified card) is background at the card edge, not a chip.
+        card = self.card(border_colour=(236, 234, 228)).astype(np.float32)
+        h, w = card.shape[:2]
+        for dy in range(18):
+            width = 18 - dy
+            card[h - 1 - dy, w - width:w] = synth.MAT
+        card = np.clip(card, 0, 255).astype(np.uint8)
+        metrics, g = self.grades(card)
+        self.assertEqual(metrics["corners"]["br"]["damage_pct"], 0.0, metrics["corners"]["br"])
+        self.assertEqual(g["subgrades"]["corners"], 10.0)
+
     def test_a_wide_uniform_strong_edge_strip_is_wear(self):
         # A brighter strip along the whole edge is damage at every width, not
         # only when it is too thin to resemble a printed band.

@@ -19,6 +19,9 @@ MODEL_EDGE_MARGIN = 10        # px from the edge where the border model is fitte
 EDGE_WEAR_BAND = 14           # minimum px depth of the edge-wear band
 BG_EDGE_GUARD = FRINGE + 6    # px strip where background-like means blend, not a chip
 CUT_EDGE_GUARD = FRINGE + 1   # px strip where the cut line itself never counts
+DARK_EDGE_GUARD = FRINGE + 6  # px strip where a dark line is the edge shadow, not a stain
+BG_TRIANGLE_FILL_MAX = 0.70   # box fill at or below which a mat patch is a triangle
+BG_TRIANGLE_MIN_HEIGHT = 16.0 # px height of a mat triangle that counts as missing card
 DARK_MIN_RESIDUAL = 55.0      # RGB distance darker than the border for a stain
 DARK_SIGMA_K = 2.0            # times the border threshold for a dark stain
 CROSSBAR_PAD_FRAC = 0.012     # corner stops this share of card width past the crossbar
@@ -1275,6 +1278,7 @@ def _light_dark_masks(ctx: dict, model: dict, exp_lum, near_edge: np.ndarray):
     light = (hot & (ctx["lum"] >= exp_lum) & (_edge_distance(ctx) > CUT_EDGE_GUARD) & near_edge)
     dark = (
         hot & (ctx["lum"] < exp_lum) & ctx["band"]
+        & (_edge_distance(ctx) > DARK_EDGE_GUARD)
         & (model["residual"] > max(DARK_MIN_RESIDUAL, DARK_SIGMA_K * model["threshold"]))
     )
     return light, dark
@@ -2663,6 +2667,56 @@ def _apply_edge_runs(damage: np.ndarray, fz: dict, strong: np.ndarray) -> np.nda
     return damage
 
 
+def _drop_background_triangles(ctx: dict, damage: np.ndarray) -> np.ndarray:
+    """Drop shallow mat-coloured triangles at edges and corners.
+
+    The mat shows through as a triangle when the outline or a rounded corner
+    leaves a sliver of background at the card boundary. Such a patch is not
+    missing card: judge it by the triangle's height (twice its area over its
+    longest side), not by the long edge or hypotenuse. A deep triangle, such
+    as a real corner chip, stays as wear.
+    """
+    band = ctx.get("band")
+    if band is None:
+        return damage
+    mask = ctx["bglike"] & band & ~ctx["protect"]
+    if not mask.any():
+        return damage
+    h, w = mask.shape
+    labels, stats = label_mask(mask)
+    present = set(int(v) for v in np.unique(labels[damage & mask]) if v > 0)
+    if not present:
+        return damage
+    drop, deep = [], []
+    for st in stats:
+        label = int(st["label"])
+        if label not in present:
+            continue
+        area = int(st["area"])
+        bw = int(st["width"])
+        bh = int(st["height"])
+        if area < MIN_DAMAGE_PIXELS or bw <= 0 or bh <= 0:
+            continue
+        if min(int(st["x0"]), int(st["y0"]),
+               w - 1 - int(st["x1"]), h - 1 - int(st["y1"])) > FRINGE + 1:
+            continue
+        if float(area) / float(bw * bh) > BG_TRIANGLE_FILL_MAX:
+            continue
+        height = 2.0 * float(area) / max(float(np.hypot(bw, bh)), 1.0)
+        if height < BG_TRIANGLE_MIN_HEIGHT:
+            drop.append(label)
+        else:
+            deep.append(label)
+    if not drop and not deep:
+        return damage
+    out = damage & ~np.isin(labels, drop)
+    if deep:
+        # A deep mat triangle is a real chip; its full triangle counts, not
+        # only the strip that happened to pass the edge guard.
+        out |= np.isin(labels, deep) & mask
+    return out
+
+
 def _apply_bends(ctx: dict, corners: dict, pattern: np.ndarray) -> None:
     """Add corner bend scores; printed pattern edges never count as folds."""
     ctx["exclude"] = ctx["exclude"] | pattern
@@ -2760,6 +2814,7 @@ def analyse(
     damage = _drop_uniform_weak_side(ctx, fz, damage, strong)
     damage = _drop_light_bands(damage, strong, ctx, fz)
     damage = _apply_edge_runs(damage, fz, strong)
+    damage = _drop_background_triangles(ctx, damage)
     damage_cache = {k: damage for k in ("top", "bottom", "left", "right")}
     corners = (
         measure_corners_as_edges(ctx, fz, damage_cache, model)
