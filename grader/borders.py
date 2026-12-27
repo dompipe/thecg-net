@@ -53,6 +53,21 @@ MIN_BORDER_PX = 2
 MIN_EDGE_SAMPLES = 8
 PAIR_DISAGREE_SHARE = 0.7  # one_width: sides may differ by <= 0.7 * mean
 
+# White-border measurement: a light, neutral outer border is read from the
+# card edge inward. Lines where print meets the border give its true width;
+# lines where the inner area has the same colour cross later, so the most
+# common low width is the border. This is a fallback when the detector's inner
+# line gives no usable border frame (for example a cream border around a
+# cream text area on a 1990 Fleer back).
+WHITE_LUM_MIN = 165.0
+WHITE_SAT_MAX = 0.30
+WHITE_TOL = 35.0        # RGB levels that leave the border colour
+WHITE_RUN = 3           # pixels that must leave the border colour
+WHITE_START_PX = 8      # edge pixels ignored (cut and antialias)
+WHITE_MIN_LINES = 12    # lines with a readable crossing needed per side
+WHITE_BIN_PX = 2.0
+WHITE_CLUSTER_PX = 5.0
+
 
 def catalog_path() -> str:
     return os.environ.get(ENV) or os.path.join(
@@ -355,6 +370,84 @@ def printed_border_pcts(rgb, inner: dict | None = None, border_rgb=None) -> dict
         "right": 100.0 * widths_pair["right"] / max(w - 1, 1),
         "top": 100.0 * widths_pair["top"] / max(h - 1, 1),
         "bottom": 100.0 * widths_pair["bottom"] / max(h - 1, 1),
+    }
+
+
+def _white_colour(ref) -> bool:
+    """True for a light, nearly neutral border colour (white, cream, silver)."""
+    values = np.asarray(ref, dtype=np.float32).reshape(-1)[:3]
+    if values.shape[0] != 3:
+        return False
+    high = float(values.max())
+    low = float(values.min())
+    if high <= 0.0:
+        return False
+    lum = float(0.299 * values[0] + 0.587 * values[1] + 0.114 * values[2])
+    return lum >= WHITE_LUM_MIN and (high - low) / high <= WHITE_SAT_MAX
+
+
+def _white_side_width(a: np.ndarray, name: str) -> float:
+    """Most common width of a white border along one side, in pixels."""
+    if name in ("left", "right"):
+        lines = a if name == "left" else a[:, ::-1, :]
+    else:
+        lines = np.transpose(a if name == "top" else a[::-1, :, :], (1, 0, 2))
+    n_lines, n_len = lines.shape[0], lines.shape[1]
+    if n_lines < WHITE_MIN_LINES or n_len < WHITE_START_PX + WHITE_RUN + 2:
+        return 0.0
+    refs = np.median(lines[:, 4:12, :], axis=1)
+    high = refs.max(axis=1)
+    low = refs.min(axis=1)
+    lum = 0.299 * refs[:, 0] + 0.587 * refs[:, 1] + 0.114 * refs[:, 2]
+    sat = np.where(high > 0.0, (high - low) / np.maximum(high, 1.0), 1.0)
+    valid = (lum >= WHITE_LUM_MIN) & (sat <= WHITE_SAT_MAX)
+    if int(valid.sum()) < WHITE_MIN_LINES:
+        return 0.0
+    limit = min(n_len, max(WHITE_START_PX + WHITE_RUN + 1, int(round(MAX_BORDER_PCT * n_len))))
+    segs = lines[valid, WHITE_START_PX:limit, :]
+    refs_v = refs[valid]
+    if segs.shape[1] <= WHITE_RUN:
+        return 0.0
+    away = np.linalg.norm(segs - refs_v[:, None, :], axis=2) > WHITE_TOL
+    run = away[:, :-2] & away[:, 1:-1] & away[:, 2:]
+    has = run.any(axis=1)
+    if int(has.sum()) < WHITE_MIN_LINES:
+        return 0.0
+    widths = WHITE_START_PX + np.argmax(run[has], axis=1).astype(np.float32)
+    if widths.size == 0:
+        return 0.0
+    # The border's true width is a cluster of crossings where print starts;
+    # crossings deeper in the card (same-colour inner area) are not the border.
+    bins = np.floor(widths / WHITE_BIN_PX).astype(int)
+    counts = np.bincount(bins)
+    centre = (int(counts.argmax()) + 0.5) * WHITE_BIN_PX
+    close = widths[np.abs(widths - centre) <= WHITE_CLUSTER_PX]
+    if close.size < WHITE_MIN_LINES:
+        close = widths
+    return float(np.median(close))
+
+
+def white_border_pcts(rgb) -> dict | None:
+    """Measure a white or cream outer border from a rectified card, in percent.
+
+    Returns None when a side has no readable white border, so the caller can
+    keep the existing reading. The widths are validated with ``plausible``
+    before they become the centering frame.
+    """
+    a = np.asarray(rgb, dtype=np.float32)
+    if a.ndim == 3 and a.shape[2] > 3:
+        a = a[:, :, :3]
+    h, w = a.shape[:2]
+    if h < 20 or w < 20:
+        return None
+    widths = {name: _white_side_width(a, name) for name in BORDER_FIELDS}
+    if min(widths.values()) < MIN_BORDER_PX:
+        return None
+    return {
+        "left": 100.0 * widths["left"] / max(w - 1, 1),
+        "right": 100.0 * widths["right"] / max(w - 1, 1),
+        "top": 100.0 * widths["top"] / max(h - 1, 1),
+        "bottom": 100.0 * widths["bottom"] / max(h - 1, 1),
     }
 
 

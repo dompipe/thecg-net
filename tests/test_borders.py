@@ -16,7 +16,7 @@ import unittest
 
 import numpy as np
 
-from grader import borders, scales
+from grader import borders, pipeline, scales
 
 HEADER = ("game,set,number,side,border_left_pct,border_right_pct,"
           "border_top_pct,border_bottom_pct,source,note\n")
@@ -97,6 +97,49 @@ class CatalogTest(unittest.TestCase):
                 os.environ.pop(borders.ENV, None)
             else:
                 os.environ[borders.ENV] = old
+
+
+class WhiteBorderTest(unittest.TestCase):
+    """A white or cream border is measured from the card edge inward."""
+
+    def make_card(self, colour=(240, 234, 220), left=70, right=30, top=55, bottom=58):
+        a = np.full((1512, 1080, 3), colour, np.float32)
+        a[top:1512 - bottom, left:1080 - right] = colour
+        # Red print blocks touch the inner edge top and bottom; the middle stays
+        # the same cream as the border, like a 1990 Fleer back.
+        a[top:top + 140, left:1080 - right] = (214, 70, 92)
+        a[1512 - bottom - 120:1512 - bottom, left:1080 - right] = (205, 60, 90)
+        for y in range(300, 1330, 90):
+            a[y:y + 16, 150:930] = (40, 60, 130)
+        return a.astype(np.uint8)
+
+    def test_white_border_widths_are_read(self):
+        got = borders.white_border_pcts(self.make_card())
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got["left"], 100.0 * 70 / 1079, delta=0.4)
+        self.assertAlmostEqual(got["right"], 100.0 * 30 / 1079, delta=0.4)
+        self.assertAlmostEqual(got["top"], 100.0 * 55 / 1511, delta=0.3)
+        self.assertAlmostEqual(got["bottom"], 100.0 * 58 / 1511, delta=0.3)
+        ok, why = borders.plausible(got)
+        self.assertTrue(ok, why)
+
+    def test_a_coloured_border_is_not_a_white_reading(self):
+        blue = self.make_card(colour=(40, 80, 160))
+        self.assertIsNone(borders.white_border_pcts(blue))
+
+    def test_the_white_border_frame_replaces_a_bad_inner_line(self):
+        warnings = []
+        frame, measured, note = pipeline._centering_frame(
+            self.make_card(),
+            {"left": 114.0, "right": 758.0, "top": 443.0, "bottom": 1239.0},
+            {}, {"confidence": {}}, None, np.array([32, 35, 40], np.float32),
+            None, 1512, warnings,
+        )
+        self.assertTrue(measured, note)
+        self.assertAlmostEqual(frame["left"], 70.0, delta=3.0)
+        self.assertAlmostEqual(frame["right"], 1050.0, delta=3.0)
+        self.assertAlmostEqual(frame["top"], 55.0, delta=3.0)
+        self.assertAlmostEqual(frame["bottom"], 1454.0, delta=3.0)
 
 
 class PlausibleTest(unittest.TestCase):
