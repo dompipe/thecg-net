@@ -1211,17 +1211,20 @@
       return (z >= 10 ? String(Math.round(z)) : String(Math.round(z * 10) / 10)) + "×";
     }
 
-    // Set the zoom and keep the photo point under (clientX, clientY) where it
-    // is. Without a point, the middle of the frame stays put.
-    function viewerApplyZoom(z, clientX, clientY) {
+    // Set the zoom and keep a photo point under (clientX, clientY). The point
+    // is given as a share of the photo (fracX, fracY); without one, the point
+    // under the pinched screen point, or under the middle of the frame, is kept.
+    function viewerApplyZoom(z, clientX, clientY, fracX, fracY) {
       if (!viewerFrame || !viewerStage || !viewerImg) return;
       z = Math.round(Math.min(VIEWER_MAX_ZOOM, Math.max(1, z)) * 100) / 100;
       const fr = viewerFrame.getBoundingClientRect();
       const ax = clientX == null ? fr.left + fr.width / 2 : clientX;
       const ay = clientY == null ? fr.top + fr.height / 2 : clientY;
-      const before = viewerImg.getBoundingClientRect();
-      const fracX = before.width > 0 ? Math.min(1, Math.max(0, (ax - before.left) / before.width)) : 0.5;
-      const fracY = before.height > 0 ? Math.min(1, Math.max(0, (ay - before.top) / before.height)) : 0.5;
+      if (fracX == null || fracY == null) {
+        const before = viewerImg.getBoundingClientRect();
+        fracX = before.width > 0 ? Math.min(1, Math.max(0, (ax - before.left) / before.width)) : 0.5;
+        fracY = before.height > 0 ? Math.min(1, Math.max(0, (ay - before.top) / before.height)) : 0.5;
+      }
       viewerZoom = z;
       viewerStage.style.width = (z * 100) + "%";
       viewerPanState();
@@ -1303,9 +1306,18 @@
           // Two fingers: the drag stops and the pinch starts between them.
           endViewerDrag();
           const pts = viewerPointList();
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          const start = viewerImg ? viewerImg.getBoundingClientRect() : null;
           viewerPinch = {
             distance: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1,
             zoom: viewerZoom,
+            // The photo point between the fingers stays under them for the
+            // whole pinch, so the zoom does not creep as the fingers move.
+            fracX: start && start.width > 0
+              ? Math.min(1, Math.max(0, (midX - start.left) / start.width)) : 0.5,
+            fracY: start && start.height > 0
+              ? Math.min(1, Math.max(0, (midY - start.top) / start.height)) : 0.5,
           };
           viewerFrame.classList.add("pinching");
           ev.preventDefault();
@@ -1342,7 +1354,9 @@
           viewerApplyZoom(
             viewerPinch.zoom * distance / viewerPinch.distance,
             (pts[0].x + pts[1].x) / 2,
-            (pts[0].y + pts[1].y) / 2
+            (pts[0].y + pts[1].y) / 2,
+            viewerPinch.fracX,
+            viewerPinch.fracY
           );
           ev.preventDefault();
           return;
