@@ -426,21 +426,21 @@
 </main>
 
 {% if photo_url %}
-<div class="photo-viewer" id="photo-viewer" hidden role="dialog" aria-modal="true" aria-label="Full-screen card photo">
-  <div class="photo-viewer-bar">
-    <div class="photo-viewer-zoom">
-      <button class="btn btn-sm active" type="button" data-viewer-zoom="1">Fit</button>
-      <button class="btn btn-sm" type="button" data-viewer-zoom="2">2×</button>
-      <button class="btn btn-sm" type="button" data-viewer-zoom="3">3×</button>
+<div class="detail-fs" id="detail-fs" hidden role="dialog" aria-modal="true" aria-label="Full-screen card photo">
+  <div class="detail-fs-bar">
+    <div class="detail-fs-zoom">
+      <button class="btn btn-sm active" type="button" data-detail-fs-zoom="1">Fit</button>
+      <button class="btn btn-sm" type="button" data-detail-fs-zoom="2">2×</button>
+      <button class="btn btn-sm" type="button" data-detail-fs-zoom="3">3×</button>
     </div>
-    <button class="btn subtle btn-sm" type="button" id="photo-viewer-close">Close</button>
+    <button class="btn subtle btn-sm" type="button" id="detail-fs-close">Close</button>
   </div>
-  <div class="photo-viewer-frame zoom-1" id="photo-viewer-frame" aria-label="Card photo. Zoom in, then drag the photo to move around.">
-    <div class="photo-viewer-stage">
-      <img src="{{ detail_guides_url or photo_url }}" alt="Saved photo of {{ card.name or 'the card' }} in full screen" id="photo-viewer-img" draggable="false">
+  <div class="detail-fs-frame zoom-1" id="detail-fs-frame" aria-label="Card photo. Zoom in, then drag the photo to move around.">
+    <div class="detail-fs-stage">
+      <img src="{{ detail_guides_url or photo_url }}" alt="Saved photo of {{ card.name or 'the card' }} in full screen" id="detail-fs-img" draggable="false">
     </div>
   </div>
-  <p class="photo-viewer-hint">Tap 2× or 3× to zoom. Then drag the photo to move around.</p>
+  <p class="detail-fs-hint">Tap 2× or 3× to zoom. Then drag the photo to move around.</p>
 </div>
 {% endif %}
 

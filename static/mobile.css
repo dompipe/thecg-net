@@ -1388,11 +1388,11 @@
 
   /* Full-screen photo viewer on the card details page.
      Tap the photo to open it, then zoom 2x or 3x and drag to move around. */
-  body.photo-viewer-open {
+  body.detail-fs-open {
     overflow: hidden;
   }
 
-  .photo-viewer {
+  .detail-fs {
     position: fixed;
     inset: 0;
     z-index: 4000;
@@ -1403,11 +1403,11 @@
     overscroll-behavior: contain;
   }
 
-  .photo-viewer[hidden] {
+  .detail-fs[hidden] {
     display: none;
   }
 
-  .photo-viewer-bar {
+  .detail-fs-bar {
     display: flex;
     flex: none;
     align-items: center;
@@ -1416,24 +1416,24 @@
     padding: 4px 0 10px;
   }
 
-  .photo-viewer-zoom {
+  .detail-fs-zoom {
     display: flex;
     gap: 8px;
   }
 
-  html.ui-scale .photo-viewer .btn {
+  html.ui-scale .detail-fs .btn {
     scale: 1;
     min-height: 44px;
     padding: 10px 18px;
     font-size: 19px;
   }
 
-  .photo-viewer .btn.active {
+  .detail-fs .btn.active {
     border-color: var(--amber-dim);
     color: var(--amber-bright);
   }
 
-  .photo-viewer-frame {
+  .detail-fs-frame {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
@@ -1448,20 +1448,20 @@
     -webkit-user-select: none;
   }
 
-  .photo-viewer-frame.zoom-2,
-  .photo-viewer-frame.zoom-3 {
+  .detail-fs-frame.zoom-2,
+  .detail-fs-frame.zoom-3 {
     touch-action: none;
   }
 
-  .photo-viewer-frame.can-pan {
+  .detail-fs-frame.can-pan {
     cursor: grab;
   }
 
-  .photo-viewer-frame.dragging {
+  .detail-fs-frame.dragging {
     cursor: grabbing;
   }
 
-  .photo-viewer-stage {
+  .detail-fs-stage {
     position: relative;
     display: flex;
     align-items: center;
@@ -1470,7 +1470,7 @@
     min-height: 100%;
   }
 
-  html.ui-scale .photo-viewer-stage img {
+  html.ui-scale .detail-fs-stage img {
     display: block;
     width: 100%;
     height: auto;
@@ -1481,15 +1481,15 @@
     -webkit-user-drag: none;
   }
 
-  .photo-viewer-frame.zoom-2 .photo-viewer-stage {
+  .detail-fs-frame.zoom-2 .detail-fs-stage {
     width: 200%;
   }
 
-  .photo-viewer-frame.zoom-3 .photo-viewer-stage {
+  .detail-fs-frame.zoom-3 .detail-fs-stage {
     width: 300%;
   }
 
-  .photo-viewer-hint {
+  .detail-fs-hint {
     flex: none;
     margin: 8px 0 0;
     text-align: center;

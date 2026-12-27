@@ -1189,10 +1189,10 @@
 
     // Phones: tap the picture to open it full screen, then zoom 2x or 3x and
     // drag the photo to move around.
-    const viewer = $("#photo-viewer");
-    const viewerFrame = $("#photo-viewer-frame");
-    const viewerImg = $("#photo-viewer-img");
-    const viewerClose = $("#photo-viewer-close");
+    const viewer = $("#detail-fs");
+    const viewerFrame = $("#detail-fs-frame");
+    const viewerImg = $("#detail-fs-img");
+    const viewerClose = $("#detail-fs-close");
     const mobilePhoto = window.matchMedia("(max-width: 1024px), (hover: none) and (pointer: coarse)");
 
     function viewerPanState() {
@@ -1215,8 +1215,8 @@
       const newHeight = viewerFrame.scrollHeight || 1;
       viewerFrame.scrollLeft = Math.max(0, Math.round(centerX * newWidth - viewerFrame.clientWidth / 2));
       viewerFrame.scrollTop = Math.max(0, Math.round(centerY * newHeight - viewerFrame.clientHeight / 2));
-      $all("[data-viewer-zoom]").forEach(function (other) {
-        other.classList.toggle("active", other.dataset.viewerZoom === String(level));
+      $all("[data-detail-fs-zoom]").forEach(function (other) {
+        other.classList.toggle("active", other.dataset.detailFsZoom === String(level));
       });
     }
 
@@ -1238,7 +1238,7 @@
       viewerImg.src = source;
       viewerImg.alt = "Saved photo of " + (photoImg.alt || "the card") + " in full screen";
       viewer.hidden = false;
-      document.body.classList.add("photo-viewer-open");
+      document.body.classList.add("detail-fs-open");
       viewerSetZoom(1);
       if (viewerClose) viewerClose.focus();
     }
@@ -1246,13 +1246,13 @@
     function closeViewer() {
       if (!viewer || viewer.hidden) return;
       viewer.hidden = true;
-      document.body.classList.remove("photo-viewer-open");
+      document.body.classList.remove("detail-fs-open");
       endViewerDrag();
     }
 
-    $all("[data-viewer-zoom]").forEach(function (button) {
+    $all("[data-detail-fs-zoom]").forEach(function (button) {
       button.addEventListener("click", function () {
-        viewerSetZoom(button.dataset.viewerZoom || "1");
+        viewerSetZoom(button.dataset.detailFsZoom || "1");
       });
     });
     if (viewerClose) viewerClose.addEventListener("click", closeViewer);
