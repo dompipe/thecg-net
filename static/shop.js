@@ -561,11 +561,25 @@
       button.hidden = shown >= items.length;
       preloadShopPictures();
     }
-    button.addEventListener("click", function () {
+    function showNext() {
+      if (shown >= items.length) return;
       shown = Math.min(items.length, shown + SHOP_PAGE);
       renderMore();
-    });
+    }
+    button.addEventListener("click", showNext);
     renderMore();
+    // CG Store grid: add the next 16 cards by itself when the button comes near.
+    if (button.hasAttribute("data-shop-auto-load") && "IntersectionObserver" in window) {
+      var watcher = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          watcher.unobserve(button);
+          showNext();
+          if (shown < items.length) watcher.observe(button);
+        });
+      }, { rootMargin: "600px 0px" });
+      watcher.observe(button);
+    }
   });
 
   render();

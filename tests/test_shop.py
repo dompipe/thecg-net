@@ -100,6 +100,24 @@ class ShopTest(unittest.TestCase):
         self.assertNotIn("Small Deal Box", html)
         self.assertNotIn("Sold Out Box", html)
 
+    def test_cg_store_grid_loads_all_items_automatically(self):
+        products = [
+            {"title": "Store Item %d" % index, "available": True,
+             "image": "", "price_text": "$5.00", "variants": []}
+            for index in range(1, 41)
+        ]
+        with unittest.mock.patch.object(web, "_shopify_store_products",
+                                        return_value=(products, "")):
+            html = self.client_for().get("/cgstore").get_data(as_text=True)
+        self.assertIn('id="shop-store-load-more"', html)
+        self.assertIn("data-shop-auto-load", html)
+        self.assertEqual(html.count("shop-store-card"), 40)
+        self.assertEqual(html.count("<b>40</b> CG Store items for sale now"), 1)
+        script = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                   "static", "shop.js"), encoding="utf-8").read()
+        self.assertIn("IntersectionObserver", script)
+        self.assertIn("data-shop-auto-load", script)
+
     def test_shop_page_lists_cards_with_cart_controls_and_nav_link(self):
         jordan, front_photo, _back_photo = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "125.50")
