@@ -133,6 +133,20 @@ SCUFF_FOIL_SIDE = 6           # px, smallest patch side that can be print sheen
 SCUFF_GROUND_DIST = DAMAGE_FLOOR  # RGB distance from the local ground that counts as wear
 SCUFF_GROUND_K = 2.5          # ring colour spread multiple a wear patch must beat
 
+# --- rubbed or faded print (lost ink density) -----------------------------
+FADE_INK_MIN_SAT = 0.45       # flat saturation a printed ink needs to be a reference
+FADE_INK_MIN_AREA = 1500      # px of flat ink needed for one ink colour
+FADE_INKS_MAX = 4             # ink colours tested on one side
+FADE_INK_GAP = 60.0           # RGB distance between two ink colours
+FADE_HUE_TOL = 22.0           # deg hue a washed pixel keeps from its ink
+FADE_SAT_LOW = 0.14           # lowest saturation that is still ink, not paper
+FADE_SAT_RATIO = 0.50         # washed ink keeps at most this share of ink saturation
+FADE_LUM_STEP = 45.0          # levels a washed patch sits above the full ink
+FADE_MIN_AREA = 20000         # px; a faded patch must be this big to count
+FADE_MIN_SIDE = 120           # px shortest box side of a faded patch
+FADE_MIN_FILL = 0.25          # share of its box a faded patch fills
+FADE_AREA_FULL = 0.40         # faded share of the printed area scoring 100
+
 # --- fish eye print defects -----------------------------------------------
 FISH_EYE_CORE_MIN = 6          # px area, smallest dark core kept
 FISH_EYE_CORE_MAX = 500        # px area, largest dark core kept
@@ -2024,6 +2038,85 @@ def _scuff_candidates(ctx: dict, frame: dict, usable: np.ndarray, valid_area: fl
     return marks, total_area
 
 
+def _hue_sat(a: np.ndarray):
+    """Hue (degrees) and saturation (0-1) of a float RGB image."""
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    mx = a.max(axis=2)
+    mn = a.min(axis=2)
+    sat = np.where(mx > 1.0, (mx - mn) / np.maximum(mx, 1.0), 0.0)
+    hue = (np.degrees(np.arctan2(np.sqrt(3.0) * (g - b), 2.0 * r - g - b)) + 360.0) % 360.0
+    return hue, sat
+
+
+def _ink_palette(soft: np.ndarray, flat: np.ndarray, valid: np.ndarray) -> list[np.ndarray]:
+    """Full-strength flat ink colours on the card, strongest first."""
+    ink_px = valid & flat & (_hue_sat(soft)[1] >= FADE_INK_MIN_SAT)
+    vals = soft[ink_px]
+    if vals.shape[0] < FADE_INK_MIN_AREA:
+        return []
+    q = np.clip(vals, 0, 255).astype(np.int32) // 32
+    keys = q[:, 0] * 64 + q[:, 1] * 8 + q[:, 2]
+    counts = np.bincount(keys, minlength=512)
+    floor = max(FADE_INK_MIN_AREA, int(0.15 * len(vals)))
+    inks: list[np.ndarray] = []
+    for key in np.argsort(counts)[::-1]:
+        if counts[key] < floor:
+            break
+        med = np.median(vals[keys == key], axis=0).astype(np.float32)
+        if all(float(np.sqrt(((med - i) ** 2).sum())) > FADE_INK_GAP for i in inks):
+            inks.append(med)
+        if len(inks) >= FADE_INKS_MAX:
+            break
+    return inks
+
+
+def _fade_candidates(ctx: dict, valid: np.ndarray, valid_area: float) -> tuple[list[dict], float]:
+    """Rubbed or faded print: a large smooth area of one ink washed out to paper.
+
+    Ink that lost density keeps the hue of the full ink but is much lighter and
+    much less saturated, drifting toward the paper. Art, print and small tint
+    patches do not make one large flat area of that washed colour, so a patch
+    has to be big to count as faded print.
+    """
+    flat, soft = _colour_flat_mask(ctx["rgb"], valid)
+    hue, sat = _hue_sat(soft)
+    lum = luminance(soft)
+    marks: list[dict] = []
+    total_area = 0.0
+    for ink in _ink_palette(soft, flat, valid):
+        ink_h, ink_s = _hue_sat(ink.reshape(1, 1, 3))
+        ink_lum = float(luminance(ink.reshape(1, 1, 3))[0, 0])
+        dh = np.abs((hue - float(ink_h[0, 0]) + 180.0) % 360.0 - 180.0)
+        pale = (
+            flat
+            & (dh <= FADE_HUE_TOL)
+            & (sat >= FADE_SAT_LOW)
+            & (sat <= FADE_SAT_RATIO * float(ink_s[0, 0]))
+            & (lum >= ink_lum + FADE_LUM_STEP)
+        )
+        parts, _labels = _components(pale, FADE_MIN_AREA)
+        for c in parts:
+            bw, bh = c["x1"] - c["x0"] + 1, c["y1"] - c["y0"] + 1
+            if min(bw, bh) < FADE_MIN_SIDE:
+                continue
+            if c["area"] / float(bw * bh) < FADE_MIN_FILL:
+                continue
+            area = int(c["area"])
+            share = area / valid_area
+            total_area += float(area)
+            marks.append({
+                "box": [int(c["x0"]), int(c["y0"]), int(bw), int(bh)],
+                "kind": "fade",
+                "colour": False,
+                "length": float(max(bw, bh)),
+                "thickness": 0.0,
+                "area": area,
+                "area_pct": round(share * 100.0, 4),
+                "severity": round(100.0 * share / FADE_AREA_FULL, 3),
+            })
+    return marks, total_area
+
+
 def _median3(arr: np.ndarray) -> np.ndarray:
     """3x3 median: a one-pixel speck disappears, an edge does not."""
     padded = np.pad(arr, 1, mode="edge")
@@ -2241,23 +2334,25 @@ def measure_surface(ctx: dict, frame: dict) -> dict:
         bx, by, bw, bh = _pad_box(mark["box"], 2, w, h)
         blocked[by:by + bh, bx:bx + bw] = True
     scuffs, scuff_area = _scuff_candidates(ctx, frame, usable, valid_area, blocked)
-    marks = marks + scuffs + fish_eyes
+    fades, fade_area = _fade_candidates(ctx, valid, valid_area)
+    marks = marks + scuffs + fish_eyes + fades
     snow_rate = specks / (valid_area / 10000.0)
     snow_severity = SNOW_WEIGHT * float(np.clip((snow_rate - SNOW_DEAD) / SNOW_PER_10K, 0.0, 1.0))
     scuff_severity = 100.0 * (scuff_area / valid_area) / SCUFF_AREA_FULL
+    fade_severity = 100.0 * (fade_area / valid_area) / FADE_AREA_FULL
     fish_severity = FISH_EYE_SEVERITY * len(fish_eyes)
     severity = (100.0 * (scratch_area / valid_area) / SCRATCH_AREA_FULL
-                + snow_severity + scuff_severity + fish_severity)
+                + snow_severity + scuff_severity + fade_severity + fish_severity)
     return {
         "severity": round(min(100.0, severity), 3),
         "snow_severity": round(snow_severity, 3),
-        "area_pct": round((scratch_area + scuff_area + fish_area) / valid_area * 100.0, 4),
-        "count": len(scratches) + len(scuffs) + len(fish_eyes),
+        "area_pct": round((scratch_area + scuff_area + fish_area + fade_area) / valid_area * 100.0, 4),
+        "count": len(scratches) + len(scuffs) + len(fish_eyes) + len(fades),
         "specks": specks,
         "defects": marks,
         "spot_groups": spot_groups,
         "counts": {"scratch": len(scratches), "spot": specks, "crease": 0,
-                   "scuff": len(scuffs), "fish_eye": len(fish_eyes)},
+                   "scuff": len(scuffs), "fade": len(fades), "fish_eye": len(fish_eyes)},
         "colour_break": 0,
         "noise_sigma": round(float(sigma_fine), 2),
         "graded_mag": SURFACE_GRADE_MAG,
@@ -2333,13 +2428,13 @@ def _surface_finding_candidates(surface: dict) -> list[dict]:
         if score <= 0.0:
             score = min(40.0, length / 8.0)
         title = {"crease": "Crease", "scuff": "Surface wear",
-                 "fish_eye": "Fish eye"}.get(kind, "Scratch")
+                 "fade": "Faded print", "fish_eye": "Fish eye"}.get(kind, "Scratch")
         if kind == "fish_eye":
             detail = "print defect · %.0f px across" % length if length > 0.0 else "print defect"
+        elif kind in ("scuff", "fade"):
+            detail = "%.2f%% of printed area" % float(mark.get("area_pct", 0.0) or 0.0)
         else:
-            detail = "%.2f%% of printed area" % float(mark.get("area_pct", 0.0) or 0.0) if kind == "scuff" else (
-                "%.0f px" % length if length > 0.0 else ""
-            )
+            detail = "%.0f px" % length if length > 0.0 else ""
         out.append({
             "box": [int(v) for v in box], "kind": kind, "category": "surface:%s" % kind,
             "label": title, "detail": detail,

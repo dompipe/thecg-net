@@ -1766,7 +1766,7 @@
     if (f.kind === "corner" || f.kind === "crease") return "#fb7185";
     if (f.kind === "edge") return "#f59e0b";
     if (f.kind === "fish_eye") return "#2dd4bf";
-    if (f.kind === "spot" || f.kind === "scuff") return "#a78bfa";
+    if (f.kind === "spot" || f.kind === "scuff" || f.kind === "fade") return "#a78bfa";
     return "#38bdf8";
   }
 
@@ -4882,7 +4882,7 @@
     const marks = Array.isArray(res.findings) ? res.findings : [];
     if (!marks.length) return "";
     const rows = marks.map((f, i) => {
-      const cls = f.kind === "corner" ? "corner" : f.kind === "edge" ? "edge" : f.kind === "fish_eye" ? "fisheye" : (f.kind === "spot" || f.kind === "scuff") ? "spot" : "scratch";
+      const cls = f.kind === "corner" ? "corner" : f.kind === "edge" ? "edge" : f.kind === "fish_eye" ? "fisheye" : (f.kind === "spot" || f.kind === "scuff" || f.kind === "fade") ? "spot" : "scratch";
       return `<button type="button" class="defect-row" data-finding-idx="${i}" title="Zoom to wear mark ${i + 1}">
         <span class="defect-main">
           <span class="defect-dot ${cls}"></span>
@@ -4914,6 +4914,7 @@
         <div class="stat-chip"><div class="sk">Spots</div><div class="sv">${counts.spot || 0}</div></div>
         <div class="stat-chip"><div class="sk">Creases</div><div class="sv">${counts.crease || 0}</div></div>
         <div class="stat-chip"><div class="sk">Surface wear</div><div class="sv">${counts.scuff || 0}</div></div>
+        <div class="stat-chip"><div class="sk">Faded print</div><div class="sv">${counts.fade || 0}</div></div>
         <div class="stat-chip"><div class="sk">Fish eyes</div><div class="sv">${counts.fish_eye || 0}</div></div>
         <div class="stat-chip"><div class="sk">Colour brk</div><div class="sv">${s.colour_break || 0}</div></div>
         <div class="stat-chip"><div class="sk">Area %</div><div class="sv">${(s.area_pct || 0).toFixed(3)}%</div></div>
@@ -4922,14 +4923,18 @@
 
     const spotCount = Number(counts.spot || 0);
     const scuffCount = Number(counts.scuff || 0);
+    const fadeCount = Number(counts.fade || 0);
     const fishEyeCount = Number(counts.fish_eye || 0);
     const noMarks = Number(counts.scratch || 0) === 0 && Number(counts.crease || 0) === 0
-      && scuffCount === 0 && fishEyeCount === 0;
+      && scuffCount === 0 && fadeCount === 0 && fishEyeCount === 0;
     const spotNote = spotCount > 0
       ? `<div class="hintline">${Number(counts.scratch || 0) === 0 && Number(counts.crease || 0) === 0 ? "No scratches or creases found. " : ""}${spotCount} spot${spotCount === 1 ? "" : "s"} counted in the Surface grade.</div>`
-      : (noMarks ? `<div class="hintline">No scratches, creases, surface wear, fish eyes or spots found.</div>` : "");
+      : (noMarks ? `<div class="hintline">No scratches, creases, surface wear, faded print, fish eyes or spots found.</div>` : "");
     const scuffNote = scuffCount > 0
       ? `<div class="hintline">${scuffCount} surface wear mark${scuffCount === 1 ? "" : "s"} counted in the Surface grade.</div>`
+      : "";
+    const fadeNote = fadeCount > 0
+      ? `<div class="hintline">${fadeCount} faded print patch${fadeCount === 1 ? "" : "es"} counted in the Surface grade.</div>`
       : "";
     const fishEyeNote = fishEyeCount > 0
       ? `<div class="hintline">${fishEyeCount} fish eye print defect${fishEyeCount === 1 ? "" : "s"} counted in the Surface grade.</div>`
@@ -4940,6 +4945,7 @@
       ${chips}
       ${spotNote}
       ${scuffNote}
+      ${fadeNote}
       ${fishEyeNote}
       <div class="hintline">${(res.findings || []).length
         ? "The worst wear marks are outlined on the card and listed above."

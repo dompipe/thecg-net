@@ -71,7 +71,7 @@
           <div class="flaw-overlay" id="flaw-overlay">
             {% for flaw in flaws %}
               {% set fb = flaw.box %}
-              <span class="flaw-box{% if flaw.kind == 'crease' %} flaw-crease{% elif flaw.kind == 'fish_eye' %} flaw-fisheye{% elif flaw.kind in ['spot', 'scuff'] %} flaw-spot{% endif %}"
+              <span class="flaw-box{% if flaw.kind == 'crease' %} flaw-crease{% elif flaw.kind == 'fish_eye' %} flaw-fisheye{% elif flaw.kind in ['spot', 'scuff', 'fade'] %} flaw-spot{% endif %}"
                     style="left:{{ '%.3f'|format(fb[0] * 100 / 1080) }}%;top:{{ '%.3f'|format(fb[1] * 100 / 1512) }}%;width:{{ '%.3f'|format(fb[2] * 100 / 1080) }}%;height:{{ '%.3f'|format(fb[3] * 100 / 1512) }}%;"
                     title="#{{ loop.index }} {{ flaw.label or flaw.kind }}"><b>{{ loop.index }}</b></span>
             {% endfor %}

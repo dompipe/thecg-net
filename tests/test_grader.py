@@ -1316,6 +1316,33 @@ class TestBorderWearScoring(unittest.TestCase):
             self.assertEqual(item["damage_pct"], 0.0, name)
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
+    def test_a_faded_print_patch_is_surface_wear(self):
+        # A big flat ink field half washed out by rubbing or fading: ink that
+        # lost its density keeps the hue but is much lighter and paler.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        card[150:560, 140:940] = (198, 45, 78)
+        card[150:560, 560:940] = (239, 190, 193)
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["surface"]["counts"]["fade"], 1, metrics["surface"])
+        self.assertGreater(metrics["surface"]["severity"], 5.0)
+        self.assertLess(g["subgrades"]["surface"], 10.0)
+        fade = [f for f in metrics["findings"] if f["kind"] == "fade"]
+        self.assertTrue(fade, metrics["findings"])
+        self.assertEqual(fade[0]["label"], "Faded print")
+        self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
+
+    def test_a_two_tone_printed_block_is_not_faded_print(self):
+        # Two flat pinkish-red blocks of the same print are design: the pale
+        # block keeps too much of the ink's own saturation to be washed out.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        card[150:560, 140:940] = (198, 45, 78)
+        card[150:560, 560:940] = (205, 120, 112)
+        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["surface"]["counts"]["fade"], 0, metrics["surface"])
+        self.assertFalse(any(f["kind"] == "fade" for f in metrics["findings"]))
+
     def test_a_narrow_scuff_inside_the_guide_line_is_surface_wear(self):
         # A thin wear patch just inside a normal guide line still counts.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
