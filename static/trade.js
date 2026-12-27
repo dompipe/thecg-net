@@ -1187,13 +1187,17 @@
     window.addEventListener("resize", updatePanState);
     updatePanState();
 
-    // Phones: tap the picture to open it full screen, then zoom 2x or 3x and
-    // drag the photo to move around.
+    // Phones: tap the picture to open it full screen, then pinch to zoom up to
+    // 40x (or tap 2x / 3x) and drag the photo to move around.
     const viewer = $("#detail-fs");
     const viewerFrame = $("#detail-fs-frame");
+    const viewerStage = viewerFrame ? viewerFrame.querySelector(".detail-fs-stage") : null;
     const viewerImg = $("#detail-fs-img");
     const viewerClose = $("#detail-fs-close");
+    const viewerLevel = $("#detail-fs-level");
     const mobilePhoto = window.matchMedia("(max-width: 1024px), (hover: none) and (pointer: coarse)");
+    const VIEWER_MAX_ZOOM = 40;
+    let viewerZoom = 1;
 
     function viewerPanState() {
       if (!viewerFrame) return;
@@ -1202,21 +1206,31 @@
       viewerFrame.classList.toggle("can-pan", canPan);
     }
 
-    function viewerSetZoom(level) {
-      if (!viewerFrame) return;
-      const oldWidth = viewerFrame.scrollWidth || 1;
-      const oldHeight = viewerFrame.scrollHeight || 1;
-      const centerX = (viewerFrame.scrollLeft + viewerFrame.clientWidth / 2) / oldWidth;
-      const centerY = (viewerFrame.scrollTop + viewerFrame.clientHeight / 2) / oldHeight;
-      viewerFrame.classList.remove("zoom-1", "zoom-2", "zoom-3");
-      viewerFrame.classList.add("zoom-" + level);
+    function viewerZoomText(z) {
+      if (z <= 1.001) return "Fit";
+      return (z >= 10 ? String(Math.round(z)) : String(Math.round(z * 10) / 10)) + "×";
+    }
+
+    // Set the zoom and keep the photo point under (clientX, clientY) where it
+    // is. Without a point, the middle of the frame stays put.
+    function viewerApplyZoom(z, clientX, clientY) {
+      if (!viewerFrame || !viewerStage || !viewerImg) return;
+      z = Math.round(Math.min(VIEWER_MAX_ZOOM, Math.max(1, z)) * 100) / 100;
+      const fr = viewerFrame.getBoundingClientRect();
+      const ax = clientX == null ? fr.left + fr.width / 2 : clientX;
+      const ay = clientY == null ? fr.top + fr.height / 2 : clientY;
+      const before = viewerImg.getBoundingClientRect();
+      const fracX = before.width > 0 ? Math.min(1, Math.max(0, (ax - before.left) / before.width)) : 0.5;
+      const fracY = before.height > 0 ? Math.min(1, Math.max(0, (ay - before.top) / before.height)) : 0.5;
+      viewerZoom = z;
+      viewerStage.style.width = (z * 100) + "%";
       viewerPanState();
-      const newWidth = viewerFrame.scrollWidth || 1;
-      const newHeight = viewerFrame.scrollHeight || 1;
-      viewerFrame.scrollLeft = Math.max(0, Math.round(centerX * newWidth - viewerFrame.clientWidth / 2));
-      viewerFrame.scrollTop = Math.max(0, Math.round(centerY * newHeight - viewerFrame.clientHeight / 2));
+      const after = viewerImg.getBoundingClientRect();
+      viewerFrame.scrollLeft += (after.left + fracX * after.width) - ax;
+      viewerFrame.scrollTop += (after.top + fracY * after.height) - ay;
+      if (viewerLevel) viewerLevel.textContent = viewerZoomText(z);
       $all("[data-detail-fs-zoom]").forEach(function (other) {
-        other.classList.toggle("active", other.dataset.detailFsZoom === String(level));
+        other.classList.toggle("active", Math.abs(z - Number(other.dataset.detailFsZoom || "1")) < 0.05);
       });
     }
 
@@ -1239,7 +1253,7 @@
       viewerImg.alt = "Saved photo of " + (photoImg.alt || "the card") + " in full screen";
       viewer.hidden = false;
       document.body.classList.add("detail-fs-open");
-      viewerSetZoom(1);
+      viewerApplyZoom(1);
       if (viewerClose) viewerClose.focus();
     }
 
@@ -1252,7 +1266,7 @@
 
     $all("[data-detail-fs-zoom]").forEach(function (button) {
       button.addEventListener("click", function () {
-        viewerSetZoom(button.dataset.detailFsZoom || "1");
+        viewerApplyZoom(Number(button.dataset.detailFsZoom || "1"));
       });
     });
     if (viewerClose) viewerClose.addEventListener("click", closeViewer);
@@ -1260,11 +1274,45 @@
       if (ev.key === "Escape") closeViewer();
     });
 
+    const viewerPoints = new Map();
+    let viewerPinch = null;
+
+    function viewerPointList() {
+      return Array.from(viewerPoints.values());
+    }
+
+    function endViewerPinch() {
+      if (!viewerPinch) return;
+      viewerPinch = null;
+      if (viewerFrame) viewerFrame.classList.remove("pinching");
+    }
+
+    function viewerDropPointer(ev) {
+      if (!ev || ev.pointerId === undefined) return;
+      viewerPoints.delete(ev.pointerId);
+      if (viewerPoints.size < 2) endViewerPinch();
+      endViewerDrag(ev);
+    }
+
     if (viewerFrame) {
       viewerFrame.addEventListener("dragstart", function (ev) { ev.preventDefault(); });
       viewerFrame.addEventListener("pointerdown", function (ev) {
-        if (ev.target === viewerFrame) return;
         if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        viewerPoints.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (viewerPoints.size === 2) {
+          // Two fingers: the drag stops and the pinch starts between them.
+          endViewerDrag();
+          const pts = viewerPointList();
+          viewerPinch = {
+            distance: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1,
+            zoom: viewerZoom,
+          };
+          viewerFrame.classList.add("pinching");
+          ev.preventDefault();
+          return;
+        }
+        if (viewerPinch || viewerPoints.size > 2) return;
+        if (ev.target === viewerFrame) return;
         if (viewerDrag || !viewerFrame.classList.contains("can-pan")) return;
         viewerDrag = {
           id: ev.pointerId,
@@ -1279,16 +1327,38 @@
         }
         ev.preventDefault();
       });
-      viewerFrame.addEventListener("lostpointercapture", endViewerDrag);
+      viewerFrame.addEventListener("lostpointercapture", function (ev) { endViewerDrag(ev); });
+      // A trackpad pinch arrives as a wheel event with the control key down.
+      viewerFrame.addEventListener("wheel", function (ev) {
+        if (!ev.ctrlKey) return;
+        ev.preventDefault();
+        viewerApplyZoom(viewerZoom * Math.exp(-ev.deltaY * 0.01), ev.clientX, ev.clientY);
+      }, { passive: false });
       window.addEventListener("pointermove", function (ev) {
+        if (viewerPoints.has(ev.pointerId)) viewerPoints.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (viewerPinch && viewerPoints.size >= 2) {
+          const pts = viewerPointList();
+          const distance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+          viewerApplyZoom(
+            viewerPinch.zoom * distance / viewerPinch.distance,
+            (pts[0].x + pts[1].x) / 2,
+            (pts[0].y + pts[1].y) / 2
+          );
+          ev.preventDefault();
+          return;
+        }
         if (!viewerDrag || ev.pointerId !== viewerDrag.id) return;
         viewerFrame.scrollLeft = viewerDrag.left - (ev.clientX - viewerDrag.x);
         viewerFrame.scrollTop = viewerDrag.top - (ev.clientY - viewerDrag.y);
         ev.preventDefault();
       });
-      window.addEventListener("pointerup", endViewerDrag);
-      window.addEventListener("pointercancel", endViewerDrag);
-      window.addEventListener("blur", endViewerDrag);
+      window.addEventListener("pointerup", viewerDropPointer);
+      window.addEventListener("pointercancel", viewerDropPointer);
+      window.addEventListener("blur", function () {
+        viewerPoints.clear();
+        endViewerPinch();
+        endViewerDrag();
+      });
       if (viewerImg) {
         viewerImg.addEventListener("dragstart", function (ev) { ev.preventDefault(); });
         if (viewerImg.complete) viewerPanState();
@@ -1302,7 +1372,11 @@
     photoFrame.addEventListener("pointerdown", function (ev) {
       if (!viewer || !mobilePhoto.matches) return;
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
-      if (photoTap) return;
+      if (photoTap) {
+        // A second finger is a pinch on the small picture, not a tap.
+        photoTap.moved = true;
+        return;
+      }
       photoTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
     });
     photoFrame.addEventListener("pointermove", function (ev) {

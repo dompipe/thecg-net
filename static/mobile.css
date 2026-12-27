@@ -1387,7 +1387,8 @@
   }
 
   /* Full-screen photo viewer on the card details page.
-     Tap the photo to open it, then zoom 2x or 3x and drag to move around. */
+     Tap the photo to open it, then pinch to zoom up to 40x, or tap 2x / 3x,
+     and drag to move around. */
   body.detail-fs-open {
     overflow: hidden;
   }
@@ -1441,16 +1442,19 @@
     border-radius: 14px;
     background: #000;
     line-height: 0;
-    touch-action: pan-y;
+    touch-action: none;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     user-select: none;
     -webkit-user-select: none;
   }
 
-  .detail-fs-frame.zoom-2,
-  .detail-fs-frame.zoom-3 {
-    touch-action: none;
+  .detail-fs-level {
+    flex: 1 1 auto;
+    text-align: center;
+    color: var(--ink-2);
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
   }
 
   .detail-fs-frame.can-pan {
@@ -1479,14 +1483,6 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-user-drag: none;
-  }
-
-  .detail-fs-frame.zoom-2 .detail-fs-stage {
-    width: 200%;
-  }
-
-  .detail-fs-frame.zoom-3 .detail-fs-stage {
-    width: 300%;
   }
 
   .detail-fs-hint {

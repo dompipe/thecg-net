@@ -433,14 +433,15 @@
       <button class="btn btn-sm" type="button" data-detail-fs-zoom="2">2×</button>
       <button class="btn btn-sm" type="button" data-detail-fs-zoom="3">3×</button>
     </div>
+    <span class="detail-fs-level" id="detail-fs-level" aria-live="polite">Fit</span>
     <button class="btn subtle btn-sm" type="button" id="detail-fs-close">Close</button>
   </div>
-  <div class="detail-fs-frame zoom-1" id="detail-fs-frame" aria-label="Card photo. Zoom in, then drag the photo to move around.">
+  <div class="detail-fs-frame" id="detail-fs-frame" aria-label="Card photo. Pinch or use the zoom buttons, then drag the photo to move around.">
     <div class="detail-fs-stage">
       <img src="{{ detail_guides_url or photo_url }}" alt="Saved photo of {{ card.name or 'the card' }} in full screen" id="detail-fs-img" draggable="false">
     </div>
   </div>
-  <p class="detail-fs-hint">Tap 2× or 3× to zoom. Then drag the photo to move around.</p>
+  <p class="detail-fs-hint">Pinch to zoom up to 40×, or tap 2× or 3×. Then drag the photo to move around.</p>
 </div>
 {% endif %}
 
