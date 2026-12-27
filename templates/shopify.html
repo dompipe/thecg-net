@@ -32,6 +32,9 @@
     <div class="shop-hero-copy">
       <span class="hero-eyebrow">The CG Store</span>
       <h1>Card shop on thecg.net</h1>
+      {% if store_available %}
+      <p class="shop-store-count"><b>{{ store_available }}</b> CG Store item{{ '' if store_available == 1 else 's' }} for sale now.</p>
+      {% endif %}
       <p>Cards that sellers put up for sale, in one storefront. Everyone can look at
          the cards and prices. To buy a card, sign in and pay the ${{ grading_pass_price }}
          a month membership. The same pass covers selling on Trade and grading. Every

@@ -93,6 +93,7 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertIn("CG Store deals over 5% off", html)
+        self.assertIn("<b>2</b> CG Store items for sale now", html)
         self.assertIn("Big Deal Box", html)
         self.assertIn("-32%", html)
         self.assertIn('href="/cgstore#shopify-store"', html)

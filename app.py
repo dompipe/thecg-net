@@ -711,7 +711,7 @@ def landing_page():
         cards_by_url[card_item["detail_url"]] = card_item
     deals.sort(key=lambda item: -(item.get("deal_percent") or 0))
     deals = deals[:4]
-    store_deals = _landing_store_deals()
+    store_deals, store_available = _landing_store_data()
     featured = [item for item in cards_by_url.values() if item["featured_active"]][:4]
     newest = sorted(rows, key=lambda row: str((row.get("card") or {}).get("added") or ""),
                     reverse=True)
@@ -760,23 +760,25 @@ def landing_page():
     }
     return render_template("landing.html", user=user, build=BUILD,
                            featured=featured, deals=deals, store_deals=store_deals,
-                           new_cards=new_cards,
+                           store_available=store_available, new_cards=new_cards,
                            recent_sales=recent_sales, wanted_rows=wanted_all[:6],
                            searched_rows=searched_rows,
                            buy_requests=buy_requests, stats=stats)
 
 
-def _landing_store_deals(limit: int = 4) -> list:
-    """CG Store items for sale with a discount over 5%, best discount first."""
+def _landing_store_data(limit: int = 4) -> tuple[list, int]:
+    """(deals, available) for the CG Store: items over 5% off, and the count in stock."""
     try:
         products, _error = _shopify_store_products()
     except Exception:
         app.logger.warning("landing CG Store items failed", exc_info=True)
-        return []
+        return [], 0
     deals = []
+    available = 0
     for product in products or []:
         if not product.get("available"):
             continue
+        available += 1
         discount = _shopify_store_discount(product)
         if discount is None or discount <= 5:
             continue
@@ -791,7 +793,7 @@ def _landing_store_deals(limit: int = 4) -> list:
             "deal_percent": discount,
         })
     deals.sort(key=lambda item: -(item.get("deal_percent") or 0))
-    return deals[:limit]
+    return deals[:limit], available
 
 
 @app.get("/requests")
@@ -4331,6 +4333,7 @@ def shop_page():
     pass_pay_url = ("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
     store_products, store_error = _shopify_store_products()
     store_total = len(store_products)
+    store_available = sum(1 for product in store_products if product.get("available"))
     store_games = {_shopify_product_game(product) for product in store_products}
     store_game_rows = [{"game": key, "game_label": games.LABELS.get(key, key)}
                        for key in sorted(store_games) if key in games.LABELS]
@@ -4342,7 +4345,7 @@ def shop_page():
                            sort_options=SHOP_SORTS,
                            game_options=_shop_game_options(all_items + store_game_rows),
                            store_products=store_products, store_total=store_total,
-                           store_error=store_error,
+                           store_available=store_available, store_error=store_error,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
                            marketplace_ready=paypal.marketplace_ready(), build=BUILD)
 
