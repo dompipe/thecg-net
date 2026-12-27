@@ -604,14 +604,15 @@ def _centering_frame(rect_u8: np.ndarray, frame: dict, detection: dict, suggesti
         warnings.append(centering_note)
 
     printed = borders.printed_border_pcts(rect_u8, frame, border_colour)
-    # A white or cream border on a cream inner area, or an outline that sits a
-    # few pixels outside the card, can defeat the detector's inner line. The
-    # white border itself is measured from the card edge inward and its frame
-    # is used when the four sides give a plausible card border.
+    # A plain border of any colour (white, cream, yellow, green, blue, purple,
+    # gray) on an inner area of the same colour, or an outline that sits a few
+    # pixels outside the card, can defeat the detector's inner line. The plain
+    # border itself is measured from the card edge inward and its frame is used
+    # when the four sides give a plausible card border.
     if centering_measured:
-        white = borders.white_border_pcts(rect_u8)
-        if white and borders.plausible(white, listed_pcts)[0]:
-            printed = white
+        plain = borders.card_border_pcts(rect_u8)
+        if plain and borders.plausible(plain, listed_pcts)[0]:
+            printed = plain
     if not printed and centering_measured:
         centering_measured = False
         centering_note = (

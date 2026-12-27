@@ -53,20 +53,21 @@ MIN_BORDER_PX = 2
 MIN_EDGE_SAMPLES = 8
 PAIR_DISAGREE_SHARE = 0.7  # one_width: sides may differ by <= 0.7 * mean
 
-# White-border measurement: a light, neutral outer border is read from the
-# card edge inward. Lines where print meets the border give its true width;
-# lines where the inner area has the same colour cross later, so the most
-# common low width is the border. This is a fallback when the detector's inner
-# line gives no usable border frame (for example a cream border around a
-# cream text area on a 1990 Fleer back).
-WHITE_LUM_MIN = 165.0
-WHITE_SAT_MAX = 0.30
-WHITE_TOL = 35.0        # RGB levels that leave the border colour
-WHITE_RUN = 3           # pixels that must leave the border colour
-WHITE_START_PX = 8      # edge pixels ignored (cut and antialias)
-WHITE_MIN_LINES = 12    # lines with a readable crossing needed per side
-WHITE_BIN_PX = 2.0
-WHITE_CLUSTER_PX = 5.0
+# Plain-border measurement: a solid outer border of any colour is read from
+# the card edge inward, so white, cream, yellow, green, blue, purple, gray,
+# black and gold borders are all measured the same way. Lines where print
+# meets the border give its true width; lines where the inner area has the
+# same colour cross later, so the most common low width is the border. This is
+# a fallback when the detector's inner line gives no usable border frame (for
+# example a cream border around a cream text area on a 1990 Fleer back, or a
+# coloured Pokemon border around an art box of another colour).
+PLAIN_TOL = 35.0        # RGB levels that leave the border colour
+PLAIN_RUN = 3           # pixels that must leave the border colour
+PLAIN_START_PX = 8      # edge pixels ignored (cut and antialias)
+PLAIN_MIN_LINES = 12    # lines with a readable crossing needed per side
+PLAIN_BIN_PX = 2.0
+PLAIN_CLUSTER_PX = 5.0
+PLAIN_REF_TOL = 60.0    # line edge colour may differ this far from the side's
 
 
 def catalog_path() -> str:
@@ -373,64 +374,53 @@ def printed_border_pcts(rgb, inner: dict | None = None, border_rgb=None) -> dict
     }
 
 
-def _white_colour(ref) -> bool:
-    """True for a light, nearly neutral border colour (white, cream, silver)."""
-    values = np.asarray(ref, dtype=np.float32).reshape(-1)[:3]
-    if values.shape[0] != 3:
-        return False
-    high = float(values.max())
-    low = float(values.min())
-    if high <= 0.0:
-        return False
-    lum = float(0.299 * values[0] + 0.587 * values[1] + 0.114 * values[2])
-    return lum >= WHITE_LUM_MIN and (high - low) / high <= WHITE_SAT_MAX
-
-
-def _white_side_width(a: np.ndarray, name: str) -> float:
-    """Most common width of a white border along one side, in pixels."""
+def _side_width(a: np.ndarray, name: str) -> float:
+    """Most common width of a plain border along one side, in pixels."""
     if name in ("left", "right"):
         lines = a if name == "left" else a[:, ::-1, :]
     else:
         lines = np.transpose(a if name == "top" else a[::-1, :, :], (1, 0, 2))
     n_lines, n_len = lines.shape[0], lines.shape[1]
-    if n_lines < WHITE_MIN_LINES or n_len < WHITE_START_PX + WHITE_RUN + 2:
+    if n_lines < PLAIN_MIN_LINES or n_len < PLAIN_START_PX + PLAIN_RUN + 2:
         return 0.0
     refs = np.median(lines[:, 4:12, :], axis=1)
-    high = refs.max(axis=1)
-    low = refs.min(axis=1)
-    lum = 0.299 * refs[:, 0] + 0.587 * refs[:, 1] + 0.114 * refs[:, 2]
-    sat = np.where(high > 0.0, (high - low) / np.maximum(high, 1.0), 1.0)
-    valid = (lum >= WHITE_LUM_MIN) & (sat <= WHITE_SAT_MAX)
-    if int(valid.sum()) < WHITE_MIN_LINES:
+    # A plain border is one colour along most of the side. Art that runs to
+    # the cut edge changes colour line by line and is not a border.
+    side_colour = np.median(refs, axis=0)
+    valid = np.linalg.norm(refs - side_colour, axis=1) <= PLAIN_REF_TOL
+    if int(valid.sum()) < max(PLAIN_MIN_LINES, n_lines // 4):
         return 0.0
-    limit = min(n_len, max(WHITE_START_PX + WHITE_RUN + 1, int(round(MAX_BORDER_PCT * n_len))))
-    segs = lines[valid, WHITE_START_PX:limit, :]
+    limit = min(n_len, max(PLAIN_START_PX + PLAIN_RUN + 1, int(round(MAX_BORDER_PCT * n_len))))
+    segs = lines[valid, PLAIN_START_PX:limit, :]
     refs_v = refs[valid]
-    if segs.shape[1] <= WHITE_RUN:
+    if segs.shape[1] <= PLAIN_RUN:
         return 0.0
-    away = np.linalg.norm(segs - refs_v[:, None, :], axis=2) > WHITE_TOL
+    away = np.linalg.norm(segs - refs_v[:, None, :], axis=2) > PLAIN_TOL
     run = away[:, :-2] & away[:, 1:-1] & away[:, 2:]
     has = run.any(axis=1)
-    if int(has.sum()) < WHITE_MIN_LINES:
+    if int(has.sum()) < PLAIN_MIN_LINES:
         return 0.0
-    widths = WHITE_START_PX + np.argmax(run[has], axis=1).astype(np.float32)
+    widths = PLAIN_START_PX + np.argmax(run[has], axis=1).astype(np.float32)
     if widths.size == 0:
         return 0.0
     # The border's true width is a cluster of crossings where print starts;
     # crossings deeper in the card (same-colour inner area) are not the border.
-    bins = np.floor(widths / WHITE_BIN_PX).astype(int)
+    bins = np.floor(widths / PLAIN_BIN_PX).astype(int)
     counts = np.bincount(bins)
-    centre = (int(counts.argmax()) + 0.5) * WHITE_BIN_PX
-    close = widths[np.abs(widths - centre) <= WHITE_CLUSTER_PX]
-    if close.size < WHITE_MIN_LINES:
+    centre = (int(counts.argmax()) + 0.5) * PLAIN_BIN_PX
+    close = widths[np.abs(widths - centre) <= PLAIN_CLUSTER_PX]
+    if close.size < PLAIN_MIN_LINES:
         close = widths
-    return float(np.median(close))
+    width = float(np.median(close))
+    # A crossing at the first scanned pixel means there is no solid border
+    # between the cut edge and the print (noise or art at the edge).
+    return width if width >= PLAIN_START_PX + PLAIN_RUN else 0.0
 
 
-def white_border_pcts(rgb) -> dict | None:
-    """Measure a white or cream outer border from a rectified card, in percent.
+def card_border_pcts(rgb) -> dict | None:
+    """Measure a plain outer border of any colour, in percent of each side.
 
-    Returns None when a side has no readable white border, so the caller can
+    Returns None when a side has no readable plain border, so the caller can
     keep the existing reading. The widths are validated with ``plausible``
     before they become the centering frame.
     """
@@ -440,7 +430,7 @@ def white_border_pcts(rgb) -> dict | None:
     h, w = a.shape[:2]
     if h < 20 or w < 20:
         return None
-    widths = {name: _white_side_width(a, name) for name in BORDER_FIELDS}
+    widths = {name: _side_width(a, name) for name in BORDER_FIELDS}
     if min(widths.values()) < MIN_BORDER_PX:
         return None
     return {

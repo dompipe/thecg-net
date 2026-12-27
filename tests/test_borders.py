@@ -99,22 +99,31 @@ class CatalogTest(unittest.TestCase):
                 os.environ[borders.ENV] = old
 
 
-class WhiteBorderTest(unittest.TestCase):
-    """A white or cream border is measured from the card edge inward."""
+class PlainBorderTest(unittest.TestCase):
+    """A plain border of any colour is measured from the card edge inward."""
+
+    COLOURS = {
+        "white": (240, 234, 220),
+        "yellow": (238, 208, 84),
+        "green": (70, 150, 80),
+        "blue": (40, 80, 160),
+        "purple": (190, 50, 150),
+        "gray": (168, 170, 174),
+    }
 
     def make_card(self, colour=(240, 234, 220), left=70, right=30, top=55, bottom=58):
         a = np.full((1512, 1080, 3), colour, np.float32)
         a[top:1512 - bottom, left:1080 - right] = colour
         # Red print blocks touch the inner edge top and bottom; the middle stays
-        # the same cream as the border, like a 1990 Fleer back.
+        # the same colour as the border, like a 1990 Fleer back.
         a[top:top + 140, left:1080 - right] = (214, 70, 92)
         a[1512 - bottom - 120:1512 - bottom, left:1080 - right] = (205, 60, 90)
         for y in range(300, 1330, 90):
             a[y:y + 16, 150:930] = (40, 60, 130)
         return a.astype(np.uint8)
 
-    def test_white_border_widths_are_read(self):
-        got = borders.white_border_pcts(self.make_card())
+    def assert_border_read(self, colour):
+        got = borders.card_border_pcts(self.make_card(colour=colour))
         self.assertIsNotNone(got)
         self.assertAlmostEqual(got["left"], 100.0 * 70 / 1079, delta=0.4)
         self.assertAlmostEqual(got["right"], 100.0 * 30 / 1079, delta=0.4)
@@ -123,23 +132,34 @@ class WhiteBorderTest(unittest.TestCase):
         ok, why = borders.plausible(got)
         self.assertTrue(ok, why)
 
-    def test_a_coloured_border_is_not_a_white_reading(self):
-        blue = self.make_card(colour=(40, 80, 160))
-        self.assertIsNone(borders.white_border_pcts(blue))
+    def test_white_border_widths_are_read(self):
+        self.assert_border_read(self.COLOURS["white"])
 
-    def test_the_white_border_frame_replaces_a_bad_inner_line(self):
-        warnings = []
-        frame, measured, note = pipeline._centering_frame(
-            self.make_card(),
-            {"left": 114.0, "right": 758.0, "top": 443.0, "bottom": 1239.0},
-            {}, {"confidence": {}}, None, np.array([32, 35, 40], np.float32),
-            None, 1512, warnings,
-        )
-        self.assertTrue(measured, note)
-        self.assertAlmostEqual(frame["left"], 70.0, delta=3.0)
-        self.assertAlmostEqual(frame["right"], 1050.0, delta=3.0)
-        self.assertAlmostEqual(frame["top"], 55.0, delta=3.0)
-        self.assertAlmostEqual(frame["bottom"], 1454.0, delta=3.0)
+    def test_pokemon_border_colours_are_read(self):
+        for name in ("yellow", "green", "blue", "purple", "gray"):
+            with self.subTest(colour=name):
+                self.assert_border_read(self.COLOURS[name])
+
+    def test_art_to_the_edge_without_a_plain_border_is_not_read(self):
+        rng = np.random.default_rng(5)
+        art = rng.integers(0, 256, size=(1512, 1080, 3), dtype=np.uint8)
+        self.assertIsNone(borders.card_border_pcts(art))
+
+    def test_the_plain_border_frame_replaces_a_bad_inner_line(self):
+        for name in ("white", "purple"):
+            with self.subTest(colour=name):
+                warnings = []
+                frame, measured, note = pipeline._centering_frame(
+                    self.make_card(colour=self.COLOURS[name]),
+                    {"left": 114.0, "right": 758.0, "top": 443.0, "bottom": 1239.0},
+                    {}, {"confidence": {}}, None, np.array([32, 35, 40], np.float32),
+                    None, 1512, warnings,
+                )
+                self.assertTrue(measured, note)
+                self.assertAlmostEqual(frame["left"], 70.0, delta=3.0)
+                self.assertAlmostEqual(frame["right"], 1050.0, delta=3.0)
+                self.assertAlmostEqual(frame["top"], 55.0, delta=3.0)
+                self.assertAlmostEqual(frame["bottom"], 1454.0, delta=3.0)
 
 
 class PlausibleTest(unittest.TestCase):
