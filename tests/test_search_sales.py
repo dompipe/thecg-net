@@ -50,7 +50,8 @@ class SearchSalesTest(unittest.TestCase):
 
     def add_card(self, user, name="Asset Card", *, for_sale=False, price=None, grade=9.0,
                  game="sports", set_name="Test Set", number=None, year="2000",
-                 scale="bgs", slab_company="", cert_number="", flaws=None, photo_name=""):
+                 scale="bgs", slab_company="", cert_number="", flaws=None, photo_name="",
+                 notes=None):
         if number is None:
             self._card_number += 1
             number = "T%d" % self._card_number
@@ -61,6 +62,7 @@ class SearchSalesTest(unittest.TestCase):
             "photo": photo_name, "price": price,
             "slab_company": slab_company, "cert_number": cert_number,
             "flaws": flaws or [],
+            "notes": notes or [],
             "breakdown": {
                 "centering": {"left_pct": 48.0, "right_pct": 52.0, "top_pct": 50.0,
                               "bottom_pct": 50.0, "deviation_x": 2.0, "deviation_y": 0.0,
@@ -406,6 +408,22 @@ class SearchSalesTest(unittest.TestCase):
         cards = accounts.add(self.alice["id"], base, side="front")
         saved = next(row for row in cards if row["id"] == card["id"])
         self.assertEqual(saved["flaws"][0]["label"], "tiny scratch")
+
+    def test_card_detail_shows_grader_notes(self):
+        noted = self.add_card(
+            self.alice, "Noted Scrutiny", for_sale=True, price=80.0, grade=8.0,
+            notes=["centering is not measured on this photo: adjust the outline",
+                   "the card looks bowed: lay the card flat and shoot again"])
+        plain = self.add_card(self.alice, "Plain Scrutiny", for_sale=True, price=90.0, grade=9.0)
+        anon = self.client_for()
+        res = anon.get("/trade/card/%s/%s" % (self.alice_key, noted["id"]))
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        html = res.get_data(as_text=True)
+        self.assertIn("Grader notes", html)
+        self.assertIn("centering is not measured on this photo: adjust the outline", html)
+        self.assertIn("the card looks bowed: lay the card flat and shoot again", html)
+        html = anon.get("/trade/card/%s/%s" % (self.alice_key, plain["id"])).get_data(as_text=True)
+        self.assertNotIn("Grader notes", html)
 
     def test_card_detail_shows_flaws_for_raw_and_hides_them_for_slabs(self):
         raw_photo = pictures.save(self.alice["id"], small_png(), "front")

@@ -5068,6 +5068,25 @@
     syncSaveButtons();
   }
 
+  // The notes the grader shows for one side after the outline or the photo is
+  // adjusted: the provisional-grade note, the wear-not-graded note and the
+  // capture and outline advisories. Saved with the card for the details page.
+  function graderNotes(res, heroSource) {
+    const notes = [];
+    if (!res) return notes;
+    const provMark = heroSource && heroSource.provisional;
+    if (provMark) {
+      const names = { centering: "Centering", corners: "Corners", edges: "Edges", surface: "Surface" };
+      const affected = (provMark.subgrades || []).map((k) => names[k] || k).join(", ");
+      notes.push(`Provisional grade. ${provMark.reason} Affected subgrades: ${affected}. Other subgrades are not affected.`);
+    }
+    if (res.measurable === false) {
+      notes.push(`Wear not graded. ${res.measure_note || "The card outline is not clear enough on this photo."} ${res.centering_measured === false ? "Centering uses a standard border frame on this photo." : "Centering is still shown for this photo."}`);
+    }
+    (res.warnings || []).forEach((w) => notes.push(String(w)));
+    return notes;
+  }
+
   function panelAlerts(res, heroSource) {
     const warnings = res.warnings || [];
     let alertsHtml = "";
@@ -5412,7 +5431,7 @@
       : (res && Array.isArray(res.quad) && res.quad.length === 4 ? res.quad : null);
     return {
       card: { ...panelCard(), game: state.game, side, photo, breakdown, flaws, guide, designation,
-              photo_quad: photoQuad, group: state.group },
+              notes: graderNotes(res, hero), photo_quad: photoQuad, group: state.group },
       side,
       scale: state.scale,
       grade: hero ? hero.grade : null,

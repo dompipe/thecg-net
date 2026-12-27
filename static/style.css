@@ -2989,6 +2989,8 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .detail-edit-actions { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; }
 .detail-breakdown { margin-top: 14px; }
 .detail-breakdown .breakdown-grid { grid-template-columns: 1fr; margin-top: 8px; }
+.breakdown-notes { margin-top: 10px; }
+.breakdown-notes .slab-notes { margin: 0; }
 
 /* ---- Slab cert lookup ---- */
 .slab-lookup-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }

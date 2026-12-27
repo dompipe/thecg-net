@@ -40,6 +40,8 @@ RECT_H = 1512.0
 BREAKDOWN_MAX_ITEMS = 8
 SUMMARY_MAX_LINES = 40
 SUMMARY_LINE_MAX = 160
+NOTES_MAX_LINES = 40
+NOTES_LINE_MAX = 500
 FLAWS_MAX = 48
 SUBGRADES_MAX = 6
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%S"
@@ -57,7 +59,7 @@ _BREAKDOWN_SURFACE_NUM = ("grade", "severity", "count", "specks", "area_pct")
 _FLAW_NUM = ("grade", "damage_pct", "severity", "length", "thickness", "area")
 _CARRIED_FIELDS = (
     "price", "slab_company", "cert_number", "flaws", "guide", "sold",
-    "photo_permission", "photo_quad",
+    "photo_permission", "photo_quad", "notes",
 )
 CARD_INFO_FIELDS = ("name", "year", "maker", "set", "number")
 
@@ -309,6 +311,18 @@ def _clean_summary(raw):
             if str(line or "").strip()]
 
 
+def _clean_notes(raw) -> list:
+    """The grader notes kept with a saved card for the details page."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for line in raw[:NOTES_MAX_LINES]:
+        text = _clean(line, NOTES_LINE_MAX)
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
 def _clean_breakdown(raw) -> dict:
     """The score breakdown a card page can show after Show More."""
     if not isinstance(raw, dict):
@@ -494,6 +508,7 @@ def _card_base(payload: dict, side: str) -> dict:
         "slab_company": _clean_slab_company(payload.get("slab_company")),
         "cert_number": _clean_cert(payload.get("cert_number")),
         "flaws": _clean_flaws(payload.get("flaws")),
+        "notes": _clean_notes(payload.get("notes")),
         "guide": _clean_guide(payload.get("guide")),
         "photo_quad": _clean_photo_quad(payload.get("photo_quad")),
         "sold": payload.get("sold") if isinstance(payload.get("sold"), dict) else None,
