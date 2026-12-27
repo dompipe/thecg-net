@@ -28,24 +28,27 @@ class UsageTest(unittest.TestCase):
         else:
             os.environ["CARDER_DATA"] = old
 
-    def test_free_cards_are_5_a_day_and_reset_the_next_day(self):
+    def test_free_cards_are_4_a_day_and_reset_the_next_day(self):
         user = {"id": "u1", "email": "u1@example.com"}
         # 23:50 on 9 December in Detroit (UTC-5) is 04:50 UTC on 10 December.
         dec = datetime(2026, 12, 10, 4, 50, tzinfo=timezone.utc)
         self.assertEqual(usage._day(dec), "2026-12-09")
-        self.assertEqual(usage.FREE_CARDS, 5)
+        # 1 free card for a visitor plus 3 more for being signed in, once a day.
+        self.assertEqual(usage.GUEST_FREE_CARDS, 1)
+        self.assertEqual(usage.SIGNED_IN_BONUS, 3)
+        self.assertEqual(usage.FREE_CARDS, 4)
         self.assertTrue(usage.allowed(user, now=dec))
-        self.assertEqual(usage.status(user, now=dec)["remaining_cards"], 5)
-        for n in range(5):
+        self.assertEqual(usage.status(user, now=dec)["remaining_cards"], 4)
+        for n in range(usage.FREE_CARDS):
             usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
         self.assertEqual(usage.status(user, now=dec)["remaining_cards"], 0)
-        self.assertEqual(usage.status(user, now=dec)["cards_used"], 5)
-        # A sixth new photo is refused; the same photo again is free.
+        self.assertEqual(usage.status(user, now=dec)["cards_used"], 4)
+        # A fifth new photo is refused; the same photo again is free.
         self.assertFalse(usage.photo_allowed(user, "photo-new", now=dec))
         self.assertTrue(usage.photo_allowed(user, "photo3", now=dec))
         usage.charge_card(user, "photo3", now=dec)
-        self.assertEqual(usage.status(user, now=dec)["cards_used"], 5)
+        self.assertEqual(usage.status(user, now=dec)["cards_used"], 4)
 
         next_day = dec + timedelta(minutes=20)
         self.assertTrue(usage.allowed(user, now=next_day))
@@ -78,7 +81,7 @@ class UsageTest(unittest.TestCase):
 
         user = {"id": "u1", "email": "u1@example.com"}
         dec = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
-        for n in range(5):
+        for n in range(usage.FREE_CARDS):
             usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
         self.assertFalse(sellers.is_paid(user, now=dec))
@@ -155,7 +158,7 @@ class UsageTest(unittest.TestCase):
 
         user = {"id": "seller1", "email": "seller1@example.com"}
         dec = datetime(2026, 12, 10, tzinfo=timezone.utc)
-        for n in range(5):
+        for n in range(usage.FREE_CARDS):
             usage.charge_card(user, "photo%d" % n, now=dec)
         self.assertFalse(usage.allowed(user, now=dec))
         status = usage.status(user, now=dec)

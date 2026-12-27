@@ -1543,8 +1543,8 @@
       "route": "/",
       "where_it_goes": "The first page of the site. It is the camera and upload grading studio.",
       "purpose": "Take or upload card pictures, set the outline, read the grade report and save the card to My list.",
-      "who": "Anyone. You can grade without an account for the 5 free cards each day. Signed-in accounts keep their own list.",
-      "cost": "5 free cards each day (UTC). A $10 month pass gives 30 days of unlimited grading, selling and CG Store buying. A one-time $1 7-day trial is available for new accounts.",
+      "who": "Anyone. You can grade without an account for 1 free card each day. Signed-in accounts get 4 free cards each day and keep their own list.",
+      "cost": "4 free cards each day for a signed-in account and 1 free card each day for a visitor (Detroit time). A $10 month pass gives 30 days of unlimited grading, selling and CG Store buying. A one-time $1 7-day trial is available for new accounts.",
       "keywords": [
         "grade",
         "grader",
@@ -1672,7 +1672,7 @@
           "title": "Check free cards and payment",
           "do": "Read the cards-left counter in the top bar. When free cards are gone, press the Gold Level Grading button.",
           "details": [
-            "Each account and each visitor gets 5 free cards each day (UTC).",
+            "Each signed-in account gets 4 free cards each day and each visitor gets 1 free card each day (Detroit time).",
             "The same photo sent again does not use another free card.",
             "The $10 month pass gives 30 days of unlimited grading, selling and CG Store buying.",
             "The one-time $1 7-day trial is a paid trial and needs sign-in.",
@@ -3085,7 +3085,7 @@
           "title": "See the top stats",
           "do": "Read Saved cards, For sale now, Sold and Grading / Free cards left today.",
           "details": [
-            "The grading card shows your pass state or the 5 free cards left today.",
+            "The grading card shows your pass state or the 4 free cards left today.",
             "A store seat with no paid month shows Not paid."
           ]
         },

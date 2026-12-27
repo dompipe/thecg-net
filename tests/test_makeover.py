@@ -230,7 +230,7 @@ class MakeoverTest(unittest.TestCase):
     def test_guide_page_explains_the_site_and_grading_price(self):
         html = self.client_for().get("/guide").get_data(as_text=True)
         plain = " ".join(html.split())
-        for text in ("How to use TCG Card Grader", "5 free cards each day",
+        for text in ("How to use TCG Card Grader", "4 free cards each day",
                      "$10 gives you 30 days of unlimited grading and selling",
                      "$10 month pass", "gives you 30 days of unlimited grading and selling",
                      "A live counter in the top bar shows the cards left today",
@@ -253,7 +253,7 @@ class MakeoverTest(unittest.TestCase):
         for text in ("Welcome back, Alice", "Dashboard Card", "Saved cards", "For sale now",
                      "Your account", "Seller account", "Free cards today", "Saved search settings",
                      "Your recent cards", "Your recent sales", "Your recent purchases",
-                     "Not active", "5 free cards each day",
+                     "Not active", "4 free cards each day",
                      "$10 gives you 30 days of unlimited grading and selling", "Get 30 days for $10",
                      "No tokens. For $10 you get unlimited cards every day, for 30 days.",
                      "site-footer"):

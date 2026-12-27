@@ -1,6 +1,7 @@
 """Each signed-in user's daily free cards, $10 month pass and $1 week trial.
 
-A signed-in account gets 5 free cards each Detroit day. A visitor archive gets
+A signed-in account gets 4 free cards each Detroit day: the 1 free card a visitor
+gets, plus 3 more for being signed in, once a day. A visitor archive gets
 one free card each Detroit day, then the visitor must sign in. One card is one photo.
 The same photo sent again does not use another free card. The $10 month pass
 makes grading unlimited for 30 days and also covers selling on Trade and buying
@@ -19,8 +20,9 @@ from pathlib import Path
 
 from . import accounts, clock, sellers
 
-FREE_CARDS = 5
 GUEST_FREE_CARDS = 1
+SIGNED_IN_BONUS = 3
+FREE_CARDS = GUEST_FREE_CARDS + SIGNED_IN_BONUS
 PASS_DAYS = sellers.PLAN_DAYS
 PASS_PRICE_USD = int(float(sellers.PLAN_PRICE_USD))
 TRIAL_DAYS = 7
@@ -34,7 +36,7 @@ _LOCK = threading.Lock()
 
 
 def free_cards_for(user) -> int:
-    """Free cards each Detroit day: one for a visitor archive, five for an account."""
+    """Free cards each Detroit day: 1 for a visitor, 1 + 3 for a signed-in account."""
     if isinstance(user, dict) and user.get("guest"):
         return GUEST_FREE_CARDS
     return FREE_CARDS

@@ -1270,7 +1270,7 @@ class TradeTest(unittest.TestCase):
         anon = self.client_for()
         terms = " ".join(anon.get("/terms").get_data(as_text=True).split())
         self.assertIn('id="photo-permission"', terms)
-        self.assertIn("5 free cards", terms)
+        self.assertIn("4 free cards", terms)
         self.assertIn("$10 and gives 30 days of unlimited grading and selling", terms)
         self.assertIn('href="/pay"', terms)
         self.assertIn("opens a PayPal payment page", terms)
@@ -1303,7 +1303,7 @@ class TradeTest(unittest.TestCase):
             self.assertIn(text, terms)
 
         privacy = " ".join(anon.get("/privacy").get_data(as_text=True).split())
-        self.assertIn("5 free cards each day", privacy)
+        self.assertIn("4 free cards each day", privacy)
         self.assertIn("$10 for 30 days of grading and selling", privacy)
         self.assertIn("Month pass and payment records", privacy)
         self.assertIn("content hashes of the photos you graded that day", privacy)

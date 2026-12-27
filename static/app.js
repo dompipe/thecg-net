@@ -500,7 +500,7 @@
   }
 
   function renderTimedQuota(q, el, camEl, force) {
-    const free = Number(q.free_cards) || 5;
+    const free = Number(q.free_cards) || 4;
     const left = q.cards_left != null ? Math.max(0, Number(q.cards_left) || 0)
       : Math.max(0, Number(q.remaining_cards) || 0);
     const { price, days } = quotaPassTerms(q);
@@ -569,7 +569,7 @@
       toast(`Your store seat has no paid month. Pay $${price} for ${days} days to grade and sell again.`);
       return;
     }
-    const free = Number(q.free_cards) || 5;
+    const free = Number(q.free_cards) || 4;
     const price = q.pass_price != null ? q.pass_price : 10;
     const days = Math.round(Number(q.pass_days) || 30);
     if (q.guest) {

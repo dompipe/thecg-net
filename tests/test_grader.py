@@ -2065,8 +2065,9 @@ class TestApi(unittest.TestCase):
         res = client.get("/api/quota")
         self.assertEqual(res.status_code, 200)
         quota = res.get_json()["quota"]
-        self.assertEqual(quota["free_cards"], 5)
-        self.assertEqual(quota["remaining_cards"], 5)
+        self.assertEqual(quota["free_cards"], 4)
+        self.assertEqual(quota["remaining_cards"], 4)
+        self.assertEqual(quota["free_cards"], usage.GUEST_FREE_CARDS + 3)
         self.assertFalse(quota["unlimited"])
 
         res = client.post("/api/usage/time", json={"seconds": 5.25, "source": "camera"})
@@ -2083,7 +2084,7 @@ class TestApi(unittest.TestCase):
             res = client.post("/api/usage/time", json=bad)
             self.assertEqual(res.status_code, 400, bad)
 
-        for n in range(5):
+        for n in range(usage.FREE_CARDS):
             usage.charge_card(user, "photo%d" % n)
         res = client.post("/api/usage/time", json={"seconds": 1, "source": "centering"})
         self.assertEqual(res.status_code, 200)
@@ -2107,8 +2108,8 @@ class TestApi(unittest.TestCase):
         card, _ = synth.make_card()
         photo, _ = make_photo(card)
         image = synth.data_url(photo, "PNG")
-        # The first 5 different photos work and use the 5 free cards.
-        for _n in range(5):
+        # The first 4 different photos work and use the 4 free cards.
+        for _n in range(usage.FREE_CARDS):
             res = client.post("/api/analyze", json={"side": "front", "image": image})
             self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
         self.assertEqual(res.get_json()["quota"]["cards_used"], 1)
@@ -2116,8 +2117,8 @@ class TestApi(unittest.TestCase):
         res = client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
         self.assertEqual(res.get_json()["quota"]["cards_used"], 1)
-        # Fill the day with 5 different photos, then a 6th new photo is refused.
-        for n in range(1, 5):
+        # Fill the day with 4 different photos, then a 5th new photo is refused.
+        for n in range(1, usage.FREE_CARDS):
             usage.charge_card(user, "other-photo-%d" % n)
         res = client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True)[:400])
@@ -2127,12 +2128,12 @@ class TestApi(unittest.TestCase):
         with client.session_transaction() as sess:
             sess["user"] = user2
             sess["agreed"] = agreements.JOIN_VERSION
-        for n in range(5):
+        for n in range(usage.FREE_CARDS):
             usage.charge_card(user2, "used-photo-%d" % n)
         res = client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 402)
         body = res.get_json()
-        self.assertIn("5 free cards", body["error"])
+        self.assertIn("4 free cards", body["error"])
         self.assertIn("$10 gives you 30 days of grading and selling", body["error"])
         self.assertEqual(body["quota"]["remaining_cards"], 0)
         self.assertTrue(body["pay_url"])

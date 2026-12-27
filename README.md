@@ -223,7 +223,7 @@ let configuration-dependent tests run without real keys.
 Data is stored as small files under `CARDER_DATA` (default `data/`):
 accounts, agreements, lists, pictures, usage, sellers, stores, orders, sales,
 chat, analytics, presence and paid or pending form fills. Each signed-in account
-gets 5 free cards per Detroit day and each visitor gets 1 (one card is one photo; the same
+gets 4 free cards per Detroit day (1 free card plus 3 more for signing in) and each visitor gets 1 (one card is one photo; the same
 photo sent again does not use another free card). A visitor who is not signed in
 opens the grader with the BGS 10 Kareem Abdul-Jabbar sticker sample
 (`static/sample-kareem-abdul-jabbar-sticker.webp`) in Adjust outline mode; that
