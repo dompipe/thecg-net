@@ -2987,8 +2987,8 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .detail-edit-box { border: 1px solid var(--amber-dim); border-radius: 10px; background: var(--bg-elevated); padding: 12px 14px; margin: 0 0 10px; }
 .detail-edit-box .card-details-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .detail-edit-actions { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; }
-.detail-breakdown { margin-top: 22px; }
-.detail-breakdown .breakdown-grid { margin-top: 8px; }
+.detail-breakdown { margin-top: 14px; }
+.detail-breakdown .breakdown-grid { grid-template-columns: 1fr; margin-top: 8px; }
 
 /* ---- Slab cert lookup ---- */
 .slab-lookup-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }

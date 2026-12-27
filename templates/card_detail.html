@@ -372,11 +372,9 @@
         </form>
       </section>
       {% endif %}
-    </section>
-  </div>
 
-  <section class="detail-breakdown">
-    <h2>Full details</h2>
+      <section class="detail-breakdown">
+        <h2>Full details</h2>
     {% if bd %}
     <div class="breakdown-grid">
       <div class="breakdown-box">
@@ -422,7 +420,9 @@
     {% else %}
     <p class="daily-empty">No full breakdown was saved with this card.</p>
     {% endif %}
-  </section>
+      </section>
+    </section>
+  </div>
 </main>
 
 {% include "_footer.html" %}
