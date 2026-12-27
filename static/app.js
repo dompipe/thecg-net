@@ -238,6 +238,9 @@
   const QUOTA_TICK_MS = 200;
   const QUOTA_TICK_CAP_SECONDS = 5;
   const CENTERING_IDLE_MS = 5000;
+  // After the phone camera app returns, its photo can arrive a moment later.
+  // A page reload in that gap would throw the photo away, so a new build waits.
+  const NATIVE_CAMERA_RETURN_MS = 60000;
   const ALARM_RING_MS = 6000;
   const ALARM_ICON_SVG = '<svg class="alarm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
     + '<path d="M5.1 6.4 2.8 4.1M18.9 6.4l2.3-2.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
@@ -267,6 +270,7 @@
     lastSync: 0,
     midnightTimer: null,
     nativeStop: null,
+    nativeReturnAt: 0,      // time the phone camera app last came back to the page
   };
 
   function quotaClockText(seconds) {
@@ -1224,6 +1228,7 @@
     try {
       setBusy(1, "Preparing image…");
       const photo = await photoFromFile(file);
+      if (sample) photo.sample = true;
       if (savedPhoto) photo.savedName = savedPhoto;
       else if (fromCamera) {
         // The same bytes as the last camera capture means the phone handed
@@ -6244,6 +6249,7 @@
       const stop = () => {
         if (ended) return;
         ended = true;
+        quotaClock.nativeReturnAt = Date.now();
         if (quotaClock.nativeStop === stop) quotaClock.nativeStop = null;
         window.removeEventListener("focus", onFocus);
         clearTimeout(timer);
@@ -6830,6 +6836,21 @@
       if (file) loadFile(file);
     });
   }
+
+  // True while this page holds work a reload would throw away: a photo taken,
+  // an analysis or upload in flight, the camera open, or the phone camera app
+  // just back with its photo on the way. startup.js asks this before it
+  // reloads the page for a new build, so the camera return never wipes a photo.
+  window.cgPageHasWork = function () {
+    if (state.busy > 0 || quotaClock.cameraActive || quotaClock.nativeStop) return true;
+    if (quotaClock.nativeReturnAt && Date.now() - quotaClock.nativeReturnAt < NATIVE_CAMERA_RETURN_MS) return true;
+    for (const side of ["front", "back"]) {
+      if (state.results[side] || state.guideReq[side]) return true;
+      const photo = state.photos[side];
+      if (photo && !photo.sample) return true;
+    }
+    return false;
+  };
 
   bind();
   alignHeaderTabOrder();

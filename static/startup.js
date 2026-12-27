@@ -14,12 +14,19 @@
     return out;
   }
 
+  /* The page may hold photos or a camera shot on its way; a reload for a new
+     build would throw that work away, so the update waits for a clean page. */
+  function pageHasWork() {
+    return typeof window.cgPageHasWork === "function" && !!window.cgPageHasWork();
+  }
+
   function refreshBuild() {
     if (!pageBuild || !window.fetch) return;
     fetch("/api/health", { cache: "no-store" }).then(function (res) {
       return res.json();
     }).then(function (data) {
       if (!data || !data.build || data.build === pageBuild) return;
+      if (pageHasWork()) return;
       var guard = "cg-build-" + data.build;
       try {
         if (sessionStorage.getItem(guard) === "1") return;
@@ -39,6 +46,7 @@
         hadController = true;
         return;
       }
+      if (pageHasWork()) return;
       reloading = true;
       window.location.reload();
     });
