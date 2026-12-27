@@ -26,7 +26,9 @@
     <div class="shop-hero-copy">
       <span class="hero-eyebrow">The CG Store checkout</span>
       <h1>Pay with PayPal Wallet</h1>
-      <p>Pay for your cards with your PayPal account. Each card goes to its seller's PayPal.</p>
+      <p>Pay for your cards with your PayPal account. Each card goes to its seller's PayPal.
+         PayPal is the only payment method here. Credit cards and debit cards do not work
+         on this site.</p>
     </div>
     <div class="shop-hero-side">
       <span class="shop-wallet-chip">{{ paypal_wallet_text() }}</span>
@@ -122,7 +124,10 @@
         </li>
         {% endfor %}
       </ul>
-      <p class="tiny">Every card goes to its seller's PayPal account. Read <a href="/buyer-protection">buyer protection</a> and <a href="/seller-protection">seller protection</a>.</p>
+      <p class="tiny">Every card goes to its seller's PayPal account. You need a PayPal
+         account to pay; credit cards and debit cards do not work on this site. Read
+         <a href="/buyer-protection">buyer protection</a> and
+         <a href="/seller-protection">seller protection</a>.</p>
       {% endif %}
     </section>
   </div>

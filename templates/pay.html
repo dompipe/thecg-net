@@ -27,7 +27,8 @@
     {% else %}
     <p>One payment of ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
        grading, selling on Trade and buying in The CG Store on this site. It is one
-       pass for all of them, not separate fees. PayPal handles the payment. Press the
+       pass for all of them, not separate fees. PayPal handles the payment. You need a
+       PayPal account. Credit cards and debit cards do not work on this site. Press the
        button to open PayPal's payment page. The site never sees your card or bank
        details.</p>
     {% endif %}
@@ -107,6 +108,8 @@
          <a href="mailto:{{ contact }}">{{ contact }}</a> to add the month to your account.</p>
       {% endif %}
       {% endif %}
+      <p class="tiny">PayPal is the only payment method here. You need a PayPal account.
+         Credit cards and debit cards are not accepted on this site.</p>
       <p class="tiny">The month pass is not money and cannot be exchanged for cash. See the
          <a href="/terms">terms of use</a>.</p>
     </section>
@@ -173,8 +176,10 @@
   </div>
 
   {% if not (seller and seller.owner) %}
-  <p class="tiny">PayPal handles the payment under its own rules. The month is added after
-     PayPal confirms the payment. Questions? Write to
+  <p class="tiny">PayPal handles the payment under its own rules. PayPal is the only
+     payment method here: you need a PayPal account, and credit cards and debit cards do
+     not work on this site. The month is added after PayPal confirms the payment.
+     Questions? Write to
      <a href="mailto:{{ contact }}">{{ contact }}</a>.</p>
   {% endif %}
 </main>
