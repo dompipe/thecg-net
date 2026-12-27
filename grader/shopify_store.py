@@ -34,6 +34,7 @@ DEFAULT_VERSION = "2026-07"
 STORE_URL = "https://thecardgrader.myshopify.com/"
 API_TIMEOUT = 12
 PRODUCT_LIMIT = 48
+PRODUCT_PAGES_MAX = 10
 VARIANT_ID_RE = re.compile(r"^gid://shopify/ProductVariant/\d{1,20}$")
 TOKEN_HEADERS = ("X-Shopify-Access-Token", "X-Shopify-Storefront-Access-Token")
 IMAGES_FOLDER = "shopify_images"
@@ -277,8 +278,9 @@ def _price_text(price: float | None, currency: str = "USD") -> str:
 
 
 PRODUCTS_QUERY = """
-query StoreProducts($first: Int!) {
-  products(first: $first) {
+query StoreProducts($first: Int!, $after: String) {
+  products(first: $first, after: $after) {
+    pageInfo { hasNextPage endCursor }
     nodes {
       id
       title
@@ -396,20 +398,33 @@ def _product(node: dict) -> dict | None:
 
 
 def products(limit: int = PRODUCT_LIMIT) -> list:
-    """Products from the Shopify store, in store order."""
+    """All products from the Shopify store, in store order."""
     if not configured():
         return []
-    variables = {"first": int(limit)}
     query = PRODUCTS_QUERY_BASIC if _stock_denied() else PRODUCTS_QUERY
-    try:
-        data = _post({"query": query, "variables": variables})
-    except ShopifyError as exc:
-        if query is PRODUCTS_QUERY and _stock_error(exc):
-            _mark_stock_denied()
-            data = _post({"query": PRODUCTS_QUERY_BASIC, "variables": variables})
-        else:
-            raise
-    nodes = ((data.get("data") or {}).get("products") or {}).get("nodes") or []
+    nodes = []
+    after = None
+    for _page in range(PRODUCT_PAGES_MAX):
+        variables = {"first": int(limit)}
+        if after:
+            variables["after"] = after
+        try:
+            data = _post({"query": query, "variables": variables})
+        except ShopifyError as exc:
+            if query is PRODUCTS_QUERY and _stock_error(exc):
+                _mark_stock_denied()
+                query = PRODUCTS_QUERY_BASIC
+                data = _post({"query": query, "variables": variables})
+            else:
+                raise
+        products_node = ((data.get("data") or {}).get("products") or {})
+        nodes.extend(products_node.get("nodes") or [])
+        info = products_node.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
+            break
+        after = str(info.get("endCursor") or "")
+        if not after:
+            break
     rows = []
     for node in nodes:
         product = _product(node)

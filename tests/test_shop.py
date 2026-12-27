@@ -862,6 +862,22 @@ class ShopTest(unittest.TestCase):
         self.assertEqual([row["title"] for row in rows], ["Booster Pack"])
         self.assertEqual(post.call_args[0][0]["variables"], {"first": 48})
 
+        # More than one page of products is read, so the store count includes all.
+        node2 = dict(node, id="gid://shopify/Product/2", title="Second Pack")
+        pages = [
+            {"data": {"products": {"pageInfo": {"hasNextPage": True, "endCursor": "CUR1"},
+                                      "nodes": [node]}}},
+            {"data": {"products": {"pageInfo": {"hasNextPage": False, "endCursor": ""},
+                                      "nodes": [node2]}}},
+        ]
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(shopify_store, "_post",
+                                           side_effect=pages) as post:
+            rows = shopify_store.products()
+        self.assertEqual([row["title"] for row in rows], ["Booster Pack", "Second Pack"])
+        self.assertEqual(post.call_args_list[1][0][0]["variables"],
+                         {"first": 48, "after": "CUR1"})
+
         with unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch.object(shopify_store, "_post", return_value={"data": {"cartCreate": {
                     "cart": {"checkoutUrl": "https://thecardgrader.myshopify.com/cart/c/abc"},
