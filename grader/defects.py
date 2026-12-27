@@ -143,6 +143,12 @@ FADE_HUE_TOL = 22.0           # deg hue a washed pixel keeps from its ink
 FADE_SAT_LOW = 0.14           # lowest saturation that is still ink, not paper
 FADE_SAT_RATIO = 0.50         # washed ink keeps at most this share of ink saturation
 FADE_LUM_STEP = 45.0          # levels a washed patch sits above the full ink
+FADE_WASHED_HUE_TOL = 12.0    # deg hue for a wash read against recovered full ink
+FADE_WASHED_SAT_RATIO = 0.75  # saturation share for a wash against recovered full ink
+FADE_WASHED_LUM_STEP = 30.0   # levels above recovered full ink for a washed patch
+FADE_FULL_SAT = 0.90          # share of ink saturation that is still full ink
+FADE_FULL_HUE = 8.0           # deg hue a still-full ink pixel may drift
+FADE_TOUCH_PX = 25            # px reach from full ink for a washed patch to count
 FADE_MIN_AREA = 20000         # px; a faded patch must be this big to count
 FADE_MIN_SIDE = 120           # px shortest box side of a faded patch
 FADE_MIN_FILL = 0.25          # share of its box a faded patch fills
@@ -2064,8 +2070,8 @@ def _hue_sat(a: np.ndarray):
     return hue, sat
 
 
-def _ink_palette(soft: np.ndarray, flat: np.ndarray, valid: np.ndarray) -> list[np.ndarray]:
-    """Full-strength flat ink colours on the card, strongest first."""
+def _ink_palette(soft: np.ndarray, flat: np.ndarray, valid: np.ndarray) -> list[tuple[np.ndarray, bool]]:
+    """Reference flat ink colours, strongest first, with a soft-wash flag."""
     ink_px = valid & flat & (_hue_sat(soft)[1] >= FADE_INK_MIN_SAT)
     vals = soft[ink_px]
     if vals.shape[0] < FADE_INK_MIN_AREA:
@@ -2074,15 +2080,34 @@ def _ink_palette(soft: np.ndarray, flat: np.ndarray, valid: np.ndarray) -> list[
     keys = q[:, 0] * 64 + q[:, 1] * 8 + q[:, 2]
     counts = np.bincount(keys, minlength=512)
     floor = max(FADE_INK_MIN_AREA, int(0.15 * len(vals)))
-    inks: list[np.ndarray] = []
-    for key in np.argsort(counts)[::-1]:
+    order = np.argsort(counts)[::-1]
+    inks: list[tuple[np.ndarray, bool]] = []
+    for key in order:
         if counts[key] < floor:
             break
         med = np.median(vals[keys == key], axis=0).astype(np.float32)
-        if all(float(np.sqrt(((med - i) ** 2).sum())) > FADE_INK_GAP for i in inks):
-            inks.append(med)
+        if all(float(np.sqrt(((med - i) ** 2).sum())) > FADE_INK_GAP for i, _soft in inks):
+            inks.append((med, False))
         if len(inks) >= FADE_INKS_MAX:
             break
+    # A heavily washed ink can be the most common flat colour on the card. Its
+    # full-strength ink is then the most common darker, more saturated flat
+    # colour of the same hue, and that is the reference the wash is read against.
+    for med, _soft in list(inks):
+        if len(inks) >= FADE_INKS_MAX:
+            break
+        med_h, med_s = _hue_sat(med.reshape(1, 1, 3))
+        for key in order:
+            if counts[key] < FADE_INK_MIN_AREA:
+                break
+            cand = np.median(vals[keys == key], axis=0).astype(np.float32)
+            if any(float(np.sqrt(((cand - i) ** 2).sum())) <= FADE_INK_GAP for i, _soft in inks):
+                continue
+            cand_h, cand_s = _hue_sat(cand.reshape(1, 1, 3))
+            dh = abs((float(cand_h[0, 0]) - float(med_h[0, 0]) + 180.0) % 360.0 - 180.0)
+            if dh <= FADE_WASHED_HUE_TOL and float(cand_s[0, 0]) > float(med_s[0, 0]) + 0.05:
+                inks.append((cand, True))
+                break
     return inks
 
 
@@ -2098,25 +2123,43 @@ def _fade_candidates(ctx: dict, valid: np.ndarray, valid_area: float) -> tuple[l
     hue, sat = _hue_sat(soft)
     lum = luminance(soft)
     pale = np.zeros(flat.shape, dtype=bool)
-    for ink in _ink_palette(soft, flat, valid):
+    near = np.zeros(flat.shape, dtype=bool)
+    for ink, soft_wash in _ink_palette(soft, flat, valid):
         ink_h, ink_s = _hue_sat(ink.reshape(1, 1, 3))
         ink_lum = float(luminance(ink.reshape(1, 1, 3))[0, 0])
         dh = np.abs((hue - float(ink_h[0, 0]) + 180.0) % 360.0 - 180.0)
-        pale |= (
+        hue_tol = FADE_WASHED_HUE_TOL if soft_wash else FADE_HUE_TOL
+        sat_ratio = FADE_WASHED_SAT_RATIO if soft_wash else FADE_SAT_RATIO
+        lum_step = FADE_WASHED_LUM_STEP if soft_wash else FADE_LUM_STEP
+        washed = (
             flat
-            & (dh <= FADE_HUE_TOL)
+            & (dh <= hue_tol)
             & (sat >= FADE_SAT_LOW)
-            & (sat <= FADE_SAT_RATIO * float(ink_s[0, 0]))
-            & (lum >= ink_lum + FADE_LUM_STEP)
+            & (sat <= sat_ratio * float(ink_s[0, 0]))
+            & (lum >= ink_lum + lum_step)
         )
+        # A washed patch belongs to the same printed field as ink that is still
+        # full. A lighter block printed as its own colour (a tint band, a second
+        # design tone) does not touch full ink of that colour and is not counted.
+        full = (
+            flat
+            & (dh <= FADE_FULL_HUE)
+            & (sat >= FADE_FULL_SAT * float(ink_s[0, 0]))
+        )
+        if not full.any():
+            continue
+        pale |= washed
+        near |= dilate(full, FADE_TOUCH_PX)
     marks: list[dict] = []
     total_area = 0.0
-    parts, _labels = _components(pale, FADE_MIN_AREA)
+    parts, labels = _components(pale, FADE_MIN_AREA)
     for c in parts:
         bw, bh = c["x1"] - c["x0"] + 1, c["y1"] - c["y0"] + 1
         if min(bw, bh) < FADE_MIN_SIDE:
             continue
         if c["area"] / float(bw * bh) < FADE_MIN_FILL:
+            continue
+        if labels is None or not ((labels == c["label"]) & near).any():
             continue
         area = int(c["area"])
         share = area / valid_area

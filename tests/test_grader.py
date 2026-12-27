@@ -1356,6 +1356,28 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertEqual(metrics["surface"]["counts"]["fade"], 0, metrics["surface"])
         self.assertFalse(any(f["kind"] == "fade" for f in metrics["findings"]))
 
+    def test_a_washed_field_that_is_most_of_the_ink_is_faded_print(self):
+        # A pale wash can cover more of the card than the ink that is still
+        # full. The full ink is then a smaller share of the flat colour and
+        # must still be found to read the wash against.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        card[150:560, 140:940] = (198, 45, 78)
+        card[150:560, 140:840] = (218, 106, 119)
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["surface"]["counts"]["fade"], 1, metrics["surface"])
+        self.assertLess(g["subgrades"]["surface"], 10.0)
+
+    def test_a_lighter_printed_band_away_from_full_ink_is_not_faded_print(self):
+        # A tint band printed in its own colour, with no full ink beside it, is
+        # part of the design and not a washed patch of another ink field.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        card[150:560, 140:440] = (198, 45, 78)
+        card[800:900, 140:940] = (218, 106, 119)
+        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["surface"]["counts"]["fade"], 0, metrics["surface"])
+
     def test_a_narrow_scuff_inside_the_guide_line_is_surface_wear(self):
         # A thin wear patch just inside a normal guide line still counts.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
