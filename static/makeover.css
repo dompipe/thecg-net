@@ -1,6 +1,22 @@
 /* Site makeover: shared navigation, dashboard, analytics, guide and refined daily pages.
    Loaded after style.css (and after card-page.css on the card page). */
 
+/* ------------------------------------------------------------------ store count */
+
+.store-count,
+.landing-hero-copy .store-count,
+.shop-hero .store-count {
+  margin: 0 0 12px !important;
+  font-size: 22px !important;
+  line-height: 1.35 !important;
+  font-weight: 600;
+  color: var(--amber-bright) !important;
+}
+
+.store-count a { color: inherit; text-decoration: none; }
+.store-count a:hover { text-decoration: underline; }
+.store-count b { font-weight: 800; }
+
 /* ------------------------------------------------------------------ site nav */
 
 .site-nav {

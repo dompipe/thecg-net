@@ -47,7 +47,7 @@
         {% if not user %}<a class="btn subtle" href="/join">Join The Card Game</a>{% endif %}
       </div>
       {% if store_available %}
-      <p class="landing-hero-note"><a href="/cgstore"><b>{{ store_available }}</b> CG Store item{{ '' if store_available == 1 else 's' }} for sale now</a>.</p>
+      <p class="store-count"><a href="/cgstore"><b>{{ store_available }}</b> CG Store item{{ '' if store_available == 1 else 's' }} for sale now</a>.</p>
       {% endif %}
       <p class="landing-hero-note">Grade one card free each day with no account. Sign in with Google or a passkey to grade more. Card grades are photo estimates, not official grades.</p>
     </div>
