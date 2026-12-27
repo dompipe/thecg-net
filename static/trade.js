@@ -1186,6 +1186,136 @@
     }
     window.addEventListener("resize", updatePanState);
     updatePanState();
+
+    // Phones: tap the picture to open it full screen, then zoom 2x or 3x and
+    // drag the photo to move around.
+    const viewer = $("#photo-viewer");
+    const viewerFrame = $("#photo-viewer-frame");
+    const viewerImg = $("#photo-viewer-img");
+    const viewerClose = $("#photo-viewer-close");
+    const mobilePhoto = window.matchMedia("(max-width: 1024px), (hover: none) and (pointer: coarse)");
+
+    function viewerPanState() {
+      if (!viewerFrame) return;
+      const canPan = viewerFrame.scrollWidth > viewerFrame.clientWidth + 1 ||
+        viewerFrame.scrollHeight > viewerFrame.clientHeight + 1;
+      viewerFrame.classList.toggle("can-pan", canPan);
+    }
+
+    function viewerSetZoom(level) {
+      if (!viewerFrame) return;
+      const oldWidth = viewerFrame.scrollWidth || 1;
+      const oldHeight = viewerFrame.scrollHeight || 1;
+      const centerX = (viewerFrame.scrollLeft + viewerFrame.clientWidth / 2) / oldWidth;
+      const centerY = (viewerFrame.scrollTop + viewerFrame.clientHeight / 2) / oldHeight;
+      viewerFrame.classList.remove("zoom-1", "zoom-2", "zoom-3");
+      viewerFrame.classList.add("zoom-" + level);
+      viewerPanState();
+      const newWidth = viewerFrame.scrollWidth || 1;
+      const newHeight = viewerFrame.scrollHeight || 1;
+      viewerFrame.scrollLeft = Math.max(0, Math.round(centerX * newWidth - viewerFrame.clientWidth / 2));
+      viewerFrame.scrollTop = Math.max(0, Math.round(centerY * newHeight - viewerFrame.clientHeight / 2));
+      $all("[data-viewer-zoom]").forEach(function (other) {
+        other.classList.toggle("active", other.dataset.viewerZoom === String(level));
+      });
+    }
+
+    let viewerDrag = null;
+    function endViewerDrag(ev) {
+      if (!viewerDrag) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== viewerDrag.id) return;
+      if (viewerFrame && viewerFrame.hasPointerCapture && viewerFrame.hasPointerCapture(viewerDrag.id)) {
+        try { viewerFrame.releasePointerCapture(viewerDrag.id); } catch (err) { /* already released */ }
+      }
+      viewerDrag = null;
+      if (viewerFrame) viewerFrame.classList.remove("dragging");
+    }
+
+    function openViewer() {
+      if (!viewer || !viewerImg || !photoImg) return;
+      const source = photoImg.currentSrc || photoImg.src || "";
+      if (!source) return;
+      viewerImg.src = source;
+      viewerImg.alt = "Saved photo of " + (photoImg.alt || "the card") + " in full screen";
+      viewer.hidden = false;
+      document.body.classList.add("photo-viewer-open");
+      viewerSetZoom(1);
+      if (viewerClose) viewerClose.focus();
+    }
+
+    function closeViewer() {
+      if (!viewer || viewer.hidden) return;
+      viewer.hidden = true;
+      document.body.classList.remove("photo-viewer-open");
+      endViewerDrag();
+    }
+
+    $all("[data-viewer-zoom]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        viewerSetZoom(button.dataset.viewerZoom || "1");
+      });
+    });
+    if (viewerClose) viewerClose.addEventListener("click", closeViewer);
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") closeViewer();
+    });
+
+    if (viewerFrame) {
+      viewerFrame.addEventListener("dragstart", function (ev) { ev.preventDefault(); });
+      viewerFrame.addEventListener("pointerdown", function (ev) {
+        if (ev.target === viewerFrame) return;
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        if (viewerDrag || !viewerFrame.classList.contains("can-pan")) return;
+        viewerDrag = {
+          id: ev.pointerId,
+          x: ev.clientX,
+          y: ev.clientY,
+          left: viewerFrame.scrollLeft,
+          top: viewerFrame.scrollTop,
+        };
+        viewerFrame.classList.add("dragging");
+        if (viewerFrame.setPointerCapture) {
+          try { viewerFrame.setPointerCapture(ev.pointerId); } catch (err) { /* not captured */ }
+        }
+        ev.preventDefault();
+      });
+      viewerFrame.addEventListener("lostpointercapture", endViewerDrag);
+      window.addEventListener("pointermove", function (ev) {
+        if (!viewerDrag || ev.pointerId !== viewerDrag.id) return;
+        viewerFrame.scrollLeft = viewerDrag.left - (ev.clientX - viewerDrag.x);
+        viewerFrame.scrollTop = viewerDrag.top - (ev.clientY - viewerDrag.y);
+        ev.preventDefault();
+      });
+      window.addEventListener("pointerup", endViewerDrag);
+      window.addEventListener("pointercancel", endViewerDrag);
+      window.addEventListener("blur", endViewerDrag);
+      if (viewerImg) {
+        viewerImg.addEventListener("dragstart", function (ev) { ev.preventDefault(); });
+        if (viewerImg.complete) viewerPanState();
+        else viewerImg.addEventListener("load", viewerPanState);
+      }
+      window.addEventListener("resize", viewerPanState);
+    }
+
+    // A tap (not a drag) on the picture opens the full-screen viewer.
+    let photoTap = null;
+    photoFrame.addEventListener("pointerdown", function (ev) {
+      if (!viewer || !mobilePhoto.matches) return;
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      if (photoTap) return;
+      photoTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+    });
+    photoFrame.addEventListener("pointermove", function (ev) {
+      if (!photoTap || ev.pointerId !== photoTap.id) return;
+      if (Math.abs(ev.clientX - photoTap.x) > 10 || Math.abs(ev.clientY - photoTap.y) > 10) photoTap.moved = true;
+    });
+    photoFrame.addEventListener("pointerup", function (ev) {
+      if (!photoTap || ev.pointerId !== photoTap.id) return;
+      const wasTap = !photoTap.moved;
+      photoTap = null;
+      if (wasTap && viewer && viewer.hidden) openViewer();
+    });
+    photoFrame.addEventListener("pointercancel", function () { photoTap = null; });
   }
   const flawToggle = $("#flaw-toggle");
   if (flawToggle) {

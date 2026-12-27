@@ -1386,6 +1386,118 @@
     min-height: 44px;
   }
 
+  /* Full-screen photo viewer on the card details page.
+     Tap the photo to open it, then zoom 2x or 3x and drag to move around. */
+  body.photo-viewer-open {
+    overflow: hidden;
+  }
+
+  .photo-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 4000;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #05070c;
+    overscroll-behavior: contain;
+  }
+
+  .photo-viewer[hidden] {
+    display: none;
+  }
+
+  .photo-viewer-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0 10px;
+  }
+
+  .photo-viewer-zoom {
+    display: flex;
+    gap: 8px;
+  }
+
+  html.ui-scale .photo-viewer .btn {
+    scale: 1;
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: 19px;
+  }
+
+  .photo-viewer .btn.active {
+    border-color: var(--amber-dim);
+    color: var(--amber-bright);
+  }
+
+  .photo-viewer-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: #000;
+    line-height: 0;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .photo-viewer-frame.zoom-2,
+  .photo-viewer-frame.zoom-3 {
+    touch-action: none;
+  }
+
+  .photo-viewer-frame.can-pan {
+    cursor: grab;
+  }
+
+  .photo-viewer-frame.dragging {
+    cursor: grabbing;
+  }
+
+  .photo-viewer-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 100%;
+  }
+
+  html.ui-scale .photo-viewer-stage img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: none;
+    scale: 1;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .photo-viewer-frame.zoom-2 .photo-viewer-stage {
+    width: 200%;
+  }
+
+  .photo-viewer-frame.zoom-3 .photo-viewer-stage {
+    width: 300%;
+  }
+
+  .photo-viewer-hint {
+    flex: none;
+    margin: 8px 0 0;
+    text-align: center;
+    color: var(--ink-2);
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
   .detail-grade {
     font-size: 54px;
   }
