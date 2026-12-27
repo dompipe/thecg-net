@@ -25,12 +25,12 @@
     <p>Your owner account has unlimited grading and selling. You do not need the month
        pass.</p>
     {% else %}
-    <p>One payment of ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of
-       grading, selling on Trade and buying in The CG Store on this site. It is one
-       pass for all of them, not separate fees. PayPal handles the payment. You need a
-       PayPal account. Credit cards and debit cards do not work on this site. Press the
-       button to open PayPal's payment page. The site never sees your card or bank
-       details.</p>
+    <p>One payment of ${{ grading_pass_price }} gives you unlimited grading, selling on
+       Trade and buying in The CG Store on this site for {{ grading_pass_days }} days.
+       Use is unlimited. There is no daily card limit. It is one pass for all of them,
+       not separate fees. PayPal handles the payment. You need a PayPal account. Credit
+       cards and debit cards do not work on this site. Press the button to open PayPal's
+       payment page. The site never sees your card or bank details.</p>
     {% endif %}
   </div>
 
@@ -63,15 +63,14 @@
         <span class="tag amber">${{ grading_pass_price }} · {{ grading_pass_days }} days</span>
       </div>
       <div class="stat-value amber">${{ grading_pass_price }}</div>
-      <div class="stat-label">One month of grading, selling and the shop</div>
+      <div class="stat-label">One month of unlimited grading, selling and the shop</div>
       <p>{{ grading_pass_days }} days of unlimited grading and selling from the time the pass
-         is added. The same pass lets you buy cards in <a href="/cgstore">The CG Store</a>
-         on this site. There is one ${{ grading_pass_price }} pass, not a
-         separate fee for selling and the shop. Buying on Trade is free for signed-in
-         members. Buying again while the pass is active adds
-         {{ grading_pass_days }} days to the end. Each account also gets
-         {{ free_cards }} free cards of grading each day. The same photo sent again does not
-         use another free card.</p>
+         is added. After you pay ${{ grading_pass_price }} for the month, use is unlimited.
+         There is no daily card limit. The same pass lets you buy cards in
+         <a href="/cgstore">The CG Store</a> on this site. There is one
+         ${{ grading_pass_price }} pass, not a separate fee for selling and the shop.
+         Buying on Trade is free for signed-in members. Buying again while the pass is
+         active adds {{ grading_pass_days }} days to the end.</p>
       {% if seller and seller.owner %}
       <p><span class="pill green">Owner</span> Your owner account has unlimited grading
          and selling. You do not need the month pass.</p>
@@ -161,9 +160,9 @@
         <h2>Included in the month pass</h2>
       </div>
       <ul style="margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.7;">
-        <li><b>Grading.</b> {{ grading_pass_days }} days of unlimited grading. Each account
-            also gets {{ free_cards }} free cards of grading each day. The same photo sent
-            again does not use another free card.</li>
+        <li><b>Grading.</b> {{ grading_pass_days }} days of unlimited grading after you pay
+            ${{ grading_pass_price }} for the month. There is no daily card limit while the
+            pass is active.</li>
         <li><b>Selling.</b> Put cards up for sale on <a href="/trade">Trade</a>. Without
             the pass, a pass popup asks you to pay when you list a card.</li>
         <li><b>The CG Store.</b> Buy cards in <a href="/cgstore">The CG Store</a> with
