@@ -3303,6 +3303,9 @@
         const y = sy(by);
         const w = Math.max(8, bw * L.s);
         const h = Math.max(8, bh * L.s);
+        // A finding whose mark is off the canvas at this zoom stays hidden: its
+        // badge would otherwise stick to the canvas edge, away from the mark.
+        if (x + w < 0 || y + h < 0 || x > cw || y > ch) return;
         const color = findingColor(f);
         // Fixed screen pixels: the number badge must stay readable at any zoom.
         const px = clamp(x, BADGE_R + 2, cw - BADGE_R - 2);
@@ -3477,6 +3480,9 @@
   function paintPointerBadge(L, x, y, cursor) {
     const d = POINTER_PATHS[cursor];
     if (!d || typeof Path2D !== "function") return;
+    // The badge sits on its handle. When zoom pushes the handle off the canvas,
+    // the badge hides with it instead of sticking to the canvas edge.
+    if (x < 0 || y < 0 || x > L.cw || y > L.ch) return;
     const half = 11;
     const bx = clamp(x, half + 3, Math.max(half + 3, L.cw - half - 3));
     const by = clamp(y, half + 3, Math.max(half + 3, L.ch - half - 3));
@@ -3534,7 +3540,7 @@
     paintPointerBadge(L, bx, by, selectedCursor(sel));
   }
 
-  function paintCardCentre(sx, sy, cx, cy, W, H) {
+  function paintCardCentre(L, sx, sy, cx, cy, W, H) {
     const ccx = sx(W / 2);
     const ccy = sy(H / 2);
     ctx.save();
@@ -3546,7 +3552,10 @@
     ctx.moveTo(ccx, ccy - 11); ctx.lineTo(ccx, ccy + 11);
     ctx.stroke();
     ctx.restore();
-    if (Math.hypot(cx - ccx, cy - ccy) > 5) {
+    // The tie to the frame centre is drawn only while that centre is in view;
+    // at high zoom it would run off to a point the viewer cannot see.
+    const inView = cx >= 0 && cy >= 0 && cx <= L.cw && cy <= L.ch;
+    if (inView && Math.hypot(cx - ccx, cy - ccy) > 5) {
       ctx.save();
       ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
       ctx.lineWidth = 1;
@@ -3675,7 +3684,7 @@
     hitList.push({ kind: "center", x: cx, y: cy, r: FRAME_HIT });
 
     paintGradePointer(L, sx, sy, f, sel, cx, cy, FRAME_CENTRE_R);
-    paintCardCentre(sx, sy, cx, cy, W, H);
+    paintCardCentre(L, sx, sy, cx, cy, W, H);
   }
 
   function paintLoupe(L, img, p) {
