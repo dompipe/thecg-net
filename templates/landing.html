@@ -86,6 +86,20 @@
   </section>
   {% endif %}
 
+  {% if store_deals %}
+  <section>
+    <div class="landing-section-head">
+      <h2>CG Store deals over 5% off</h2>
+      <a class="tiny" href="/cgstore#shopify-store">Open the CG Store</a>
+    </div>
+    <div class="landing-grid">
+      {% for item in store_deals %}
+      {{ landing_card(item) }}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   <section>
     <div class="landing-section-head">
       <h2>Fresh cards for sale</h2>

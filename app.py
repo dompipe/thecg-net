@@ -711,6 +711,7 @@ def landing_page():
         cards_by_url[card_item["detail_url"]] = card_item
     deals.sort(key=lambda item: -(item.get("deal_percent") or 0))
     deals = deals[:4]
+    store_deals = _landing_store_deals()
     featured = [item for item in cards_by_url.values() if item["featured_active"]][:4]
     newest = sorted(rows, key=lambda row: str((row.get("card") or {}).get("added") or ""),
                     reverse=True)
@@ -758,10 +759,39 @@ def landing_page():
         "buckets": bucket_stats,
     }
     return render_template("landing.html", user=user, build=BUILD,
-                           featured=featured, deals=deals, new_cards=new_cards,
+                           featured=featured, deals=deals, store_deals=store_deals,
+                           new_cards=new_cards,
                            recent_sales=recent_sales, wanted_rows=wanted_all[:6],
                            searched_rows=searched_rows,
                            buy_requests=buy_requests, stats=stats)
+
+
+def _landing_store_deals(limit: int = 4) -> list:
+    """CG Store items for sale with a discount over 5%, best discount first."""
+    try:
+        products, _error = _shopify_store_products()
+    except Exception:
+        app.logger.warning("landing CG Store items failed", exc_info=True)
+        return []
+    deals = []
+    for product in products or []:
+        if not product.get("available"):
+            continue
+        discount = _shopify_store_discount(product)
+        if discount is None or discount <= 5:
+            continue
+        deals.append({
+            "title": str(product.get("title") or "CG Store item")[:140],
+            "detail_url": "/cgstore#shopify-store",
+            "image": str(product.get("image") or ""),
+            "seller_name": "CG Store",
+            "price_text": str(product.get("price_text") or ""),
+            "grade_text": "",
+            "featured_active": False,
+            "deal_percent": discount,
+        })
+    deals.sort(key=lambda item: -(item.get("deal_percent") or 0))
+    return deals[:limit]
 
 
 @app.get("/requests")

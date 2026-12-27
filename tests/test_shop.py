@@ -75,6 +75,30 @@ class ShopTest(unittest.TestCase):
         card = next(row for row in accounts.read(user["id"]) if row["id"] == front["id"])
         return card, front_saved.name, back_saved.name
 
+    def test_landing_page_lists_cg_store_deals_over_5_percent(self):
+        products = [
+            {"title": "Big Deal Box", "available": True,
+             "image": "/cgstore/img/aaaaaaaaaaaaaaaa.jpg", "price_text": "$30.00",
+             "variants": [{"margin_percent": 20, "discount_percent": 32}]},
+            {"title": "Small Deal Box", "available": True,
+             "image": "", "price_text": "$9.00",
+             "variants": [{"margin_percent": 10, "discount_percent": 5}]},
+            {"title": "Sold Out Box", "available": False,
+             "image": "", "price_text": "$5.00",
+             "variants": [{"margin_percent": 20, "discount_percent": 40}]},
+        ]
+        with unittest.mock.patch.object(web, "_shopify_store_products",
+                                        return_value=(products, "")):
+            res = self.client_for().get("/")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("CG Store deals over 5% off", html)
+        self.assertIn("Big Deal Box", html)
+        self.assertIn("-32%", html)
+        self.assertIn('href="/cgstore#shopify-store"', html)
+        self.assertNotIn("Small Deal Box", html)
+        self.assertNotIn("Sold Out Box", html)
+
     def test_shop_page_lists_cards_with_cart_controls_and_nav_link(self):
         jordan, front_photo, _back_photo = self.add_card(
             self.alice, "Michael Jordan", "57", "sports", "125.50")
