@@ -726,6 +726,96 @@ body.grader-page .site-footer-deals { font-size: 11px; line-height: 1.5; }
   text-transform: uppercase;
 }
 
+/* Recent cards on the dashboard: a tight row of picture tiles. */
+.recent-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.recent-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(160deg, #181c27, #12151d);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.recent-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(92, 200, 255, 0.36);
+}
+
+.recent-card-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 204px;
+  padding: 2px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(4, 8, 15, 0.5);
+  text-decoration: none;
+}
+
+.recent-card-photo img {
+  display: block;
+  width: auto;
+  height: 200px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.recent-card-noimg {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.recent-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.recent-card-name {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.recent-card-pills,
+.recent-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.recent-card-meta { justify-content: space-between; }
+
+.recent-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.recent-card-price {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .table-wrap { width: 100%; overflow-x: auto; }
 
 .data-table {

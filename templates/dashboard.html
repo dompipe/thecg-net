@@ -302,67 +302,68 @@
     <a class="quick-card" href="/guide"><span class="quick-icon">Guide</span><b>How to use this site</b><span>Short steps from your first grade to a safe sale.</span></a>
   </div>
 
-  <div class="split-grid">
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Your recent cards</h2>
-        <a class="tiny" href="/list">Open my list</a>
-      </div>
-      {% if recent_cards %}
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Card</th><th>Overall grade (estimate)</th><th class="num">Price</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            {% for card in recent_cards %}
-            <tr>
-              <td>
-                <div style="display:flex;gap:8px;align-items:center;">
-                  {% set dash_photo = card.crop_plain_url or card.photo_url %}
-                  {% if dash_photo %}<img src="{{ dash_photo }}" alt="" width="144" height="200" style="object-fit:contain;border-radius:8px;border:1px solid var(--border);flex:none;">{% endif %}
-                  <div><b>{{ card.name or 'Card' }}</b>{% if card.number %} #{{ card.number }}{% endif %}
-                    {% set side_cards = card.sides or {} %}
-                    {% for side_name in ('front', 'back') %}
-                      {% if side_cards.get(side_name) %}<span class="pill side">{{ side_name|capitalize }} side</span>{% endif %}
-                    {% endfor %}
-                    {% if not side_cards %}<span class="pill side">{{ card.side|capitalize }} side</span>{% endif %}<br><span class="tiny">{{ [card.year, card.set]|select|join(' · ') }}</span></div>
-                </div>
-              </td>
-              <td>{{ card.grade if card.grade is not none else '—' }} <span class="tiny">{{ (card.scale or 'bgs')|upper }} (estimate)</span>{% if card.designation == 'Black Label' or card.designation == 'Pristine' %} <span class="pill {{ 'black-label' if card.designation == 'Black Label' else 'pristine' }}">{{ card.designation }}</span>{% endif %}</td>
-              <td class="num">{% if card.price is not none %}${{ '%.2f'|format(card.price) }}{% else %}—{% endif %}</td>
-              <td>{% if card.sold %}<span class="tag amber">Sold</span>{% elif card.for_sale %}<span class="tag green">For sale</span>{% else %}<span class="tag">Saved</span>{% endif %}</td>
-              <td><a class="btn btn-sm" href="{{ card.detail_url }}">Open</a></td>
-            </tr>
+  <section class="panel" id="recent-cards" style="margin-bottom:18px;">
+    <div class="panel-head">
+      <h2>Your recent cards</h2>
+      <a class="tiny" href="/list">Open my list</a>
+    </div>
+    {% if recent_cards %}
+    <div class="recent-cards-grid">
+      {% for card in recent_cards %}
+      {% set dash_photo = card.crop_plain_url or card.photo_url %}
+      {% set side_cards = card.sides or {} %}
+      <article class="recent-card">
+        <a class="recent-card-photo" href="{{ card.detail_url }}">
+          {% if dash_photo %}<img src="{{ dash_photo }}" alt="" width="144" height="200" loading="lazy">{% else %}<span class="recent-card-noimg">No photo</span>{% endif %}
+        </a>
+        <div class="recent-card-body">
+          <b class="recent-card-name">{{ card.name or 'Card' }}{% if card.number %} #{{ card.number }}{% endif %}</b>
+          {% if card.year or card.set %}<span class="tiny">{{ [card.year, card.set]|select|join(' · ') }}</span>{% endif %}
+          <div class="recent-card-pills">
+            {% for side_name in ('front', 'back') %}
+              {% if side_cards.get(side_name) %}<span class="pill side">{{ side_name|capitalize }} side</span>{% endif %}
             {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <div class="empty-state">No cards yet. <a href="/grader">Grade your first card</a> and press <b>Save to my list</b>.</div>
-      {% endif %}
-    </section>
+            {% if not side_cards %}<span class="pill side">{{ card.side|capitalize }} side</span>{% endif %}
+            {% if card.designation == 'Black Label' or card.designation == 'Pristine' %}<span class="pill {{ 'black-label' if card.designation == 'Black Label' else 'pristine' }}">{{ card.designation }}</span>{% endif %}
+          </div>
+          <div class="recent-card-meta">
+            <span>{{ card.grade if card.grade is not none else '—' }} <span class="tiny">{{ (card.scale or 'bgs')|upper }} (estimate)</span></span>
+            {% if card.sold %}<span class="tag amber">Sold</span>{% elif card.for_sale %}<span class="tag green">For sale</span>{% else %}<span class="tag">Saved</span>{% endif %}
+          </div>
+          <div class="recent-card-foot">
+            <span class="recent-card-price">{% if card.price is not none %}${{ '%.2f'|format(card.price) }}{% else %}—{% endif %}</span>
+            <a class="btn btn-sm" href="{{ card.detail_url }}">Open</a>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">No cards yet. <a href="/grader">Grade your first card</a> and press <b>Save to my list</b>.</div>
+    {% endif %}
+  </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Saved search settings</h2>
-        <a class="tiny" href="/search">Open search</a>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <tbody>
-            <tr><th>Words</th><td>{{ prefs.q or 'Any' }}</td></tr>
-            <tr><th>Game</th><td>{{ prefs.game or 'Any' }}</td></tr>
-            <tr><th>Slab</th><td>{{ prefs.slab or 'Any' }}</td></tr>
-            <tr><th>Grade range</th><td>{{ prefs.min_grade if prefs.min_grade is not none else 'Any' }} to {{ prefs.max_grade if prefs.max_grade is not none else 'Any' }}</td></tr>
-            <tr><th>Price range</th><td>{% if prefs.min_price is not none or prefs.max_price is not none %}${{ prefs.min_price if prefs.min_price is not none else '0' }} to ${{ prefs.max_price if prefs.max_price is not none else 'Any' }}{% else %}Any{% endif %}</td></tr>
-            <tr><th>Order</th><td>{{ prefs.sort|replace('_', ' ') }}</td></tr>
-            <tr><th>View</th><td>{% if prefs.view == 'overall' %}Overall grade (estimate) only{% elif prefs.view == 'subgrades' %}With subgrades{% elif prefs.view == 'full' %}Full details and breakdown{% else %}{{ prefs.view|replace('_', ' ') }}{% endif %}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="tiny">The search page keeps your filters, order and view for your account.
-         Press Reset on the search page to clear them.</p>
-    </section>
-  </div>
+  <section class="panel" style="margin-bottom:18px;">
+    <div class="panel-head">
+      <h2>Saved search settings</h2>
+      <a class="tiny" href="/search">Open search</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <tbody>
+          <tr><th>Words</th><td>{{ prefs.q or 'Any' }}</td></tr>
+          <tr><th>Game</th><td>{{ prefs.game or 'Any' }}</td></tr>
+          <tr><th>Slab</th><td>{{ prefs.slab or 'Any' }}</td></tr>
+          <tr><th>Grade range</th><td>{{ prefs.min_grade if prefs.min_grade is not none else 'Any' }} to {{ prefs.max_grade if prefs.max_grade is not none else 'Any' }}</td></tr>
+          <tr><th>Price range</th><td>{% if prefs.min_price is not none or prefs.max_price is not none %}${{ prefs.min_price if prefs.min_price is not none else '0' }} to ${{ prefs.max_price if prefs.max_price is not none else 'Any' }}{% else %}Any{% endif %}</td></tr>
+          <tr><th>Order</th><td>{{ prefs.sort|replace('_', ' ') }}</td></tr>
+          <tr><th>View</th><td>{% if prefs.view == 'overall' %}Overall grade (estimate) only{% elif prefs.view == 'subgrades' %}With subgrades{% elif prefs.view == 'full' %}Full details and breakdown{% else %}{{ prefs.view|replace('_', ' ') }}{% endif %}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tiny">The search page keeps your filters, order and view for your account.
+       Press Reset on the search page to clear them.</p>
+  </section>
 
   <div class="split-grid">
     <section class="panel">

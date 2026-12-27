@@ -89,6 +89,16 @@
     scale: 1;
   }
 
+  /* Recent cards on the dashboard: two columns, photos at full size. */
+  html.ui-scale .recent-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  html.ui-scale .recent-card-photo img {
+    scale: 1;
+  }
+
   /* Every other card fits its half-size picture, like the front page cards. */
   html.ui-scale .trade-card-list,
   html.ui-scale .ebay-list,
@@ -1225,6 +1235,32 @@
   .landing-card-body b {
     font-size: 24px;
     line-height: 1.35;
+  }
+
+  .recent-card-body {
+    gap: 4px;
+    padding: 8px 9px 10px;
+  }
+
+  .recent-card-name {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+
+  .recent-card .tiny {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .recent-card .tag,
+  .recent-card .pill {
+    padding: 3px 6px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .recent-card-price {
+    font-size: 18px;
   }
 
   .landing-card-meta {
