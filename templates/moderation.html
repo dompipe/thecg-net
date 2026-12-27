@@ -31,6 +31,34 @@
   {% if notice %}<p class="mod-banner mod-banner-ok" role="status">{{ notice }}</p>{% endif %}
   {% if error %}<p class="mod-banner mod-banner-error" role="alert">{{ error }}</p>{% endif %}
 
+  <h2 class="section-title" id="mod-safety">Picture safety</h2>
+  <p class="tiny">PhotoDNA screening of uploaded pictures: <b>{% if safety_status.on %}On{% else %}Off{% endif %}</b>{% if not safety_status.on %} · apply for a free PhotoDNA key and set PHOTODNA_API_KEY on the server to turn it on.{% endif %}{% if safety_status.fail_closed %} · fail closed is on{% endif %}</p>
+  {% if safety_incidents %}
+  <div class="mod-complaint-list" id="mod-safety-list">
+    {% for item in safety_incidents %}
+    <section class="panel mod-complaint" id="safety-{{ item.id }}">
+      <div class="mod-complaint-head">
+        <div>
+          <h3>PhotoDNA match #{{ item.id }}</h3>
+          <p class="tiny">
+            <span class="mod-chip mod-chip-action">Child safety</span>
+            {{ item.source }} · uploader <b>{{ item.user_name or 'Unknown' }}</b>{% if item.user_email %} · {{ item.user_email }}{% endif %}
+            · {{ item.at|detroit_time }} Detroit time
+          </p>
+        </div>
+        <span class="tag amber">{{ item.status or 'quarantined' }}</span>
+      </div>
+      <p class="tiny">Match ID {{ item.match_id or 'unknown' }} · tracking {{ item.tracking_id or 'unknown' }}<br>
+         SHA-256 {{ item.sha256 }} · {{ item.size }} bytes{% if item.context %} · {{ item.context }}{% endif %}</p>
+      <p><a class="btn subtle btn-sm" href="/moderation/safety-photo/{{ item.id }}">Download quarantined picture</a></p>
+      <p class="tiny">Keep the quarantined file for investigators. Report this match to NCMEC (CyberTipline) or your local authority.</p>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">No PhotoDNA matches have been recorded.</div>
+  {% endif %}
+
   <h2 class="section-title" id="mod-complaints">Complaints</h2>
   {% if complaints %}
   <div class="mod-complaint-list">

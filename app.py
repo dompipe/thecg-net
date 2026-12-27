@@ -90,6 +90,7 @@ REQUIRED_MODULES = (
     "push",
     "qr",
     "reviews",
+    "safety",
     "scales",
     "search_prefs",
     "sellers",
@@ -118,7 +119,7 @@ if _missing:
 
 from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, clock, feedback, games, googleauth,
                     idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
-                    pictures, pipeline, postal, presence, profiles, push, qr, reviews, scales,
+                    pictures, pipeline, postal, presence, profiles, push, qr, reviews, safety, scales,
                     search_prefs,
                     sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors, wanted,
                     forms as grading_forms, formpdf)  # noqa: E402
@@ -255,6 +256,12 @@ def _staff_only(user) -> None:
     """Stop the request with 404 unless the signed-in person is moderation staff."""
     if not _staff(user):
         abort(404)
+
+
+def _scan_picture(raw, source: str, user=None, **context) -> dict:
+    """Run PhotoDNA screening on one uploaded picture with request details."""
+    return safety.scan(raw, source, user=user, context=context,
+                       ip=request.remote_addr or "")
 
 
 def _count_event(name: str, user=None) -> None:
@@ -1856,6 +1863,13 @@ def verify_submit():
                               error="send both the front and the back of the license")
     if not _camera_front_ok(front_raw):
         return _verify_render(user, values=values, error=ID_CAMERA_ERROR, code=400, again=True)
+    refused = False
+    for side_name, raw in (("front", front_raw), ("back", back_raw)):
+        verdict = _scan_picture(raw, "license_" + side_name, user=user, route="/verify")
+        refused = refused or bool(verdict.get("blocked"))
+    if refused:
+        return _verify_render(user, values=values, code=400, again=True,
+                              error="Those license pictures could not be accepted. Try again with clear pictures of your license.")
     address_record = postal.check_address(values.get("address"), values.get("city"),
                                            values.get("state"), values.get("zip"))
     name_record = namecheck.check_name(values.get("address"), values.get("city"),
@@ -1893,6 +1907,9 @@ def verify_scan():
         return jsonify({"ok": False, "error": idcheck.PAUSED_MESSAGE}), 503
     front = request.files.get("license_front")
     front_raw = front.read(idcheck.MAX_IMAGE_BYTES + 1) if front else b""
+    verdict = _scan_picture(front_raw, "license_scan", user=user, route="/verify/scan")
+    if verdict.get("blocked"):
+        return jsonify({"ok": False, "error": "That picture cannot be used."}), 400
     try:
         fields, digest = idcheck.scan_license_with_digest(front_raw)
     except ValueError as exc:
@@ -2887,6 +2904,8 @@ def moderation_page():
     complaints = moderation.list_complaints()
     for item in complaints:
         item["actions"] = moderation.actions_for_complaint(item.get("id") or "")
+    safety_rows = safety.incidents(200)
+    safety_status = safety.status()
     accounts_view = []
     modal_accounts = []
     for profile in profiles.list_profiles():
@@ -2950,6 +2969,7 @@ def moderation_page():
         default_outcomes=moderation.DEFAULT_OUTCOMES,
         feedback_rows=feedback.list_feedback(limit=100),
         feedback_summary=feedback.summary(),
+        safety_incidents=safety_rows, safety_status=safety_status,
         notice=notice, error=error, build=BUILD)
 
 
@@ -2968,6 +2988,21 @@ def moderation_chat_photo(complaint_id):
         abort(404)
     response = send_file(str(target), mimetype="image/webp", conditional=True, max_age=0)
     response.cache_control.private = True
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.get("/moderation/safety-photo/<incident_id>")
+def moderation_safety_photo(incident_id):
+    """The preserved upload for a PhotoDNA match, for moderation staff only."""
+    user = _page_user()
+    _staff_only(user)
+    target = safety.quarantine_path(incident_id)
+    if target is None:
+        abort(404)
+    response = send_file(str(target), as_attachment=True,
+                         download_name="photodna-%s%s" % (incident_id, target.suffix),
+                         max_age=0)
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -3433,6 +3468,10 @@ def analyze():
     inputs, error = _analyze_inputs(user, payload)
     if error:
         return error
+    verdict = _scan_picture(inputs["raw"], "grader", user=_signed_in(),
+                           route="/api/analyze", side=inputs["side"])
+    if verdict.get("blocked"):
+        return jsonify({"error": "That photo cannot be uploaded. Please use another photo."}), 400
     photo_hash = pictures.digest(inputs["raw"])
     is_sample = bool(photo_hash) and photo_hash == _sample_card_hash()
     if not is_sample and not usage.photo_allowed(user, photo_hash):
@@ -6380,9 +6419,16 @@ def api_chat_send(other_key):
         if len(uploads) > chat.PHOTO_MAX:
             return jsonify({"error": "You can attach up to %d pictures in one message."
                             % chat.PHOTO_MAX}), 400
+        raw_items = [(item, item.read(chat.PHOTO_MAX_BYTES + 1)) for item in uploads]
+        refused = False
+        for item, raw in raw_items:
+            verdict = _scan_picture(raw, "chat", user=user, route="/chat",
+                                    side="photo", name=str(item.filename or "")[:120])
+            refused = refused or bool(verdict.get("blocked"))
+        if refused:
+            return jsonify({"error": "That picture cannot be sent."}), 400
         try:
-            for item in uploads:
-                raw = item.read(chat.PHOTO_MAX_BYTES + 1)
+            for item, raw in raw_items:
                 photo_ids.append(chat.save_photo(my_key, other_key, raw))
         except ValueError as exc:
             for photo_id in photo_ids:
