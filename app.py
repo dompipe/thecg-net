@@ -7,6 +7,8 @@ restarts. Free grading time and the month pass live in ``grader.usage``.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import hmac
 import json
 import logging
 import math
@@ -129,6 +131,8 @@ from grader.detect import DetectionError  # noqa: E402
 # the client budget in static/app.js.
 MAX_PAYLOAD = 48 * 1024 * 1024  # bytes, JSON request body
 SECONDS_PER_DAY = 86400
+OWNER_PRIVATE_COOKIE = "carder_owner_private"
+OWNER_PRIVATE_DAYS = 400
 USAGE_TICK_MAX_SECONDS = 30.0
 OUTLINE_MARGIN_MAX_PX = 30.0
 PHOTO_NAME_MAX = 160
@@ -237,6 +241,24 @@ def _private_owner(user) -> bool:
     return bool(email) and email in usage.UNLIMITED_EMAILS
 
 
+def _owner_private_token() -> str:
+    """One-way value for the cookie that marks the owner's browser."""
+    key = str(app.secret_key or "").encode("utf-8")
+    return hmac.new(key, b"owner-private-browser", hashlib.sha256).hexdigest()[:32]
+
+
+def _owner_browser() -> bool:
+    """True for a browser that signed in as the owner."""
+    told = str(request.cookies.get(OWNER_PRIVATE_COOKIE) or "")
+    return bool(told) and hmac.compare_digest(
+        told.encode("utf-8", "ignore"), _owner_private_token().encode("ascii"))
+
+
+def _private_traffic(user) -> bool:
+    """True when a visit, page view or action must not be counted."""
+    return _private_owner(user) or _owner_browser()
+
+
 def _owner_only(user) -> None:
     """Stop the request with 404 unless the signed-in person is the owner."""
     if not _private_owner(user):
@@ -265,10 +287,10 @@ def _scan_picture(raw, source: str, user=None, **context) -> dict:
 
 
 def _count_event(name: str, user=None) -> None:
-    """Count one named action, except for the owner account."""
+    """Count one named action, except for the owner account or owner browser."""
     if user is None:
         user = _signed_in() or session.get("pending_user")
-    if _private_owner(user):
+    if _private_traffic(user):
         return
     analytics.record_event(name)
 
@@ -630,9 +652,8 @@ def _count_traffic():
     profile = session.get("user")
     pending = session.get("pending_user")
     owner_profile = profile if isinstance(profile, dict) else pending
-    owner = isinstance(owner_profile, dict) and usage.is_unlimited(owner_profile)
-    private = _private_owner(owner_profile)
-    if request.method == "GET" and not owner:
+    private = _private_traffic(owner_profile)
+    if request.method == "GET" and not private:
         try:
             analytics.record_page(request.path)
         except Exception as exc:
@@ -668,6 +689,12 @@ def _headers(resp):
     if fresh and request.cookies.get(visitors.COOKIE) != fresh:
         resp.set_cookie(visitors.COOKIE, fresh,
                         max_age=visitors.COOKIE_DAYS * SECONDS_PER_DAY, httponly=True,
+                        samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
+                        path="/")
+    owner = _signed_in() or session.get("pending_user")
+    if _private_owner(owner) and request.cookies.get(OWNER_PRIVATE_COOKIE) != _owner_private_token():
+        resp.set_cookie(OWNER_PRIVATE_COOKIE, _owner_private_token(),
+                        max_age=OWNER_PRIVATE_DAYS * SECONDS_PER_DAY, httponly=True,
                         samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
                         path="/")
     return resp
@@ -1809,7 +1836,7 @@ def api_review():
     """Count one anonymous review: 1 to 5 stars, or a skip for nothing."""
     payload = request.get_json(silent=True)
     stars = payload.get("stars") if isinstance(payload, dict) else None
-    if _private_owner(_signed_in()):
+    if _private_traffic(_signed_in()):
         stats = reviews.summary()
         return jsonify({"ok": True, "thank_you": True, "owner": True,
                         "average": stats["average"], "rated": stats["rated"]})

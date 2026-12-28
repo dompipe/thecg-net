@@ -117,8 +117,9 @@ def save_profile(user: dict) -> dict:
     _write(user_key, data)
     if not old:
         try:
-            from . import notify
-            notify.note_new_user(user_key)
+            from . import notify, usage
+            if not usage.is_unlimited(user):
+                notify.note_new_user(user_key)
         except Exception:
             pass
     return data

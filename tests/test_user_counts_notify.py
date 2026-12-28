@@ -32,6 +32,15 @@ class NewUserCountNotifyTest(unittest.TestCase):
         state = notify._read_new_users(notify._new_users_path())
         self.assertEqual(len(state["events"]), 1)
 
+    def test_owner_account_is_not_a_new_user_or_in_the_total(self):
+        owner = {"id": "owner-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        state = notify._read_new_users(notify._new_users_path())
+        self.assertEqual(state["events"], [])
+        result = notify.run_new_user_notify(now=BASE, deliver=lambda *a, **k: True)
+        self.assertEqual(result["count"], 0)
+        self.assertEqual(result["total"], 0)
+
     def test_no_new_users_sends_nothing_and_moves_check_time(self):
         calls = []
         result = notify.run_new_user_notify(

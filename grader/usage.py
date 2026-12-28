@@ -496,7 +496,7 @@ def account_counts(now=None) -> dict:
     from . import profiles, stores
 
     now = _as_utc(now)
-    rows = profiles.list_profiles()
+    rows = [row for row in profiles.list_profiles() if not is_unlimited(row)]
     key_of_email = _email_keys(rows)
     key_of_seat = _seat_keys(stores.list_stores())
     paying = _paying_usage_keys(now, key_of_seat, key_of_email)

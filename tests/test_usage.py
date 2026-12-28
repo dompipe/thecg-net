@@ -274,21 +274,21 @@ class UsageTest(unittest.TestCase):
         profiles.save_profile({"id": "a2", "email": "a2@example.com", "name": "Two"})
         profiles.save_profile({"id": "a3", "email": "a3@example.com", "name": "Three"})
         profiles.save_profile({"id": "owner", "email": "baboonxiv@gmail.com", "name": "Owner"})
-        self.assertEqual(usage.account_counts(now=now), {"accounts": 4, "paying": 0})
+        self.assertEqual(usage.account_counts(now=now), {"accounts": 3, "paying": 0})
 
         usage.credit_pass({"id": "a1", "email": "a1@example.com"}, now=now)
         sellers.mark_paid({"id": "a2"}, "ORDER1", now=now)
         stores.create({"id": "a3", "email": "a3@example.com", "name": "Three"}, "Card shop")
         usage.credit_pass_by_key(usage.key("a3"), now=now)
-        self.assertEqual(usage.account_counts(now=now), {"accounts": 4, "paying": 3})
+        self.assertEqual(usage.account_counts(now=now), {"accounts": 3, "paying": 3})
 
         # A pass and a paid seller month on the same account count once.
         usage.credit_pass({"id": "a2", "email": "a2@example.com"}, now=now)
-        self.assertEqual(usage.account_counts(now=now), {"accounts": 4, "paying": 3})
+        self.assertEqual(usage.account_counts(now=now), {"accounts": 3, "paying": 3})
 
         # Next month the passes and the seller month are over.
         later = now + timedelta(days=31)
-        self.assertEqual(usage.account_counts(now=later), {"accounts": 4, "paying": 0})
+        self.assertEqual(usage.account_counts(now=later), {"accounts": 3, "paying": 0})
 
     def test_photo_is_kept_once_in_the_user_folder(self):
         from PIL import Image

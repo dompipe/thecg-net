@@ -158,6 +158,26 @@ class MakeoverTest(unittest.TestCase):
         self.assertEqual(saved["pages"].get("/guide"), 1)
         self.assertNotIn("/join", saved["pages"])
 
+    def test_owner_browser_stays_private_after_sign_out(self):
+        owner = {"id": "owner-google-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
+        profiles.save_profile(owner)
+        owner_client = self.client_for(owner)
+        self.assertEqual(owner_client.get("/guide").status_code, 200)
+        cookie = owner_client.get_cookie(web.OWNER_PRIVATE_COOKIE)
+        self.assertIsNotNone(cookie)
+        # A fresh visitor client with the owner browser cookie and no sign-in.
+        fresh = self.client_for()
+        fresh.set_cookie(web.OWNER_PRIVATE_COOKIE, cookie.value)
+        before = presence.summary()["concurrent"]
+        self.assertEqual(fresh.get("/guide").status_code, 200)
+        self.assertEqual(fresh.get("/search?q=charizard").status_code, 200)
+        self.assertEqual(presence.summary()["concurrent"], before)
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day_file = analytics.folder() / (today + ".json")
+        saved = json.loads(day_file.read_text(encoding="utf-8")) if day_file.exists() else {}
+        self.assertEqual(saved.get("pages", {}).get("/guide", 0), 0)
+        self.assertEqual(saved.get("events", {}).get("search", 0), 0)
+
     def test_owner_actions_and_live_visits_are_not_counted(self):
         owner = {"id": "owner-google-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
         profiles.save_profile(owner)

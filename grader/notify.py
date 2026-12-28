@@ -397,7 +397,7 @@ def run_new_user_notify(now=None, deliver=None, window=NEW_USER_WINDOW) -> dict:
     and still moves the check time forward. If sending fails, the events stay
     for the next check.
     """
-    from . import accounts, profiles
+    from . import accounts, profiles, usage
     current = time.time() if now is None else float(now)
     try:
         window = max(60, int(window))
@@ -414,7 +414,8 @@ def run_new_user_notify(now=None, deliver=None, window=NEW_USER_WINDOW) -> dict:
             if last < item["t"] <= current:
                 keys.add(item["u"] or ("anon-%s" % item["t"]))
         count = len(keys)
-        total = len(profiles.list_profiles())
+        total = sum(1 for row in profiles.list_profiles()
+                    if not usage.is_unlimited(row))
         sent = False
         if count > 0:
             sender = deliver or send_new_user_count

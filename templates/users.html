@@ -32,7 +32,8 @@
     <h1>Users online</h1>
     <p>How many people use the site: concurrent users every {{ stats.slot_minutes }} minutes
        and how many users each hour. It also shows how many accounts have signed in and
-       how many pay. The counts are anonymous.</p>
+       how many pay. The counts are anonymous. The owner account and the owner's browser
+       are not counted.</p>
     <div class="hero-actions">
       <a class="btn btn-sm" href="/analytics">Site analytics</a>
       <a class="btn btn-sm" href="/users">Refresh now</a>
@@ -108,11 +109,11 @@
       <p>A signed-in account counts once, even on two devices. A visitor who is not signed in
          counts once per address and browser with a short-lived one-way code. The code and
          last-seen time are saved for up to an hour, so a restart keeps the counts.</p>
-      <p><b>Signed-in accounts</b> is every account that has signed in once (a Google sign-in
+      <p><b>Signed-in accounts</b> is every member account that has signed in once (a Google sign-in
          or a passkey account): one account profile each.</p>
       <p><b>Paying accounts</b> is the accounts with a paid plan active now: a month pass with
-         days left (a paid store seat pass too) or a seller month paid for this month.
-         The owner account is in the signed-in accounts and not in the paying accounts.</p>
+         days left (a paid store seat pass too) or a seller month paid for this month.</p>
+      <p>The owner account and the owner's browser are left out of these counts and the page analytics.</p>
     </section>
 
     <section class="panel">
