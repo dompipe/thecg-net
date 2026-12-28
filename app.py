@@ -131,6 +131,7 @@ from grader.detect import DetectionError  # noqa: E402
 # the client budget in static/app.js.
 MAX_PAYLOAD = 48 * 1024 * 1024  # bytes, JSON request body
 SECONDS_PER_DAY = 86400
+INDEXNOW_KEY = "u0c214u98n98247np2dn98"
 OWNER_PRIVATE_COOKIE = "carder_owner_private"
 OWNER_PRIVATE_DAYS = 400
 USAGE_TICK_MAX_SECONDS = 30.0
@@ -2338,10 +2339,10 @@ def robots_txt():
     return Response("\n".join(lines) + "\n", mimetype="text/plain")
 
 
-@app.get("/u0c214u98n98247np2dn98.txt")
+@app.get("/" + INDEXNOW_KEY + ".txt")
 def indexnow_key_file():
-    """IndexNow key file at the site root."""
-    response = send_from_directory(app.static_folder, "u0c214u98n98247np2dn98.txt", max_age=0)
+    """IndexNow key file at the site root; its name and text are the key."""
+    response = send_from_directory(app.static_folder, INDEXNOW_KEY + ".txt", max_age=0)
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
     return response
 
