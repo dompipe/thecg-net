@@ -87,7 +87,7 @@
   </div>
 
   <div class="toolbar toolbar-account" role="group" aria-label="Account and saving">
-    <span class="quota-chip" id="quota-chip" title="Free cards left today"></span>
+    <span class="quota-chip" id="quota-chip" title="Free gradings left today"></span>
     <button class="btn primary btn-sm" id="btn-save-top" type="button" hidden title="Save the graded sides to your list">Save to my list</button>
     <button class="icon-btn" id="btn-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   </div>
@@ -200,9 +200,9 @@
             {% if quota and quota.seat_blocked %}
             <p class="tiny">Your store seat needs its paid month pass: ${{ grading_pass_price }} gives you {{ grading_pass_days }} days of grading and selling.</p>
             {% elif user %}
-            <p class="tiny">Each account gets {{ free_cards }} free cards each day. The same photo sent again does not use another free card. No tokens. For ${{ grading_pass_price }} you get unlimited cards every day, for {{ grading_pass_days }} days. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere.</p>
+            <p class="tiny">Each account gets {{ free_cards }} free gradings each day. The same photo sent again does not use another free grading. When your free gradings are used up, join Gold and pay ${{ grading_pass_price }} to get unlimited grading each day, for {{ grading_pass_days }} days. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere.</p>
             {% else %}
-            <p class="tiny">You can grade one card free each day with no account. Sign in with Google or a passkey to grade more cards. Signing in is free. You are not charged. The same photo sent again does not use another free card. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere. The BGS 10 Kareem Abdul-Jabbar sticker sample opens in Adjust outline mode and does not use your free card.</p>
+            <p class="tiny">You can grade one card free each day with no account. Join free to get {{ free_cards }} free gradings each day. When your free grading is used up, join and pay ${{ grading_pass_price }} for {{ grading_pass_days }} days of unlimited grading. The same photo sent again does not use another free grading. Tip: drag &amp; drop or press <kbd>Ctrl+V</kbd> anywhere. The BGS 10 Kareem Abdul-Jabbar sticker sample opens in Adjust outline mode and does not use your free grading.</p>
             {% endif %}
           </div>
         </div>
@@ -234,7 +234,7 @@
     <div class="modal-head">
       <span class="modal-title" id="cam-modal-title">Camera Capture</span>
       <div class="modal-head-right">
-        <span class="mono cam-res" id="cam-quota" title="Free cards left today"></span>
+        <span class="mono cam-res" id="cam-quota" title="Free gradings left today"></span>
         <span class="mono cam-res" id="cam-res"></span>
         <select id="cam-device" class="cam-select" hidden aria-label="Select camera"></select>
       </div>

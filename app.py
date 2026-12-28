@@ -570,8 +570,9 @@ def _cards_used_reply(user, quota: dict):
     values = (usage.FREE_CARDS, usage.PASS_PRICE_USD, usage.PASS_DAYS)
     if visitors.is_guest(user):
         return jsonify({
-            "error": "You used your free card for today. Sign in with Google or a passkey "
-                     "to grade more cards. Signing in is free. You are not charged.",
+            "error": "You used your free grading for today. Join free and pay $%d for %d days "
+                     "of grading and selling. Free gradings start again tomorrow at midnight "
+                     "Detroit time." % (usage.PASS_PRICE_USD, usage.PASS_DAYS),
             "signed_in": False,
             "guest": True,
             "sign_in_required": True,
@@ -579,8 +580,9 @@ def _cards_used_reply(user, quota: dict):
             "login": "/login?next=/grader",
         }), 401
     return jsonify({
-        "error": "You used your %d free cards today. $%d gives you %d days of grading and selling. "
-                 "Free cards start again tomorrow at midnight Detroit time." % values,
+        "error": "You used your %d free gradings today. Join Gold and pay $%d for %d days "
+                 "of grading and selling. Free gradings start again tomorrow at midnight "
+                 "Detroit time." % values,
         "signed_in": True,
         "quota": quota,
         "pay_url": quota["pay_url"],

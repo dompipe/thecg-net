@@ -63,9 +63,9 @@
         <div class="stat-label">Grading</div>
         <div class="stat-note">{% if quota.unlimited_reason == 'seller' %}Included with your paid month{% elif quota.unlimited_reason == 'pass' %}{% if quota.trial_active %}${{ quota.trial_price }} trial · {{ quota.pass_days_left }} days left{% else %}Month pass · {{ quota.pass_days_left }} days left{% endif %}{% else %}Owner account{% endif %}</div>
       {% else %}
-        <div class="stat-value">{{ quota.cards_left }} cards</div>
-        <div class="stat-label">Free cards left today</div>
-        <div class="stat-note">{{ free_cards }} free cards each day</div>
+        <div class="stat-value">{{ quota.cards_left }} grading{{ "" if quota.cards_left == 1 else "s" }}</div>
+        <div class="stat-label">Free gradings left today</div>
+        <div class="stat-note">{{ free_cards }} free gradings each day</div>
       {% endif %}
     </div>
   </div>
@@ -256,7 +256,10 @@
             <p><b>Unlimited grading and selling for the owner account.</b></p>
           {% endif %}
         {% else %}
-          <p><b>{{ quota.cards_left }} free cards left today.</b></p>
+          <p><b>{{ quota.cards_left }} free grading{{ "" if quota.cards_left == 1 else "s" }} left today.</b></p>
+          {% if quota.cards_left == 0 %}
+          <div class="callout warn">You used your free gradings today. Join Gold and pay ${{ quota.pass_price }} for {{ quota.pass_days }} days of unlimited grading and selling.</div>
+          {% endif %}
           {% set cards_used = quota.cards_used or 0 %}
           {% set free_pct = ([cards_used / quota.free_cards * 100, 100]|min)|round(1) %}
           <div class="progress" title="Free cards used today"><div class="progress-fill" style="width: {{ free_pct }}%;"></div></div>

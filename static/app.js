@@ -515,36 +515,28 @@
     quotaClock.renderKey = key;
     el.classList.remove("quota-empty", "running", "low", "ringing");
     const tip = guest
-      ? `${left} of ${free} free cards left today (Detroit time). Sign in with Google or a passkey `
-        + "to grade more cards. Signing in is free. You are not charged. "
-        + "The same photo sent again does not use another free card."
-      : `${left} of ${free} free cards left today (Detroit time). `
-        + `$${price} gives you ${days} days of unlimited grading and selling. `
-        + "The same photo sent again does not use another free card.";
+      ? `You have ${left} free grading${left === 1 ? "" : "s"} left today (Detroit time). `
+        + `Join free to get ${free} free gradings each day, or join and pay $${price} for ${days} days `
+        + "of unlimited grading and selling. The same photo sent again does not use another free grading."
+      : `${left} of ${free} free gradings left today (Detroit time). `
+        + `Join Gold and pay $${price} for ${days} days of unlimited grading and selling. `
+        + "The same photo sent again does not use another free grading.";
     const label = guest
-      ? `${left} free card${free === 1 ? "" : "s"} left today`
-      : `${left} of ${free} cards left today`;
+      ? `${left} free grading${left === 1 ? "" : "s"} left today`
+      : `${left} of ${free} gradings left today`;
     el.textContent = "";
     el.appendChild(document.createTextNode(label));
     if (left <= 0) {
       el.classList.add("quota-empty");
-      if (guest) {
+      const paypal = !!window.PAYPAL_READY;
+      const pay = paypal ? "/paypal/pass" : (q.pay_url || window.PAY_URL || "");
+      if (pay) {
         el.appendChild(document.createTextNode(" · "));
         const a = document.createElement("a");
-        a.href = "/login?next=/grader";
-        a.textContent = "Sign in to grade more";
+        a.href = pay;
+        if (!paypal) { a.target = "_blank"; a.rel = "noopener"; }
+        a.textContent = `Join and pay $${price} for ${days} days`;
         el.appendChild(a);
-      } else {
-        const paypal = !!window.PAYPAL_READY;
-        const pay = paypal ? "/paypal/pass" : (q.pay_url || window.PAY_URL || "");
-        if (pay) {
-          el.appendChild(document.createTextNode(" · "));
-          const a = document.createElement("a");
-          a.href = pay;
-          if (!paypal) { a.target = "_blank"; a.rel = "noopener"; }
-          a.textContent = `Get ${days} days for $${price}`;
-          el.appendChild(a);
-        }
       }
     }
     el.title = tip;
@@ -579,12 +571,12 @@
     const price = q.pass_price != null ? q.pass_price : 10;
     const days = Math.round(Number(q.pass_days) || 30);
     if (q.guest) {
-      toast("You used your free card today. Sign in with Google or a passkey to grade more cards. "
-        + "Signing in is free. You are not charged. Your card and photo are kept for you.");
+      toast(`You used your free grading today. Join free and pay $${price} for ${days} days of grading and selling. `
+        + "Free gradings start again tomorrow at midnight Detroit time. Your card and photo are kept for you.");
       return;
     }
-    toast(`You used your ${free} free cards today. $${price} gives you ${days} days of grading and selling. `
-      + "Free cards start again tomorrow at midnight Detroit time.");
+    toast(`You used your ${free} free gradings today. Join Gold and pay $${price} for ${days} days of grading and selling. `
+      + "Free gradings start again tomorrow at midnight Detroit time.");
   }
 
   function handleQuotaEmpty() {

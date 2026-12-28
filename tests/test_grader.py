@@ -2266,8 +2266,8 @@ class TestApi(unittest.TestCase):
         res = client.post("/api/analyze", json={"side": "front", "image": image})
         self.assertEqual(res.status_code, 402)
         body = res.get_json()
-        self.assertIn("4 free cards", body["error"])
-        self.assertIn("$10 gives you 30 days of grading and selling", body["error"])
+        self.assertIn("4 free gradings", body["error"])
+        self.assertIn("Join Gold and pay $10 for 30 days of grading and selling", body["error"])
         self.assertEqual(body["quota"]["remaining_cards"], 0)
         self.assertTrue(body["pay_url"])
 
