@@ -61,6 +61,15 @@ WRONG_SEARCH = json.dumps({"products": [
      "consoleName": "Basketball Cards 1986 Fleer Sticker", "category": "basketball-cards"},
 ]})
 
+ATTR_PAGE = PAGE.replace(
+    '<div id="full-prices">',
+    '<table id="attribute"><tr><td class="title">Base Set:</td>'
+    '<td class="details"><a href="/console/x">1986 Fleer</a></td></tr>'
+    '<tr><td class="title">Publisher:</td><td class="details">'
+    '<a href="/brand/x">Fleer</a></td></tr>'
+    '<tr><td class="title">Card Number:</td><td class="details">#1</td></tr>'
+    '</table><div id="full-prices">')
+
 
 def fake_fetch(url):
     if "/api/search" in url:
@@ -267,6 +276,46 @@ class CardPricesUnitTest(unittest.TestCase):
             card_prices.update(rows=rows, fetch=fake_fetch, delay=10)
         self.assertEqual(sleep.call_count, 2)
         sleep.assert_called_with(10.0)
+
+    def test_page_card_details_and_name_lookup_scrape_year_maker_number(self):
+        details = card_prices.page_card_details(ATTR_PAGE)
+        self.assertEqual(details["name"], "Kareem Abdul-Jabbar")
+        self.assertEqual(details["year"], "1986")
+        self.assertEqual(details["maker"], "Fleer")
+        self.assertEqual(details["number"], "1")
+        self.assertEqual(details["set"], "Fleer Sticker")
+
+        search = json.dumps({"products": [
+            {"id": "90916", "productName": "Kareem Abdul-Jabbar #1",
+             "consoleName": "Basketball Cards 1986 Fleer Sticker",
+             "imageUri": "https://images.sportscardspro.com/a.jpg"},
+        ]})
+
+        def fetch(url):
+            if "/api/search" in url:
+                return search
+            if "/game/" in url:
+                return ATTR_PAGE
+            raise card_prices.PriceError("unexpected URL: %s" % url)
+
+        found = card_prices.lookup_card_by_name({"name": "Kareem Abdul-Jabbar"}, fetch=fetch)
+        self.assertEqual(found["product_id"], "90916")
+        self.assertEqual(found["name"], "Kareem Abdul-Jabbar")
+        self.assertEqual(found["year"], "1986")
+        self.assertEqual(found["maker"], "Fleer")
+        self.assertEqual(found["number"], "1")
+        self.assertEqual(found["set"], "Fleer Sticker")
+        self.assertEqual(found["url"], "https://www.sportscardspro.com/game/90916")
+        self.assertEqual(found["note"], "")
+
+        unrelated = json.dumps({"products": [
+            {"id": "1", "productName": "Grant Hill #M2",
+             "consoleName": "Basketball Cards 1995 Finest Mystery"},
+        ]})
+        missing = card_prices.lookup_card_by_name(
+            {"name": "Mystery Promo"}, fetch=lambda url: unrelated)
+        self.assertEqual(missing["product_id"], "")
+        self.assertIn("No matching card", missing["note"])
 
     def test_info_check_reads_and_compares_page_details(self):
         card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",

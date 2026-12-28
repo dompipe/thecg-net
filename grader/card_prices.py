@@ -344,6 +344,139 @@ def parse_product_info(page: str) -> dict:
     return found
 
 
+def page_card_details(page: str) -> dict:
+    """Year, maker and card number scraped from a Sports Card Pro card page."""
+    text = str(page or "")
+    info = parse_product_info(text)
+    attrs = {}
+    start = text.find('id="attribute"')
+    if start >= 0:
+        end = text.find("</table>", start)
+        block = text[start:end if end > 0 else len(text)]
+        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", block, re.S):
+            cells = _cells(row)
+            if len(cells) >= 2 and cells[0]:
+                attrs[cells[0].strip().rstrip(":").lower()] = cells[1].strip()
+    name = info["name"]
+    player = name
+    number = attrs.get("card number", "").lstrip("#").strip()
+    match = re.search(r"#\s*([A-Za-z0-9._-]+)\s*$", name)
+    if match:
+        if not number:
+            number = match.group(1)
+        player = name[:match.start()].strip()
+    base_set = attrs.get("base set", "")
+    maker = attrs.get("publisher", "") or attrs.get("manufacturer", "")
+    heading = info["heading"]
+    paren = re.search(r"\(([^()]*)\)", heading)
+    display_set = paren.group(1).strip() if paren else info["set"]
+    year = ""
+    for source in (base_set, display_set, info["set"], heading):
+        found = re.search(r"\b(?:19|20)\d{2}(?:-\d{2,4})?\b", source or "")
+        if found:
+            year = found.group(0)
+            break
+    if not maker and base_set:
+        maker = re.sub(r"\b(?:19|20)\d{2}(?:-\d{2,4})?\b", "", base_set).strip()
+    set_name = display_set or base_set or info["set"]
+    if year:
+        set_name = re.sub(r"^\s*" + re.escape(year) + r"\s*", "", set_name).strip()
+    return {"name": player, "year": year, "maker": maker, "number": number,
+            "set": set_name, "product": info["name"], "heading": heading,
+            "base_set": base_set}
+
+
+def lookup_card_by_name(card: dict, fetch=None, now=None) -> dict:
+    """Find a card on Sports Card Pro by name and scrape its page details.
+
+    Returns year, maker, card number, name, set, picture and page URL for the
+    member to verify. A missing match or read error returns a note instead of
+    raising.
+    """
+    result = {"product_id": "", "product": "", "set": "", "image": "",
+              "url": "", "name": "", "year": "", "maker": "",
+              "number": "", "note": ""}
+    raw_name = card.get("name") if isinstance(card, dict) else ""
+    name = " ".join(str(raw_name or "").split())[:100]
+    if len(_norm(name)) < 2:
+        result["note"] = "Enter a card name to search Sports Card Pro."
+        return result
+    reader = fetch or _fetch
+    try:
+        text = reader(SEARCH_URL % urllib.parse.quote(name))
+        data = json.loads(text)
+    except (PriceError, TypeError, ValueError) as exc:
+        result["note"] = "Sports Card Pro could not be read: %s" % exc
+        return result
+    products = data.get("products") if isinstance(data, dict) else []
+    name_words = _norm(name).split()
+    years = re.findall(r"\d{4}", str(card.get("year") or ""))
+    set_words = [word.rstrip("s") for word in
+                 re.findall(r"[a-z0-9]+", str(card.get("set") or "").lower())
+                 if len(word) >= 3]
+    choices = []
+    for index, product in enumerate(products or []):
+        if not isinstance(product, dict):
+            continue
+        product_name = str(product.get("productName") or "")
+        if "[" in product_name:
+            continue
+        console = str(product.get("consoleName") or "")
+        player_name = re.sub(r"#\s*[A-Za-z0-9._-]+\s*$", "", product_name).strip()
+        words = _norm(player_name).split()
+        if not words or not all(word in words for word in name_words):
+            continue
+        if years and not any(year in console for year in years):
+            continue
+        hits = sum(1 for word in set_words if word in _norm(console))
+        if set_words and not years and not hits:
+            continue
+        score = (4 if years else 0) + hits * 2
+        choices.append((score, index, product))
+    if not choices:
+        result["note"] = "No matching card was found on Sports Card Pro."
+        return result
+    choices.sort(key=lambda item: (-item[0], item[1]))
+    product = choices[0][2]
+    product_id = str(product.get("id") or "")
+    if not product_id:
+        result["note"] = "No matching card was found on Sports Card Pro."
+        return result
+    url = GAME_URL % urllib.parse.quote(product_id)
+    try:
+        page = reader(url)
+    except PriceError as exc:
+        result["note"] = str(exc)
+        return result
+    details = page_card_details(page)
+    product_name = str(product.get("productName") or "")
+    console = str(product.get("consoleName") or "")
+    fallback_num = re.search(r"#\s*([A-Za-z0-9._-]+)\s*$", product_name)
+    number = details["number"] or (fallback_num.group(1) if fallback_num else "")
+    player = details["name"] or re.sub(
+        r"#\s*[A-Za-z0-9._-]+\s*$", "", product_name).strip() or name
+    year = details["year"]
+    if not year:
+        found = re.search(r"\b(?:19|20)\d{2}(?:-\d{2,4})?\b", console)
+        year = found.group(0) if found else ""
+    maker = details["maker"]
+    set_name = details["set"] or console
+    result.update({
+        "product_id": product_id,
+        "product": product_name,
+        "set": set_name,
+        "image": str(product.get("imageUri") or ""),
+        "url": url,
+        "name": player,
+        "year": year,
+        "maker": maker,
+        "number": number,
+    })
+    if not number:
+        result["note"] = "Sports Card Pro page has no card number to check."
+    return result
+
+
 def info_check(card: dict, page: str) -> dict:
     """Double-check the Sports Card Pro page against the saved card details."""
     found = parse_product_info(page)

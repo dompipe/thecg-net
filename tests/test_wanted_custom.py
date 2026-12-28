@@ -122,6 +122,11 @@ class WantedCustomTest(unittest.TestCase):
         self.assertNotIn("alice@example.com", public)
 
     def test_name_only_card_shows_any_grade_and_updates_keep_one_wish(self):
+        lookup = unittest.mock.patch.object(
+            web.card_prices, "lookup_card_by_name",
+            return_value={"note": "No matching card was found on Sports Card Pro."})
+        lookup.start()
+        self.addCleanup(lookup.stop)
         alice = self.client_for(ALICE)
         res = alice.post("/wanted/custom", data={"name": "Mystery Promo"})
         self.assertEqual(res.status_code, 302)
@@ -152,6 +157,80 @@ class WantedCustomTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         page = self.client_for().get("/wanted").get_data(as_text=True)
         self.assertIn("2 wants in all", page)
+
+    def test_name_lookup_scraped_details_are_verified_before_adding(self):
+        alice = self.client_for(ALICE)
+        candidate = {
+            "product_id": "90916", "product": "Kareem Abdul-Jabbar #1",
+            "set": "Fleer Sticker", "image": "https://images.sportscardspro.com/k.jpg",
+            "url": "https://www.sportscardspro.com/game/90916",
+            "name": "Kareem Abdul-Jabbar", "year": "1986", "maker": "Fleer",
+            "number": "1", "note": "",
+        }
+        guide = {"product_id": "90916", "product": "Kareem Abdul-Jabbar #1",
+                 "set": "Fleer Sticker", "image": candidate["image"],
+                 "url": candidate["url"], "prices": {"Ungraded": 31.0},
+                 "raw": 31.0, "updated": "2026-12-25T00:00:00Z", "note": ""}
+        with unittest.mock.patch.object(web.card_prices, "lookup_card_by_name",
+                                        return_value=candidate) as lookup, \
+                unittest.mock.patch.object(web.card_prices, "wanted_image",
+                                           return_value=small_png()):
+            res = alice.post("/wanted/custom", data={
+                "name": "Kareem Abdul-Jabbar", "min_grade": "9",
+            })
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("Is this the right card?", html)
+        self.assertIn("<b>Year:</b> 1986", html)
+        self.assertIn("<b>Maker:</b> Fleer", html)
+        self.assertIn("<b>Card number:</b> 1", html)
+        self.assertIn('name="confirm" value="1"', html)
+        self.assertIn('name="confirm" value="0"', html)
+        self.assertIn('src="/wanted/image/', html)
+        self.assertEqual(wanted.list_for(self.alice_key), [])
+        lookup.assert_called_once()
+
+        with unittest.mock.patch.object(web, "_wanted_price_lookup", return_value=guide):
+            res = alice.post("/wanted/custom", data={
+                "name": "Kareem Abdul-Jabbar", "year": "1986",
+                "set": "Fleer Sticker", "maker": "Fleer", "number": "1",
+                "min_grade": "9", "confirm": "1",
+            })
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["Location"], "/wanted?custom=saved")
+        rows = wanted.list_for(self.alice_key)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["year"], "1986")
+        self.assertEqual(row["maker"], "Fleer")
+        self.assertEqual(row["number"], "1")
+        self.assertEqual(row["name"], "Kareem Abdul-Jabbar")
+        self.assertTrue(wanted.has_image(row["id"]))
+
+    def test_verify_no_response_tells_member_to_add_more_info(self):
+        bob = self.client_for(BOB)
+        candidate = {
+            "product_id": "90916", "product": "Kareem Abdul-Jabbar #1",
+            "set": "Fleer Sticker", "image": "",
+            "url": "https://www.sportscardspro.com/game/90916",
+            "name": "Kareem Abdul-Jabbar", "year": "1986", "maker": "Fleer",
+            "number": "1", "note": "",
+        }
+        with unittest.mock.patch.object(web.card_prices, "lookup_card_by_name",
+                                        return_value=candidate):
+            res = bob.post("/wanted/custom", data={"name": "Kareem Abdul-Jabbar"})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Is this the right card?", res.get_data(as_text=True))
+        res = bob.post("/wanted/custom", data={
+            "name": "Kareem Abdul-Jabbar", "confirm": "0",
+            "user_year": "1986-87", "user_set": "Fleer", "user_number": "1",
+            "min_grade": "",
+        })
+        self.assertEqual(res.status_code, 400)
+        html = res.get_data(as_text=True)
+        self.assertIn("That is not the right card. Add more info", html)
+        self.assertIn('value="1986-87"', html)
+        self.assertEqual(wanted.list_for(self.bob_key), [])
 
     def test_wanted_list_shows_raw_and_graded_price_for_each_minimum(self):
         card_a = {"name": "Price Test Card", "number": "77", "year": "1990",

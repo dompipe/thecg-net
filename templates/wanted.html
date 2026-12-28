@@ -44,9 +44,10 @@
       <h2>Want a card that is not on the site?</h2>
     </div>
     <p>Add any card by its name. The card does not need a card page on The Card Game.
-       Add the year, set and card number if you know them. The card number lets the
-       site find the card picture on Sports Card Pro and helps sellers match the right
-       card. You can also set a minimum grade.</p>
+       When the card number is empty, the site searches Sports Card Pro by name and
+       scrapes the card page for the year, maker and card number. You check those
+       details first. If the card is not the right one, add more info such as the
+       year, maker, set or card number. You can also set a minimum grade.</p>
     {% if custom_saved %}
     <p class="tag green" role="status">{% if custom_picture %}Your wanted card was added to the list with the Sports Card Pro picture.{% else %}Your wanted card was added to the list. No Sports Card Pro picture was saved.{% endif %}</p>
     {% endif %}
@@ -54,6 +55,8 @@
     <p class="form-error" role="alert">Enter the card name.</p>
     {% elif custom_error == "grade" %}
     <p class="form-error" role="alert">The minimum grade must be a number from 1 to 10 in steps of 0.5. Leave it empty for any grade.</p>
+    {% elif custom_error == "more_info" %}
+    <p class="form-error" role="alert">That is not the right card. Add more info: the year, maker, set or card number, then try again.</p>
     {% endif %}
     {% if user %}
     <form class="wanted-custom-form" method="post" action="/wanted/custom">
@@ -66,7 +69,10 @@
       <label>Set (optional)
         <input name="set" maxlength="80" value="{{ custom_form['set'] }}" placeholder="Fleer">
       </label>
-      <label>Card number (optional, needed for the Sports Card Pro picture)
+      <label>Maker (optional)
+        <input name="maker" maxlength="80" value="{{ custom_form.maker }}" placeholder="Fleer">
+      </label>
+      <label>Card number (optional; the site can look it up on Sports Card Pro)
         <input name="number" maxlength="30" value="{{ custom_form.number }}" placeholder="57">
       </label>
       <label>Minimum grade (optional)

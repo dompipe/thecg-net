@@ -2681,7 +2681,7 @@ WANTED_PAGE_SIZE = 40
 
 
 def _wanted_form_default() -> dict:
-    return {"name": "", "year": "", "set": "", "number": "", "min_grade": ""}
+    return {"name": "", "year": "", "set": "", "maker": "", "number": "", "min_grade": ""}
 
 
 def _wanted_price_lookup(card, ref=None) -> dict:
@@ -2740,9 +2740,22 @@ def wanted_page():
                           custom_picture=custom == "saved")
 
 
+def _wanted_custom_card(form: dict) -> dict:
+    card = {"name": form["name"], "year": form["year"], "set": form["set"],
+            "number": form["number"]}
+    if form.get("maker"):
+        card["maker"] = form["maker"]
+    return card
+
+
 @app.post("/wanted/custom")
 def wanted_custom_add():
-    """Add a wanted card by hand, even when the card has no page on this site."""
+    """Add a wanted card by hand, even when the card has no page on this site.
+
+    When the card number is empty, Sports Card Pro is searched by name and the
+    card page is scraped for the year, maker and card number. The member checks
+    those details first. A No answer sends them back to add more info.
+    """
     user = _page_user()
     if not user:
         return redirect("/login?next=/wanted")
@@ -2750,6 +2763,7 @@ def wanted_custom_add():
         "name": " ".join(str(request.form.get("name") or "").split())[:100],
         "year": " ".join(str(request.form.get("year") or "").split())[:20],
         "set": " ".join(str(request.form.get("set") or "").split())[:80],
+        "maker": " ".join(str(request.form.get("maker") or "").split())[:80],
         "number": " ".join(str(request.form.get("number") or "").split())[:30],
         "min_grade": str(request.form.get("min_grade") or "").strip()[:10],
     }
@@ -2758,8 +2772,44 @@ def wanted_custom_add():
     min_grade = wanted.clean_min_grade(form["min_grade"])
     if form["min_grade"] and min_grade is None:
         return _wanted_render(user, custom_error="grade", custom_form=form, status=400)
-    card = {"name": form["name"], "year": form["year"], "set": form["set"],
-            "number": form["number"]}
+    confirm = str(request.form.get("confirm") or "").strip()
+    if confirm == "0":
+        original = {
+            "name": form["name"],
+            "year": " ".join(str(request.form.get("user_year") or "").split())[:20],
+            "set": " ".join(str(request.form.get("user_set") or "").split())[:80],
+            "maker": " ".join(str(request.form.get("user_maker") or "").split())[:80],
+            "number": " ".join(str(request.form.get("user_number") or "").split())[:30],
+            "min_grade": form["min_grade"],
+        }
+        return _wanted_render(user, custom_error="more_info", custom_form=original,
+                              status=400)
+    if not confirm and not form["number"]:
+        candidate = {}
+        try:
+            candidate = card_prices.lookup_card_by_name(_wanted_custom_card(form))
+        except Exception:
+            app.logger.warning("wanted card name lookup failed", exc_info=True)
+            candidate = {}
+        if candidate.get("product_id") and candidate.get("number"):
+            details = {
+                "name": candidate.get("name") or form["name"],
+                "year": candidate.get("year") or "",
+                "set": candidate.get("set") or "",
+                "maker": candidate.get("maker") or "",
+                "number": candidate.get("number") or "",
+            }
+            row = wanted.card_row(details)
+            if candidate.get("image") and not wanted.has_image(row["id"]):
+                raw = card_prices.wanted_image(candidate["image"])
+                if raw:
+                    wanted.save_image(row["id"], raw)
+            image_local = ("/wanted/image/%s.webp" % row["id"]) if wanted.has_image(row["id"]) else ""
+            return render_template("wanted_verify.html", user=user, build=BUILD,
+                                   original=form, candidate=details, ref=candidate,
+                                   min_grade=form["min_grade"], image_local=image_local,
+                                   back="/wanted")
+    card = _wanted_custom_card(form)
     guide = {}
     image_bytes = b""
     # Sports Card Pro needs a card number to find the right printed card.

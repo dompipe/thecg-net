@@ -2996,6 +2996,8 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .wanted-compare figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .wanted-compare figcaption { font-size: 12px; color: #9aa3ad; max-width: 200px; }
 .wanted-compare img { width: 180px; max-width: 60vw; height: auto; aspect-ratio: auto 5 / 7; border-radius: 8px; background: rgba(255,255,255,.06); }
+.wanted-verify-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.wanted-verify-list li { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,.03); }
 .wanted-confirm-form { display: flex; flex-direction: column; gap: 8px; max-width: 520px; margin-top: 12px; }
 .wanted-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; cursor: pointer; }
 .wanted-check input { margin-top: 3px; width: 18px; height: 18px; }
