@@ -178,6 +178,51 @@ class MakeoverTest(unittest.TestCase):
         self.assertEqual(saved.get("pages", {}).get("/guide", 0), 0)
         self.assertEqual(saved.get("events", {}).get("search", 0), 0)
 
+    def test_simple_page_refresh_is_not_counted_twice(self):
+        anon = self.client_for()
+        self.assertEqual(anon.get("/guide").status_code, 200)
+        self.assertEqual(anon.get("/guide").status_code, 200)
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day_file = analytics.folder() / (today + ".json")
+        saved = json.loads(day_file.read_text(encoding="utf-8"))
+        self.assertEqual(saved["pages"].get("/guide"), 1)
+        self.assertEqual(anon.get("/search?q=charizard").status_code, 200)
+        saved = json.loads(day_file.read_text(encoding="utf-8"))
+        self.assertEqual(saved["pages"].get("/search"), 1)
+        self.assertEqual(anon.get("/guide").status_code, 200)
+        saved = json.loads(day_file.read_text(encoding="utf-8"))
+        self.assertEqual(saved["pages"].get("/guide"), 2)
+
+    def test_assets_and_missing_paths_are_not_page_views(self):
+        anon = self.client_for()
+        for path in ("/manifest.webmanifest", "/robots.txt", "/sitemap.xml",
+                     "/sw.js", "/cgstore/img/abc.webp", "/not-a-real-page"):
+            anon.get(path)
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day_file = analytics.folder() / (today + ".json")
+        saved = json.loads(day_file.read_text(encoding="utf-8")) if day_file.exists() else {}
+        self.assertEqual(saved.get("pages", {}), {})
+        self.assertEqual(presence.summary()["concurrent"], 0)
+
+    def test_marked_owner_account_is_not_counted(self):
+        passkey = {"id": "owner-passkey-id", "name": "User", "passkey": True}
+        profiles.save_profile(passkey)
+        target = profiles.path(passkey["id"])
+        data = json.loads(target.read_text(encoding="utf-8"))
+        data["owner_private"] = True
+        target.write_text(json.dumps(data), encoding="utf-8")
+        client = self.client_for(passkey)
+        self.assertEqual(client.get("/guide").status_code, 200)
+        self.assertEqual(client.get("/search?q=charizard").status_code, 200)
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day_file = analytics.folder() / (today + ".json")
+        saved = json.loads(day_file.read_text(encoding="utf-8")) if day_file.exists() else {}
+        self.assertEqual(saved.get("pages", {}).get("/guide", 0), 0)
+        events = {row["name"]: row["count"] for row in analytics.summary(1)["events"]}
+        self.assertEqual(events.get("search", 0), 0)
+        self.assertEqual(presence.summary()["concurrent"], 0)
+        self.assertTrue(json.loads(target.read_text(encoding="utf-8")).get("owner_private"))
+
     def test_owner_actions_and_live_visits_are_not_counted(self):
         owner = {"id": "owner-google-id", "email": "baboonxiv@gmail.com", "name": "Owner"}
         profiles.save_profile(owner)

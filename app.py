@@ -234,11 +234,30 @@ def _page_user():
     return user
 
 
+def _stored_profile(user) -> dict:
+    """The stored profile of one signed-in account, or an empty dict."""
+    if not isinstance(user, dict) or not user.get("id"):
+        return {}
+    try:
+        cache = getattr(g, "_stored_profiles", None)
+        if cache is None:
+            cache = {}
+            g._stored_profiles = cache
+        user_id = str(user.get("id"))
+        if user_id not in cache:
+            cache[user_id] = profiles.read(user_id) or {}
+        return cache[user_id]
+    except Exception:
+        return {}
+
+
 def _private_owner(user) -> bool:
     """True for the owner address: the site does not record its visits or actions."""
     if not isinstance(user, dict):
         return False
     email = str(user.get("email") or "").strip().lower()
+    if not email:
+        email = str(_stored_profile(user).get("email") or "").strip().lower()
     return bool(email) and email in usage.UNLIMITED_EMAILS
 
 
@@ -257,7 +276,14 @@ def _owner_browser() -> bool:
 
 def _private_traffic(user) -> bool:
     """True when a visit, page view or action must not be counted."""
-    return _private_owner(user) or _owner_browser()
+    if _private_owner(user) or _owner_browser():
+        return True
+    if isinstance(user, dict) and user.get("id"):
+        if user.get("owner_private"):
+            return True
+        if _stored_profile(user).get("owner_private"):
+            return True
+    return False
 
 
 def _owner_only(user) -> None:
@@ -646,29 +672,66 @@ def _require_join_agreement():
 
 # Work on a card counts as activity, so a user who grades without loading a page stays counted.
 PRESENCE_POST_PATHS = ("/api/analyze", "/api/usage/time", "/api/grade")
+# One browser loading the same address again inside this many seconds is a refresh.
+PAGE_REFRESH_SECONDS = 1800
 
 
 @app.before_request
 def _count_traffic():
-    """Count public GET page views and mark the visitor in the live user count."""
+    """Mark grading work in the live user count; pages are counted after the answer."""
+    if request.method != "POST" or request.path not in PRESENCE_POST_PATHS:
+        return
     profile = session.get("user")
     pending = session.get("pending_user")
-    owner_profile = profile if isinstance(profile, dict) else pending
-    private = _private_traffic(owner_profile)
-    if request.method == "GET" and not private:
-        try:
-            analytics.record_page(request.path)
-        except Exception as exc:
-            app.logger.debug("analytics page count skipped: %s", exc)
+    actor = profile if isinstance(profile, dict) else pending
+    if _private_traffic(actor):
+        return
     try:
-        page = request.method == "GET" and bool(analytics.clean_path(request.path))
-        grading = request.method == "POST" and request.path in PRESENCE_POST_PATHS
-        if (page or grading) and not private:
-            user_id = profile.get("id") if isinstance(profile, dict) else None
-            presence.record(user_id, request.remote_addr or "",
-                            request.headers.get("User-Agent", ""))
+        user_id = profile.get("id") if isinstance(profile, dict) else None
+        presence.record(user_id, request.remote_addr or "",
+                        request.headers.get("User-Agent", ""))
     except Exception as exc:
         app.logger.debug("user count skipped: %s", exc)
+
+
+def _page_reload_key() -> str:
+    """A short key for this exact page address, without writing it in the cookie."""
+    raw = request.full_path if request.query_string else request.path
+    return hashlib.sha256(raw.encode("utf-8", "ignore")).hexdigest()[:16]
+
+
+def _record_page_view(resp) -> None:
+    """Count one successful HTML page view, except the owner or a simple refresh."""
+    if request.method != "GET" or resp.status_code != 200:
+        return
+    if str(resp.mimetype or "").lower() != "text/html":
+        return
+    purpose = " ".join(str(request.headers.get(name) or "") for name in
+                       ("Sec-Purpose", "Purpose", "X-Purpose", "X-Moz")).lower()
+    if any(word in purpose for word in ("prefetch", "prerender", "preview")):
+        return
+    if not analytics.clean_path(request.path):
+        return
+    profile = session.get("user")
+    pending = session.get("pending_user")
+    actor = profile if isinstance(profile, dict) else pending
+    if _private_traffic(actor):
+        return
+    now = time.time()
+    key = _page_reload_key()
+    last = session.get("_last_page")
+    if isinstance(last, list) and len(last) == 2 and last[0] == key:
+        try:
+            last_at = float(last[1])
+        except (TypeError, ValueError):
+            last_at = 0.0
+        if 0 <= now - last_at < PAGE_REFRESH_SECONDS:
+            return
+    analytics.record_page(request.path)
+    user_id = profile.get("id") if isinstance(profile, dict) else None
+    presence.record(user_id, request.remote_addr or "",
+                    request.headers.get("User-Agent", ""))
+    session["_last_page"] = [key, now]
 
 
 @app.after_request
@@ -699,6 +762,10 @@ def _headers(resp):
                         max_age=OWNER_PRIVATE_DAYS * SECONDS_PER_DAY, httponly=True,
                         samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
                         path="/")
+    try:
+        _record_page_view(resp)
+    except Exception as exc:
+        app.logger.debug("page count skipped: %s", exc)
     return resp
 
 

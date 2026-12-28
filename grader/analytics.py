@@ -17,6 +17,8 @@ _EVENT_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 _SKIP_PREFIXES = (
     "/static/", "/api/", "/auth/", "/paypal/", "/my-photo/",
     "/trade/photo/", "/favicon", "/analytics", "/users",
+    "/cgstore/img/", "/wanted/image/", "/sw.js", "/manifest.webmanifest",
+    "/robots.txt", "/sitemap.xml", "/BingSiteAuth.xml", "/forms/sample.pdf",
 )
 
 DEFAULT_DAYS = 30

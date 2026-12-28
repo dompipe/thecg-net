@@ -114,6 +114,13 @@ def save_profile(user: dict) -> dict:
     # A passkey account keeps its mark so a later email is not taken for Google.
     if old.get("passkey") or user.get("passkey"):
         data["passkey"] = True
+    # The owner account gets no analytics or live visit counts.
+    try:
+        from . import usage
+        if old.get("owner_private") or usage.is_unlimited(user) or usage.is_unlimited(old):
+            data["owner_private"] = True
+    except Exception:
+        pass
     _write(user_key, data)
     if not old:
         try:
