@@ -1,0 +1,5 @@
+{% if jsonld is defined and jsonld %}
+{% for block in jsonld %}
+<script type="application/ld+json">{{ block|tojson }}</script>
+{% endfor %}
+{% endif %}

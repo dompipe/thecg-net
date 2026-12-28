@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -45,6 +47,12 @@ class SitemapTest(unittest.TestCase):
         if for_sale:
             accounts.set_for_sale(ALICE["id"], front["id"], True)
         return front
+
+    def jsonld_blocks(self, res):
+        html = res.get_data(as_text=True)
+        raw = re.findall(r'<script type="application/ld\+json">(.*?)</script>',
+                         html, re.S)
+        return [json.loads(block) for block in raw]
 
     def locs(self):
         res = web.app.test_client().get("/sitemap.xml")
@@ -106,6 +114,53 @@ class SitemapTest(unittest.TestCase):
                           html, path)
         res = client.get("/static/og-image.png")
         self.assertEqual(res.status_code, 200)
+
+    def test_home_page_has_organization_and_website_jsonld(self):
+        res = web.app.test_client().get("/", base_url="https://thecg.net")
+        self.assertEqual(res.status_code, 200)
+        types = {}
+        for block in self.jsonld_blocks(res):
+            self.assertEqual(block.get("@context"), "https://schema.org")
+            for node in block.get("@graph", [block]):
+                types[node.get("@type")] = node
+        self.assertIn("Organization", types)
+        self.assertIn("WebSite", types)
+        self.assertEqual(types["Organization"]["url"], "https://thecg.net/")
+        self.assertEqual(types["WebSite"]["url"], "https://thecg.net/")
+        action = types["WebSite"]["potentialAction"]
+        self.assertEqual(action["@type"], "SearchAction")
+        self.assertEqual(action["target"]["urlTemplate"],
+                         "https://thecg.net/search?q={search_term_string}")
+
+    def test_article_pages_have_article_jsonld(self):
+        client = web.app.test_client()
+        for path in ("/guide", "/buyer-protection", "/seller-protection"):
+            res = client.get(path, base_url="https://thecg.net")
+            self.assertEqual(res.status_code, 200, path)
+            blocks = self.jsonld_blocks(res)
+            self.assertEqual(len(blocks), 1, path)
+            self.assertEqual(blocks[0]["@type"], "Article")
+            self.assertEqual(blocks[0]["url"], "https://thecg.net" + path)
+            self.assertTrue(blocks[0]["headline"], path)
+
+    def test_card_for_sale_page_has_product_jsonld(self):
+        card = self.add_card("Michael Jordan", for_sale=True)
+        client = web.app.test_client()
+        res = client.get("/trade/card/%s/%s" % (self.alice_key, card["id"]),
+                         base_url="https://thecg.net")
+        self.assertEqual(res.status_code, 200)
+        blocks = self.jsonld_blocks(res)
+        self.assertEqual(len(blocks), 1)
+        product = blocks[0]
+        self.assertEqual(product["@type"], "Product")
+        self.assertIn("Michael Jordan", product["name"])
+        self.assertEqual(product["url"],
+                         "https://thecg.net/trade/card/%s/%s"
+                         % (self.alice_key, card["id"]))
+        self.assertEqual(product["offers"]["price"], "100.00")
+        self.assertEqual(product["offers"]["priceCurrency"], "USD")
+        self.assertEqual(product["offers"]["availability"],
+                         "https://schema.org/InStock")
 
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")

@@ -820,7 +820,8 @@ def landing_page():
                            store_available=store_available, new_cards=new_cards,
                            recent_sales=recent_sales, wanted_rows=wanted_all[:6],
                            searched_rows=searched_rows,
-                           buy_requests=buy_requests, stats=stats)
+                           buy_requests=buy_requests, stats=stats,
+                           jsonld=_home_jsonld())
 
 
 def _landing_store_data(limit: int = 4) -> tuple[list, int]:
@@ -1742,10 +1743,133 @@ def _canonical_url() -> str:
     return base + path
 
 
+def _site_base() -> str:
+    """Public site address without a trailing slash."""
+    return (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
+
+
 def _og_image_url() -> str:
     """Full public address of the image shown when a page link is shared."""
-    base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
-    return base + "/static/og-image.png"
+    return _site_base() + "/static/og-image.png"
+
+
+def _absolute_url(url: str) -> str:
+    """Turn a site path into a full public address."""
+    url = str(url or "").strip()
+    if not url:
+        return ""
+    if url.startswith(("http://", "https://")):
+        return url
+    return _site_base() + (url if url.startswith("/") else "/" + url)
+
+
+def _home_jsonld() -> list[dict]:
+    """Organization and WebSite structured data for the home page."""
+    base = _site_base()
+    org_id = base + "/#organization"
+    website_id = base + "/#website"
+    description = ("The Card Game is a home for card collectors: photo card "
+                   "grading, live card search and member trading.")
+    logo = {
+        "@type": "ImageObject",
+        "url": base + "/static/icons/icon-512.png",
+        "width": 512,
+        "height": 512,
+    }
+    organization = {
+        "@type": "Organization",
+        "@id": org_id,
+        "name": "The Card Game",
+        "alternateName": "CG",
+        "url": base + "/",
+        "logo": logo,
+        "image": _og_image_url(),
+        "description": description,
+    }
+    website = {
+        "@type": "WebSite",
+        "@id": website_id,
+        "name": "The Card Game",
+        "alternateName": "CG",
+        "url": base + "/",
+        "description": description,
+        "inLanguage": "en",
+        "publisher": {"@id": org_id},
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": base + "/search?q={search_term_string}",
+            },
+            "query-input": "required name=search_term_string",
+        },
+    }
+    return [{"@context": "https://schema.org", "@graph": [organization, website]}]
+
+
+def _article_jsonld(headline: str, description: str) -> list[dict]:
+    """Article structured data for a public guide or policy page."""
+    base = _site_base()
+    url = _canonical_url()
+    logo = {
+        "@type": "ImageObject",
+        "url": base + "/static/icons/icon-512.png",
+    }
+    return [{
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": headline,
+        "description": description,
+        "mainEntityOfPage": {"@type": "WebPage", "@id": url},
+        "url": url,
+        "image": [_og_image_url()],
+        "inLanguage": "en",
+        "author": {"@type": "Organization", "name": "The Card Game",
+                   "url": base + "/"},
+        "publisher": {"@type": "Organization", "name": "The Card Game",
+                      "logo": logo},
+    }]
+
+
+def _product_jsonld(card: dict, photo_url: str, seller_name: str) -> list[dict]:
+    """Product structured data for one card for sale."""
+    url = _canonical_url()
+    name = _shop_title(card)
+    if card.get("grade") not in (None, ""):
+        name = "%s, grade %s" % (name, card.get("grade"))
+    data = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": name,
+        "url": url,
+        "sku": str(card.get("id") or ""),
+        "category": str(card.get("game") or "Trading card"),
+        "description": "%s. Card photos and price on The Card Game." % name,
+    }
+    image = _absolute_url(photo_url)
+    if image:
+        data["image"] = [image]
+    if card.get("maker"):
+        data["brand"] = {"@type": "Brand", "name": str(card.get("maker"))}
+    price = _shop_price(card.get("price"))
+    if price is not None:
+        if card.get("sold"):
+            availability = "https://schema.org/SoldOut"
+        elif card.get("for_sale"):
+            availability = "https://schema.org/InStock"
+        else:
+            availability = "https://schema.org/OutOfStock"
+        data["offers"] = {
+            "@type": "Offer",
+            "url": url,
+            "price": "%.2f" % price,
+            "priceCurrency": "USD",
+            "availability": availability,
+            "itemCondition": "https://schema.org/UsedCondition",
+            "seller": {"@type": "Organization",
+                       "name": str(seller_name or "The Card Game")},
+        }
+    return [data]
 
 
 def _legal() -> dict:
@@ -1798,7 +1922,11 @@ def seller_protection():
     policy = ((os.environ.get("PAYPAL_SELLER_PROTECTION_URL") or "").strip()
               or "https://www.paypal.com/us/legalhub/seller-protection")
     return render_template("seller_protection.html", policy_url=policy,
-                           user=_page_user(), **_legal())
+                           user=_page_user(), **_legal(),
+                           jsonld=_article_jsonld(
+                               "Seller protection with PayPal",
+                               "How PayPal Seller Protection works for card "
+                               "sellers on The Card Game."))
 
 
 @app.get("/buyer-protection")
@@ -1808,14 +1936,22 @@ def buyer_protection():
               or "https://www.paypal.com/en/legalhub/paypal/buyer-protection")
     return render_template("buyer_protection.html", policy_url=policy,
                            user=_page_user(), paypal_ready=paypal.configured(),
-                           marketplace_ready=paypal.marketplace_ready(), **_legal())
+                           marketplace_ready=paypal.marketplace_ready(), **_legal(),
+                           jsonld=_article_jsonld(
+                               "Buyer protection with PayPal",
+                               "How PayPal Purchase Protection works for card "
+                               "buyers on The Card Game."))
 
 
 @app.get("/guide")
 def guide_page():
     """A plain guide to every part of the site."""
     return render_template("guide.html", user=_page_user(), build=BUILD,
-                           contact=_legal()["contact"])
+                           contact=_legal()["contact"],
+                           jsonld=_article_jsonld(
+                               "How to use The Card Game",
+                               "A step-by-step guide to grading, searching, "
+                               "buying and selling cards on The Card Game."))
 
 
 @app.get("/analytics")
@@ -4100,6 +4236,10 @@ def card_detail_page(owner_key, item_id):
                            market=market, discount_percent=discount_percent,
                            wanted_here=wanted_here,
                            slab_options=("PSA", "BGS", "CGC"), build=BUILD,
+                           jsonld=(_product_jsonld(card, photo_url,
+                                                   profile.get("name") or "User")
+                                   if (card.get("for_sale") or card.get("sold"))
+                                   else []),
                            **paypal_fields)
 
 
