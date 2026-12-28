@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "carder.zip"
 
-INCLUDE_FILES = ("app.py", "passenger_wsgi.py", "requirements.txt", "README.md", "borders.csv")
+INCLUDE_FILES = ("app.py", "passenger_wsgi.py", "requirements.txt", "README.md", "borders.csv", "border_model.json")
 # tools/ ships for the owner: the command-line tools write sets, borders and
 # exports. The site itself runs no set download.
 INCLUDE_DIRS = ("grader", "static", "templates", "tools", "deploy", "samples")
