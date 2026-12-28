@@ -28,6 +28,12 @@
     <p class="alert-box error">{{ error }}</p>
   {% endif %}
 
+  <div class="callout good join-gold-cta">
+    <span><b>Gold Level Grading for ${{ grading_pass_price }}.</b>
+    {{ grading_pass_days }} days of unlimited grading and selling.</span>
+    <a class="btn primary" href="/paypal/pass">Gold Level Grading for ${{ grading_pass_price }} — Checkout</a>
+  </div>
+
   {% if ready or finish or pending_name or passkeys_ready %}
     {% if pending_name %}
     <p class="callout good">Google confirmed your account: <b>{{ pending_name }}</b>.

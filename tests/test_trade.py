@@ -972,11 +972,16 @@ class TradeTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         html = anon.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
-        self.assertIn("Gold Level Grading for $10", html)
+        self.assertNotIn("Gold Level Grading for $10", html)
         self.assertNotIn("nav-member-pill", html)
-        # A new account sees the $1 trial pill.
+        # The $10 checkout is on the join page while the $1 trial is open.
+        html = anon.get("/join").get_data(as_text=True)
+        self.assertIn("Gold Level Grading for $10 — Checkout", html)
+        self.assertIn('href="/paypal/pass"', html)
+        # A new account sees the $1 trial pill only.
         html = bob.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
+        self.assertNotIn("Gold Level Grading for $10", html)
         # After the $1 trial starts, the trial pill is gone and the $10 pill stays.
         usage.credit_trial(self.bob)
         html = bob.get("/pay").get_data(as_text=True)

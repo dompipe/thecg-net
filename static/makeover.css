@@ -397,6 +397,15 @@ body.daily-page {
 
 /* ------------------------------------------------------------------ join agreement */
 
+.join-gold-cta {
+  max-width: 720px;
+  margin: 0 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .join-form { max-width: 720px; }
 .join-rules {
   margin: 0 0 14px;

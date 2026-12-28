@@ -1095,7 +1095,8 @@
     grid-column: 2;
   }
 
-  .site-nav .nav-gold-pill.nav-pill-wide {
+  .site-nav .nav-gold-pill.nav-pill-wide,
+  .site-nav .nav-trial-pill.nav-pill-wide {
     grid-column: 1 / -1;
   }
 

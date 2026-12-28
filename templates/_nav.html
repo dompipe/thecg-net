@@ -53,13 +53,12 @@
       </details>
     </nav>
 
-    {% if nav_trial_open %}
-    <a class="pill nav-trial-pill" href="{{ nav_root }}/pay#trial-pass" title="Gold Membership 7-day trial for $1">${{ grading_trial_price }} for a Gold Membership {{ grading_trial_days }}-day trial</a>
-    {% endif %}
     {% if nav_gold_member %}
     <span class="pill nav-gold-pill nav-member-pill"{% if nav_gold_until %} title="Gold Member until {{ nav_gold_until }} (Detroit time)"{% endif %}>Gold Member</span>
+    {% elif nav_trial_open %}
+    <a class="pill nav-trial-pill nav-pill-wide" href="{{ nav_root }}/pay#trial-pass" title="Gold Membership 7-day trial for $1">${{ grading_trial_price }} for a Gold Membership {{ grading_trial_days }}-day trial</a>
     {% else %}
-    <a class="pill nav-gold-pill{% if not nav_trial_open %} nav-pill-wide{% endif %}" href="{{ nav_root }}/pay" title="Gold Level Grading membership">Gold Level Grading for ${{ grading_pass_price }}</a>
+    <a class="pill nav-gold-pill nav-pill-wide" href="{{ nav_root }}/pay" title="Gold Level Grading membership">Gold Level Grading for ${{ grading_pass_price }}</a>
     {% endif %}
 
     <button class="cg-cmd-trigger" type="button" data-cmd-open title="Quick jump & gestures (⌘K or /)" aria-label="Quick jump and gestures">
