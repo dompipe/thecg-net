@@ -936,9 +936,11 @@
     const numberEl = form.querySelector('[name="number"]');
     const number = numberEl ? String(numberEl.value || "").trim() : "";
     if (!number) return;
+    const nameEl = form.querySelector('[name="name"]');
     const yearEl = form.querySelector('[name="year"]');
     const makerEl = form.querySelector('[name="maker"]');
     const setEl = form.querySelector('[name="set"]');
+    const nameNow = nameEl ? String(nameEl.value || "").trim() : "";
     const yearNow = yearEl ? String(yearEl.value || "").trim() : "";
     const makerNow = makerEl ? String(makerEl.value || "").trim() : "";
     const needBorder = form.dataset.borderChecked !== "1" || !yearNow || !makerNow;
@@ -946,9 +948,10 @@
     borderStep.then(function (border) {
       const year = yearEl ? String(yearEl.value || "").trim() : "";
       const maker = makerEl ? String(makerEl.value || "").trim() : "";
-      if (!year || !maker) {
+      const name = nameEl ? String(nameEl.value || "").trim() : "";
+      if ((!year || !maker) && !name) {
         setCardFormStatus(form, (border && border.error)
-          || "The border was not recognized. Add the year and maker, then try again.");
+          || "The border was not recognized. Enter the card name, year and maker, then press Check card.");
         return;
       }
       setCardFormStatus(form, "Looking up the card name...");
@@ -958,6 +961,7 @@
         maker: maker,
         set: setEl ? String(setEl.value || "").trim() : "",
         number: number,
+        name: name,
       };
       return fetch("/api/card/number", {
         method: "POST",
@@ -969,7 +973,8 @@
         .then(function (out) {
           if (out.status === 401) { location.assign("/login"); return; }
           if (out.status !== 200) {
-            setCardFormStatus(form, out.body.error || "No card name was found.");
+            setCardFormStatus(form, (out.body.error || "No card name was found.")
+              + " Fill in all the card details, then press Check card.");
             return;
           }
           const card = out.body.card || {};
@@ -1003,23 +1008,79 @@
     }
   });
 
+  function cardDetailsBody(form) {
+    const price = form.querySelector('[name="price"]');
+    const company = form.querySelector('[name="slab_company"]');
+    const cert = form.querySelector('[name="cert_number"]');
+    const body = {
+      price: price ? price.value : "",
+      slab_company: company ? company.value : "",
+      cert_number: cert ? cert.value : "",
+    };
+    ["name", "year", "maker", "set", "number"].forEach(function (key) {
+      const input = form.querySelector('[name="' + key + '"]');
+      if (input) body[key] = input.value;
+    });
+    return body;
+  }
+
+  function renderCardCheck(target, check) {
+    if (!target) return;
+    target.hidden = false;
+    target.innerHTML = "";
+    check = check || {};
+    function line(text) {
+      if (!text) return;
+      const p = document.createElement("p");
+      p.textContent = text;
+      target.appendChild(p);
+    }
+    if (!check.matched) {
+      line(check.note || "Sports Card Pro did not find this card. Check the name, year, set and card number.");
+      const missedInfo = (check.info && check.info.mismatches) || [];
+      const missedLook = (check.look && check.look.mismatches) || [];
+      missedInfo.concat(missedLook).forEach(line);
+      return;
+    }
+    line("Sports Card Pro value: " + (check.price_text
+      ? check.price_text + (check.grade_label ? " (" + check.grade_label + ")" : "")
+      : "no price for this grade"));
+    if (check.product) {
+      line("Sports Card Pro card: " + check.product + (check.set_name ? " — " + check.set_name : ""));
+    }
+    if (check.note) line(check.note);
+    const info = check.info || {};
+    if (info.checked) {
+      line(info.ok ? "Details: match." : "Details differ: " + (info.mismatches || []).join("; "));
+    } else if (info.note) {
+      line("Details: " + info.note);
+    }
+    const look = check.look || {};
+    if (look.checked) {
+      line(look.ok ? "Picture: looks like the Sports Card Pro picture."
+        : "Picture: " + ((look.mismatches || []).join("; ") || "does not match."));
+    } else if (look.note) {
+      line("Picture: " + look.note);
+    }
+    const url = safeUrl(check.url);
+    if (url) {
+      const p = document.createElement("p");
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Open on Sports Card Pro";
+      p.appendChild(a);
+      target.appendChild(p);
+    }
+  }
+
   // Save the price and slab details of one own card.
   $all(".card-details-form").forEach(function (form) {
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       const id = form.dataset.id || "";
-      const price = form.querySelector('[name="price"]');
-      const company = form.querySelector('[name="slab_company"]');
-      const cert = form.querySelector('[name="cert_number"]');
-      const body = {
-        price: price ? price.value : "",
-        slab_company: company ? company.value : "",
-        cert_number: cert ? cert.value : "",
-      };
-      ["name", "year", "maker", "set", "number"].forEach(function (key) {
-        const input = form.querySelector('[name="' + key + '"]');
-        if (input) body[key] = input.value;
-      });
+      const body = cardDetailsBody(form);
       const status = form.querySelector(".card-details-status");
       if (status) status.textContent = "Saving...";
       fetch("/api/card/details/" + encodeURIComponent(id), {
@@ -1038,6 +1099,39 @@
           setTimeout(function () { location.reload(); }, 350);
         })
         .catch(function () { if (status) status.textContent = "Could not save."; });
+    });
+  });
+
+  // Save the card details, then check value, description and picture on Sports Card Pro.
+  $all(".card-check-card").forEach(function (button) {
+    button.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      const form = button.closest(".card-details-form");
+      if (!form) return;
+      const result = form.querySelector(".card-check-result");
+      if (result) { result.hidden = true; result.innerHTML = ""; }
+      const body = cardDetailsBody(form);
+      body.check = true;
+      setCardFormStatus(form, "Checking the card on Sports Card Pro...");
+      fetch("/api/card/details/" + encodeURIComponent(form.dataset.id || ""), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+        .then(jsonResponse)
+        .then(function (out) {
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            setCardFormStatus(form, (out.body && out.body.error) || "Could not check the card.");
+            return;
+          }
+          const card = (out.body && out.body.card) || {};
+          if (card.id) form.dataset.id = card.id;
+          if (card.name) setCardFormValue(form, "name", card.name);
+          setCardFormStatus(form, "Saved and checked.");
+          renderCardCheck(result, out.body && out.body.check);
+        })
+        .catch(function () { setCardFormStatus(form, "The card check failed."); });
     });
   });
 

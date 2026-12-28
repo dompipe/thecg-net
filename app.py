@@ -3989,6 +3989,51 @@ def api_border_check():
     return jsonify({"ok": True, "count": len(results), "results": results})
 
 
+def _card_border_photo(user, card):
+    """The first saved photo of one own card, with its side record."""
+    my_key = profiles.key(user["id"])
+    rows = [card] + [row for row in (card.get("sides") or {}).values()
+                     if isinstance(row, dict)]
+    for row in rows:
+        name = str(row.get("photo") or "")
+        if name and _photo_ok(name) and pictures.exists_by_key(my_key, name):
+            try:
+                raw = (pictures.folder_by_key(my_key) / name).read_bytes()
+            except OSError:
+                raw = b""
+            if raw:
+                return row, raw
+    return None, b""
+
+
+def _card_border_identify(side_card, raw):
+    """Border ids of one saved photo, using and keeping the remembered result."""
+    digest = card_catalog.photo_key(raw)
+    got = card_catalog.cached_border(digest)
+    if got is None:
+        inputs = [raw]
+        quad = pictures.card_quad(side_card)
+        if quad:
+            try:
+                rectified = geometry.warp_to_rect(imaging.decode_image(raw), quad, 400, 560)
+                inputs = [rectified]
+            except Exception:  # noqa: BLE001 - use the raw photo when the outline is bad
+                inputs = [raw]
+        got = dict(border_id.identify_many(inputs, workers=4)[0])
+        got["cached"] = False
+        if got.get("known"):
+            card_catalog.remember_border(digest, got)
+    if got.get("known") and got.get("sport") and got.get("year") and got.get("maker"):
+        got["ids"] = {"sport": got["sport"], "year": got["year"],
+                      "maker": got["maker"]}
+        got["id"] = "%s-%s-%s" % (got["sport"], got["year"], got["maker"])
+    else:
+        got["ids"] = {}
+        got["id"] = ""
+    got["ok"] = True
+    return got
+
+
 @app.post("/api/card/border/<item_id>")
 def api_card_border(item_id):
     """Check the saved photo border of one own card and return its ids."""
@@ -3999,40 +4044,10 @@ def api_card_border(item_id):
                  if str(row.get("id") or "") == str(item_id or "")), None)
     if card is None:
         return jsonify({"error": "card not found"}), 404
-    my_key = profiles.key(user["id"])
-    rows = [card] + [row for row in (card.get("sides") or {}).values()
-                     if isinstance(row, dict)]
-    side_card, raw = None, b""
-    for row in rows:
-        name = str(row.get("photo") or "")
-        if name and _photo_ok(name) and pictures.exists_by_key(my_key, name):
-            try:
-                raw = (pictures.folder_by_key(my_key) / name).read_bytes()
-            except OSError:
-                raw = b""
-            if raw:
-                side_card = row
-                break
+    side_card, raw = _card_border_photo(user, card)
     if not raw or side_card is None:
         return jsonify({"error": "This card has no saved photo to check the border."}), 404
-    inputs = [raw]
-    quad = pictures.card_quad(side_card)
-    if quad:
-        try:
-            rectified = geometry.warp_to_rect(imaging.decode_image(raw), quad, 400, 560)
-            inputs = [rectified]
-        except Exception:  # noqa: BLE001 - use the raw photo when the outline is bad
-            inputs = [raw]
-    got = border_id.identify_many(inputs, workers=4)[0]
-    if got.get("known") and got.get("sport") and got.get("year") and got.get("maker"):
-        got["ids"] = {"sport": got["sport"], "year": got["year"],
-                      "maker": got["maker"]}
-        got["id"] = "%s-%s-%s" % (got["sport"], got["year"], got["maker"])
-    else:
-        got["ids"] = {}
-        got["id"] = ""
-    got["ok"] = True
-    return jsonify(got)
+    return jsonify(_card_border_identify(side_card, raw))
 
 
 @app.post("/api/card/number")
@@ -4045,6 +4060,7 @@ def api_card_number():
         payload.get("sport") or "", payload.get("year") or "",
         payload.get("maker") or "", payload.get("number") or "",
         set_name=payload.get("set") or "",
+        name=payload.get("name") or "",
     )
     if not result.get("ok"):
         message = result.get("error") or "No card was found."
@@ -5446,6 +5462,32 @@ def form_print_page(token):
     return render_template("form_print.html", record=grading_forms.view(record), build=BUILD)
 
 
+def _card_check_view(record):
+    """A small card check result for the card form: value, details, picture."""
+    if not isinstance(record, dict):
+        return None
+    price = record.get("price")
+    price_text = ""
+    if isinstance(price, (int, float)) and not isinstance(price, bool):
+        price_text = "$%s" % format(float(price), ",.2f")
+    matched = bool(record.get("matched")) if "matched" in record else bool(
+        record.get("product_id") or record.get("url") or price is not None)
+    return {
+        "ok": matched,
+        "matched": matched,
+        "price": price if isinstance(price, (int, float)) else None,
+        "price_text": price_text,
+        "grade_label": record.get("grade_label") or "",
+        "url": record.get("url") or "",
+        "product": record.get("product") or "",
+        "set_name": record.get("set_name") or "",
+        "note": record.get("note") or "",
+        "info": record.get("info") or {},
+        "look": record.get("look") or {},
+        "flags": list(record.get("flags") or []),
+    }
+
+
 @app.post("/api/card/details/<item_id>")
 def api_card_details(item_id):
     """Set the sale price and the slab grader and cert number of one own card."""
@@ -5490,10 +5532,31 @@ def api_card_details(item_id):
             probe = dict(current, **changed)
             changed_id = accounts.card_id(probe)
             card = next((row for row in cards if row.get("id") == changed_id), None)
-    if card is not None:
+    want_check = bool(payload.get("check"))
+    check = None
+    if card is not None and want_check:
+        border = None
+        try:
+            side_card, raw = _card_border_photo(user, card)
+            if raw and side_card is not None:
+                border = _card_border_identify(side_card, raw)
+        except Exception:  # noqa: BLE001 - the card check still runs without the border
+            border = None
+        record = card_prices.check_saved_card(user["id"], cards,
+                                              card.get("id") or item_id)
+        check = _card_check_view(record)
+        if check is not None and border:
+            check["border"] = {
+                "known": bool(border.get("known")),
+                "sport": border.get("sport") or "",
+                "year": border.get("year") or "",
+                "maker": border.get("maker") or "",
+                "id": border.get("id") or "",
+            }
+    elif card is not None:
         card_prices.start_refresh_for(user["id"], cards, card.get("id") or item_id)
     _count_event("card_details_saved")
-    return jsonify({"ok": True, "card": card})
+    return jsonify({"ok": True, "card": card, "check": check})
 
 
 @app.delete("/api/card/photo/<item_id>")

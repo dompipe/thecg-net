@@ -90,12 +90,22 @@ sample photos.
 ### Printed border catalog
 
 `borders.csv` (or the path in `CARDER_BORDERS`) lists printed border widths in
-percent per game/set/card number and side, with `*` wildcards for sets. The
-catalog supplies the fixed printed width; the photo supplies the cut's split.
+percent per game/set/card number and side, with `*` wildcards for sets. The catalog supplies the fixed printed width; the photo supplies the cut's split.
 The two are fitted into a centering frame, and a large difference from the
 listed width is reported as a warning.
 
+### Card border, data and Sports Card Pro check
+
+The My list card form calls `POST /api/card/border/<id>` to read the saved photo
+border and keeps a known result in `data/border_id/known.json` for later checks.
+`POST /api/card/number` fills the card from the border ids and number; when the
+year or maker is missing it uses the entered card name and number. **Check card**
+(`POST /api/card/details/<id>` with `"check": true`) saves all card details,
+remembers the border result, then runs the same Sports Card Pro price,
+description and photo checks and returns the result to the form.
+
 ## API
+
 
 Pages return HTML. API routes return JSON unless noted:
 

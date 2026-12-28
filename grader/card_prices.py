@@ -1071,6 +1071,30 @@ def _merged_for(cards: list, item_id: str) -> dict | None:
     return None
 
 
+def check_saved_card(user_id: str, cards: list, item_id: str, fetch=None,
+                     now=None, image_fetch=None, reuse_look: bool = False) -> dict | None:
+    """Check one saved card now: value, description and picture.
+
+    Returns the same record as ``refresh_card``, with ``matched`` and ``ok``
+    set when Sports Card Pro returned a card page. A card that is not ready
+    for a price lookup gets the record note and makes no Sports Card Pro call.
+    """
+    card = _merged_for(cards, item_id)
+    if not isinstance(card, dict):
+        return None
+    if not qualifies(card):
+        record = price_record(card, fetch=fetch, now=now, owner_key="",
+                              image_fetch=image_fetch, previous=None,
+                              reuse_look=False)
+        record["matched"] = False
+        return record
+    record = refresh_card(user_id, card, fetch=fetch, now=now,
+                          image_fetch=image_fetch, reuse_look=reuse_look)
+    record["matched"] = bool(record.get("product_id") or record.get("url")
+                             or record.get("price") is not None)
+    return record
+
+
 def start_refresh_for(user_id: str, cards: list, item_id: str, background: bool = True) -> bool:
     """Check one saved card now when it qualifies; in the background by default."""
     if not user_id:

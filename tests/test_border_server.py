@@ -153,6 +153,134 @@ class BorderServerTest(unittest.TestCase):
         self.assertEqual(again["card"]["sport"], "basketball")
         self.assertEqual(calls, [])
 
+    def test_number_lookup_with_name_finds_card_when_border_is_missing(self):
+        search = {"products": [
+            {"id": "72584", "productName": "Michael Jordan #57",
+             "consoleName": "Basketball Cards 1986 Fleer", "consoleUid": "G155",
+             "imageUri": "https://images.sportscardspro.com/p-72584.jpg"},
+            {"id": "13720850", "productName": "Michael Jordan [20th Anniversary] #57",
+             "consoleName": "Basketball Cards 1986 Fleer", "consoleUid": "G155"},
+        ]}
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if "api/search" in url:
+                return json.dumps(search)
+            return "<html>card page</html>"
+
+        details = {"name": "Michael Jordan", "year": "1986", "maker": "Fleer",
+                   "number": "57", "set": "1986 Fleer"}
+        with unittest.mock.patch.object(card_catalog.card_prices, "page_card_details",
+                                        return_value=details):
+            got = card_catalog.lookup_card_number(
+                "", "", "", "57", name="Michael Jordan", fetch=fetch)
+        self.assertTrue(got["ok"], got)
+        self.assertFalse(got["cached"])
+        card = got["card"]
+        self.assertEqual(card["name"], "Michael Jordan")
+        self.assertEqual(card["sport"], "basketball")
+        self.assertEqual(card["year"], "1986")
+        self.assertEqual(card["maker"], "Fleer")
+        self.assertEqual(card["set"], "1986 Fleer")
+        self.assertEqual(card["number"], "57")
+        self.assertTrue(any("Michael+Jordan+57" in url or "Michael%20Jordan%2057" in url
+                            for url in calls))
+        calls.clear()
+        again = card_catalog.lookup_card_number("", "1986", "Fleer", "57", fetch=fetch)
+        self.assertTrue(again["ok"])
+        self.assertTrue(again["cached"])
+        self.assertEqual(again["card"]["name"], "Michael Jordan")
+        self.assertEqual(calls, [])
+
+    def test_saved_border_result_is_remembered_for_later_checks(self):
+        alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(alice)
+        agreements.record(alice)
+        avatar = pictures.save(alice["id"], small_png(), "front")
+        card = accounts.add(alice["id"], {
+            "game": "sports", "set": "", "number": "57", "name": "",
+            "year": "", "maker": "", "scale": "bgs", "grade": 9.0,
+            "side": "front", "photo": avatar.name,
+        }, side="front")[0]
+        client = web.app.test_client()
+        with client.session_transaction() as sess:
+            sess["user"] = alice
+            sess["agreed"] = agreements.JOIN_VERSION
+        fake = [{"known": True, "sport": "basketball", "year": "1986",
+                 "maker": "fleer", "score": 0.99, "matches": [], "box": [],
+                 "quality": 1.0}]
+        with unittest.mock.patch.object(web.border_id, "identify_many", return_value=fake) as many:
+            first = client.post("/api/card/border/%s" % card["id"])
+        self.assertEqual(first.status_code, 200)
+        self.assertFalse(first.get_json()["cached"])
+        self.assertEqual(many.call_count, 1)
+        cache = accounts.root() / card_catalog.BORDER_FOLDER / card_catalog.BORDER_CACHE_FILE
+        self.assertTrue(cache.is_file())
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        key = card_catalog.photo_key(pictures.folder(alice["id"]).joinpath(avatar.name).read_bytes())
+        self.assertIn(key, saved)
+        with unittest.mock.patch.object(web.border_id, "identify_many",
+                                        side_effect=AssertionError("border finder ran again")):
+            second = client.post("/api/card/border/%s" % card["id"])
+        self.assertEqual(second.status_code, 200)
+        body = second.get_json()
+        self.assertTrue(body["cached"])
+        self.assertTrue(body["known"])
+        self.assertEqual(body["ids"],
+                         {"sport": "basketball", "year": "1986", "maker": "fleer"})
+
+    def test_card_details_check_runs_value_description_photo_check_now(self):
+        alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(alice)
+        agreements.record(alice)
+        avatar = pictures.save(alice["id"], small_png(), "front")
+        card = accounts.add(alice["id"], {
+            "game": "sports", "set": "Basketball Stickers", "number": "1",
+            "name": "Kareem Abdul-Jabbar", "year": "1986-87", "scale": "bgs",
+            "grade": 7.5, "side": "front", "photo": avatar.name,
+        }, side="front")[0]
+        client = web.app.test_client()
+        with client.session_transaction() as sess:
+            sess["user"] = alice
+            sess["agreed"] = agreements.JOIN_VERSION
+        record = {
+            "matched": True, "product_id": "90916",
+            "product": "Kareem Abdul-Jabbar #1",
+            "set_name": "Basketball Cards 1986 Fleer Sticker",
+            "url": "https://www.sportscardspro.com/game/90916",
+            "price": 1234.56, "grade_label": "Grade 7", "note": "",
+            "info": {"checked": True, "ok": True, "mismatches": []},
+            "look": {"checked": True, "ok": False,
+                     "mismatches": ["look: the card picture does not look like the Sports Card Pro picture"]},
+            "flags": ["look: the card picture does not look like the Sports Card Pro picture"],
+        }
+        fake = [{"known": True, "sport": "basketball", "year": "1986-87",
+                 "maker": "fleer", "score": 0.95, "matches": [], "box": [],
+                 "quality": 1.0}]
+        with unittest.mock.patch.object(web.card_prices, "start_refresh_for") as bg, \
+                unittest.mock.patch.object(web.card_prices, "check_saved_card",
+                                           return_value=record) as check, \
+                unittest.mock.patch.object(web.border_id, "identify_many",
+                                           return_value=fake):
+            res = client.post("/api/card/details/%s" % card["id"],
+                              json={"price": "50.00", "check": True})
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        body = res.get_json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(bg.call_count, 0)
+        self.assertEqual(check.call_count, 1)
+        self.assertEqual(check.call_args.args[0], alice["id"])
+        got = body["check"]
+        self.assertTrue(got["matched"])
+        self.assertEqual(got["price_text"], "$1,234.56")
+        self.assertEqual(got["grade_label"], "Grade 7")
+        self.assertTrue(got["info"]["ok"])
+        self.assertFalse(got["look"]["ok"])
+        self.assertTrue(got["border"]["known"])
+        cache = accounts.root() / card_catalog.BORDER_FOLDER / card_catalog.BORDER_CACHE_FILE
+        self.assertTrue(cache.is_file())
+
     def test_card_border_endpoint_uses_own_saved_photo(self):
         alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
         profiles.save_profile(alice)
@@ -186,9 +314,13 @@ class BorderServerTest(unittest.TestCase):
         html = (Path(web.__file__).resolve().parent / "templates" / "_card.html").read_text(encoding="utf-8")
         self.assertIn("card-details-form", html)
         self.assertIn("card-fill-name", html)
+        self.assertIn("card-check-card", html)
+        self.assertIn("card-check-result", html)
         script = (Path(web.__file__).resolve().parent / "static" / "trade.js").read_text(encoding="utf-8")
         self.assertIn("/api/card/border/", script)
         self.assertIn("/api/card/number", script)
+        self.assertIn("/api/card/details/", script)
+        self.assertIn("card-check-card", script)
 
     def test_card_number_endpoint_fills_card_information(self):
         result = {"ok": True, "cached": False,
@@ -201,10 +333,12 @@ class BorderServerTest(unittest.TestCase):
         with unittest.mock.patch.object(web.card_catalog, "lookup_card_number",
                                         return_value=result) as lookup:
             res = client.post("/api/card/number", json={
-                "sport": "basketball", "year": "1986", "maker": "fleer", "number": "57"})
+                "sport": "basketball", "year": "1986", "maker": "fleer", "number": "57",
+                "name": "Michael Jordan"})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.get_json()["card"]["name"], "Michael Jordan")
         self.assertEqual(lookup.call_args.args, ("basketball", "1986", "fleer", "57"))
+        self.assertEqual(lookup.call_args.kwargs.get("name"), "Michael Jordan")
         missing = client.post("/api/card/number", json={
             "sport": "basketball", "year": "1986", "maker": "fleer", "number": ""})
         self.assertEqual(missing.status_code, 400)
