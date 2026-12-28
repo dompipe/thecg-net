@@ -217,6 +217,7 @@
         <input name="cert_number" type="text" maxlength="24" value="{{ card.cert_number or '' }}" placeholder="e.g. 12345678">
       </label>
       <button class="btn btn-sm" type="submit">Save details</button>
+      <button class="btn subtle btn-sm card-fill-name" type="button" title="Use the saved photo border and the card number to fill the card name">Fill card name</button>
       <span class="tiny card-details-status"></span>
     </form>
     {% if card.market %}

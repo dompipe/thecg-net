@@ -11,11 +11,12 @@ import threading
 import time
 import unittest
 import unittest.mock
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as web  # noqa: E402
-from grader import border_id, card_catalog  # noqa: E402
+from grader import accounts, agreements, border_id, card_catalog, pictures, profiles  # noqa: E402
 from PIL import Image  # noqa: E402
 
 
@@ -122,6 +123,72 @@ class BorderServerTest(unittest.TestCase):
         self.assertTrue(got_again["cached"])
         self.assertEqual(got_again["card"]["name"], "Michael Jordan")
         self.assertEqual(calls, [])
+
+    def test_number_lookup_without_sport_and_cache_finds_the_sport(self):
+        search = {"products": [
+            {"id": "72584", "productName": "Michael Jordan #57",
+             "consoleName": "Basketball Cards 1986 Fleer", "consoleUid": "G155"},
+        ]}
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if "api/search" in url:
+                return json.dumps(search)
+            return "<html>card page</html>"
+
+        details = {"name": "Michael Jordan", "year": "1986", "maker": "Fleer",
+                   "number": "57", "set": "1986 Fleer"}
+        with unittest.mock.patch.object(card_catalog.card_prices, "page_card_details",
+                                        return_value=details):
+            got = card_catalog.lookup_card_number("", "1986", "Fleer", "57", fetch=fetch)
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["card"]["sport"], "basketball")
+        self.assertEqual(got["card"]["name"], "Michael Jordan")
+        self.assertTrue(any("1986%20Fleer%20%2357" in url for url in calls))
+        calls.clear()
+        again = card_catalog.lookup_card_number("", "1986", "Fleer", "57", fetch=fetch)
+        self.assertTrue(again["ok"])
+        self.assertTrue(again["cached"])
+        self.assertEqual(again["card"]["sport"], "basketball")
+        self.assertEqual(calls, [])
+
+    def test_card_border_endpoint_uses_own_saved_photo(self):
+        alice = {"id": "alice-id", "email": "alice@example.com", "name": "Alice"}
+        profiles.save_profile(alice)
+        agreements.record(alice)
+        avatar = pictures.save(alice["id"], small_png(), "front")
+        card = accounts.add(alice["id"], {
+            "game": "sports", "set": "", "number": "57", "name": "",
+            "year": "", "maker": "", "scale": "bgs", "grade": 9.0,
+            "side": "front", "photo": avatar.name,
+        }, side="front")[0]
+        client = web.app.test_client()
+        with client.session_transaction() as sess:
+            sess["user"] = alice
+            sess["agreed"] = agreements.JOIN_VERSION
+        fake = [{"known": True, "sport": "basketball", "year": "1986",
+                 "maker": "fleer", "score": 0.99, "matches": [], "box": [],
+                 "quality": 1.0}]
+        with unittest.mock.patch.object(web.border_id, "identify_many", return_value=fake) as many:
+            res = client.post("/api/card/border/%s" % card["id"])
+        self.assertEqual(res.status_code, 200)
+        body = res.get_json()
+        self.assertTrue(body["known"])
+        self.assertEqual(body["ids"],
+                         {"sport": "basketball", "year": "1986", "maker": "fleer"})
+        self.assertEqual(many.call_args.kwargs.get("workers"), 4)
+        self.assertEqual(len(many.call_args.args[0]), 1)
+        self.assertEqual(web.app.test_client().post(
+            "/api/card/border/%s" % card["id"]).status_code, 401)
+
+    def test_card_form_has_border_and_number_hooks(self):
+        html = (Path(web.__file__).resolve().parent / "templates" / "_card.html").read_text(encoding="utf-8")
+        self.assertIn("card-details-form", html)
+        self.assertIn("card-fill-name", html)
+        script = (Path(web.__file__).resolve().parent / "static" / "trade.js").read_text(encoding="utf-8")
+        self.assertIn("/api/card/border/", script)
+        self.assertIn("/api/card/number", script)
 
     def test_card_number_endpoint_fills_card_information(self):
         result = {"ok": True, "cached": False,

@@ -121,7 +121,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, assistant, border_id, browse, card_catalog, card_prices, chat, clock, feedback, games, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, assistant, border_id, browse, card_catalog, card_prices, chat, clock, feedback, games, geometry, googleauth,
                     idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, safety, scales,
                     search_prefs,
@@ -3973,6 +3973,52 @@ def api_border_check():
             row["ids"] = {}
             row["id"] = ""
     return jsonify({"ok": True, "count": len(results), "results": results})
+
+
+@app.post("/api/card/border/<item_id>")
+def api_card_border(item_id):
+    """Check the saved photo border of one own card and return its ids."""
+    user = _signed_in()
+    if not user:
+        return jsonify({"error": "Sign in to check your card border.", "signed_in": False}), 401
+    card = next((row for row in accounts.read(user["id"])
+                 if str(row.get("id") or "") == str(item_id or "")), None)
+    if card is None:
+        return jsonify({"error": "card not found"}), 404
+    my_key = profiles.key(user["id"])
+    rows = [card] + [row for row in (card.get("sides") or {}).values()
+                     if isinstance(row, dict)]
+    side_card, raw = None, b""
+    for row in rows:
+        name = str(row.get("photo") or "")
+        if name and _photo_ok(name) and pictures.exists_by_key(my_key, name):
+            try:
+                raw = (pictures.folder_by_key(my_key) / name).read_bytes()
+            except OSError:
+                raw = b""
+            if raw:
+                side_card = row
+                break
+    if not raw or side_card is None:
+        return jsonify({"error": "This card has no saved photo to check the border."}), 404
+    inputs = [raw]
+    quad = pictures.card_quad(side_card)
+    if quad:
+        try:
+            rectified = geometry.warp_to_rect(imaging.decode_image(raw), quad, 400, 560)
+            inputs = [rectified]
+        except Exception:  # noqa: BLE001 - use the raw photo when the outline is bad
+            inputs = [raw]
+    got = border_id.identify_many(inputs, workers=4)[0]
+    if got.get("known") and got.get("sport") and got.get("year") and got.get("maker"):
+        got["ids"] = {"sport": got["sport"], "year": got["year"],
+                      "maker": got["maker"]}
+        got["id"] = "%s-%s-%s" % (got["sport"], got["year"], got["maker"])
+    else:
+        got["ids"] = {}
+        got["id"] = ""
+    got["ok"] = True
+    return jsonify(got)
 
 
 @app.post("/api/card/number")

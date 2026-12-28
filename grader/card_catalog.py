@@ -90,24 +90,38 @@ def _write_index(folder: Path, index: dict) -> None:
 
 def cached_card(sport, year, maker, number) -> dict | None:
     """A kept card name for this set group and number, or None."""
-    folder = set_folder(sport, year, maker)
     key = clean_number(number)
-    if not key or not folder.is_dir():
+    if not key:
         return None
-    index = _read_index(folder)
-    for path in sorted(folder.glob("*.json")):
-        if path.name == INDEX_FILE:
+    if clean_sport(sport):
+        folders = [set_folder(sport, year, maker)]
+    else:
+        base = accounts.root() / SETS_FOLDER
+        folders = sorted(base.glob("*/%s/%s" % (_slug(clean(year, 20)), _slug(clean(maker)))))
+    for folder in folders:
+        if not folder.is_dir():
             continue
-        mapping = read_checklist(path)
-        if key in mapping:
-            meta = index.get(path.name) if isinstance(index.get(path.name), dict) else {}
-            return {
-                "name": mapping[key],
-                "set": clean(meta.get("set"), 120) if meta else "",
-                "console_uid": clean(meta.get("console_uid"), 20) if meta else "",
-                "file": path.name,
-            }
+        index = _read_index(folder)
+        for path in sorted(folder.glob("*.json")):
+            if path.name == INDEX_FILE:
+                continue
+            mapping = read_checklist(path)
+            if key in mapping:
+                meta = index.get(path.name) if isinstance(index.get(path.name), dict) else {}
+                return {
+                    "name": mapping[key],
+                    "set": clean(meta.get("set"), 120) if meta else "",
+                    "console_uid": clean(meta.get("console_uid"), 20) if meta else "",
+                    "file": path.name,
+                    "folder": folder,
+                    "sport": clean_sport(meta.get("sport")) if meta else clean_sport(folder.parent.parent.name),
+                }
     return None
+
+
+def _sport_from_console(console: str) -> str:
+    match = re.match(r"(.+?)\s+Cards\b", clean(console, 120), re.I)
+    return clean_sport(match.group(1)) if match else ""
 
 
 def _product_number(product_name: str) -> tuple[str, str]:
@@ -157,19 +171,22 @@ def lookup_card_number(sport, year, maker, number, set_name: str = "",
     set_c = clean(set_name, 120)
     if not number_c:
         return {"ok": False, "error": "Enter the card number."}
-    if not (sport_c and year_c and maker_c):
-        return {"ok": False, "error": "Check the card border first for the sport, year and maker."}
+    if not (year_c and maker_c):
+        return {"ok": False, "error": "Check the card border first for the year and maker."}
     cached = cached_card(sport_c, year_c, maker_c, number_c)
     if cached:
-        card = {"name": cached["name"], "sport": sport_c, "year": year_c,
+        card_sport = cached.get("sport") or sport_c
+        card = {"name": cached["name"], "sport": card_sport, "year": year_c,
                 "maker": maker_c, "set": cached.get("set") or "",
                 "number": number_c, "product_id": "", "product": "",
                 "image": "", "url": ""}
-        folder = set_folder(sport_c, year_c, maker_c)
-        mapping = read_checklist(folder / cached["file"])
+        mapping = read_checklist(cached["folder"] / cached["file"])
         return {"ok": True, "cached": True, "card": card,
                 "checklist": mapping, "note": ""}
-    query = "%s Cards %s %s #%s" % (sport_c.title(), year_c, maker_c, number_c)
+    if sport_c:
+        query = "%s Cards %s %s #%s" % (sport_c.title(), year_c, maker_c, number_c)
+    else:
+        query = "%s %s #%s" % (year_c, maker_c, number_c)
     reader = fetch or card_prices._fetch
     try:
         text = reader(card_prices.SEARCH_URL % urllib.parse.quote(query))
@@ -189,6 +206,7 @@ def lookup_card_number(sport, year, maker, number, set_name: str = "",
     product_id = str(product.get("id") or "")
     url = card_prices.GAME_URL % urllib.parse.quote(product_id)
     console = picked["console"]
+    out_sport = sport_c or _sport_from_console(console)
     name = picked["name"]
     image = str(product.get("imageUri") or "")
     details = {}
@@ -203,8 +221,8 @@ def lookup_card_number(sport, year, maker, number, set_name: str = "",
     out_maker = details.get("maker") or maker_c
     out_number = clean_number(details.get("number")) or number_c
     out_set = details.get("set") or console
-    folder = set_folder(sport_c, year_c, maker_c)
-    file_name = _slug(out_set or console or ("%s %s %s" % (sport_c, year_c, maker_c))) + ".json"
+    folder = set_folder(out_sport, year_c, maker_c)
+    file_name = _slug(out_set or console or ("%s %s %s" % (out_sport, year_c, maker_c))) + ".json"
     target = folder / file_name
     mapping = read_checklist(target)
     mapping[out_number] = clean(name, 160)
@@ -213,10 +231,10 @@ def lookup_card_number(sport, year, maker, number, set_name: str = "",
     write_checklist(target, mapping)
     index = _read_index(folder)
     index[file_name] = {"set": out_set or console, "console_uid": str(product.get("consoleUid") or ""),
-                        "sport": sport_c, "year": year_c, "maker": maker_c}
+                        "sport": out_sport, "year": year_c, "maker": maker_c}
     _write_index(folder, index)
     card = {
-        "name": clean(name, 160), "sport": sport_c, "year": out_year,
+        "name": clean(name, 160), "sport": out_sport, "year": out_year,
         "maker": out_maker, "set": out_set or console, "number": out_number,
         "product_id": product_id, "product": str(product.get("productName") or ""),
         "image": image, "url": url,
