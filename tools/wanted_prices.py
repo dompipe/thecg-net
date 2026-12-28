@@ -1,10 +1,11 @@
-"""Refresh Sports Card Pro raw and graded prices on wanted cards.
+"""Refresh Sports Card Pro wanted prices through Groq browser search.
 
 The cron job /etc/cron.d/thecg-wanted-prices runs this every Sunday:
 
     cd /var/www/thecg.net && .venv/bin/python tools/wanted_prices.py
 
-Use ``--force`` to refresh cards even when the saved price guide is fresh.
+Only Groq reads Sports Card Pro. Without GROQ_API_KEY the run changes no
+saved price guides. Use ``--force`` to refresh cards even when fresh.
 """
 
 from __future__ import annotations
@@ -79,6 +80,8 @@ def refresh(force: bool = False, now=None, sleep: float = 0.0) -> dict:
             result["skipped"] += 1
             continue
         guide = card_prices.wanted_price_guide(card)
+        if not (guide.get("prices") or guide.get("url")):
+            continue
         if wanted.set_price_guide(user_key, str(row.get("id") or ""), guide):
             result["read"] += 1
             if guide.get("prices"):

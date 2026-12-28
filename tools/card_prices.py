@@ -1,4 +1,4 @@
-"""Weekly full scrub of card prices and pictures, from Groq and Sports Card Pro.
+"""Weekly full scrub of card prices, from Groq browser search only.
 
 The cron job /etc/cron.d/thecg-card-prices runs this every Sunday at 03:30,
 and a card is also checked as soon as it is saved or put up for sale:
@@ -6,13 +6,10 @@ and a card is also checked as soon as it is saved or put up for sale:
     cd /var/www/thecg.net && .venv/bin/python tools/card_prices.py
 
 The weekly scrub takes every card for sale on the site with a grade of 6 or
-higher, one card every 10 seconds. When GROQ_API_KEY is set, Groq reads the
-price for the card's grade from the Sports Card Pro card page; Sports Card Pro
-is the fallback. It saves the price in data/prices/latest.json. It always
-double-checks the card details. It compares the card picture with the Sports
-Card Pro picture only when that picture has not already looked right this week;
-a save always compares the picture again. A mismatch is sent up to the owners
-and saved in data/prices/checks.json.
+higher, one card every 10 seconds. Groq reads the price for the card's grade
+from the Sports Card Pro card page. The site makes no direct Sports Card Pro
+request. The job saves the price in data/prices/latest.json. Without
+GROQ_API_KEY the run stops and keeps the saved prices.
 """
 
 from __future__ import annotations
@@ -66,6 +63,11 @@ def main(argv=None) -> int:
                         help="seconds to wait between cards (default: 10)")
     args = parser.parse_args(argv)
 
+    if not card_prices.groq_configured():
+        print("card prices skipped: GROQ_API_KEY is not set; "
+              "Sports Card Pro is read only by Groq")
+        return 0
+
     rows = card_prices.for_sale_rows()
     if args.limit and args.limit > 0:
         rows = rows[:args.limit]
@@ -91,12 +93,12 @@ def main(argv=None) -> int:
         else:
             info = record.get("info") or {}
             look = record.get("look") or {}
+            info_text = (("ok" if info.get("ok") else "mismatch")
+                         if info.get("checked") else "not checked")
             look_text = ("picture already right this week" if look.get("reused")
-                         else (look.get("note") or ("ok" if look.get("ok") else "mismatch")))
-            print("  %s: checks: info %s, look %s" % (
-                label,
-                "ok" if info.get("ok") else "mismatch",
-                look_text))
+                         else (look.get("note") or (("ok" if look.get("ok") else "mismatch")
+                                                   if look.get("checked") else "not checked")))
+            print("  %s: checks: info %s, look %s" % (label, info_text, look_text))
     print("store: %s" % result["path"])
     return 0
 

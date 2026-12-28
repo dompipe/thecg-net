@@ -1,14 +1,11 @@
-"""Set checklists filled from Sports Card Pro by sport, year, maker and number.
+"""Set checklists by sport, year, maker and number.
 
-After the border checker names the sport, year and maker, the member enters
-the card number. This module asks Sports Card Pro for that card name, fills
-the card information, and keeps the name in the set's checklist:
+Direct Sports Card Pro reads are off. Only Groq browser search may read that
+site. Kept checklists still fill card names; a set or number not kept gets a
+note that Sports Card Pro is read only by Groq.
 
     data/card_sets/<sport>/<year>/<maker>/<set>.json
     {"1": "Kareem Abdul-Jabbar", "2": "..."}
-
-Later lookups read the kept checklist first, so the set information spreads
-to each card number without another Sports Card Pro request.
 """
 
 from __future__ import annotations

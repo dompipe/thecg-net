@@ -89,6 +89,53 @@ class WantedPricesTest(unittest.TestCase):
         self.assertEqual(guide["prices"], {})
         self.assertIn("could not be read", guide["note"])
 
+    def test_groq_reads_wanted_prices_without_direct_scp_reads(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers"}
+        answer = json.dumps({
+            "product": "Kareem Abdul-Jabbar #1",
+            "set": "Basketball Cards 1986 Fleer Sticker",
+            "url": "https://www.sportscardspro.com/game/90916",
+            "prices": {"Ungraded": "$31.00", "Grade 9.5": "$450.00",
+                       "BGS 10 Black": "-"},
+            "raw": "$31.00", "note": "",
+        })
+        env = {"GROQ_API_KEY": "g", "CARDER_GROQ_API_KEY": ""}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(
+                    card_prices, "_fetch", side_effect=AssertionError("direct read")), \
+                unittest.mock.patch.object(card_prices, "groq_chat",
+                                           return_value=answer) as chat:
+            guide = card_prices.wanted_price_guide(
+                card, now=datetime(2026, 12, 25, tzinfo=timezone.utc))
+        self.assertEqual(guide["product_id"], "90916")
+        self.assertEqual(guide["product"], "Kareem Abdul-Jabbar #1")
+        self.assertEqual(guide["url"], "https://www.sportscardspro.com/game/90916")
+        self.assertEqual(guide["updated"], "2026-12-25T00:00:00Z")
+        self.assertEqual(guide["raw"], 31.0)
+        self.assertEqual(guide["prices"], {"Ungraded": 31.0, "Grade 9.5": 450.0})
+        self.assertEqual(guide["note"], "")
+        prompt = chat.call_args.args[0][0]["content"]
+        self.assertIn("Kareem Abdul-Jabbar", prompt)
+        self.assertIn("browser_search", prompt)
+        self.assertIn("sportscardspro.com", prompt)
+
+    def test_wanted_prices_without_groq_key_do_not_touch_scp(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers"}
+        env = {"GROQ_API_KEY": "", "CARDER_GROQ_API_KEY": ""}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(
+                    card_prices, "_fetch", side_effect=AssertionError("direct read")), \
+                unittest.mock.patch.object(card_prices, "groq_chat",
+                                           side_effect=AssertionError("Groq was called")):
+            guide = card_prices.wanted_price_guide(card)
+        self.assertEqual(guide["prices"], {})
+        self.assertIsNone(guide["raw"])
+        self.assertEqual(guide["url"], "")
+        self.assertIn("GROQ_API_KEY", guide["note"])
+        self.assertIn("only by Groq", guide["note"])
+
     def test_saved_guide_sets_raw_and_graded_price_for_minimum_grades(self):
         card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
                 "set": "Basketball Stickers"}

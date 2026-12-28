@@ -1,20 +1,16 @@
-"""Market prices for cards, from Groq or Sports Card Pro.
+"""Market prices for cards, from Groq browser search only.
 
-The daily cron job tools/card_prices.py and the save hooks call update() or
-refresh_card(). A card with a grade of 6 or higher, a name and a card number
-is looked up: when GROQ_API_KEY is set, Groq uses browser search to read the
-price from the Sports Card Pro card page for the grade. Sports Card Pro is the
-fallback price source. The job saves the price in data/prices/latest.json. The
-CG Store shows the price on the storefront card and on the product page, with
-a link to the price source.
+Only Groq browser search reads Sports Card Pro. The site makes no direct
+requests to sportscardspro.com. The daily cron job tools/card_prices.py and
+the save hooks call update() or refresh_card(). A card with a grade of 6 or
+higher, a name and a card number is looked up: when GROQ_API_KEY is set,
+Groq uses browser search to read the price from the Sports Card Pro card page
+for the grade. The job saves the price in data/prices/latest.json. The CG
+Store shows the price on the storefront card and on the product page, with a
+link to the price source.
 
-Each lookup also reads the Sports Card Pro card page and double-checks it
-against the saved card details (name, number, year, set). When a saved card
-picture and a Sports Card Pro picture are both there, it compares the two
-pictures with a small visual fingerprint. When the details or the picture do
-not match, the check is sent up: an alert is saved in data/prices/checks.json,
-the owners get a mail, and the owner phones get a push alert. A picture check
-that cannot be made (no picture, or not clear) is noted and is not sent up.
+Wanted-card price guides also come from Groq. Direct Sports Card Pro reads and
+picture copies are off.
 """
 
 from __future__ import annotations
@@ -36,6 +32,7 @@ from . import accounts, browse, clock, notify, pictures, push
 
 SOURCE_NAME = "Sports Card Pro"
 GROQ_SOURCE_NAME = "Groq"
+DIRECT_READ_NOTE = "Sports Card Pro is read only by Groq"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_TIMEOUT = 90
@@ -383,23 +380,28 @@ def match_product(products: list, card: dict) -> dict | None:
 
 
 def _fetch(url: str, timeout: int = 25) -> str:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read().decode("utf-8", "replace")
-    except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError) as exc:
-        raise PriceError("Sports Card Pro could not be read: %s" % exc) from exc
+    """Direct Sports Card Pro reads are off. Only Groq may read that site."""
+    if _is_scp_url(url):
+        raise PriceError(DIRECT_READ_NOTE)
+    raise PriceError("only Sports Card Pro pages are read here")
 
 
 def _fetch_image(url: str, timeout: int = 25) -> bytes:
+    """Bytes of a non-Sports-Card-Pro picture, or a PriceError.
+
+    Sports Card Pro pictures are never fetched directly. Only Groq may read
+    Sports Card Pro.
+    """
+    if _is_scp_url(url):
+        raise PriceError(DIRECT_READ_NOTE)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read(IMAGE_MAX_BYTES + 1)
     except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError) as exc:
-        raise PriceError("Sports Card Pro picture could not be read: %s" % exc) from exc
+        raise PriceError("card picture could not be read: %s" % exc) from exc
     if len(raw) > IMAGE_MAX_BYTES:
-        raise PriceError("Sports Card Pro picture is too large")
+        raise PriceError("card picture is too large")
     return raw
 
 
@@ -448,11 +450,15 @@ def wanted_reference(card: dict, fetch=None) -> dict:
     return ref
 
 
-_IMAGE_HOSTS = ("googleapis.com", "pricecharting.com", "sportscardspro.com")
+_IMAGE_HOSTS = ("googleapis.com", "pricecharting.com")
 
 
 def wanted_image(url: str, image_fetch=None) -> bytes:
-    """Bytes of a Sports Card Pro card picture, or b'' when it cannot be read."""
+    """Bytes of an allowed card picture, or b'' when it cannot be read.
+
+    Sports Card Pro picture links are refused, because the site does not read
+    Sports Card Pro directly.
+    """
     text = str(url or "")
     try:
         host = urllib.parse.urlparse(text).hostname or ""
@@ -467,15 +473,89 @@ def wanted_image(url: str, image_fetch=None) -> bytes:
         return b""
 
 
-def wanted_price_guide(card: dict, fetch=None, ref=None, now=None) -> dict:
+def groq_wanted_price_guide(card: dict, completion=None, now=None) -> dict:
+    """Ask Groq for one wanted card's Sports Card Pro raw and graded prices."""
+    result = {"product_id": "", "product": "", "set": "", "image": "",
+              "url": "", "prices": {}, "raw": None,
+              "updated": _stamp(now), "note": ""}
+    name = _clip(card.get("name"), 100)
+    number = _clip(card.get("number"), 30)
+    if not name or not number:
+        result["note"] = "This card has no name or number to search Sports Card Pro."
+        return result
+    if completion is None and not groq_configured():
+        result["note"] = "GROQ_API_KEY is not set; Sports Card Pro is read only by Groq"
+        return result
+    card_text = "%s %s %s %s #%s" % (
+        _clip(card.get("year"), 20), _clip(card.get("set"), 80),
+        _clip(card.get("maker"), 80), name, number)
+    prompt = "\n".join([
+        "You find current trading card market prices on Sports Card Pro. Use "
+        "browser_search to open Sports Card Pro (sportscardspro.com) and read "
+        "the exact card page. Return one JSON object only, with no markdown.",
+        "Find the Sports Card Pro page for this exact card and read its Full Price "
+        "Guide. Copy every price column name and value.",
+        "Card: %s" % " ".join(card_text.split()),
+        "Use only prices from Sports Card Pro for this exact card.",
+        "url must be the sportscardspro.com game page you used.",
+        "Return JSON with keys: product (name on the page), set, url, prices "
+        "(object of column name to number), raw (Ungraded price or null), note.",
+    ])
+    reader = completion or groq_chat
+    try:
+        content = reader([{"role": "user", "content": prompt}])
+    except PriceError as exc:
+        result["note"] = str(exc)
+        return result
+    except Exception as exc:  # noqa: BLE001 - a price check never stops the card check
+        result["note"] = "Groq could not be read: %s" % exc
+        return result
+    data = groq_json(content, key="prices")
+    if not isinstance(data, dict):
+        result["note"] = "Groq did not return a price guide"
+        return result
+    url = _safe_url(data.get("url") or data.get("source_url"))
+    if url and not _is_scp_url(url):
+        url = ""
+    result["url"] = url
+    result["product"] = _clip(data.get("product") or data.get("card_name"), 160)
+    result["set"] = _clip(data.get("set"), 160)
+    found = re.search(r"/game/([^/?#]+)", url)
+    if found:
+        result["product_id"] = urllib.parse.unquote(found.group(1))[:40]
+    image = _safe_url(data.get("image") or data.get("image_url"))
+    if image and not _is_scp_url(image):
+        result["image"] = image
+    raw_prices = data.get("prices")
+    prices = {}
+    if isinstance(raw_prices, dict):
+        for label, value in raw_prices.items():
+            key = _clip(label, 60)
+            number_value = _money(value) if isinstance(value, str) else _grade(value)
+            if key and number_value is not None and number_value >= 0:
+                prices[key] = round(number_value, 2)
+    result["prices"] = prices
+    raw = data.get("raw")
+    raw_value = _money(raw) if isinstance(raw, str) else _grade(raw)
+    result["raw"] = raw_value if raw_value is not None else prices.get("Ungraded")
+    result["note"] = _clip(data.get("note"), 240)
+    if not url and not result["note"]:
+        result["note"] = "Groq did not return a Sports Card Pro price page"
+    elif not prices and not result["note"]:
+        result["note"] = "Groq found no Sports Card Pro prices for this card"
+    return result
+
+
+def wanted_price_guide(card: dict, fetch=None, ref=None, now=None,
+                       groq=None) -> dict:
     """Sports Card Pro raw and graded price table for one wanted card.
 
-    Uses the same product match as ``wanted_reference``, then reads the card
-    page and saves every price column in the guide. ``raw`` is the Ungraded
-    price; the full ``prices`` map is kept so each wanted minimum grade can
-    show its own graded price. A missing match or network error returns a
-    note instead of raising.
+    With no injected ``fetch``, Groq browser search reads the Sports Card Pro
+    page. The site makes no direct Sports Card Pro request. ``fetch`` is kept
+    for offline parsing tests.
     """
+    if fetch is None:
+        return groq_wanted_price_guide(card, completion=groq, now=now)
     result = {"product_id": "", "product": "", "set": "", "image": "",
               "url": "", "prices": {}, "raw": None,
               "updated": _stamp(now), "note": ""}
@@ -924,53 +1004,55 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
         record["note"] = "the card has no name or number"
         return record
 
-    # Sports Card Pro supplies the card description and picture for the checks.
+    # Direct Sports Card Pro reads are off. Only an injected test fetch or
+    # Groq browser search can supply Sports Card Pro data.
     scp_error = ""
     scp_chosen, scp_value = "", None
     page = None
-    try:
-        products = search_products(card, fetch=fetch)
-    except PriceError as exc:
-        products = []
-        scp_error = str(exc)
-    product = None
-    if not scp_error:
-        product = match_product(products, card)
-        if not product:
-            scp_error = "no matching card on Sports Card Pro"
-    if product:
-        product_id = str(product.get("id") or "")
-        scp_url = GAME_URL % urllib.parse.quote(product_id)
+    if fetch is not None:
         try:
-            page = (fetch or _fetch)(scp_url)
+            products = search_products(card, fetch=fetch)
         except PriceError as exc:
+            products = []
             scp_error = str(exc)
-            page = None
-        if page is not None:
-            prices = parse_prices(page)
-            for label in candidates:
-                if prices.get(label) is not None:
-                    scp_chosen, scp_value = label, prices[label]
-                    break
-            image_url = str(product.get("imageUri") or "")
-            info = info_check(card, page)
-            if reuse_look and _look_fresh(previous, card, now):
-                look = dict((previous or {}).get("look") or {})
-                look["reused"] = True
-            else:
-                look = look_check(card, owner_key, image_url, image_fetch=image_fetch, now=now)
-                look["reused"] = False
-            record.update({
-                "product": str(product.get("productName") or ""),
-                "set_name": str(product.get("consoleName") or ""),
-                "product_id": product_id,
-                "scp_url": scp_url,
-                "url": scp_url,
-                "image": image_url,
-                "info": info,
-                "look": look,
-                "flags": list(info.get("mismatches") or []) + list(look.get("mismatches") or []),
-            })
+        product = None
+        if not scp_error:
+            product = match_product(products, card)
+            if not product:
+                scp_error = "no matching card on Sports Card Pro"
+        if product:
+            product_id = str(product.get("id") or "")
+            scp_url = GAME_URL % urllib.parse.quote(product_id)
+            try:
+                page = fetch(scp_url)
+            except PriceError as exc:
+                scp_error = str(exc)
+                page = None
+            if page is not None:
+                prices = parse_prices(page)
+                for label in candidates:
+                    if prices.get(label) is not None:
+                        scp_chosen, scp_value = label, prices[label]
+                        break
+                image_url = str(product.get("imageUri") or "")
+                info = info_check(card, page)
+                if reuse_look and _look_fresh(previous, card, now):
+                    look = dict((previous or {}).get("look") or {})
+                    look["reused"] = True
+                else:
+                    look = look_check(card, owner_key, image_url, image_fetch=image_fetch, now=now)
+                    look["reused"] = False
+                record.update({
+                    "product": str(product.get("productName") or ""),
+                    "set_name": str(product.get("consoleName") or ""),
+                    "product_id": product_id,
+                    "scp_url": scp_url,
+                    "url": scp_url,
+                    "image": image_url,
+                    "info": info,
+                    "look": look,
+                    "flags": list(info.get("mismatches") or []) + list(look.get("mismatches") or []),
+                })
     record["scp_error"] = scp_error
 
     quoted = None
@@ -988,6 +1070,13 @@ def price_record(card: dict, fetch=None, now=None, owner_key: str = "",
         if source_url:
             record["url"] = source_url
         record["note"] = str(quoted.get("note") or "")
+        return record
+
+    if fetch is None:
+        note = str((quoted or {}).get("note") or "")
+        if not quoted:
+            note = "GROQ_API_KEY is not set; Sports Card Pro is read only by Groq"
+        record["note"] = note
         return record
 
     if scp_value is not None:
@@ -1315,12 +1404,11 @@ def _merged_for(cards: list, item_id: str) -> dict | None:
 def check_saved_card(user_id: str, cards: list, item_id: str, fetch=None,
                      now=None, image_fetch=None, reuse_look: bool = False,
                      groq=None) -> dict | None:
-    """Check one saved card now: value, description and picture.
+    """Check one saved card now. Only Groq reads Sports Card Pro.
 
-    Value comes from Groq when a Groq key is set, with Sports Card Pro as the
-    fallback. Returns the same record as ``refresh_card``, with ``matched``
-    set when a value or a Sports Card Pro card page was found. A card that is
-    not ready for a price lookup gets the record note and makes no call.
+    Returns the same record as ``refresh_card``, with ``matched`` set when a
+    value or a Sports Card Pro card page is found. A card that is not ready
+    for a price lookup gets the record note and makes no call.
     """
     card = _merged_for(cards, item_id)
     if not isinstance(card, dict):
