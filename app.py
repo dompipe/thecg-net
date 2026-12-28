@@ -2338,6 +2338,14 @@ def robots_txt():
     return Response("\n".join(lines) + "\n", mimetype="text/plain")
 
 
+@app.get("/u0c214u98n98247np2dn98.txt")
+def indexnow_key_file():
+    """IndexNow key file at the site root."""
+    response = send_from_directory(app.static_folder, "u0c214u98n98247np2dn98.txt", max_age=0)
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    return response
+
+
 @app.get("/BingSiteAuth.xml")
 def bing_site_auth():
     """Bing site verification file at the site root."""
