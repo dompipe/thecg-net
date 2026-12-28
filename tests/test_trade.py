@@ -972,38 +972,41 @@ class TradeTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         html = anon.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
+        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
         self.assertNotIn("Gold Level Grading for $10", html)
         self.assertNotIn("nav-member-pill", html)
         # The $10 checkout is on the join page while the $1 trial is open.
         html = anon.get("/join").get_data(as_text=True)
         self.assertIn("Gold Level Grading for $10 — Checkout", html)
         self.assertIn('href="/paypal/pass"', html)
-        # A new account sees the $1 trial pill only.
+        # A new account sees the unlimited access pill.
         html = bob.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
+        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
         self.assertNotIn("Gold Level Grading for $10", html)
-        # After the $1 trial starts, the trial pill is gone and the $10 pill stays.
+        # After the $1 trial starts, the unlimited access pill stays.
         usage.credit_trial(self.bob)
         html = bob.get("/pay").get_data(as_text=True)
-        self.assertNotIn("nav-trial-pill", html)
-        self.assertIn("Gold Level Grading for $10", html)
+        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
+        self.assertNotIn("Gold Level Grading for $10", html)
         self.assertNotIn("nav-member-pill", html)
-        # After the $10 pass is paid, the $10 pill becomes the Gold Member pill.
+        # After the $10 pass is paid, the pill becomes the Gold Member pill.
         usage.credit_pass(self.bob)
         html = bob.get("/pay").get_data(as_text=True)
         self.assertNotIn("nav-trial-pill", html)
-        self.assertNotIn("Gold Level Grading for $10", html)
+        self.assertNotIn("MEMBERS HAVE UNLIMITED ACCESS", html)
         self.assertIn("nav-member-pill", html)
         self.assertIn("Gold Member", html)
-        # When the paid month ends, the $10 pill returns and the trial stays gone.
+        # When the paid month ends, the unlimited access pill returns.
         target = usage.path(self.bob["id"])
         raw = json.loads(target.read_text(encoding="utf-8"))
         raw["pass_until"] = "2020-01-01T00:00:00Z"
         target.write_text(json.dumps(raw), encoding="utf-8")
         html = bob.get("/pay").get_data(as_text=True)
-        self.assertNotIn("nav-trial-pill", html)
+        self.assertIn("nav-trial-pill", html)
+        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
         self.assertNotIn("nav-member-pill", html)
-        self.assertIn("Gold Level Grading for $10", html)
+        self.assertNotIn("Gold Level Grading for $10", html)
 
     def test_paypal_trial_cancel_and_wrong_amount(self):
         bob = self.client_for(self.bob)
