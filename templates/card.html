@@ -7,6 +7,7 @@
   {% set shown_number = card.number %}
   {% set shown_line = [card.year, card.release, card.set]|select|list %}
   <title>{{ shown_name }}{% if shown_number %} #{{ shown_number }}{% endif %} · The Card Game</title>
+  <link rel="canonical" href="{{ canonical_url }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='card-page.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">

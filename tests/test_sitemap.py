@@ -71,6 +71,28 @@ class SitemapTest(unittest.TestCase):
         locs = self.locs()
         self.assertEqual(locs[0], "https://thecg.net/")
 
+    def test_www_and_trailing_slash_addresses_redirect_to_one_address(self):
+        client = web.app.test_client()
+        res = client.get("/grader", base_url="https://www.thecg.net")
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "https://thecg.net/grader")
+        res = client.get("/grader/", base_url="https://thecg.net")
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "https://thecg.net/grader")
+        res = client.get("/index.html", base_url="https://thecg.net")
+        self.assertEqual(res.status_code, 301)
+        self.assertEqual(res.headers["Location"], "https://thecg.net/")
+
+    def test_public_pages_have_a_canonical_link(self):
+        client = web.app.test_client()
+        for path in ("/grader", "/terms", "/privacy", "/guide", "/join",
+                     "/buyer-protection", "/seller-protection"):
+            res = client.get(path, base_url="https://thecg.net")
+            self.assertEqual(res.status_code, 200, path)
+            html = res.get_data(as_text=True)
+            self.assertIn('<link rel="canonical" href="https://thecg.net%s">' % path,
+                          html, path)
+
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")
         self.assertEqual(res.status_code, 200)

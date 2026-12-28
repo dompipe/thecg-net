@@ -341,6 +341,7 @@ def _grading_pricing():
         "nav_gold_until": nav["gold_until"],
         "site_owner": _private_owner(user),
         "site_staff": _staff(user),
+        "canonical_url": _canonical_url(),
     }
 
 
@@ -560,6 +561,34 @@ def _grading_refusal():
 # payment that already started is not lost.
 JOIN_OPEN_PATHS = ("/join", "/logout", "/terms", "/privacy",
                    "/paypal/return", "/paypal/cancel")
+
+
+@app.before_request
+def _canonical_redirect():
+    """Send www, index.html and trailing-slash page addresses to one address."""
+    if request.method not in ("GET", "HEAD"):
+        return None
+    host = request.host.split(":")[0].lower()
+    path = request.path or "/"
+    host_changed = host.startswith("www.")
+    if path == "/index.html":
+        path = "/"
+        path_changed = True
+    else:
+        path_changed = len(path) > 1 and path.endswith("/")
+        if path_changed:
+            path = path.rstrip("/") or "/"
+    if not host_changed and not path_changed:
+        return None
+    if host_changed or host in ("thecg.net", "www.thecg.net"):
+        base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
+    else:
+        base = request.url_root.rstrip("/")
+    target = base + path
+    query = request.query_string.decode("utf-8", "ignore")
+    if query:
+        target += "?" + query
+    return redirect(target, code=301)
 
 
 @app.before_request
@@ -1674,6 +1703,15 @@ MONTHS = ("January", "February", "March", "April", "May", "June", "July",
 SITE_FALLBACK = "thecg.net"
 SITE_URL_FALLBACK = "https://thecg.net"
 CONTACT_FALLBACK = "webmaster@thecg.net"
+
+
+def _canonical_url() -> str:
+    """The one public address of this page, for the canonical link tag."""
+    base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
+    path = request.path or "/"
+    if path != "/":
+        path = path.rstrip("/") or "/"
+    return base + path
 
 
 def _legal() -> dict:
