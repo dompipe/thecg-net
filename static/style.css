@@ -2996,6 +2996,14 @@ body.inner-guides-on .card-guide-overlay { display: block; }
 .wanted-compare figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .wanted-compare figcaption { font-size: 12px; color: #9aa3ad; max-width: 200px; }
 .wanted-compare img { width: 180px; max-width: 60vw; height: auto; aspect-ratio: auto 5 / 7; border-radius: 8px; background: rgba(255,255,255,.06); }
+.wanted-verify-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 14px 0; border-top: 1px solid var(--border); }
+.wanted-verify-row:first-of-type { border-top: 0; }
+.wanted-verify-figure { margin: 0; flex: 0 0 auto; }
+.wanted-verify-figure img { width: 120px; max-width: 42vw; height: auto; aspect-ratio: auto 5 / 7; border-radius: 8px; background: rgba(255,255,255,.06); }
+.wanted-verify-row h3 { margin: 0 0 8px; font-size: 17px; }
+.wanted-verify-row .wanted-info { flex: 1 1 260px; }
+.wanted-verify-row .wanted-confirm-form { max-width: none; margin-top: 8px; }
+.wanted-verify-no { border-top: 1px solid var(--border); padding-top: 14px; }
 .wanted-verify-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
 .wanted-verify-list li { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,.03); }
 .wanted-confirm-form { display: flex; flex-direction: column; gap: 8px; max-width: 520px; margin-top: 12px; }

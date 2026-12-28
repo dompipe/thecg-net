@@ -2748,6 +2748,37 @@ def _wanted_custom_card(form: dict) -> dict:
     return card
 
 
+def _wanted_verify_items(lookup: dict) -> list:
+    """Prepare up to five Sports Card Pro answers for the verify page."""
+    raw = lookup.get("candidates") if isinstance(lookup, dict) else None
+    if not raw and isinstance(lookup, dict) and lookup.get("product_id"):
+        raw = [lookup]
+    items = []
+    for candidate in (raw or [])[:5]:
+        if not isinstance(candidate, dict) or not candidate.get("product_id"):
+            continue
+        details = {
+            "name": candidate.get("name") or "",
+            "year": candidate.get("year") or "",
+            "set": candidate.get("set") or "",
+            "maker": candidate.get("maker") or "",
+            "number": candidate.get("number") or "",
+        }
+        row = wanted.card_row(details)
+        if candidate.get("image") and not wanted.has_image(row["id"]):
+            try:
+                raw_image = card_prices.wanted_image(candidate["image"])
+            except Exception:
+                raw_image = b""
+            if raw_image:
+                wanted.save_image(row["id"], raw_image)
+        image_local = ("/wanted/image/%s.webp" % row["id"]) \
+            if wanted.has_image(row["id"]) else ""
+        items.append({"candidate": details, "ref": candidate,
+                      "image_local": image_local})
+    return items
+
+
 @app.post("/wanted/custom")
 def wanted_custom_add():
     """Add a wanted card by hand, even when the card has no page on this site.
@@ -2785,29 +2816,20 @@ def wanted_custom_add():
         return _wanted_render(user, custom_error="more_info", custom_form=original,
                               status=400)
     if not confirm and not form["number"]:
-        candidate = {}
+        lookup = {}
         try:
-            candidate = card_prices.lookup_card_by_name(_wanted_custom_card(form))
+            lookup = card_prices.lookup_card_by_name(_wanted_custom_card(form))
         except Exception:
             app.logger.warning("wanted card name lookup failed", exc_info=True)
-            candidate = {}
-        if candidate.get("product_id") and candidate.get("number"):
-            details = {
-                "name": candidate.get("name") or form["name"],
-                "year": candidate.get("year") or "",
-                "set": candidate.get("set") or "",
-                "maker": candidate.get("maker") or "",
-                "number": candidate.get("number") or "",
-            }
-            row = wanted.card_row(details)
-            if candidate.get("image") and not wanted.has_image(row["id"]):
-                raw = card_prices.wanted_image(candidate["image"])
-                if raw:
-                    wanted.save_image(row["id"], raw)
-            image_local = ("/wanted/image/%s.webp" % row["id"]) if wanted.has_image(row["id"]) else ""
+            lookup = {}
+        verify_items = _wanted_verify_items(lookup)
+        if verify_items:
+            first = verify_items[0]
             return render_template("wanted_verify.html", user=user, build=BUILD,
-                                   original=form, candidate=details, ref=candidate,
-                                   min_grade=form["min_grade"], image_local=image_local,
+                                   original=form, candidates=verify_items,
+                                   candidate=first["candidate"], ref=first["ref"],
+                                   min_grade=form["min_grade"],
+                                   image_local=first["image_local"],
                                    back="/wanted")
     card = _wanted_custom_card(form)
     guide = {}

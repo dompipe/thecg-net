@@ -317,6 +317,38 @@ class CardPricesUnitTest(unittest.TestCase):
         self.assertEqual(missing["product_id"], "")
         self.assertIn("No matching card", missing["note"])
 
+    def test_name_lookup_returns_top_five_with_their_page_links(self):
+        products = [
+            {"id": str(100 + i), "productName": "Kareem Abdul-Jabbar #%d" % (i + 1),
+             "consoleName": "Basketball Cards 198%d Fleer" % i,
+             "imageUri": "https://images.sportscardspro.com/%d.jpg" % i}
+            for i in range(7)
+        ]
+        search = json.dumps({"products": products})
+        pages = []
+
+        def fetch(url):
+            if "/api/search" in url:
+                return search
+            if "/game/" in url:
+                pages.append(url)
+                pid = url.rsplit("/", 1)[-1]
+                page = ATTR_PAGE.replace("Kareem Abdul-Jabbar #1",
+                                         "Kareem Abdul-Jabbar #%s" % pid)
+                return page.replace("1986 Fleer", "198%d Fleer" % (int(pid) - 100))
+            raise card_prices.PriceError("unexpected URL: %s" % url)
+
+        found = card_prices.lookup_card_by_name(
+            {"name": "Kareem Abdul-Jabbar"}, fetch=fetch)
+        self.assertEqual(len(found["candidates"]), 5)
+        self.assertEqual(len(pages), 5)
+        for i, candidate in enumerate(found["candidates"]):
+            self.assertEqual(candidate["product_id"], str(100 + i))
+            self.assertEqual(candidate["url"],
+                             "https://www.sportscardspro.com/game/%d" % (100 + i))
+            self.assertEqual(candidate["year"], "198%d" % i)
+            self.assertEqual(candidate["maker"], "Fleer")
+
     def test_info_check_reads_and_compares_page_details(self):
         card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
                 "set": "Basketball Stickers"}

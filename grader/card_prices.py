@@ -386,28 +386,64 @@ def page_card_details(page: str) -> dict:
             "base_set": base_set}
 
 
-def lookup_card_by_name(card: dict, fetch=None, now=None) -> dict:
-    """Find a card on Sports Card Pro by name and scrape its page details.
+def _empty_lookup() -> dict:
+    return {"product_id": "", "product": "", "set": "", "image": "",
+            "url": "", "name": "", "year": "", "maker": "",
+            "number": "", "note": "", "candidates": []}
 
-    Returns year, maker, card number, name, set, picture and page URL for the
-    member to verify. A missing match or read error returns a note instead of
-    raising.
+
+def _read_candidate(reader, product: dict, name: str) -> dict | None:
+    """One Sports Card Pro search result, with its scraped card page details."""
+    product_id = str(product.get("id") or "")
+    if not product_id:
+        return None
+    url = GAME_URL % urllib.parse.quote(product_id)
+    page = reader(url)
+    details = page_card_details(page)
+    product_name = str(product.get("productName") or "")
+    console = str(product.get("consoleName") or "")
+    fallback_num = re.search(r"#\s*([A-Za-z0-9._-]+)\s*$", product_name)
+    number = details["number"] or (fallback_num.group(1) if fallback_num else "")
+    player = details["name"] or re.sub(
+        r"#\s*[A-Za-z0-9._-]+\s*$", "", product_name).strip() or name
+    year = details["year"]
+    if not year:
+        found = re.search(r"\b(?:19|20)\d{2}(?:-\d{2,4})?\b", console)
+        year = found.group(0) if found else ""
+    return {
+        "product_id": product_id,
+        "product": product_name,
+        "set": details["set"] or console,
+        "image": str(product.get("imageUri") or ""),
+        "url": url,
+        "name": player,
+        "year": year,
+        "maker": details["maker"],
+        "number": number,
+        "note": "" if number else "Sports Card Pro page has no card number to check.",
+    }
+
+
+def lookup_cards_by_name(card: dict, limit: int = 5, fetch=None) -> dict:
+    """Find the top Sports Card Pro answers by name and scrape each card page.
+
+    Returns a list of up to ``limit`` candidates. Each candidate has year,
+    maker, card number, name, set, picture and a link to its Sports Card Pro
+    page. A missing match or read error returns a note instead of raising.
     """
-    result = {"product_id": "", "product": "", "set": "", "image": "",
-              "url": "", "name": "", "year": "", "maker": "",
-              "number": "", "note": ""}
+    out = {"candidates": [], "note": ""}
     raw_name = card.get("name") if isinstance(card, dict) else ""
     name = " ".join(str(raw_name or "").split())[:100]
     if len(_norm(name)) < 2:
-        result["note"] = "Enter a card name to search Sports Card Pro."
-        return result
+        out["note"] = "Enter a card name to search Sports Card Pro."
+        return out
     reader = fetch or _fetch
     try:
         text = reader(SEARCH_URL % urllib.parse.quote(name))
         data = json.loads(text)
     except (PriceError, TypeError, ValueError) as exc:
-        result["note"] = "Sports Card Pro could not be read: %s" % exc
-        return result
+        out["note"] = "Sports Card Pro could not be read: %s" % exc
+        return out
     products = data.get("products") if isinstance(data, dict) else []
     name_words = _norm(name).split()
     years = re.findall(r"\d{4}", str(card.get("year") or ""))
@@ -434,46 +470,41 @@ def lookup_card_by_name(card: dict, fetch=None, now=None) -> dict:
         score = (4 if years else 0) + hits * 2
         choices.append((score, index, product))
     if not choices:
-        result["note"] = "No matching card was found on Sports Card Pro."
-        return result
+        out["note"] = "No matching card was found on Sports Card Pro."
+        return out
     choices.sort(key=lambda item: (-item[0], item[1]))
-    product = choices[0][2]
-    product_id = str(product.get("id") or "")
-    if not product_id:
-        result["note"] = "No matching card was found on Sports Card Pro."
-        return result
-    url = GAME_URL % urllib.parse.quote(product_id)
-    try:
-        page = reader(url)
-    except PriceError as exc:
-        result["note"] = str(exc)
-        return result
-    details = page_card_details(page)
-    product_name = str(product.get("productName") or "")
-    console = str(product.get("consoleName") or "")
-    fallback_num = re.search(r"#\s*([A-Za-z0-9._-]+)\s*$", product_name)
-    number = details["number"] or (fallback_num.group(1) if fallback_num else "")
-    player = details["name"] or re.sub(
-        r"#\s*[A-Za-z0-9._-]+\s*$", "", product_name).strip() or name
-    year = details["year"]
-    if not year:
-        found = re.search(r"\b(?:19|20)\d{2}(?:-\d{2,4})?\b", console)
-        year = found.group(0) if found else ""
-    maker = details["maker"]
-    set_name = details["set"] or console
-    result.update({
-        "product_id": product_id,
-        "product": product_name,
-        "set": set_name,
-        "image": str(product.get("imageUri") or ""),
-        "url": url,
-        "name": player,
-        "year": year,
-        "maker": maker,
-        "number": number,
-    })
-    if not number:
-        result["note"] = "Sports Card Pro page has no card number to check."
+    first_error = ""
+    for _score, _index, product in choices[:max(1, int(limit))]:
+        try:
+            candidate = _read_candidate(reader, product, name)
+        except PriceError as exc:
+            first_error = first_error or str(exc)
+            continue
+        except TypeError as exc:
+            first_error = first_error or str(exc)
+            continue
+        if candidate is not None:
+            out["candidates"].append(candidate)
+    if not out["candidates"]:
+        out["note"] = first_error or "No matching card was found on Sports Card Pro."
+    return out
+
+
+def lookup_card_by_name(card: dict, fetch=None, now=None) -> dict:
+    """Find the top answers on Sports Card Pro by name and scrape their pages.
+
+    The first candidate fills the top-level fields for callers that need one
+    card; the full top list is in ``candidates`` for the verify page.
+    """
+    result = _empty_lookup()
+    found = lookup_cards_by_name(card, limit=5, fetch=fetch)
+    result["note"] = found.get("note") or ""
+    candidates = found.get("candidates") or []
+    result["candidates"] = candidates
+    if candidates:
+        result.update({key: candidates[0].get(key, "")
+                       for key in ("product_id", "product", "set", "image", "url",
+                                   "name", "year", "maker", "number", "note")})
     return result
 
 

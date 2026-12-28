@@ -232,6 +232,50 @@ class WantedCustomTest(unittest.TestCase):
         self.assertIn('value="1986-87"', html)
         self.assertEqual(wanted.list_for(self.bob_key), [])
 
+    def test_verify_page_shows_top_five_answers_with_a_link_on_each_row(self):
+        alice = self.client_for(ALICE)
+        candidates = [
+            {"product_id": str(9091 + i),
+             "product": "Kareem Abdul-Jabbar #%d" % (i + 1),
+             "set": "Fleer Sticker", "image": "https://images.sportscardspro.com/%d.jpg" % i,
+             "url": "https://www.sportscardspro.com/game/%d" % (9091 + i),
+             "name": "Kareem Abdul-Jabbar", "year": "198%d" % i,
+             "maker": "Fleer", "number": str(i + 1), "note": ""}
+            for i in range(5)
+        ]
+        lookup = {"note": "", "candidates": candidates, **candidates[0]}
+        with unittest.mock.patch.object(web.card_prices, "lookup_card_by_name",
+                                        return_value=lookup), \
+                unittest.mock.patch.object(web.card_prices, "wanted_image",
+                                           return_value=small_png()):
+            res = alice.post("/wanted/custom", data={
+                "name": "Kareem Abdul-Jabbar", "min_grade": "9",
+            })
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertEqual(html.count('class="wanted-verify-row"'), 5)
+        self.assertEqual(html.count("Open on Sports Card Pro"), 5)
+        for candidate in candidates:
+            self.assertIn('href="%s"' % candidate["url"], html)
+            self.assertIn(candidate["url"], html)
+        self.assertEqual(html.count('name="confirm" value="1"'), 5)
+        self.assertIn('name="confirm" value="0"', html)
+        self.assertIn("<b>Year:</b> 1980", html)
+        self.assertIn("<b>Year:</b> 1984", html)
+        self.assertEqual(wanted.list_for(self.alice_key), [])
+
+        with unittest.mock.patch.object(web, "_wanted_price_lookup", return_value={}):
+            res = alice.post("/wanted/custom", data={
+                "name": "Kareem Abdul-Jabbar", "year": "1982",
+                "set": "Fleer Sticker", "maker": "Fleer", "number": "3",
+                "min_grade": "9", "confirm": "1",
+            })
+        self.assertEqual(res.status_code, 302)
+        rows = wanted.list_for(self.alice_key)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["number"], "3")
+        self.assertEqual(rows[0]["year"], "1982")
+
     def test_wanted_list_shows_raw_and_graded_price_for_each_minimum(self):
         card_a = {"name": "Price Test Card", "number": "77", "year": "1990",
                   "set": "Base Set"}

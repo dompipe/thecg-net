@@ -7,7 +7,7 @@
 <title>Check this card — The Card Game</title>
 <link rel="canonical" href="{{ canonical_url }}">
 {% set og_title = "Check this card — The Card Game" %}
-{% set og_description = "Check the Sports Card Pro year, maker and card number before adding a wanted card." %}
+{% set og_description = "Check the top Sports Card Pro answers for year, maker and card number before adding a wanted card." %}
 {% include "_og.html" %}
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
@@ -25,9 +25,10 @@
   <div class="page-hero">
     <span class="hero-eyebrow">Wanted cards</span>
     <h1>Is this the right card?</h1>
-    <p>The site searched Sports Card Pro by name and scraped the card page for the
-       year, maker and card number. Check these details and the picture. If it is not
-       the right card, press No and add more info.</p>
+    <p>The site searched Sports Card Pro by name and read the top
+       {{ candidates|length }} card page answers for the year, maker and card
+       number. Check each row and its Sports Card Pro link. Pick the right card,
+       or press No and add more info.</p>
     <div class="hero-actions">
       <a class="btn subtle btn-sm" href="/wanted">Cards people want</a>
     </div>
@@ -35,42 +36,57 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ candidate.name }}{% if candidate.number %} #{{ candidate.number }}{% endif %}</h2>
-      <span class="tag">Sports Card Pro</span>
+      <h2>Sports Card Pro answers</h2>
+      <span class="tag">Top {{ candidates|length }}</span>
     </div>
-    {% if image_local %}
-    <div class="wanted-compare">
-      <figure>
-        <figcaption>Sports Card Pro picture</figcaption>
-        <img src="{{ image_local }}" alt="Sports Card Pro picture of {{ candidate.name }}" width="180" height="252">
+    {% for item in candidates %}
+    {% set candidate = item.candidate %}
+    <div class="wanted-verify-row">
+      {% if item.image_local %}
+      <figure class="wanted-verify-figure">
+        <img src="{{ item.image_local }}" alt="Sports Card Pro picture of {{ candidate.name }}" width="120" height="168">
       </figure>
+      {% endif %}
+      <div class="wanted-info">
+        <h3>{{ candidate.name }}{% if candidate.number %} #{{ candidate.number }}{% endif %}</h3>
+        <ul class="wanted-verify-list">
+          <li><b>Name:</b> {{ candidate.name }}</li>
+          <li><b>Year:</b> {{ candidate.year or 'Not found' }}</li>
+          <li><b>Maker:</b> {{ candidate.maker or 'Not found' }}</li>
+          <li><b>Card number:</b> {{ candidate.number or 'Not found' }}</li>
+          {% if candidate.set %}<li><b>Set:</b> {{ candidate.set }}</li>{% endif %}
+          {% if min_grade %}<li><b>Minimum grade:</b> {{ min_grade }}+</li>{% endif %}
+        </ul>
+        {% if item.ref.product %}<p class="tiny">Sports Card Pro card: <b>{{ item.ref.product }}</b></p>{% endif %}
+        <p class="tiny"><a href="{{ item.ref.url }}" target="_blank" rel="noopener">Open on Sports Card Pro</a></p>
+        {% if not item.image_local %}<p class="tiny">No Sports Card Pro picture is available. Check the card details.</p>{% endif %}
+        <form method="post" action="/wanted/custom" class="wanted-confirm-form">
+          <input type="hidden" name="name" value="{{ candidate.name }}">
+          <input type="hidden" name="year" value="{{ candidate.year }}">
+          <input type="hidden" name="set" value="{{ candidate.set }}">
+          <input type="hidden" name="maker" value="{{ candidate.maker }}">
+          <input type="hidden" name="number" value="{{ candidate.number }}">
+          <input type="hidden" name="min_grade" value="{{ min_grade }}">
+          <input type="hidden" name="user_year" value="{{ original.year }}">
+          <input type="hidden" name="user_set" value="{{ original.set }}">
+          <input type="hidden" name="user_maker" value="{{ original.maker }}">
+          <input type="hidden" name="user_number" value="{{ original.number }}">
+          <div class="hero-actions">
+            <button class="btn primary" type="submit" name="confirm" value="1">Yes, this is the card</button>
+          </div>
+        </form>
+      </div>
     </div>
-    {% else %}
-    <p class="tiny">No Sports Card Pro picture is available. Check the card details.</p>
-    {% endif %}
-    <ul class="wanted-verify-list">
-      <li><b>Name:</b> {{ candidate.name }}</li>
-      <li><b>Year:</b> {{ candidate.year or 'Not found' }}</li>
-      <li><b>Maker:</b> {{ candidate.maker or 'Not found' }}</li>
-      <li><b>Card number:</b> {{ candidate.number or 'Not found' }}</li>
-      {% if candidate.set %}<li><b>Set:</b> {{ candidate.set }}</li>{% endif %}
-      {% if min_grade %}<li><b>Minimum grade:</b> {{ min_grade }}+</li>{% endif %}
-    </ul>
-    {% if ref.product %}<p class="tiny">Sports Card Pro card: <b>{{ ref.product }}</b>{% if ref.url %} · <a href="{{ ref.url }}" target="_blank" rel="noopener">Open Sports Card Pro page</a>{% endif %}</p>{% endif %}
+    {% endfor %}
 
-    <form method="post" action="/wanted/custom" class="wanted-confirm-form">
-      <input type="hidden" name="name" value="{{ candidate.name }}">
-      <input type="hidden" name="year" value="{{ candidate.year }}">
-      <input type="hidden" name="set" value="{{ candidate.set }}">
-      <input type="hidden" name="maker" value="{{ candidate.maker }}">
-      <input type="hidden" name="number" value="{{ candidate.number }}">
+    <form method="post" action="/wanted/custom" class="wanted-confirm-form wanted-verify-no">
+      <input type="hidden" name="name" value="{{ original.name }}">
       <input type="hidden" name="min_grade" value="{{ min_grade }}">
       <input type="hidden" name="user_year" value="{{ original.year }}">
       <input type="hidden" name="user_set" value="{{ original.set }}">
       <input type="hidden" name="user_maker" value="{{ original.maker }}">
       <input type="hidden" name="user_number" value="{{ original.number }}">
       <div class="hero-actions">
-        <button class="btn primary" type="submit" name="confirm" value="1">Yes, this is the card</button>
         <button class="btn subtle" type="submit" name="confirm" value="0">No, add more info</button>
         <a class="btn subtle" href="{{ back }}">Cancel</a>
       </div>
