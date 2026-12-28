@@ -364,6 +364,7 @@ def _grading_pricing():
         "site_owner": _private_owner(user),
         "site_staff": _staff(user),
         "canonical_url": _canonical_url(),
+        "og_image": _og_image_url(),
     }
 
 
@@ -1739,6 +1740,12 @@ def _canonical_url() -> str:
     if path != "/":
         path = path.rstrip("/") or "/"
     return base + path
+
+
+def _og_image_url() -> str:
+    """Full public address of the image shown when a page link is shared."""
+    base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
+    return base + "/static/og-image.png"
 
 
 def _legal() -> dict:

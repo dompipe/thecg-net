@@ -93,6 +93,20 @@ class SitemapTest(unittest.TestCase):
             self.assertIn('<link rel="canonical" href="https://thecg.net%s">' % path,
                           html, path)
 
+    def test_public_pages_have_a_share_image(self):
+        client = web.app.test_client()
+        for path in ("/", "/grader", "/trade", "/search", "/wanted",
+                     "/terms", "/privacy"):
+            res = client.get(path, base_url="https://thecg.net")
+            self.assertEqual(res.status_code, 200, path)
+            html = res.get_data(as_text=True)
+            self.assertIn('<meta property="og:image" content="https://thecg.net/static/og-image.png">',
+                          html, path)
+            self.assertIn('<meta name="twitter:card" content="summary_large_image">',
+                          html, path)
+        res = client.get("/static/og-image.png")
+        self.assertEqual(res.status_code, 200)
+
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")
         self.assertEqual(res.status_code, 200)
