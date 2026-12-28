@@ -4210,13 +4210,15 @@ def card_detail_page(owner_key, item_id):
         share_name += ", grade %s" % card.get("grade")
     share_price = _shop_price(card.get("price"))
     if card.get("sold"):
-        share_status = "Sold on The Card Game."
+        share_status = "Sold on The Card Game — see the card details and photos."
     elif card.get("for_sale") and share_price is not None:
-        share_status = "For sale at $%.2f on The Card Game." % share_price
+        share_status = ("For sale at $%.2f — see photos and buy it on "
+                        "The Card Game." % share_price)
     elif card.get("for_sale"):
-        share_status = "For sale on The Card Game."
+        share_status = ("For sale on The Card Game — see the photos and "
+                        "message the seller.")
     else:
-        share_status = "Card details on The Card Game."
+        share_status = "See card photos, grade details and more on The Card Game."
     share_image = (_absolute_url(photo_url)
                    if photo_url.startswith("/trade/photo/") else _og_image_url())
     return render_template("card_detail.html", user=user, profile=profile, card=card,

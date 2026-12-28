@@ -9,7 +9,7 @@
   <title>{{ shown_name }}{% if shown_number %} #{{ shown_number }}{% endif %} · The Card Game</title>
   <link rel="canonical" href="{{ canonical_url }}">
 {% set og_title = shown_name ~ ((' #' ~ shown_number) if shown_number else '') ~ ' · The Card Game' %}
-{% set og_description = shown_name ~ ((' #' ~ shown_number) if shown_number else '') ~ ' card details' ~ ((' and estimated grade ' ~ grade) if grade else '') ~ ' on The Card Game.' %}
+{% set og_description = shown_name ~ ((' #' ~ shown_number) if shown_number else '') ~ ' card details and estimated grade' ~ ((' ' ~ grade) if grade else '') ~ ' on The Card Game. Open the page for the full card.' %}
 {% include "_og.html" %}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='card-page.css') }}?v={{ build }}">

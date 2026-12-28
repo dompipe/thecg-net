@@ -171,7 +171,8 @@ class SitemapTest(unittest.TestCase):
         self.assertIn('<meta property="og:type" content="product">', html)
         self.assertIn('<meta property="og:title" content="1986-87 1986-87 Fleer '
                       'Michael Jordan #57, grade 9.0 — The Card Game">', html)
-        self.assertIn('For sale at $100.00 on The Card Game.', html)
+        self.assertIn('For sale at $100.00 — see photos and buy it on The Card Game.',
+                      html)
         self.assertIn('<meta property="og:image" content="https://thecg.net/static/og-image.png">',
                       html)
         res = client.get("/guide", base_url="https://thecg.net")
@@ -179,6 +180,14 @@ class SitemapTest(unittest.TestCase):
         self.assertIn('<meta property="og:type" content="article">', html)
         self.assertIn('<meta property="og:title" content="How to use The Card Game">', html)
         self.assertIn('<meta name="twitter:title" content="How to use The Card Game">', html)
+        for path in ("/", "/grader", "/guide", "/trade", "/search", "/wanted",
+                     "/cgstore", "/slab-lookup", "/join", "/buyer-protection",
+                     "/seller-protection", "/terms", "/privacy"):
+            page = client.get(path, base_url="https://thecg.net").get_data(as_text=True)
+            match = re.search(r'<meta property="og:description" content="([^"]*)">', page)
+            self.assertTrue(match, path)
+            self.assertTrue(100 <= len(match.group(1)) <= 140,
+                            "%s: %d characters" % (path, len(match.group(1))))
 
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")
