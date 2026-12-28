@@ -120,8 +120,13 @@
     </div>
     {% else %}
     <div class="panel landing-empty">
+      {% if stats.cards_for_sale %}
+      <p>The newest cards are shown in the sections above.</p>
+      <p><a class="btn primary btn-sm" href="/list">Sell a card</a> <a class="btn subtle btn-sm" href="/wanted">See cards people want</a></p>
+      {% else %}
       <p>No cards are for sale right now. Join The Card Game and list your cards with photos.</p>
       <p><a class="btn primary btn-sm" href="/list">Sell a card</a> <a class="btn subtle btn-sm" href="/wanted">See cards people want</a></p>
+      {% endif %}
     </div>
     {% endif %}
   </section>
@@ -145,11 +150,27 @@
         {{ landing_card(item) }}
         {% endfor %}
       </div>
+      {% elif search.hidden %}
+      <p class="tiny">Matching cards are shown in the sections above.</p>
       {% else %}
       <p class="tiny">No cards for sale match this search right now.</p>
       {% endif %}
     </div>
     {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if store_more %}
+  <section>
+    <div class="landing-section-head">
+      <h2>More CG Store deals over 5% off</h2>
+      <a class="tiny" href="/cgstore#shopify-store">Open the CG Store</a>
+    </div>
+    <div class="landing-grid">
+      {% for item in store_more %}
+      {{ landing_card(item) }}
+      {% endfor %}
+    </div>
   </section>
   {% endif %}
 

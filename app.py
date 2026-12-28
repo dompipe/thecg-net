@@ -815,7 +815,7 @@ def landing_page():
         _remember_user(user)
     rows = browse.listings()
     cards_by_url = {}
-    deals = []
+    deal_rows = []
     for row in rows:
         card = row.get("card") or {}
         percent = None
@@ -833,17 +833,37 @@ def landing_page():
                 deal = _landing_card(row, percent=percent)
                 deal["market_text"] = (market.get("price_text")
                                        or _landing_price(market.get("price")))
-                deals.append(deal)
+                deal_rows.append(deal)
         card_item = _landing_card(row, percent=percent)
         cards_by_url[card_item["detail_url"]] = card_item
-    deals.sort(key=lambda item: -(item.get("deal_percent") or 0))
-    deals = deals[:4]
-    store_deals, store_available = _landing_store_data()
-    featured = [item for item in cards_by_url.values() if item["featured_active"]][:4]
+    deal_rows.sort(key=lambda item: -(item.get("deal_percent") or 0))
+    store_deals, store_available = _landing_store_data(limit=12)
+    store_more = store_deals[8:12]
+    store_deals = store_deals[:8]
+
+    shown_cards = set()
+
+    def take_cards(items, limit):
+        """First cards not shown yet on this page, up to limit."""
+        out = []
+        for item in items:
+            url = item.get("detail_url")
+            if not url or url in shown_cards:
+                continue
+            shown_cards.add(url)
+            out.append(item)
+            if len(out) >= limit:
+                break
+        return out
+
+    featured = take_cards([item for item in cards_by_url.values()
+                           if item["featured_active"]], 4)
+    deals = take_cards(deal_rows, 4)
     newest = sorted(rows, key=lambda row: str((row.get("card") or {}).get("added") or ""),
                     reverse=True)
-    new_cards = [cards_by_url.get(row.get("detail_url") or "") or _landing_card(row)
-                 for row in newest[:6]]
+    newest_items = [cards_by_url.get(row.get("detail_url") or "") or _landing_card(row)
+                    for row in newest]
+    new_cards = take_cards(newest_items, 6)
     recent_sales = []
     for sale in sellers.list_sales(limit=6):
         try:
@@ -860,15 +880,13 @@ def landing_page():
     try:
         for search in market_buckets.top_searches(limit=6):
             matched = browse.filter_sort(rows, {"q": search["text"]})
-            items = []
-            for row in matched:
-                item = cards_by_url.get(row.get("detail_url") or "")
-                if item and all(item["detail_url"] != seen["detail_url"] for seen in items):
-                    items.append(item)
-                if len(items) >= 4:
-                    break
+            matched_items = [cards_by_url.get(row.get("detail_url") or "")
+                             for row in matched]
+            matched_items = [item for item in matched_items if item]
+            items = take_cards(matched_items, 4)
             searched_rows.append({"text": search["text"], "count": search["count"],
-                                  "url": search["url"], "cards": items})
+                                  "url": search["url"], "cards": items,
+                                  "hidden": bool(matched_items) and not items})
     except Exception:
         app.logger.warning("landing searched items failed", exc_info=True)
         searched_rows = []
@@ -881,12 +899,13 @@ def landing_page():
     bucket_stats = market_buckets.stats()
     stats = {
         "cards_for_sale": len(rows),
-        "deals": len(deals),
+        "deals": len(deal_rows),
         "wanted": sum(int(row.get("count") or 0) for row in wanted_all),
         "buckets": bucket_stats,
     }
     return render_template("landing.html", user=user, build=BUILD,
                            featured=featured, deals=deals, store_deals=store_deals,
+                           store_more=store_more,
                            store_available=store_available, new_cards=new_cards,
                            recent_sales=recent_sales, wanted_rows=wanted_all[:6],
                            searched_rows=searched_rows,
@@ -894,7 +913,7 @@ def landing_page():
                            jsonld=_home_jsonld())
 
 
-def _landing_store_data(limit: int = 4) -> tuple[list, int]:
+def _landing_store_data(limit: int = 12) -> tuple[list, int]:
     """(deals, available) for the CG Store: items over 5% off, and the count in stock."""
     try:
         products, _error = _shopify_store_products()
@@ -902,6 +921,7 @@ def _landing_store_data(limit: int = 4) -> tuple[list, int]:
         app.logger.warning("landing CG Store items failed", exc_info=True)
         return [], 0
     deals = []
+    seen = set()
     available = 0
     for product in products or []:
         if not product.get("available"):
@@ -910,8 +930,14 @@ def _landing_store_data(limit: int = 4) -> tuple[list, int]:
         discount = _shopify_store_discount(product)
         if discount is None or discount <= 5:
             continue
+        title = str(product.get("title") or "CG Store item")[:140]
+        key = str(product.get("id") or product.get("handle") or title).strip().lower()
+        if key in seen:
+            continue
+        seen.add(key)
         deals.append({
-            "title": str(product.get("title") or "CG Store item")[:140],
+            "item_key": key,
+            "title": title,
             "detail_url": "/cgstore#shopify-store",
             "image": str(product.get("image") or ""),
             "seller_name": "CG Store",
