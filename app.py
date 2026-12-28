@@ -55,9 +55,11 @@ REQUIRED_MODULES = (
     "agreements",
     "analytics",
     "assistant",
+    "border_id",
     "borders",
     "browse",
     "calibration",
+    "card_catalog",
     "card_prices",
     "chat",
     "cleanup",
@@ -119,7 +121,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, assistant, browse, card_prices, chat, clock, feedback, games, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, assistant, border_id, browse, card_catalog, card_prices, chat, clock, feedback, games, googleauth,
                     idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, safety, scales,
                     search_prefs,
@@ -3898,6 +3900,97 @@ def analyze():
         except (OSError, ValueError) as exc:
             app.logger.warning("could not keep the graded photo: %s", exc)
     return jsonify(body), status
+
+
+BORDER_CHECK_MAX_FILES = 24
+BORDER_CHECK_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _border_check_images():
+    """Read up to 24 card photos from a multipart or JSON request."""
+    files = []
+    for key in ("photos", "images", "photo", "image"):
+        files.extend(request.files.getlist(key))
+    if files:
+        if len(files) > BORDER_CHECK_MAX_FILES:
+            return None, ("Send at most %d card photos at once." % BORDER_CHECK_MAX_FILES, 400)
+        raws = []
+        for item in files:
+            raw = item.read(BORDER_CHECK_MAX_BYTES + 1)
+            if len(raw) > BORDER_CHECK_MAX_BYTES:
+                return None, ("One card photo is larger than 8 MB.", 413)
+            if raw:
+                raws.append(raw)
+        if not raws:
+            return None, ("Send at least one card photo.", 400)
+        return raws, None
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = {}
+    items = payload.get("photos") or payload.get("images") or payload.get("image")
+    if isinstance(items, (str, dict)):
+        items = [items]
+    if not isinstance(items, list) or not items:
+        return None, ("Send at least one card photo.", 400)
+    if len(items) > BORDER_CHECK_MAX_FILES:
+        return None, ("Send at most %d card photos at once." % BORDER_CHECK_MAX_FILES, 400)
+    import base64
+    raws = []
+    for item in items:
+        if isinstance(item, dict):
+            item = item.get("image") or item.get("photo") or item.get("data") or ""
+        if not isinstance(item, str) or not item.strip():
+            return None, ("Every card photo needs image data.", 400)
+        text = item.strip()
+        if text.startswith("data:") and "," in text:
+            text = text.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(text, validate=False)
+        except Exception:
+            return None, ("A card photo is not valid base64 image data.", 400)
+        if len(raw) > BORDER_CHECK_MAX_BYTES:
+            return None, ("One card photo is larger than 8 MB.", 413)
+        if raw:
+            raws.append(raw)
+    if not raws:
+        return None, ("Send at least one card photo.", 400)
+    return raws, None
+
+
+@app.post("/api/border/check")
+def api_border_check():
+    """Check up to 24 card photos by their inner border, four at a time."""
+    raws, error = _border_check_images()
+    if error:
+        return jsonify({"error": error[0]}), error[1]
+    results = border_id.identify_many(raws, workers=4)
+    for row in results:
+        if row.get("known") and row.get("sport") and row.get("year") and row.get("maker"):
+            row["ids"] = {"sport": row["sport"], "year": row["year"],
+                          "maker": row["maker"]}
+            row["id"] = "%s-%s-%s" % (row["sport"], row["year"], row["maker"])
+        else:
+            row["ids"] = {}
+            row["id"] = ""
+    return jsonify({"ok": True, "count": len(results), "results": results})
+
+
+@app.post("/api/card/number")
+def api_card_number():
+    """Fill card information from the border ids and the card number."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form.to_dict()
+    result = card_catalog.lookup_card_number(
+        payload.get("sport") or "", payload.get("year") or "",
+        payload.get("maker") or "", payload.get("number") or "",
+        set_name=payload.get("set") or "",
+    )
+    if not result.get("ok"):
+        message = result.get("error") or "No card was found."
+        status = 400 if message.startswith(("Enter the card number", "Check the card border")) else 404
+        return jsonify({"ok": False, "error": message}), status
+    return jsonify(result)
 
 
 @app.post("/api/grade")

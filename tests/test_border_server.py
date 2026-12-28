@@ -1,0 +1,147 @@
+"""Server border checks and Sports Card Pro number checklists."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import unittest.mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as web  # noqa: E402
+from grader import border_id, card_catalog  # noqa: E402
+from PIL import Image  # noqa: E402
+
+
+def small_png() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 28), (40, 90, 160)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+class BorderServerTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._env = unittest.mock.patch.dict(os.environ, {"CARDER_DATA": self._temp.name})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+
+    def test_identify_many_runs_four_cards_at_a_time_and_keeps_order(self):
+        lock = threading.Lock()
+        active = {"now": 0, "max": 0}
+        seen = []
+
+        def fake_identify(image, model=None, top=3):
+            with lock:
+                active["now"] += 1
+                active["max"] = max(active["max"], active["now"])
+                seen.append(image)
+            time.sleep(0.04)
+            with lock:
+                active["now"] -= 1
+            return {"known": True, "sport": "basketball", "year": "1986",
+                    "maker": "fleer", "score": 1.0, "matches": [], "box": [],
+                    "quality": 1.0, "image": image}
+
+        with unittest.mock.patch.object(border_id, "identify", side_effect=fake_identify):
+            got = border_id.identify_many(list(range(8)), workers=4, model={})
+        self.assertEqual([row["image"] for row in got], list(range(8)))
+        self.assertEqual(active["max"], 4)
+        self.assertEqual(sorted(seen), list(range(8)))
+
+    def test_border_check_endpoint_returns_ids_for_each_photo(self):
+        fake = [
+            {"known": True, "sport": "basketball", "year": "1986", "maker": "fleer",
+             "score": 0.99, "matches": [], "box": [], "quality": 1.0},
+            {"known": False, "sport": "", "year": "", "maker": "",
+             "score": 0.2, "matches": [], "box": [], "quality": 1.0},
+        ]
+        client = web.app.test_client()
+        with unittest.mock.patch.object(web.border_id, "identify_many", return_value=fake) as many:
+            res = client.post("/api/border/check", data={
+                "photos": [(io.BytesIO(small_png()), "one.png"),
+                           (io.BytesIO(small_png()), "two.png")],
+            }, content_type="multipart/form-data")
+        self.assertEqual(res.status_code, 200)
+        body = res.get_json()
+        self.assertEqual(body["count"], 2)
+        self.assertEqual(body["results"][0]["ids"],
+                         {"sport": "basketball", "year": "1986", "maker": "fleer"})
+        self.assertEqual(body["results"][0]["id"], "basketball-1986-fleer")
+        self.assertEqual(body["results"][1]["ids"], {})
+        self.assertEqual(many.call_args.kwargs.get("workers"), 4)
+        self.assertEqual(len(many.call_args.args[0]), 2)
+
+    def test_number_lookup_calls_sports_card_pro_and_keeps_number_name_map(self):
+        search = {"products": [
+            {"id": "72584", "productName": "Michael Jordan #57",
+             "consoleName": "Basketball Cards 1986 Fleer", "consoleUid": "G155",
+             "imageUri": "https://images.sportscardspro.com/p-72584.jpg"},
+            {"id": "13720850", "productName": "Michael Jordan [20th Anniversary] #57",
+             "consoleName": "Basketball Cards 1986 Fleer", "consoleUid": "G155"},
+        ]}
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if "api/search" in url:
+                return json.dumps(search)
+            return "<html>card page</html>"
+
+        details = {"name": "Michael Jordan", "year": "1986", "maker": "Fleer",
+                   "number": "57", "set": "1986 Fleer"}
+        with unittest.mock.patch.object(card_catalog.card_prices, "page_card_details",
+                                        return_value=details):
+            got = card_catalog.lookup_card_number("basketball", "1986", "Fleer", "#57",
+                                                  fetch=fetch)
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["card"]["name"], "Michael Jordan")
+        self.assertEqual(got["card"]["number"], "57")
+        self.assertEqual(got["checklist"], {"57": "Michael Jordan"})
+        self.assertTrue(any("Basketball+Cards+1986+Fleer+%2357" in url or
+                            "Basketball%20Cards%201986%20Fleer%20%2357" in url
+                            for url in calls))
+        folder = card_catalog.set_folder("basketball", "1986", "Fleer")
+        files = [path for path in folder.glob("*.json") if path.name != "_sets.json"]
+        self.assertEqual(len(files), 1)
+        self.assertEqual(json.loads(files[0].read_text(encoding="utf-8")),
+                         {"57": "Michael Jordan"})
+
+        # A second lookup uses the kept checklist and does not call Sports Card Pro.
+        calls.clear()
+        got_again = card_catalog.lookup_card_number("basketball", "1986", "Fleer", "57",
+                                                    fetch=fetch)
+        self.assertTrue(got_again["ok"])
+        self.assertTrue(got_again["cached"])
+        self.assertEqual(got_again["card"]["name"], "Michael Jordan")
+        self.assertEqual(calls, [])
+
+    def test_card_number_endpoint_fills_card_information(self):
+        result = {"ok": True, "cached": False,
+                  "card": {"name": "Michael Jordan", "sport": "basketball",
+                           "year": "1986", "maker": "fleer", "set": "1986 Fleer",
+                           "number": "57", "product_id": "72584",
+                           "product": "Michael Jordan #57", "image": "", "url": ""},
+                  "checklist": {"57": "Michael Jordan"}, "note": ""}
+        client = web.app.test_client()
+        with unittest.mock.patch.object(web.card_catalog, "lookup_card_number",
+                                        return_value=result) as lookup:
+            res = client.post("/api/card/number", json={
+                "sport": "basketball", "year": "1986", "maker": "fleer", "number": "57"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["card"]["name"], "Michael Jordan")
+        self.assertEqual(lookup.call_args.args, ("basketball", "1986", "fleer", "57"))
+        missing = client.post("/api/card/number", json={
+            "sport": "basketball", "year": "1986", "maker": "fleer", "number": ""})
+        self.assertEqual(missing.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

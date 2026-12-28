@@ -14,7 +14,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import threading
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +37,11 @@ PALETTE_TOL = 40.0         # colour distance that matches a palette colour
 MIN_RING_MATCH = 0.72
 MIN_PEEL_SHARE = 0.20
 DEFAULT_MODEL = "border_model.json"
+WORKERS = 4                # cards checked at the same time on the server
+_MODEL_CACHE: dict = {}
+_MODEL_LOCK = threading.Lock()
+_EXECUTOR = None
+_EXECUTOR_LOCK = threading.Lock()
 
 
 def _decode(image) -> np.ndarray:
@@ -341,7 +348,13 @@ def save(model: dict, path=None) -> Path:
 
 def load(path=None) -> dict | None:
     target = model_path(path)
+    key = str(target)
     try:
+        mtime = target.stat().st_mtime_ns
+        with _MODEL_LOCK:
+            cached = _MODEL_CACHE.get(key)
+            if cached and cached[0] == mtime:
+                return cached[1]
         data = json.loads(target.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
@@ -349,6 +362,8 @@ def load(path=None) -> dict | None:
         return None
     if data.get("width") != OUTLINE_W or data.get("height") != OUTLINE_H:
         return None
+    with _MODEL_LOCK:
+        _MODEL_CACHE[key] = (mtime, data)
     return data
 
 
@@ -385,3 +400,37 @@ def identify(image, model: dict | None = None, top: int = 3) -> dict:
         "quality": got["quality"],
         "box": got["box"],
     }
+
+
+def _executor():
+    """One shared pool: at most WORKERS card checks run at the same time."""
+    global _EXECUTOR
+    with _EXECUTOR_LOCK:
+        if _EXECUTOR is None:
+            _EXECUTOR = ThreadPoolExecutor(max_workers=WORKERS,
+                                           thread_name_prefix="border-id")
+        return _EXECUTOR
+
+
+def identify_many(images, workers: int = WORKERS, model: dict | None = None) -> list:
+    """Identify a list of card images, four cards at a time on the server."""
+    items = list(images or [])
+    if not items:
+        return []
+    gallery = model if isinstance(model, dict) else load()
+
+    def one(image):
+        try:
+            return identify(image, model=gallery)
+        except Exception as exc:  # noqa: BLE001 - one bad photo does not stop the batch
+            return {"known": False, "reason": str(exc), "matches": []}
+
+    if int(workers) == WORKERS:
+        futures = [_executor().submit(one, image) for image in items]
+        return [future.result() for future in futures]
+    pool = ThreadPoolExecutor(max_workers=max(1, int(workers)),
+                              thread_name_prefix="border-id")
+    try:
+        return list(pool.map(one, items))
+    finally:
+        pool.shutdown(wait=True)
