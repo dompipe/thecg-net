@@ -5262,12 +5262,14 @@ def shopify_checkout_page():
             item["bnpl_error_id"] = "paylater-checkout-error-%d" % number
             item["card_button_id"] = "credit-card-checkout-button-%d" % number
             item["card_error_id"] = "credit-card-checkout-error-%d" % number
+            item["card_fields_prefix"] = "checkout-card-%d" % number
             checkout_bnpl.append({
                 "message_id": item["bnpl_message_id"],
                 "button_id": item["bnpl_button_id"],
                 "error_id": item["bnpl_error_id"],
                 "card_button_id": item["card_button_id"],
                 "card_error_id": item["card_error_id"],
+                "fields_prefix": item["card_fields_prefix"],
                 "amount": "%.2f" % item["price"],
                 "owner_key": row["owner_key"], "card_id": item["id"],
                 "cancel_url": "/cgstore/checkout?item=%s:%s" % (row["owner_key"], item["id"]),

@@ -18,6 +18,7 @@
 {% include "_og.html" %}
 </head>
 <body class="daily-page">
+{% from "_card_fields.html" import card_fields %}
 {% include "_nav.html" %}
 
 <main class="daily-main page-shell">
@@ -105,6 +106,7 @@
         <p class="tiny" id="card-pass-error" hidden></p>
         <p class="tiny">Pay in 4 with PayPal Pay Later, or pay with a credit or debit card. Availability depends on your PayPal account and country.</p>
       </div>
+      {{ card_fields("pay-pass-card", "Pay $" ~ grading_pass_price ~ " for " ~ grading_pass_days ~ " days with card") }}
       {% endif %}
       {% else %}
       <p><a class="btn primary" id="pay-pass" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_pass_price }}</a></p>
@@ -147,6 +149,7 @@
           <p class="tiny" id="card-trial-error" hidden></p>
           <p class="tiny">Pay with PayPal Pay Later, or with a credit or debit card. Availability depends on your PayPal account and country.</p>
         </div>
+        {{ card_fields("pay-trial-card", "Pay $" ~ grading_trial_price ~ " for the trial with card") }}
         <p class="tiny">One trial for each account. After the trial, the month pass adds {{ grading_pass_days }} days for ${{ grading_pass_price }}.</p>
         {% else %}
         <p><a class="btn primary" id="pay-trial" href="{{ pay_url }}" target="_blank" rel="noopener">Pay ${{ grading_trial_price }} for the {{ grading_trial_days }}-day trial</a></p>
@@ -195,6 +198,7 @@
 {% include "_footer.html" %}
 {% if paypal_sdk_url %}
 <script src="{{ paypal_sdk_url }}"></script>
+<script src="{{ url_for('static', filename='paypal-bnpl.js') }}?v={{ build }}"></script>
 <script>
 (function () {
   if (!window.paypal) { return; }
@@ -253,6 +257,20 @@
   mountFunding("card-pass-button", "pass", "card-pass-error", "CARD");
   mountFunding("paylater-trial-button", "trial", "paylater-trial-error", "PAYLATER");
   mountFunding("card-trial-button", "trial", "card-trial-error", "CARD");
+  if (window.CGPayPalBnpl) {
+    window.CGPayPalBnpl.mountCardFields({
+      rootId: "pay-pass-card-details",
+      prefix: "pay-pass-card",
+      errorId: "pay-pass-card-error",
+      createOrder: function () { return createOrderFor("pass"); }
+    });
+    window.CGPayPalBnpl.mountCardFields({
+      rootId: "pay-trial-card-details",
+      prefix: "pay-trial-card",
+      errorId: "pay-trial-card-error",
+      createOrder: function () { return createOrderFor("trial"); }
+    });
+  }
 })();
 </script>
 {% endif %}

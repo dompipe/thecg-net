@@ -21,6 +21,7 @@
 </head>
 <body class="daily-page shop-page">
 {% from "_shop_cart.html" import cart_button, cart_drawer, paypal_wallet_text with context %}
+{% from "_card_fields.html" import card_fields %}
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-card-main">
@@ -137,6 +138,7 @@
             <div id="credit-card-button" style="margin-top:8px;"></div>
             <p class="tiny" id="credit-card-error" hidden></p>
           </div>
+          {{ card_fields("shop-card", "Pay " ~ item.price_text ~ " with card") }}
           {% endif %}
           {% if offer_ready %}
           <div class="make-offer-box" id="make-offer">
@@ -239,6 +241,14 @@
   window.CGPayPalBnpl.mountCreditCardButton("credit-card-button", "credit-card-error",
     {owner_key: {{ item.key|tojson }}, card_id: {{ item.id|tojson }}},
     {{ ("/trade/card/%s/%s" % (item.key, item.id))|tojson }});
+  window.CGPayPalBnpl.mountCardFields({
+    rootId: "shop-card-details",
+    prefix: "shop-card",
+    errorId: "shop-card-error",
+    createOrder: function () {
+      return window.CGPayPalBnpl.createOrder({purpose: "card", owner_key: {{ item.key|tojson }}, card_id: {{ item.id|tojson }}});
+    }
+  });
 })();
 </script>
 {% endif %}

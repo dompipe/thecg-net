@@ -62,9 +62,71 @@
     }).render(selector);
   }
 
+  function mountCardFields(options) {
+    var root = document.getElementById(options.rootId);
+    if (!root) { return; }
+    if (!window.paypal || !paypal.CardFields) { root.hidden = true; return; }
+    var prefix = options.prefix;
+    var fields = paypal.CardFields({
+      createOrder: options.createOrder,
+      onApprove: function (data) {
+        window.location.href = "/paypal/return?token=" + encodeURIComponent(data.orderID || data.orderId || "");
+      },
+      onError: function (err) {
+        showError(options.errorId || (prefix + "-error"), err);
+      }
+    });
+    if (!fields || (fields.isEligible && !fields.isEligible())) {
+      root.hidden = true;
+      return;
+    }
+    root.hidden = false;
+    fields.NameField({ placeholder: "Name on card" }).render("#" + prefix + "-card-name-field-container");
+    fields.NumberField({ placeholder: "Card number" }).render("#" + prefix + "-card-number-field-container");
+    fields.ExpiryField({ placeholder: "MM / YY" }).render("#" + prefix + "-card-expiry-field-container");
+    fields.CVVField({ placeholder: "CVV" }).render("#" + prefix + "-card-cvv-field-container");
+    var form = document.getElementById(prefix + "-form");
+    if (!form) { return; }
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var value = function (name) {
+        var input = document.getElementById(prefix + "-" + name);
+        return input ? input.value.trim() : "";
+      };
+      var submit = form.querySelector(".pp-card-submit");
+      var done = function () { if (submit) { submit.disabled = false; } };
+      if (submit) { submit.disabled = true; }
+      var fail = function (err) {
+        done();
+        showError(options.errorId || (prefix + "-error"), err);
+      };
+      try {
+        var result = fields.submit({
+          billingAddress: {
+            addressLine1: value("billing-line1"),
+            addressLine2: value("billing-line2"),
+            adminArea1: value("billing-state"),
+            adminArea2: value("billing-city"),
+            countryCode: value("billing-country").toUpperCase(),
+            postalCode: value("billing-postal")
+          }
+        });
+        if (result && typeof result.catch === "function") {
+          result.catch(fail);
+        } else {
+          done();
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
   window.CGPayPalBnpl = {
+    createOrder: createOrder,
     mountPayLaterButton: mountPayLaterButton,
     mountCreditCardButton: mountCreditCardButton,
+    mountCardFields: mountCardFields,
     renderCardMessage: renderCardMessage
   };
 })();

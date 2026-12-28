@@ -1,0 +1,29 @@
+{% macro card_fields(prefix, submit_label) %}
+<details class="pp-card-fields-wrap" id="{{ prefix }}-details" open hidden>
+  <summary>Pay with a credit or debit card</summary>
+  <form class="pp-card-fields-form" id="{{ prefix }}-form">
+    <div id="{{ prefix }}-card-name-field-container" class="pp-card-field"></div>
+    <div id="{{ prefix }}-card-number-field-container" class="pp-card-field"></div>
+    <div id="{{ prefix }}-card-expiry-field-container" class="pp-card-field"></div>
+    <div id="{{ prefix }}-card-cvv-field-container" class="pp-card-field"></div>
+    <fieldset class="pp-card-billing">
+      <legend>Billing address</legend>
+      <label for="{{ prefix }}-billing-line1">Address line 1</label>
+      <input id="{{ prefix }}-billing-line1" type="text" autocomplete="address-line1" placeholder="Street address" required>
+      <label for="{{ prefix }}-billing-line2">Address line 2 (optional)</label>
+      <input id="{{ prefix }}-billing-line2" type="text" autocomplete="address-line2" placeholder="Apartment, suite or unit">
+      <label for="{{ prefix }}-billing-city">City</label>
+      <input id="{{ prefix }}-billing-city" type="text" autocomplete="address-level2" placeholder="City" required>
+      <label for="{{ prefix }}-billing-state">State or region</label>
+      <input id="{{ prefix }}-billing-state" type="text" autocomplete="address-level1" placeholder="State or region" required>
+      <label for="{{ prefix }}-billing-postal">ZIP or postal code</label>
+      <input id="{{ prefix }}-billing-postal" type="text" autocomplete="postal-code" placeholder="ZIP or postal code" required>
+      <label for="{{ prefix }}-billing-country">Country code (2 letters)</label>
+      <input id="{{ prefix }}-billing-country" type="text" autocomplete="country" value="US" maxlength="2" pattern="[A-Za-z]{2}" placeholder="US" required>
+    </fieldset>
+    <button class="btn primary pp-card-submit" type="submit">{{ submit_label }}</button>
+    <p class="tiny pp-card-fields-error" id="{{ prefix }}-error" role="alert" hidden></p>
+    <p class="tiny">Card details go to PayPal and are not saved on this site. By paying you agree to the <a href="/terms">terms of use</a>. Read the <a href="/shipping-returns">shipping, returns and refunds policy</a> and the <a href="/privacy">privacy policy</a>.</p>
+  </form>
+</details>
+{% endmacro %}

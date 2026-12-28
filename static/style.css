@@ -3239,3 +3239,39 @@ input.id-cam-filled { border-color: #2f9e6e !important; }
 .deal-review-form textarea { width: 100%; }
 .deal-review-form p { margin: 0; }
 .owner-name-ok { display: block; margin: 8px 0; font-size: 13px; line-height: 1.45; }
+
+/* PayPal embedded card fields (Advanced Card Processing) */
+.pp-card-fields-wrap {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+.pp-card-fields-wrap > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pp-card-fields-form { display: grid; gap: 10px; margin-top: 12px; }
+.pp-card-field {
+  min-height: 44px;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.pp-card-field iframe { display: block; width: 100% !important; }
+.pp-card-billing { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.pp-card-billing legend { padding: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+.pp-card-billing label { font-size: 12px; color: var(--ink-2); }
+.pp-card-billing input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-control);
+  color: var(--ink);
+  font: inherit;
+}
+.pp-card-submit { width: 100%; }
+.pp-card-fields-error { color: var(--coral); margin: 0; }

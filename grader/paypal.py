@@ -110,7 +110,7 @@ def _direct_pay_params(email: str, amount: str, item_name: str) -> list:
 
 
 def sdk_url(client: str = "") -> str:
-    """The PayPal JS SDK URL for checkout buttons and Pay Later (BNPL)."""
+    """The PayPal JS SDK URL for checkout buttons, Pay Later and card fields."""
     cid = str(client or client_id()).strip()
     if not cid:
         return ""
@@ -118,7 +118,7 @@ def sdk_url(client: str = "") -> str:
         "client-id": cid,
         "currency": CURRENCY,
         "intent": "capture",
-        "components": "buttons,messages,funding-eligibility",
+        "components": "buttons,messages,funding-eligibility,card-fields",
         "enable-funding": "paylater,card",
     })
     return web_base() + "/sdk/js?" + params

@@ -20,6 +20,7 @@
 </head>
 <body class="daily-page shop-page">
 {% from "_shop_cart.html" import paypal_wallet_text with context %}
+{% from "_card_fields.html" import card_fields %}
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-checkout-main">
@@ -107,6 +108,7 @@
             <div id="{{ item.card_button_id }}" style="margin-top:8px;"></div>
             <p class="tiny" id="{{ item.card_error_id }}" hidden></p>
           </div>
+          {{ card_fields(item.card_fields_prefix, "Pay " ~ item.price_text ~ " with card") }}
           {% endif %}
           {% elif item.pay_hint == 'direct' %}
           <a class="paypal-wallet-btn" href="{{ item.pay_url }}" target="_blank" rel="noopener">{{ paypal_wallet_text() }} · {{ item.price_text }}</a>
@@ -166,6 +168,16 @@
       {owner_key: item.owner_key, card_id: item.card_id}, item.cancel_url);
     window.CGPayPalBnpl.mountCreditCardButton(item.card_button_id, item.card_error_id,
       {owner_key: item.owner_key, card_id: item.card_id}, item.cancel_url);
+    if (item.fields_prefix) {
+      window.CGPayPalBnpl.mountCardFields({
+        rootId: item.fields_prefix + "-details",
+        prefix: item.fields_prefix,
+        errorId: item.fields_prefix + "-error",
+        createOrder: function () {
+          return window.CGPayPalBnpl.createOrder({purpose: "card", owner_key: item.owner_key, card_id: item.card_id});
+        }
+      });
+    }
   });
 })();
 </script>

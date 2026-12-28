@@ -28,6 +28,7 @@
 <body class="daily-page card-detail-page">
 {% from "_trade_info.html" import trade_info with context %}
 {% from "deal_review.html" import deal_review_form, deal_stars %}
+{% from "_card_fields.html" import card_fields %}
 {% include "_nav.html" %}
 
 <main class="daily-main trade-main card-detail-main">
@@ -127,6 +128,7 @@
                   <div id="credit-card-button" style="margin-top:8px;"></div>
                   <p class="tiny" id="credit-card-error" hidden></p>
                 </div>
+                {{ card_fields("card-detail-card", "Pay $" ~ ("%.2f"|format(card.price)) ~ " with card") }}
                 {% endif %}
               {% endif %}
             {% else %}
@@ -475,6 +477,14 @@
   window.CGPayPalBnpl.mountCreditCardButton("credit-card-button", "credit-card-error",
     {owner_key: {{ owner_key|tojson }}, card_id: {{ (card.id or '')|tojson }}},
     {{ ("/trade/card/%s/%s?pay=cancel" % (owner_key, card.id or ''))|tojson }});
+  window.CGPayPalBnpl.mountCardFields({
+    rootId: "card-detail-card-details",
+    prefix: "card-detail-card",
+    errorId: "card-detail-card-error",
+    createOrder: function () {
+      return window.CGPayPalBnpl.createOrder({purpose: "card", owner_key: {{ owner_key|tojson }}, card_id: {{ (card.id or '')|tojson }}});
+    }
+  });
 })();
 </script>
 {% endif %}

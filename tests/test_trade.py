@@ -854,7 +854,7 @@ class TradeTest(unittest.TestCase):
         self.assertTrue(url.startswith("https://www.paypal.com/sdk/js?"))
         self.assertIn("client-id=test-client-id", url)
         self.assertIn("enable-funding=paylater%2Ccard", url)
-        self.assertIn("components=buttons%2Cmessages%2Cfunding-eligibility", url)
+        self.assertIn("components=buttons%2Cmessages%2Cfunding-eligibility%2Ccard-fields", url)
         self.assertIn("intent=capture", url)
         self.assertIn("currency=USD", url)
         with unittest.mock.patch.dict(os.environ, {
@@ -881,6 +881,9 @@ class TradeTest(unittest.TestCase):
             self.assertIn('id="paylater-trial-button"', html)
             self.assertIn('id="card-trial-button"', html)
             self.assertIn('id="paypal-pass-message"', html)
+            self.assertIn('id="pay-pass-card-details"', html)
+            self.assertIn('id="pay-trial-card-details"', html)
+            self.assertIn("mountCardFields", html)
             self.assertIn("/api/paypal/order", html)
             self.assertIn("client-id=test-client-id", html)
             self.assertIn("enable-funding=paylater%2Ccard", html)

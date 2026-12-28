@@ -201,6 +201,11 @@ Settings are read from the environment or `site.env`. Common names:
   delayed disbursement; it is off by default. Card orders send one physical-good
   line item and the buyer's PayPal shipping address. Pass, trial, worksheet,
   featured and seat orders send a digital-good line item with no shipping.
+  Card fields (`paypal.CardFields`) let eligible buyers enter card and billing
+  details on the pay, card detail and CG Store checkout pages. PayPal hosts the
+  card inputs in iframes; the site never receives card numbers. They show only
+  when PayPal says the buyer is eligible. The card fields use the same order API
+  and `/paypal/return` capture flow as the PayPal buttons.
 - PSA slab lookup: `PSA_API_TOKEN`, `PSA_API_BASE`.
 - Shopify Storefront API: `SHOPIFY_STOREFRONT_TOKEN` (server-only),
   `SHOPIFY_STORE_DOMAIN` (default `thecardgrader.myshopify.com`),
