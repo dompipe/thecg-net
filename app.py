@@ -392,6 +392,7 @@ def _grading_pricing():
         "nav_gold_until": nav["gold_until"],
         "site_owner": _private_owner(user),
         "site_staff": _staff(user),
+        "site_contact": _legal()["contact"],
         "canonical_url": _canonical_url(),
         "og_image": _og_image_url(),
     }
@@ -613,7 +614,7 @@ def _grading_refusal():
 # Routes an account without the join agreement may still open: the join page
 # itself, the terms and privacy pages, sign-out, and a PayPal return so a
 # payment that already started is not lost.
-JOIN_OPEN_PATHS = ("/join", "/logout", "/terms", "/privacy",
+JOIN_OPEN_PATHS = ("/join", "/logout", "/terms", "/privacy", "/shipping-returns",
                    "/paypal/return", "/paypal/cancel")
 
 
@@ -656,7 +657,8 @@ def _require_join_agreement():
     if (state.get("status") in moderation.BLOCKED_STATUSES
             and not _private_owner(user)):
         if not (path.startswith("/static/") or path.startswith("/auth/")
-                or path in ("/logout", "/mod-status", "/terms", "/privacy")):
+                or path in ("/logout", "/mod-status", "/terms", "/privacy",
+                            "/shipping-returns")):
             if path.startswith("/api/") or request.method != "GET":
                 return jsonify({"error": moderation.blocked_message(state),
                                 "moderation": state.get("status")}), 403
@@ -1736,7 +1738,8 @@ def feature_start(item_id):
         order = paypal.create_order(
             amount, ("Featured listing: " + _card_title(card))[:PAYPAL_TITLE_MAX],
             "feature-%s-%s" % (my_key[:12], str(card.get("id") or "")[:40]),
-            return_url, cancel_url)
+            return_url, cancel_url, shipping_preference="NO_SHIPPING",
+            item_category="DIGITAL_GOODS")
         sellers.save_order({
             "order_id": order["id"], "user_key": my_key, "purpose": "feature",
             "amount": amount, "seller_key": my_key, "card_id": str(card.get("id") or ""),
@@ -2012,6 +2015,16 @@ def privacy():
 def terms():
     """The rules of use, and what the grade is: the terms of use."""
     return render_template("terms.html", user=_page_user(), **_legal())
+
+
+@app.get("/shipping-returns")
+def shipping_returns():
+    """Shipping, returns, refunds and cancellations. Public page."""
+    return render_template("shipping_returns.html", user=_page_user(), **_legal(),
+                           jsonld=_article_jsonld(
+                               "Shipping, returns and refunds",
+                               "How cards are shipped, and how returns, refunds "
+                               "and cancellations work on The Card Game."))
 
 
 @app.get("/seller-protection")
@@ -2382,6 +2395,7 @@ def sitemap_xml():
         ("/join", "monthly", "0.5"),
         ("/buyer-protection", "yearly", "0.4"),
         ("/seller-protection", "yearly", "0.4"),
+        ("/shipping-returns", "yearly", "0.4"),
         ("/terms", "yearly", "0.3"),
         ("/privacy", "yearly", "0.3"),
     ):
@@ -5343,7 +5357,8 @@ def forms_submit():
     try:
         order = paypal.create_order(
             grading_forms.PRICE_USD, title[:PAYPAL_TITLE_MAX],
-            "form-%s" % record["token"][:24], return_url, cancel_url)
+            "form-%s" % record["token"][:24], return_url, cancel_url,
+            shipping_preference="NO_SHIPPING", item_category="DIGITAL_GOODS")
         sellers.save_order({
             "order_id": order["id"], "user_key": my_key, "purpose": "form_fill",
             "amount": grading_forms.PRICE_USD, "form_token": record["token"],
@@ -5805,7 +5820,8 @@ def _start_plan_order(user, back: str) -> dict:
     order = paypal.create_order(
         sellers.PLAN_PRICE_USD,
         "%d days of grading and selling" % sellers.PLAN_DAYS,
-        "pass-%s-%s" % (my_key, month), return_url, cancel_url)
+        "pass-%s-%s" % (my_key, month), return_url, cancel_url,
+        shipping_preference="NO_SHIPPING", item_category="DIGITAL_GOODS")
     sellers.save_order({"order_id": order["id"], "user_key": my_key,
                         "purpose": "pass", "amount": sellers.PLAN_PRICE_USD,
                         "month": month, "back": back})
@@ -5865,7 +5881,8 @@ def _start_trial_order(user) -> dict:
     order = paypal.create_order(
         amount,
         "$%d %d-day trial of grading and selling" % (usage.TRIAL_PRICE_USD, usage.TRIAL_DAYS),
-        "trial-%s-%s" % (my_key, month), return_url, cancel_url)
+        "trial-%s-%s" % (my_key, month), return_url, cancel_url,
+        shipping_preference="NO_SHIPPING", item_category="DIGITAL_GOODS")
     sellers.save_order({"order_id": order["id"], "user_key": my_key,
                         "purpose": "trial", "amount": amount, "back": "home"})
     return order
@@ -5940,7 +5957,8 @@ def _start_seat_order(user, store: dict, seat: dict) -> dict:
     order = paypal.create_order(
         sellers.PLAN_PRICE_USD, title[:PAYPAL_TITLE_MAX],
         "seat-%s-%s" % (str(store.get("key") or "")[:8], str(seat.get("key") or "")[:20]),
-        return_url, cancel_url)
+        return_url, cancel_url, shipping_preference="NO_SHIPPING",
+        item_category="DIGITAL_GOODS")
     sellers.save_order({
         "order_id": order["id"], "user_key": profiles.key(user["id"]),
         "purpose": "seat", "amount": sellers.PLAN_PRICE_USD, "back": "store",
@@ -5960,7 +5978,8 @@ def _start_store_order(user, store: dict, seats: list) -> dict:
         store.get("name") or "Store", count, "" if count == 1 else "s", sellers.PLAN_DAYS)
     order = paypal.create_order(
         amount, title[:PAYPAL_TITLE_MAX], "store-%s" % str(store.get("key") or "")[:24],
-        return_url, cancel_url)
+        return_url, cancel_url, shipping_preference="NO_SHIPPING",
+        item_category="DIGITAL_GOODS")
     sellers.save_order({
         "order_id": order["id"], "user_key": profiles.key(user["id"]),
         "purpose": "store_seats", "amount": amount, "back": "store",
@@ -6086,12 +6105,14 @@ def _start_card_order(user, owner_key: str, item_id: str):
             order = paypal.create_order(
                 amount, title[:PAYPAL_TITLE_MAX],
                 "card-%s-%s" % (owner_key[:12], str(card.get("id"))[:40]),
-                return_url, cancel_url)
+                return_url, cancel_url, shipping_preference="GET_FROM_FILE",
+                item_category="PHYSICAL_GOODS")
         else:
             order = paypal.create_order(
                 amount, title[:PAYPAL_TITLE_MAX],
                 "card-%s-%s" % (owner_key[:12], str(card.get("id"))[:40]),
-                return_url, cancel_url, payee_email=payee_email, escrow=escrow)
+                return_url, cancel_url, payee_email=payee_email, escrow=escrow,
+                shipping_preference="GET_FROM_FILE", item_category="PHYSICAL_GOODS")
         sellers.save_order({
             "order_id": order["id"], "user_key": profiles.key(user["id"]),
             "purpose": "sale", "amount": amount, "seller_key": owner_key,
@@ -6136,11 +6157,15 @@ def _start_offer_order(user, row: dict):
     try:
         if site_card:
             order = paypal.create_order(amount, title[:PAYPAL_TITLE_MAX], ref,
-                                        return_url, cancel_url)
+                                        return_url, cancel_url,
+                                        shipping_preference="GET_FROM_FILE",
+                                        item_category="PHYSICAL_GOODS")
         else:
             order = paypal.create_order(amount, title[:PAYPAL_TITLE_MAX], ref,
                                         return_url, cancel_url,
-                                        payee_email=payee_email, escrow=escrow)
+                                        payee_email=payee_email, escrow=escrow,
+                                        shipping_preference="GET_FROM_FILE",
+                                        item_category="PHYSICAL_GOODS")
         sellers.save_order({
             "order_id": order["id"], "user_key": profiles.key(user["id"]),
             "purpose": "offer", "amount": amount, "seller_key": owner_key,

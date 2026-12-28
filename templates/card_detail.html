@@ -118,7 +118,7 @@
               {% if not site_seller and not seller_paypal_set %}
                 <p class="detail-note">This seller cannot take PayPal payments yet.</p>
               {% else %}
-                <p class="tiny">PayPal handles the payment under PayPal's rules. Pay with your PayPal account, or with a credit or debit card when PayPal offers it. The card is marked sold after PayPal confirms the payment.</p>
+                <p class="tiny">PayPal handles the payment under PayPal's rules. Pay with your PayPal account, or with a credit or debit card when PayPal offers it. The card is marked sold after PayPal confirms the payment. By paying you agree to the <a href="/terms">terms of use</a>. See <a href="/shipping-returns">shipping, returns and refunds</a>.</p>
                 {% if paypal_sdk_url %}
                 <div class="paypal-bnpl" id="paypal-bnpl-card" style="margin-top:12px;">
                   <div id="paypal-card-message"></div>
@@ -187,7 +187,7 @@
         </div>
         {% endif %}
         {% if card.for_sale and not card.sold and not is_self %}
-          <p class="tiny">Eligible PayPal Goods and Services payments can have <a href="/buyer-protection">PayPal Purchase Protection</a>. PayPal decides each claim.</p>
+          <p class="tiny">Eligible PayPal Goods and Services payments can have <a href="/buyer-protection">PayPal Purchase Protection</a>. PayPal decides each claim. See <a href="/shipping-returns">shipping, returns and refunds</a>.</p>
         {% endif %}
       </div>
 

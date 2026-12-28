@@ -28,6 +28,8 @@ CAPTURE_ID_MAX = 80
 STATUS_MAX = 30
 CATEGORY_MAX = 40
 MODE_MAX = 20
+SHIPPING_PREFERENCES = ("GET_FROM_FILE", "NO_SHIPPING", "SET_PROVIDED_ADDRESS")
+ITEM_CATEGORIES = ("PHYSICAL_GOODS", "DIGITAL_GOODS", "DONATION")
 _TOKEN = {"value": "", "expires": 0.0}
 _ORDER_ID = re.compile(r"^[A-Za-z0-9_-]{6,80}$")
 
@@ -213,12 +215,22 @@ def token() -> str:
 
 
 def _order_unit(amount: str, description: str, reference: str,
-                payee_email: str, escrow: bool) -> dict:
+                payee_email: str, escrow: bool, item_category: str = "") -> dict:
     unit = {
         "reference_id": str(reference or "carder")[:REFERENCE_MAX],
         "description": str(description or BRAND_NAME)[:DESCRIPTION_MAX],
         "amount": {"currency_code": CURRENCY, "value": str(amount)},
     }
+    if item_category:
+        unit["items"] = [{
+            "name": str(description or BRAND_NAME)[:DESCRIPTION_MAX],
+            "unit_amount": {"currency_code": CURRENCY, "value": str(amount)},
+            "quantity": "1",
+            "category": item_category,
+        }]
+        unit["amount"]["breakdown"] = {
+            "item_total": {"currency_code": CURRENCY, "value": str(amount)},
+        }
     if payee_email:
         unit["payee"] = {"email_address": payee_email}
         unit["payment_instruction"] = {
@@ -227,16 +239,20 @@ def _order_unit(amount: str, description: str, reference: str,
     return unit
 
 
-def _order_body(unit: dict, return_url: str, cancel_url: str) -> dict:
+def _order_body(unit: dict, return_url: str, cancel_url: str,
+                shipping_preference: str = "") -> dict:
+    context = {
+        "brand_name": BRAND_NAME,
+        "user_action": "PAY_NOW",
+        "return_url": return_url,
+        "cancel_url": cancel_url,
+    }
+    if shipping_preference:
+        context["shipping_preference"] = shipping_preference
     return {
         "intent": "CAPTURE",
         "purchase_units": [unit],
-        "application_context": {
-            "brand_name": BRAND_NAME,
-            "user_action": "PAY_NOW",
-            "return_url": return_url,
-            "cancel_url": cancel_url,
-        },
+        "application_context": context,
     }
 
 
@@ -254,13 +270,22 @@ def _approval_link(links) -> str:
 
 def create_order(amount: str, description: str, reference: str,
                  return_url: str, cancel_url: str, *, payee_email: str = "",
-                 escrow: bool = False, partner_bn_code: str = "") -> dict:
+                 escrow: bool = False, partner_bn_code: str = "",
+                 shipping_preference: str = "", item_category: str = "") -> dict:
     """Create a PayPal order and return its id and approval link."""
     payee_email = str(payee_email or "").strip()
-    unit = _order_unit(amount, description, reference, payee_email, bool(escrow))
+    pref = str(shipping_preference or "").strip().upper()
+    if pref not in SHIPPING_PREFERENCES:
+        pref = ""
+    category = str(item_category or "").strip().upper()
+    if category not in ITEM_CATEGORIES:
+        category = ""
+    unit = _order_unit(amount, description, reference, payee_email,
+                       bool(escrow), category)
     headers = _marketplace_headers(payee_email, bool(escrow), partner_bn_code)
     answer = _request("POST", api_base() + "/v2/checkout/orders",
-                      token=token(), body=_order_body(unit, return_url, cancel_url),
+                      token=token(),
+                      body=_order_body(unit, return_url, cancel_url, pref),
                       headers=headers or None)
     order_id = str(answer.get("id") or "")
     approve = _approval_link(answer.get("links"))

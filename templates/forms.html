@@ -241,7 +241,7 @@
           <button class="btn subtle" type="button" data-ff-back>Back</button>
           <button class="btn primary" type="submit" id="ff-pay">Pay ${{ form_price }} and make my worksheet PDF</button>
         </div>
-        <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your worksheet to download and print. Each worksheet is ${{ form_price }} and you can download it again later.</p>
+        <p class="tiny">PayPal handles the payment. After PayPal confirms the $2, the site opens your worksheet to download and print. Each worksheet is ${{ form_price }} and you can download it again later. By paying you agree to the <a href="/terms">terms of use</a>. See <a href="/shipping-returns">shipping, returns and refunds</a>.</p>
       </div>
       {% if not paypal_ready %}
       <p class="alert-box warn">PayPal checkout is not set up on this server yet. You can still fill in the form, but the pay button will not open PayPal until it is ready.</p>

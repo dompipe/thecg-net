@@ -126,7 +126,7 @@ Pages return HTML. API routes return JSON unless noted:
   `/slab-lookup`, `/store`,
   `/banner/<token>`, `/join`, `/login`, `/dashboard`, `/list`, `/pay`,
   `/analytics`, `/users`, `/guide`, `/privacy`, `/terms`,
-  `/buyer-protection`, `/seller-protection`.
+  `/shipping-returns`, `/buyer-protection`, `/seller-protection`.
 - The Shopify section shows cards for sale with search, game filter, sort, product
   pages with front and back pictures, and a browser cart. Every visitor can see
   the cards, pictures and prices. Only signed-in site members (accounts that
@@ -198,7 +198,9 @@ Settings are read from the environment or `site.env`. Common names:
   credit or debit card when PayPal offers it. Card sales pay the seller's PayPal
   account directly once the client id and secret are set. A partner BN code is
   optional and sent for attribution when present. `PAYPAL_ESCROW=1` asks for
-  delayed disbursement; it is off by default.
+  delayed disbursement; it is off by default. Card orders send one physical-good
+  line item and the buyer's PayPal shipping address. Pass, trial, worksheet,
+  featured and seat orders send a digital-good line item with no shipping.
 - PSA slab lookup: `PSA_API_TOKEN`, `PSA_API_BASE`.
 - Shopify Storefront API: `SHOPIFY_STOREFRONT_TOKEN` (server-only),
   `SHOPIFY_STORE_DOMAIN` (default `thecardgrader.myshopify.com`),

@@ -646,6 +646,28 @@ class SearchSalesTest(unittest.TestCase):
                 self.assertNotIn("payee", unit)
                 self.assertNotIn("payment_instruction", unit)
                 self.assertIsNone(kwargs["headers"])
+                self.assertNotIn("items", unit)
+                self.assertNotIn("shipping_preference", kwargs["body"]["application_context"])
+
+                request.return_value = {
+                    "id": "ORDERXYZ126",
+                    "links": [{"rel": "approve", "href": "https://paypal.test/approve4"}],
+                }
+                web.paypal.create_order(
+                    "10.00", "Card sale", "ref", "r", "c",
+                    shipping_preference="GET_FROM_FILE", item_category="PHYSICAL_GOODS")
+                args, kwargs = request.call_args
+                unit = kwargs["body"]["purchase_units"][0]
+                self.assertEqual(unit["items"], [{
+                    "name": "Card sale",
+                    "unit_amount": {"currency_code": "USD", "value": "10.00"},
+                    "quantity": "1",
+                    "category": "PHYSICAL_GOODS",
+                }])
+                self.assertEqual(unit["amount"]["breakdown"]["item_total"],
+                                 {"currency_code": "USD", "value": "10.00"})
+                self.assertEqual(kwargs["body"]["application_context"]["shipping_preference"],
+                                 "GET_FROM_FILE")
 
                 request.return_value = {
                     "status": "COMPLETED",
@@ -719,7 +741,9 @@ class SearchSalesTest(unittest.TestCase):
             self.assertEqual(create.call_args[0][0], "125.50")
             self.assertEqual(create.call_args[0][1], "Card: 2000 Test Set Sale Card T1")
             self.assertEqual(create.call_args[1],
-                             {"payee_email": "alice-pay@example.com", "escrow": True})
+                             {"payee_email": "alice-pay@example.com", "escrow": True,
+                              "shipping_preference": "GET_FROM_FILE",
+                              "item_category": "PHYSICAL_GOODS"})
             order = sellers.read_order("SALEORDER123")
             self.assertEqual(order["purpose"], "sale")
             self.assertEqual(order["user_key"], self.bob_key)
@@ -854,7 +878,9 @@ class SearchSalesTest(unittest.TestCase):
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.get_json()["id"], "OWNERORDER1")
             self.assertEqual(create.call_args[0][0], "300.00")
-            self.assertEqual(create.call_args.kwargs, {})
+            self.assertEqual(create.call_args.kwargs,
+                             {"shipping_preference": "GET_FROM_FILE",
+                              "item_category": "PHYSICAL_GOODS"})
             order = sellers.read_order("OWNERORDER1")
             self.assertEqual(order["purpose"], "sale")
             self.assertEqual(order["seller_key"], owner_key)

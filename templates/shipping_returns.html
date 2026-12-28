@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" class="ui-scale">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Shipping, returns and refunds — The Card Game</title>
+<link rel="canonical" href="{{ canonical_url }}">
+{% set og_title = "Shipping, returns and refunds — The Card Game" %}
+{% set og_description = "See how cards are shipped, how long delivery takes, and how returns, refunds and cancellations work on The Card Game." %}
+{% set og_type = "article" %}
+{% include "_og.html" %}
+{% include "_jsonld.html" %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<meta name="theme-color" content="#0f1219">
+<meta name="app-build" content="{{ build }}">
+</head>
+<body class="daily-page">
+{% include "_nav.html" %}
+
+<main class="daily-main legal">
+  <h1>Shipping, returns and refunds</h1>
+  <p class="daily-sub"><a href="{{ site_url }}">{{ site }}</a> · last changed {{ changed }}</p>
+
+  <p>This page explains shipping, delivery, returns, refunds and cancellations for
+     things you buy on {{ site }}. It is part of the <a href="/terms">terms of use</a>.
+     Read it before you pay.</p>
+
+  <h2>What you can buy</h2>
+  <ul>
+    <li><b>Trading cards.</b> Cards listed for sale by sellers on <a href="/trade">Trade</a>
+        and <a href="/cgstore">The CG Store</a> are physical goods. Each card page shows
+        the card, its condition and the seller. The price in US dollars (USD) is shown
+        before you pay.</li>
+    <li><b>Digital site items.</b> The month pass, the trial pass and the $2 submission
+        worksheet are digital items. The site delivers them online. No physical item
+        is shipped for them.</li>
+  </ul>
+  <p>PayPal handles every payment on this site. Pay with your PayPal account, or with a
+     credit or debit card when PayPal offers it. The site never sees your card or bank
+     details. All prices are in US dollars (USD).</p>
+
+  <h2>Shipping and delivery of cards</h2>
+  <ul>
+    <li><b>Where the seller ships.</b> The seller sends the card to the shipping address
+        shown on the PayPal Transaction Details page. Check that address before you pay.</li>
+    <li><b>Handling time.</b> Sellers should ship within 7 days after PayPal confirms
+        the payment. The seller gets a paid alert when the payment is complete.</li>
+    <li><b>Tracking.</b> Sellers should use a carrier that gives online tracking and add
+        the tracking number in PayPal when the carrier gives one.</li>
+    <li><b>Delivery time.</b> Delivery time depends on the carrier, the service and the
+        destination. The site does not control the carrier. Ask the seller in chat for
+        an estimate before you pay if you need the card by a certain date.</li>
+    <li><b>Shipping cost.</b> The site does not add a shipping charge at checkout. Ask
+        the seller in chat before you pay if you need a special shipping method or if
+        shipping is extra.</li>
+  </ul>
+
+  <h2>Delivery of digital items</h2>
+  <ul>
+    <li>The <b>month pass</b> and <b>trial pass</b> start when PayPal confirms the
+        payment. The site adds them to your account at once.</li>
+    <li>The <b>$2 submission worksheet</b> opens for download and print when PayPal
+        confirms the payment. You can download it again later from your form link.</li>
+    <li>Digital items are not shipped. They have no delivery address.</li>
+  </ul>
+
+  <h2>Returns, refunds and cancellations</h2>
+  <ul>
+    <li><b>Card not received or not as described.</b> A card sale is between the buyer
+        and the seller. First send the seller a message on this site to solve it. If you
+        cannot agree, open a dispute in the PayPal <b>Resolution Center</b> for that
+        payment. Under PayPal's policy, the usual limits are 180 days from payment for
+        an item not received, and 30 days from delivery or 180 days from payment for an
+        item not as described, whichever is sooner. PayPal decides each claim.</li>
+    <li><b>Returning a card.</b> Agree the return with the seller before you send the
+        card. Send it with tracking and keep the receipt. A refund goes through PayPal
+        after the seller gets the returned card, or as PayPal decides in a dispute.
+        PayPal Seller Protection rules apply to the seller.</li>
+    <li><b>Cancel a card order.</b> If the card has not shipped, ask the seller in chat
+        to cancel the order. The seller can refund the payment through PayPal. If you
+        left PayPal before you approved the payment, nothing was charged.</li>
+    <li><b>Digital items.</b> The month pass and trial are added when PayPal confirms
+        the payment. The worksheet is delivered when the payment is confirmed. If a
+        site error stops delivery, or PayPal takes the same payment twice, write to us
+        and we will fix it or refund the extra charge.</li>
+    <li><b>Your legal rights.</b> This policy does not take away a right that the law
+        gives you and that cannot be taken away. See the
+        <a href="/terms">terms of use</a> and
+        <a href="/buyer-protection">buyer protection</a>.</li>
+  </ul>
+
+  <h2>Contact us</h2>
+  <p>{{ owner }} runs {{ site }}. Write to
+     {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}the owner of this site{% endif %}
+     for help with an order, payment, delivery, return or refund. Include the card page
+     link or your PayPal receipt so we can find the payment. For a payment claim, also
+     open a dispute in the PayPal Resolution Center.</p>
+  <p>See also the <a href="/seller-protection">seller protection</a> page, the
+     <a href="/privacy">privacy policy</a> and the <a href="/guide">guide</a>.</p>
+</main>
+{% include "_footer.html" %}
+</body>
+</html>
