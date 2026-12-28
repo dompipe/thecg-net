@@ -24,6 +24,31 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+
+def _load_env_file() -> str:
+    """Load site.env (beside app.py or in deploy/) without overriding env vars."""
+    for path in (os.path.join(ROOT, "site.env"), os.path.join(ROOT, "deploy", "site.env")):
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    name, _, value = line.partition("=")
+                    name = name.strip()
+                    value = value.strip().strip('"').strip("'")
+                    if name and value and name not in os.environ:
+                        os.environ[name] = value
+        except OSError:
+            continue
+        return path
+    return ""
+
+
+_load_env_file()
+
 from grader import card_prices  # noqa: E402
 
 
@@ -34,7 +59,7 @@ def _grade_text(value) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Read Sports Card Pro prices for cards for sale.")
+    parser = argparse.ArgumentParser(description="Read card prices for cards for sale.")
     parser.add_argument("--limit", type=int, default=0,
                         help="check at most this many cards (0 means all)")
     parser.add_argument("--delay", type=float, default=card_prices.SCRUB_DELAY_SECONDS,
