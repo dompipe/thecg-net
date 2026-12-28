@@ -516,7 +516,8 @@
     el.classList.remove("quota-empty", "running", "low", "ringing");
     const tip = guest
       ? `${left} of ${free} free cards left today (Detroit time). Sign in with Google or a passkey `
-        + "to grade more cards. The same photo sent again does not use another free card."
+        + "to grade more cards. Signing in is free. You are not charged. "
+        + "The same photo sent again does not use another free card."
       : `${left} of ${free} free cards left today (Detroit time). `
         + `$${price} gives you ${days} days of unlimited grading and selling. `
         + "The same photo sent again does not use another free card.";
@@ -579,7 +580,7 @@
     const days = Math.round(Number(q.pass_days) || 30);
     if (q.guest) {
       toast("You used your free card today. Sign in with Google or a passkey to grade more cards. "
-        + "Your card and photo are kept for you.");
+        + "Signing in is free. You are not charged. Your card and photo are kept for you.");
       return;
     }
     toast(`You used your ${free} free cards today. $${price} gives you ${days} days of grading and selling. `

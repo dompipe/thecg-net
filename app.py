@@ -544,7 +544,7 @@ def _cards_used_reply(user, quota: dict):
     if visitors.is_guest(user):
         return jsonify({
             "error": "You used your free card for today. Sign in with Google or a passkey "
-                     "to grade more cards.",
+                     "to grade more cards. Signing in is free. You are not charged.",
             "signed_in": False,
             "guest": True,
             "sign_in_required": True,
