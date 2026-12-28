@@ -117,12 +117,12 @@
       }
       if (dragging) {
         dx = ev.clientX - startX;
-        const ry = Math.max(-75, Math.min(75, dx * 0.45));
-        applyTransform(0, ry, -4);
+        const ry = Math.max(-40, Math.min(40, dx * 0.25));
+        applyTransform(0, ry, 0);
       } else if (!REDUCE_MOTION && r.width && r.height) {
         const nx = ((ev.clientX - r.left) / r.width) * 2 - 1;
         const ny = ((ev.clientY - r.top) / r.height) * 2 - 1;
-        applyTransform(-ny * 9, nx * 12, -4);
+        applyTransform(-ny * 2.5, nx * 3.5, 0);
       }
     });
 
@@ -163,10 +163,6 @@
     cardEl.dataset.gestureBound = "1";
     cardEl.classList.add("cg-gesture-surface");
 
-    const foil = document.createElement("span");
-    foil.className = "cg-gesture-foil";
-    cardEl.appendChild(foil);
-
     const flipBtn = findFlipControl(cardEl);
     if (flipBtn) cardEl.dataset.canFlip = "1";
 
@@ -175,25 +171,6 @@
     let startY = 0;
     let startT = 0;
     let dx = 0;
-
-    cardEl.addEventListener("pointermove", (ev) => {
-      if (REDUCE_MOTION || ev.pointerType === "touch") return;
-      const r = cardEl.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const px = ((ev.clientX - r.left) / r.width) * 100;
-      const py = ((ev.clientY - r.top) / r.height) * 100;
-      cardEl.style.setProperty("--gx", `${px}%`);
-      cardEl.style.setProperty("--gy", `${py}%`);
-      if (!dragging) {
-        const nx = (px / 100) * 2 - 1;
-        const ny = (py / 100) * 2 - 1;
-        cardEl.style.transform = `perspective(1000px) rotateX(${(-ny * 3.2).toFixed(2)}deg) rotateY(${(nx * 4.2).toFixed(2)}deg) translateY(-3px)`;
-      }
-    }, { passive: true });
-
-    cardEl.addEventListener("pointerleave", () => {
-      if (!dragging) cardEl.style.transform = "";
-    });
 
     if (flipBtn) {
       cardEl.addEventListener("pointerdown", (ev) => {
@@ -212,7 +189,7 @@
         if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.25) {
           cardEl.classList.add("is-dragging");
           if (!REDUCE_MOTION) {
-            cardEl.style.transform = `perspective(1000px) translateX(${(dx * 0.25).toFixed(1)}px) rotateY(${Math.max(-18, Math.min(18, dx * 0.14)).toFixed(2)}deg)`;
+            cardEl.style.transform = `perspective(1000px) translateX(${(dx * 0.12).toFixed(1)}px) rotateY(${Math.max(-8, Math.min(8, dx * 0.07)).toFixed(2)}deg)`;
           }
         }
       });

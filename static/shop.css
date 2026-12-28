@@ -138,12 +138,12 @@
   border: 1px solid var(--border);
   border-radius: 15px;
   background: var(--bg-elevated);
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .shop-product-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   border-color: rgba(245, 158, 11, 0.34);
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.3);
 }
 .shop-thumb {
   position: relative;
@@ -165,7 +165,7 @@
   object-fit: contain;
   transition: transform 0.2s ease;
 }
-.shop-product-card:hover .shop-thumb img { transform: scale(1.035); }
+.shop-product-card:hover .shop-thumb img { transform: scale(1.015); }
 .shop-no-photo { color: var(--ink-3); font-size: 12px; }
 .shop-grade {
   position: absolute;
