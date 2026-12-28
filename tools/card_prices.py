@@ -6,9 +6,9 @@ and a card is also checked as soon as it is saved or put up for sale:
     cd /var/www/thecg.net && .venv/bin/python tools/card_prices.py
 
 The weekly scrub takes every card for sale on the site with a grade of 6 or
-higher, one card every 10 seconds. Groq finds the price for the card's grade
-when GROQ_API_KEY is set; Sports Card Pro is the fallback. It reads the Sports
-Card Pro card page and saves the price in data/prices/latest.json. It always
+higher, one card every 10 seconds. When GROQ_API_KEY is set, Groq reads the
+price for the card's grade from the Sports Card Pro card page; Sports Card Pro
+is the fallback. It saves the price in data/prices/latest.json. It always
 double-checks the card details. It compares the card picture with the Sports
 Card Pro picture only when that picture has not already looked right this week;
 a save always compares the picture again. A mismatch is sent up to the owners

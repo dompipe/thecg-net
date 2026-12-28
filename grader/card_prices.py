@@ -2,11 +2,11 @@
 
 The daily cron job tools/card_prices.py and the save hooks call update() or
 refresh_card(). A card with a grade of 6 or higher, a name and a card number
-is looked up: Groq with browser search finds the price for the grade when
-GROQ_API_KEY is set, and Sports Card Pro is the fallback price source. The
-job saves the price in data/prices/latest.json. The CG Store shows the price
-on the storefront card and on the product page, with a link to the price
-source.
+is looked up: when GROQ_API_KEY is set, Groq uses browser search to read the
+price from the Sports Card Pro card page for the grade. Sports Card Pro is the
+fallback price source. The job saves the price in data/prices/latest.json. The
+CG Store shows the price on the storefront card and on the product page, with
+a link to the price source.
 
 Each lookup also reads the Sports Card Pro card page and double-checks it
 against the saved card details (name, number, year, set). When a saved card
@@ -39,6 +39,7 @@ GROQ_SOURCE_NAME = "Groq"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_TIMEOUT = 90
+SPORTS_CARD_PRO_HOST = "sportscardspro.com"
 PRICE_MAX = 20000000.0
 SITE = "https://www.sportscardspro.com"
 SEARCH_URL = SITE + "/api/search?q=%s"
@@ -151,6 +152,15 @@ def _clip(value, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit]
 
 
+def _is_scp_url(url: str) -> bool:
+    """True when the address is a Sports Card Pro page."""
+    try:
+        host = (urllib.parse.urlparse(str(url or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    return host == SPORTS_CARD_PRO_HOST or host.endswith("." + SPORTS_CARD_PRO_HOST)
+
+
 def _groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
     """Ask Groq for one answer with browser search turned on."""
     key = _groq_key()
@@ -236,15 +246,19 @@ def _groq_messages(card: dict, candidates: list) -> list:
         _clip(card.get("maker"), 80), _clip(card.get("name"), 100),
         _clip(card.get("number"), 30))
     user = "\n".join([
-        "You find current trading card market prices. Always use browser_search "
-        "to check current listings. Return one JSON object only, with no markdown.",
-        "Find the current market price in USD for this exact card and exact grade.",
+        "You find current trading card market prices on Sports Card Pro. Use "
+        "browser_search to open Sports Card Pro (sportscardspro.com) and read "
+        "the exact card price page. Return one JSON object only, with no markdown.",
+        "Find the Sports Card Pro page for this exact card, then read its Full Price "
+        "Guide and use the price for the exact grade.",
         "Card: %s" % " ".join(card_text.split()),
         "Grade: %s" % grade_text,
         "Price column: %s" % (" or ".join(candidates) or grade_text),
-        "Use only a price for this exact card and grade. Do not use a raw price or another grade.",
-        "Prefer Sports Card Pro, PriceCharting, eBay sold listings, or 130point.",
-        "If no exact-grade price is found, set price to null.",
+        "Use only a price from Sports Card Pro for this exact card and grade. Do not "
+        "use a raw price, another grade, or a price from another website.",
+        "source_name must be Sports Card Pro. source_url must be the "
+        "sportscardspro.com game page you used.",
+        "If the Sports Card Pro page has no price for this exact grade, set price to null.",
         "Return JSON with keys: price (number or null), source_name, source_url, "
         "card_name, year, set, number, grade, confidence (high, medium or low), note.",
     ])
@@ -275,15 +289,21 @@ def groq_price(card: dict, candidates=None, completion=None, now=None) -> dict:
     price = _money(data.get("price"))
     if price is not None and (price <= 0 or price > PRICE_MAX):
         price = None
-    out["price"] = round(price, 2) if price is not None else None
-    out["source_name"] = _clip(data.get("source_name") or data.get("source"), 80)
-    out["source_url"] = _safe_url(data.get("source_url") or data.get("url"))
+    source_url = _safe_url(data.get("source_url") or data.get("url"))
+    site_name = _clip(data.get("source_name") or data.get("source"), 80)
     out["note"] = _clip(data.get("note"), 240)
+    if price is not None and not _is_scp_url(source_url):
+        price = None
+        if not out["note"]:
+            out["note"] = "Groq did not return a Sports Card Pro price page"
+    out["price"] = round(price, 2) if price is not None else None
+    out["source_url"] = source_url if _is_scp_url(source_url) else ""
+    out["source_name"] = (SOURCE_NAME if out["price"] is not None else site_name)
     confidence = _clip(data.get("confidence"), 20)
     if confidence:
         out["confidence"] = confidence
     if out["price"] is None and not out["note"]:
-        out["note"] = "Groq found no price for this grade"
+        out["note"] = "Groq found no Sports Card Pro price for this grade"
     return out
 
 

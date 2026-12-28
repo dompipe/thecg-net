@@ -455,8 +455,8 @@ class GroqCardPricesTest(unittest.TestCase):
         def answer(messages):
             prompts.append(messages)
             return "```json\n" + json.dumps({
-                "price": 999.5, "source_name": "eBay sold",
-                "source_url": "https://www.ebay.com/itm/123",
+                "price": 999.5, "source_name": "Sports Card Pro",
+                "source_url": "https://www.sportscardspro.com/game/90916",
                 "card_name": "Kareem Abdul-Jabbar", "grade": "BGS 7.5",
                 "confidence": "high", "note": "",
             }) + "\n```"
@@ -465,8 +465,8 @@ class GroqCardPricesTest(unittest.TestCase):
         self.assertEqual(record["price"], 999.5)
         self.assertEqual(record["source"], "Groq")
         self.assertEqual(record["price_source"], "Groq")
-        self.assertEqual(record["price_site"], "eBay sold")
-        self.assertEqual(record["url"], "https://www.ebay.com/itm/123")
+        self.assertEqual(record["price_site"], "Sports Card Pro")
+        self.assertEqual(record["url"], "https://www.sportscardspro.com/game/90916")
         self.assertEqual(record["scp_url"], "https://www.sportscardspro.com/game/90916")
         self.assertEqual(record["product_id"], "90916")
         self.assertTrue(record["info"]["checked"])
@@ -475,6 +475,8 @@ class GroqCardPricesTest(unittest.TestCase):
         self.assertTrue(record["look"]["ok"])
         self.assertIn("Kareem Abdul-Jabbar", prompts[0][0]["content"])
         self.assertIn("Grade 7", prompts[0][0]["content"])
+        self.assertIn("Sports Card Pro", prompts[0][0]["content"])
+        self.assertIn("sportscardspro.com", prompts[0][0]["content"])
         self.assertEqual(record["groq"]["confidence"], "high")
 
     def test_groq_without_price_or_with_error_falls_back_to_scp(self):
@@ -507,33 +509,41 @@ class GroqCardPricesTest(unittest.TestCase):
             return json.dumps({"products": []})
 
         def answer(messages):
-            return json.dumps({"price": "$250.00", "source_name": "PriceCharting",
-                               "source_url": "https://www.pricecharting.com/game/x",
+            return json.dumps({"price": "$250.00", "source_name": "Sports Card Pro",
+                               "source_url": "https://www.sportscardspro.com/game/55555",
                                "note": ""})
 
         record = card_prices.price_record(card, fetch=empty_fetch, groq=answer)
         self.assertEqual(record["price"], 250.0)
         self.assertEqual(record["source"], "Groq")
-        self.assertEqual(record["url"], "https://www.pricecharting.com/game/x")
+        self.assertEqual(record["url"], "https://www.sportscardspro.com/game/55555")
         self.assertEqual(record["scp_url"], "")
         self.assertIn("no matching card", record["scp_error"])
         self.assertFalse(record["info"]["checked"])
         self.assertFalse(record["look"]["checked"])
 
-    def test_groq_parses_price_and_rejects_unsafe_source_url(self):
+    def test_groq_rejects_a_price_not_from_sports_card_pro(self):
         card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
                 "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
 
         def answer(messages):
-            return ('Here is the answer: {"price": "$1,050.25", "source_name": "eBay", '
-                    '"source_url": "javascript:alert(1)", "note": "recent sold"}')
+            return ('Here is the answer: {"price": "$1,050.25", "source_name": "eBay sold", '
+                    '"source_url": "https://www.ebay.com/itm/999", "note": ""}')
 
         record = card_prices.price_record(card, fetch=fake_fetch, groq=answer)
-        self.assertEqual(record["price"], 1050.25)
-        self.assertEqual(record["source"], "Groq")
-        self.assertEqual(record["price_site"], "eBay")
+        self.assertEqual(record["price"], 1234.56)
+        self.assertEqual(record["source"], "Sports Card Pro")
         self.assertEqual(record["url"], "https://www.sportscardspro.com/game/90916")
-        self.assertEqual(record["note"], "recent sold")
+        self.assertIn("Sports Card Pro price page", record["note"])
+
+        def unsafe(messages):
+            return ('{"price": "$1,050.25", "source_name": "Sports Card Pro", '
+                    '"source_url": "javascript:alert(1)", "note": ""}')
+
+        record = card_prices.price_record(card, fetch=fake_fetch, groq=unsafe)
+        self.assertEqual(record["price"], 1234.56)
+        self.assertEqual(record["source"], "Sports Card Pro")
+        self.assertEqual(record["groq"]["source_url"], "")
 
     def test_no_groq_key_uses_scp_without_a_groq_call(self):
         card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
