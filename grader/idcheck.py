@@ -79,7 +79,7 @@ def _images_folder(key: str) -> Path:
 
 
 def image_path(key: str, side: str) -> Path:
-    return _images_folder(key) / (side + ".jpg")
+    return _images_folder(key) / (side + ".webp")
 
 
 def _clean(value, limit: int = TEXT_MAX) -> str:
@@ -397,7 +397,7 @@ def card_crop_box(img) -> tuple | None:
 
 
 def prepare_image(raw) -> bytes:
-    """Check one license picture, crop it around the card and save a small JPEG."""
+    """Check one license picture, crop it around the card and save a small WebP."""
     if not raw:
         raise ValueError("send both the front and the back of the license")
     if len(raw) > MAX_IMAGE_BYTES:
@@ -416,7 +416,7 @@ def prepare_image(raw) -> bytes:
     if box:
         picture = picture.crop(box)
     out = io.BytesIO()
-    picture.save(out, "JPEG", quality=85)
+    picture.save(out, "WEBP", quality=85, method=4)
     return out.getvalue()
 
 

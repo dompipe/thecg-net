@@ -43,6 +43,29 @@ def decode_data_url(data_url: str) -> bytes:
     return base64.b64decode(data_url, validate=False)
 
 
+def to_webp(raw: bytes, quality: int = 90, max_side: int | None = None) -> bytes:
+    """Encode one picture as WebP with no EXIF metadata, keeping its aspect ratio."""
+    if not raw:
+        raise ImageDecodeError("no picture was sent")
+    try:
+        with Image.open(io.BytesIO(raw)) as opened:
+            image = ImageOps.exif_transpose(opened)
+    except Exception as exc:
+        raise ImageDecodeError("could not read that picture: %s" % exc) from exc
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+        image = image.convert("RGBA")
+    elif image.mode != "RGB":
+        image = image.convert("RGB")
+    width, height = image.size
+    if max_side and max(width, height) > int(max_side):
+        scale = int(max_side) / float(max(width, height))
+        image = image.resize((max(1, int(round(width * scale))),
+                              max(1, int(round(height * scale)))), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    image.save(out, "WEBP", quality=int(quality), method=4)
+    return out.getvalue()
+
+
 def decode_image(raw: bytes) -> np.ndarray:
     """Decode image bytes to a contiguous uint8 RGB array, honouring EXIF turn."""
     try:

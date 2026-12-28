@@ -242,7 +242,7 @@ class IdCheckTest(BaseCase):
         (folder / (key + ".json")).write_text(json.dumps(dict(
             saved, status="pending", submitted_at="2026-12-24T00:00:00Z")), encoding="utf-8")
         (folder / key).mkdir(exist_ok=True)
-        (folder / key / "front.jpg").write_bytes(small_png())
+        (folder / key / "front.webp").write_bytes(small_png())
         with unittest.mock.patch.object(idcheck, "_ocr_verify_texts", return_value=good):
             result = idcheck.verify_license(key)
         self.assertTrue(result["checked"])
@@ -307,12 +307,12 @@ class IdCheckTest(BaseCase):
         self.assertEqual(record["status"], "pending")
         self.assertEqual(record["state"], "TX")
         self.assertEqual(record["city"], "Austin")
-        front = accounts.root() / "id_checks" / key / "front.jpg"
-        back = accounts.root() / "id_checks" / key / "back.jpg"
+        front = accounts.root() / "id_checks" / key / "front.webp"
+        back = accounts.root() / "id_checks" / key / "back.webp"
         self.assertTrue(front.is_file() and back.is_file())
-        # Re-saved as clean JPEG, not the PNG bytes sent.
+        # Re-saved as clean WebP, not the PNG bytes sent.
         with Image.open(front) as img:
-            self.assertEqual(img.format, "JPEG")
+            self.assertEqual(img.format, "WEBP")
 
         # Member sees the check on the page and can open only their own pictures.
         page = alice.get("/verify?sent=1").get_data(as_text=True)
@@ -1177,17 +1177,17 @@ se M gt 6-03" ees HAZ
         self.assertEqual(res.status_code, 302)
         key = profiles.key(self.alice["id"])
         folder = accounts.root() / "id_checks" / key
-        self.assertTrue((folder / "front.jpg").is_file() and (folder / "back.jpg").is_file())
+        self.assertTrue((folder / "front.webp").is_file() and (folder / "back.webp").is_file())
         # A rejection keeps both pictures so the owner can look again.
         self.assertIsNotNone(idcheck.review(key, "rejected", "Picture is blurry"))
-        self.assertTrue((folder / "front.jpg").is_file() and (folder / "back.jpg").is_file())
+        self.assertTrue((folder / "front.webp").is_file() and (folder / "back.webp").is_file())
         check = idcheck.get(self.alice["id"])
         self.assertTrue(check["has_front"])
         self.assertTrue(check["has_back"])
         # An approval deletes both pictures; only the record stays.
         self.assertIsNotNone(idcheck.review(key, "verified", "Address matches"))
-        self.assertFalse((folder / "front.jpg").exists())
-        self.assertFalse((folder / "back.jpg").exists())
+        self.assertFalse((folder / "front.webp").exists())
+        self.assertFalse((folder / "back.webp").exists())
         check = idcheck.get(self.alice["id"])
         self.assertEqual(check["status"], "verified")
         self.assertFalse(check["has_front"])

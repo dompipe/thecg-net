@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import accounts
+from . import accounts, imaging
 
 ENV_TOKEN = "SHOPIFY_STOREFRONT_TOKEN"
 ENV_DOMAIN = "SHOPIFY_STORE_DOMAIN"
@@ -663,11 +663,9 @@ def image_ok(url: str) -> bool:
 
 
 def image_name(url: str) -> str:
-    """The saved file name for one image address (a short hash + its suffix)."""
-    path = urllib.parse.urlsplit(str(url or "")).path.lower()
-    ext = next((name for name in IMAGE_EXTS if path.endswith(name)), ".jpg")
+    """The saved WebP file name for one image address (a short hash + .webp)."""
     digest = hashlib.sha256(str(url or "").encode("utf-8")).hexdigest()[:16]
-    return digest + ext
+    return digest + ".webp"
 
 
 def local_image_path(url: str) -> Path:
@@ -704,8 +702,12 @@ def download_image(url: str, force: bool = False) -> str:
         if target.is_file() and target.stat().st_size > 0 and not force:
             return "cached"
         data = _fetch_image(url)
+        try:
+            body = imaging.to_webp(data, quality=88)
+        except imaging.ImageDecodeError as exc:
+            raise ShopifyError("The image answer was not a picture.") from exc
         temp = target.with_name(target.name + ".tmp")
-        temp.write_bytes(data)
+        temp.write_bytes(body)
         os.replace(temp, target)
         return "downloaded"
     except (OSError, ShopifyError, ValueError, urllib.error.URLError,

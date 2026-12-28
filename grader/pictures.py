@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
-from . import accounts
+from . import accounts, imaging
 
 FORMATS = {
     "JPEG": "jpg",
@@ -28,6 +28,7 @@ FALLBACK_EXTENSION = "img"
 DIGEST_LEN = 16
 HEX_CHARS = frozenset("0123456789abcdef")
 TMP_SUFFIX = ".tmp"
+PHOTO_QUALITY = 90
 CROP_FOLDER = "crops"
 CARD_FOLDER = "cards"
 CROP_DIRS = {False: "wo", True: "w"}
@@ -172,11 +173,15 @@ def save(user_id: str, raw: bytes, side: str = "") -> Path:
     existing = _existing_photo(target_folder, content_hash)
     if existing is not None:
         return existing
+    try:
+        body = imaging.to_webp(raw, quality=PHOTO_QUALITY)
+    except imaging.ImageDecodeError as exc:
+        raise ValueError("that photo is not a valid image") from exc
     side_name = side if side in SIDES else "photo"
     stamp = time.strftime(STAMP_FORMAT, time.gmtime())
-    name = "%s_%s_%s.%s" % (stamp, side_name, content_hash, _extension(raw))
+    name = "%s_%s_%s.webp" % (stamp, side_name, content_hash)
     target = target_folder / name
-    _store_photo(target, raw)
+    _store_photo(target, body)
     return target
 
 

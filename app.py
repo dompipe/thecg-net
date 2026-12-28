@@ -2175,9 +2175,9 @@ def id_check_photo(user_key, side):
     if not (_private_owner(user) or profiles.key(user["id"]) == user_key):
         abort(404)
     folder = idcheck.folder() / user_key
-    if not (folder / (side + ".jpg")).is_file():
+    if not (folder / (side + ".webp")).is_file():
         abort(404)
-    response = send_from_directory(str(folder), side + ".jpg", max_age=0)
+    response = send_from_directory(str(folder), side + ".webp", max_age=0)
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -2544,7 +2544,7 @@ def wanted_new():
     if photo and _photo_ok(photo):
         photo_url = "/trade/photo/%s/%s" % (owner_key, quote(photo))
     photo_crop_url = _card_crop_urls(card, owner_key, is_self).get("crop_plain_url") or ""
-    image_local = ("/wanted/image/%s.jpg" % row["id"]) if wanted.has_image(row["id"]) else ""
+    image_local = ("/wanted/image/%s.webp" % row["id"]) if wanted.has_image(row["id"]) else ""
     return render_template("wanted_confirm.html", user=user, build=BUILD,
                            card=card, owner_key=owner_key, item_id=item_id,
                            row=row, ref=ref, photo_url=photo_url,
@@ -2587,7 +2587,7 @@ def wanted_add():
     return redirect(back)
 
 
-@app.get("/wanted/image/<want_id>.jpg")
+@app.get("/wanted/image/<want_id>.webp")
 def wanted_image_file(want_id):
     """Saved Sports Card Pro picture copy for one wanted card."""
     want_id = str(want_id or "")

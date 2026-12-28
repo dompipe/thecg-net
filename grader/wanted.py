@@ -119,7 +119,7 @@ def _valid_want_id(want_id) -> bool:
 
 
 def image_path(want_id: str):
-    return image_folder() / (str(want_id or "") + ".jpg")
+    return image_folder() / (str(want_id or "") + ".webp")
 
 
 def has_image(want_id: str) -> bool:
@@ -145,7 +145,7 @@ def _wanted_ids() -> set:
 def _prune_images() -> None:
     """Remove old confirmation pictures that no wanted list uses."""
     try:
-        files = list(image_folder().glob("*.jpg"))
+        files = list(image_folder().glob("*.webp")) + list(image_folder().glob("*.jpg"))
     except OSError:
         return
     if not files:
@@ -164,7 +164,7 @@ def _prune_images() -> None:
 
 
 def save_image(want_id: str, raw: bytes) -> bool:
-    """Save a local JPEG copy of the Sports Card Pro card picture."""
+    """Save a local WebP copy of the Sports Card Pro card picture."""
     if not _valid_want_id(want_id) or not raw:
         return False
     try:
@@ -174,7 +174,7 @@ def save_image(want_id: str, raw: bytes) -> bool:
             card_picture.thumbnail((480, 480))
             target = image_path(want_id)
             temp = target.with_name(target.name + ".%d.tmp" % os.getpid())
-            card_picture.save(temp, "JPEG", quality=88)
+            card_picture.save(temp, "WEBP", quality=88, method=4)
         os.replace(temp, target)
     except Exception:
         return False

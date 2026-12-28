@@ -1250,16 +1250,20 @@ class ShopTest(unittest.TestCase):
         self.assertFalse(shopify_store.image_ok("http://cdn.shopify.com/frank.jpg"))
         self.assertFalse(shopify_store.image_ok("https://example.com/frank.jpg"))
         self.assertEqual(shopify_store.download_image("https://example.com/frank.jpg"), "failed")
+        from PIL import Image
+        img_buf = io.BytesIO()
+        Image.new("RGB", (12, 12), (20, 40, 60)).save(img_buf, "PNG")
+        png = img_buf.getvalue()
         with unittest.mock.patch.object(
-                shopify_store, "_fetch_image",
-                return_value=b"\xff\xd8\xff\xe0" + b"x" * 80) as fetch:
+                shopify_store, "_fetch_image", return_value=png) as fetch:
             result = shopify_store.sync_images([{"images": [url, other, url]}])
         self.assertEqual(result, {"products": 1, "images": 2,
                                   "downloaded": 2, "cached": 0, "failed": 0})
         self.assertEqual(fetch.call_count, 2)
         name = shopify_store.image_name(url)
-        self.assertEqual(name[-4:], ".jpg")
+        self.assertEqual(name[-5:], ".webp")
         self.assertTrue(shopify_store.local_image_path(url).is_file())
+        self.assertEqual(shopify_store.local_image_path(url).read_bytes()[:4], b"RIFF")
         self.assertEqual(shopify_store.image_url(url), "/cgstore/img/" + name)
 
         # A saved image is not downloaded again unless --refresh is asked.
@@ -1268,9 +1272,10 @@ class ShopTest(unittest.TestCase):
         fetch.assert_not_called()
         self.assertEqual(result["cached"], 2)
         with unittest.mock.patch.object(
-                shopify_store, "_fetch_image", return_value=b"new-bytes"):
+                shopify_store, "_fetch_image", return_value=png):
             result = shopify_store.sync_images([{"images": [url]}], force=True)
         self.assertEqual(result["downloaded"], 1)
+        saved_bytes = shopify_store.local_image_path(url).read_bytes()
 
         # A product from the API uses the local picture when it was saved.
         node = {
@@ -1293,7 +1298,8 @@ class ShopTest(unittest.TestCase):
         anon = self.client_for()
         res = anon.get("/cgstore/img/" + name)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.data, b"new-bytes")
+        self.assertEqual(res.data, saved_bytes)
+        self.assertEqual(res.mimetype, "image/webp")
         res.close()
         self.assertEqual(anon.get("/cgstore/img/not-a-name.txt").status_code, 404)
         self.assertEqual(anon.get("/cgstore/img/" + "0" * 16 + ".jpg").status_code, 404)

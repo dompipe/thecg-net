@@ -106,7 +106,7 @@ class WantedCustomTest(unittest.TestCase):
             "set": "Promo Set", "number": "P-07",
         }, row))
 
-        self.assertEqual(alice.get("/wanted/image/%s.jpg" % row["id"]).status_code, 200)
+        self.assertEqual(alice.get("/wanted/image/%s.webp" % row["id"]).status_code, 200)
         page = alice.get("/wanted?custom=saved").get_data(as_text=True)
         self.assertIn("Your wanted card was added to the list with the Sports Card Pro picture.", page)
         self.assertIn("Prototype Test Card", page)
@@ -115,7 +115,7 @@ class WantedCustomTest(unittest.TestCase):
         self.assertIn("Raw: $12.50", page)
         self.assertIn("Grade 9.5+: $100.00", page)
         self.assertIn("You want this", page)
-        self.assertIn('src="/wanted/image/%s.jpg"' % row["id"], page)
+        self.assertIn('src="/wanted/image/%s.webp"' % row["id"], page)
         public = self.client_for().get("/wanted").get_data(as_text=True)
         self.assertIn("Prototype Test Card", public)
         self.assertIn("Grade 9.5+: 1 want", public)

@@ -217,7 +217,7 @@
         {% if variant_text %}{% set _ = spec.append(variant_text) %}{% endif %}
         {% if row.number %}{% set _ = spec.append('#' ~ row.number) %}{% endif %}
         <li>
-          {% if row.has_image %}<img src="/wanted/image/{{ row.id }}.jpg" alt="{{ row.name }}" loading="lazy" width="110" height="150">{% else %}<span class="landing-wanted-blank" aria-hidden="true"></span>{% endif %}
+          {% if row.has_image %}<img src="/wanted/image/{{ row.id }}.webp" alt="{{ row.name }}" loading="lazy" width="110" height="150">{% else %}<span class="landing-wanted-blank" aria-hidden="true"></span>{% endif %}
           <div class="landing-wanted-info">
             <span class="landing-wanted-spec">{{ spec|join(' · ') }}</span>
             <span class="landing-wanted-name">{{ row.name }}</span>
