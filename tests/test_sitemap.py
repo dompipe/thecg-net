@@ -202,12 +202,30 @@ class SitemapTest(unittest.TestCase):
             self.assertIn('{% include "_og.html" %}', text, name)
         with open(os.path.join(folder, "_og.html"), encoding="utf-8") as handle:
             tags = handle.read()
-        for tag in ('property="og:type"', 'property="og:title"',
-                    'property="og:description"', 'property="og:url"',
-                    'property="og:image"', 'name="twitter:card"',
-                    'name="twitter:title"', 'name="twitter:description"',
-                    'name="twitter:image"'):
+        for tag in ('name="description"', 'property="og:type"',
+                    'property="og:title"', 'property="og:description"',
+                    'property="og:url"', 'property="og:image"',
+                    'name="twitter:card"', 'name="twitter:title"',
+                    'name="twitter:description"', 'name="twitter:image"'):
             self.assertIn(tag, tags)
+
+    def test_public_pages_have_one_unique_meta_description(self):
+        client = web.app.test_client()
+        seen = {}
+        for path in ("/", "/grader", "/guide", "/trade", "/search", "/wanted",
+                     "/cgstore", "/slab-lookup", "/join", "/login", "/pay",
+                     "/review", "/forms", "/feedback", "/assistant", "/privacy",
+                     "/terms", "/buyer-protection", "/seller-protection",
+                     "/users", "/card"):
+            res = client.get(path, base_url="https://thecg.net")
+            if res.status_code != 200:
+                continue
+            html = res.get_data(as_text=True)
+            found = re.findall(r'<meta name="description" content="([^"]*)">', html)
+            self.assertEqual(len(found), 1, "%s: %d" % (path, len(found)))
+            self.assertTrue(found[0].strip(), path)
+            self.assertNotIn(found[0], seen, "%s repeats %s" % (path, seen.get(found[0])))
+            seen[found[0]] = path
 
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")
@@ -216,7 +234,7 @@ class SitemapTest(unittest.TestCase):
         text = res.get_data(as_text=True)
         self.assertIn("User-agent: *", text)
         self.assertIn("Allow: /", text)
-        self.assertIn("Disallow: /api/", text)
+        self.assertNotIn("Disallow", text)
         self.assertIn("Sitemap: https://thecg.net/sitemap.xml", text)
 
 
