@@ -2338,6 +2338,14 @@ def robots_txt():
     return Response("\n".join(lines) + "\n", mimetype="text/plain")
 
 
+@app.get("/BingSiteAuth.xml")
+def bing_site_auth():
+    """Bing site verification file at the site root."""
+    response = send_from_directory(app.static_folder, "BingSiteAuth.xml", max_age=0)
+    response.headers["Content-Type"] = "application/xml; charset=utf-8"
+    return response
+
+
 @app.get("/sw.js")
 def service_worker():
     """Phone app service worker at the site root, so it controls every page."""
