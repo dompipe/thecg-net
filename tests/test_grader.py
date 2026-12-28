@@ -1097,6 +1097,29 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertEqual(g["subgrades"]["edges"], 10.0)
         self.assertFalse(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
 
+    def test_a_soft_antialiased_background_triangle_on_the_right_edge_is_not_wear(self):
+        # The photo blends the mat into the border in a few grey pixels beside
+        # the mat patch. Those blend pixels are the background edge, not wear.
+        card = self.card(border_colour=(236, 234, 228)).astype(np.float32)
+        h, w = card.shape[:2]
+        mat = np.asarray(synth.MAT, dtype=np.float32)
+        for y in range(360, 841):
+            depth = int(round(12.0 * (1.0 - abs(y - 600) / 240.0)))
+            if depth <= 0:
+                continue
+            for k in range(1, 7):
+                col = w - depth - k
+                if col >= 0:
+                    alpha = k / 7.0
+                    card[y, col] = card[y, col] * alpha + mat * (1.0 - alpha)
+            card[y, w - depth:w] = synth.MAT
+        card = np.clip(card, 0, 255).astype(np.uint8)
+        metrics, g = self.grades(card)
+        self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0,
+                         metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 10.0)
+        self.assertFalse(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+
     def test_a_shallow_background_corner_triangle_is_not_wear(self):
         # A small triangular mat-coloured corner (a little under 1 mm high on
         # the rectified card) is background at the card edge, not a chip.

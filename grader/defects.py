@@ -22,6 +22,7 @@ CUT_EDGE_GUARD = FRINGE + 1   # px strip where the cut line itself never counts
 DARK_EDGE_GUARD = FRINGE + 6  # px strip where a dark line is the edge shadow, not a stain
 BG_TRIANGLE_FILL_MAX = 0.70   # box fill at or below which a mat patch is a triangle
 BG_TRIANGLE_MIN_HEIGHT = 16.0 # px height of a mat triangle that counts as missing card
+BG_TRIANGLE_FRINGE = FRINGE + 3  # px of soft blend beside a shallow mat patch
 DARK_MIN_RESIDUAL = 55.0      # RGB distance darker than the border for a stain
 DARK_SIGMA_K = 2.0            # times the border threshold for a dark stain
 CROSSBAR_PAD_FRAC = 0.012     # corner stops this share of card width past the crossbar
@@ -2709,7 +2710,12 @@ def _drop_background_triangles(ctx: dict, damage: np.ndarray) -> np.ndarray:
             deep.append(label)
     if not drop and not deep:
         return damage
-    out = damage & ~np.isin(labels, drop)
+    out = damage
+    if drop:
+        # The photo blends the mat into the card border in a few soft pixels
+        # beside the patch. That blend belongs to the background edge too.
+        near = dilate(np.isin(labels, drop), BG_TRIANGLE_FRINGE)
+        out = out & ~near
     if deep:
         # A deep mat triangle is a real chip; its full triangle counts, not
         # only the strip that happened to pass the edge guard.
