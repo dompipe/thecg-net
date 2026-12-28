@@ -1,12 +1,15 @@
-<meta property="og:type" content="website">
+{% set share_title = og_title if (og_title is defined and og_title) else "The Card Game — grade cards from photos, search and trade" %}
+{% set share_text = og_description if (og_description is defined and og_description) else "Grade your cards from photos. Search live cards for sale. Trade with members on The Card Game." %}
+{% set share_image = og_image if (og_image is defined and og_image) else "https://thecg.net/static/og-image.png" %}
+{% set share_type = og_type if (og_type is defined and og_type) else "website" %}
+<meta property="og:type" content="{{ share_type }}">
 <meta property="og:site_name" content="The Card Game">
-<meta property="og:title" content="The Card Game — grade, search and trade cards">
-<meta property="og:description" content="Grade your cards from photos. Search live cards for sale. Trade with members on The Card Game.">
+<meta property="og:title" content="{{ share_title }}">
+<meta property="og:description" content="{{ share_text }}">
 <meta property="og:url" content="{{ canonical_url }}">
-<meta property="og:image" content="{{ og_image }}">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Card Game — Grade, Search, Trade.">
+<meta property="og:image" content="{{ share_image }}">
+<meta property="og:image:alt" content="{{ og_image_alt if (og_image_alt is defined and og_image_alt) else share_title }}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{{ og_image }}">
+<meta name="twitter:title" content="{{ share_title }}">
+<meta name="twitter:description" content="{{ share_text }}">
+<meta name="twitter:image" content="{{ share_image }}">

@@ -4205,7 +4205,25 @@ def card_detail_page(owner_key, item_id):
     market = card_prices.for_card(card)
     discount_percent = _shop_market_discount(_shop_price(card.get("price")), market)
     _count_event("card_view", user)
+    share_name = _shop_title(card)
+    if card.get("grade") not in (None, ""):
+        share_name += ", grade %s" % card.get("grade")
+    share_price = _shop_price(card.get("price"))
+    if card.get("sold"):
+        share_status = "Sold on The Card Game."
+    elif card.get("for_sale") and share_price is not None:
+        share_status = "For sale at $%.2f on The Card Game." % share_price
+    elif card.get("for_sale"):
+        share_status = "For sale on The Card Game."
+    else:
+        share_status = "Card details on The Card Game."
+    share_image = (_absolute_url(photo_url)
+                   if photo_url.startswith("/trade/photo/") else _og_image_url())
     return render_template("card_detail.html", user=user, profile=profile, card=card,
+                           og_title=share_name + " — The Card Game",
+                           og_description="%s. %s" % (share_name, share_status),
+                           og_image=share_image, og_type="product",
+                           og_image_alt=share_name,
                            owner_key=owner_key, is_self=is_self, photo_url=photo_url,
                            detail_plain_url=detail_plain_url,
                            detail_guides_url=detail_guides_url,

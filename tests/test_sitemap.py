@@ -162,6 +162,24 @@ class SitemapTest(unittest.TestCase):
         self.assertEqual(product["offers"]["availability"],
                          "https://schema.org/InStock")
 
+    def test_share_tags_use_page_title_text_and_type(self):
+        card = self.add_card("Michael Jordan", for_sale=True)
+        client = web.app.test_client()
+        res = client.get("/trade/card/%s/%s" % (self.alice_key, card["id"]),
+                         base_url="https://thecg.net")
+        html = res.get_data(as_text=True)
+        self.assertIn('<meta property="og:type" content="product">', html)
+        self.assertIn('<meta property="og:title" content="1986-87 1986-87 Fleer '
+                      'Michael Jordan #57, grade 9.0 — The Card Game">', html)
+        self.assertIn('For sale at $100.00 on The Card Game.', html)
+        self.assertIn('<meta property="og:image" content="https://thecg.net/static/og-image.png">',
+                      html)
+        res = client.get("/guide", base_url="https://thecg.net")
+        html = res.get_data(as_text=True)
+        self.assertIn('<meta property="og:type" content="article">', html)
+        self.assertIn('<meta property="og:title" content="How to use The Card Game">', html)
+        self.assertIn('<meta name="twitter:title" content="How to use The Card Game">', html)
+
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")
         self.assertEqual(res.status_code, 200)
