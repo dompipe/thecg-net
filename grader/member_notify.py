@@ -5,7 +5,7 @@ Messages go to the member's email through the local SMTP server and, when the
 member has phone alerts on, to their subscribed phones too. All choices start
 off. A grading reminder is sent at most once every 3 days. A new for-sale card
 is announced once to members who asked for new cards or deals; a deal is a card
-listed at least 15% below its saved Sports Card Pro market price.
+listed at least 15% below its saved market price.
 """
 
 from __future__ import annotations

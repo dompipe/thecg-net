@@ -5472,13 +5472,21 @@ def _card_check_view(record):
         price_text = "$%s" % format(float(price), ",.2f")
     matched = bool(record.get("matched")) if "matched" in record else bool(
         record.get("product_id") or record.get("url") or price is not None)
+    source = record.get("price_source") or record.get("source") or ""
+    scp_url = record.get("scp_url") or ""
+    if (record.get("product_id") or record.get("product")) and not scp_url:
+        scp_url = record.get("url") or ""
     return {
         "ok": matched,
         "matched": matched,
         "price": price if isinstance(price, (int, float)) else None,
         "price_text": price_text,
         "grade_label": record.get("grade_label") or "",
+        "price_source": source,
+        "source_site": record.get("price_site") or "",
         "url": record.get("url") or "",
+        "scp_url": scp_url,
+        "scp_error": record.get("scp_error") or "",
         "product": record.get("product") or "",
         "set_name": record.get("set_name") or "",
         "note": record.get("note") or "",

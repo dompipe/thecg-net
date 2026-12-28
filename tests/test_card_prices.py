@@ -434,6 +434,118 @@ class CardPricesUnitTest(unittest.TestCase):
         self.assertEqual(mail2.call_count, 0)
 
 
+class GroqCardPricesTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self._patch = unittest.mock.patch.dict(os.environ, {
+            "CARDER_DATA": self._temp.name,
+            "GROQ_API_KEY": "",
+            "CARDER_GROQ_API_KEY": "",
+        })
+        self._patch.start()
+        self.addCleanup(self._patch.stop)
+        card_prices._cache.update({"mtime": None, "data": None})
+
+    def test_groq_price_is_used_with_scp_details_and_picture_check(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+        prompts = []
+
+        def answer(messages):
+            prompts.append(messages)
+            return "```json\n" + json.dumps({
+                "price": 999.5, "source_name": "eBay sold",
+                "source_url": "https://www.ebay.com/itm/123",
+                "card_name": "Kareem Abdul-Jabbar", "grade": "BGS 7.5",
+                "confidence": "high", "note": "",
+            }) + "\n```"
+
+        record = card_prices.price_record(card, fetch=fake_fetch, groq=answer)
+        self.assertEqual(record["price"], 999.5)
+        self.assertEqual(record["source"], "Groq")
+        self.assertEqual(record["price_source"], "Groq")
+        self.assertEqual(record["price_site"], "eBay sold")
+        self.assertEqual(record["url"], "https://www.ebay.com/itm/123")
+        self.assertEqual(record["scp_url"], "https://www.sportscardspro.com/game/90916")
+        self.assertEqual(record["product_id"], "90916")
+        self.assertTrue(record["info"]["checked"])
+        self.assertTrue(record["info"]["ok"])
+        self.assertFalse(record["look"]["checked"])
+        self.assertTrue(record["look"]["ok"])
+        self.assertIn("Kareem Abdul-Jabbar", prompts[0][0]["content"])
+        self.assertIn("Grade 7", prompts[0][0]["content"])
+        self.assertEqual(record["groq"]["confidence"], "high")
+
+    def test_groq_without_price_or_with_error_falls_back_to_scp(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+
+        def no_price(messages):
+            return json.dumps({"price": None, "note": "No exact grade sale"})
+
+        record = card_prices.price_record(card, fetch=fake_fetch, groq=no_price)
+        self.assertEqual(record["price"], 1234.56)
+        self.assertEqual(record["source"], "Sports Card Pro")
+        self.assertEqual(record["price_site"], "Sports Card Pro")
+        self.assertEqual(record["url"], "https://www.sportscardspro.com/game/90916")
+        self.assertIn("Groq: No exact grade sale", record["note"])
+
+        def broken(messages):
+            raise card_prices.PriceError("Groq rate limit reached")
+
+        record = card_prices.price_record(card, fetch=fake_fetch, groq=broken)
+        self.assertEqual(record["price"], 1234.56)
+        self.assertEqual(record["source"], "Sports Card Pro")
+        self.assertIn("Groq rate limit reached", record["note"])
+
+    def test_groq_price_works_when_scp_has_no_match(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+
+        def empty_fetch(url):
+            return json.dumps({"products": []})
+
+        def answer(messages):
+            return json.dumps({"price": "$250.00", "source_name": "PriceCharting",
+                               "source_url": "https://www.pricecharting.com/game/x",
+                               "note": ""})
+
+        record = card_prices.price_record(card, fetch=empty_fetch, groq=answer)
+        self.assertEqual(record["price"], 250.0)
+        self.assertEqual(record["source"], "Groq")
+        self.assertEqual(record["url"], "https://www.pricecharting.com/game/x")
+        self.assertEqual(record["scp_url"], "")
+        self.assertIn("no matching card", record["scp_error"])
+        self.assertFalse(record["info"]["checked"])
+        self.assertFalse(record["look"]["checked"])
+
+    def test_groq_parses_price_and_rejects_unsafe_source_url(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+
+        def answer(messages):
+            return ('Here is the answer: {"price": "$1,050.25", "source_name": "eBay", '
+                    '"source_url": "javascript:alert(1)", "note": "recent sold"}')
+
+        record = card_prices.price_record(card, fetch=fake_fetch, groq=answer)
+        self.assertEqual(record["price"], 1050.25)
+        self.assertEqual(record["source"], "Groq")
+        self.assertEqual(record["price_site"], "eBay")
+        self.assertEqual(record["url"], "https://www.sportscardspro.com/game/90916")
+        self.assertEqual(record["note"], "recent sold")
+
+    def test_no_groq_key_uses_scp_without_a_groq_call(self):
+        card = {"name": "Kareem Abdul-Jabbar", "number": "1", "year": "1986-87",
+                "set": "Basketball Stickers", "grade": 7.5, "scale": "bgs"}
+        with unittest.mock.patch.object(card_prices, "groq_price",
+                                         side_effect=AssertionError("Groq was called")):
+            record = card_prices.price_record(card, fetch=fake_fetch)
+        self.assertEqual(record["price"], 1234.56)
+        self.assertEqual(record["source"], "Sports Card Pro")
+        self.assertEqual(record["url"], "https://www.sportscardspro.com/game/90916")
+
+
 class CardPricesShopTest(unittest.TestCase):
     def setUp(self):
         self._temp = tempfile.TemporaryDirectory()

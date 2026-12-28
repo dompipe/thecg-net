@@ -101,8 +101,10 @@ border and keeps a known result in `data/border_id/known.json` for later checks.
 `POST /api/card/number` fills the card from the border ids and number; when the
 year or maker is missing it uses the entered card name and number. **Check card**
 (`POST /api/card/details/<id>` with `"check": true`) saves all card details,
-remembers the border result, then runs the same Sports Card Pro price,
-description and photo checks and returns the result to the form.
+remembers the border result, then runs the price, description and photo checks
+and returns the result to the form. When `GROQ_API_KEY` is set, Groq with browser
+search finds the card value for its grade. Sports Card Pro is the fallback price
+source and always supplies the card details and picture for alignment.
 
 ## API
 
@@ -198,6 +200,9 @@ Settings are read from the environment or `site.env`. Common names:
   `CARDER_LAW`, `CARDER_HTTPS`, `CARDER_SETUP`.
 - Sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
   `CARDER_SECRET`, `PASSKEY_ORIGIN`, `PASSKEY_RP_ID`.
+- Card prices: `GROQ_API_KEY` (server-only key for Groq; Groq with browser
+  search finds card prices when set), `GROQ_MODEL` (default
+  `openai/gpt-oss-120b`). Without a Groq key, prices come from Sports Card Pro.
 - Card photos: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`,
   `BRAVE_SEARCH_API_KEY`.
 - Payments: `CARDER_PAY_URL`, `CARDER_PAYPAL_CLIENT_ID`,

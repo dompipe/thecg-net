@@ -1036,17 +1036,22 @@
       target.appendChild(p);
     }
     if (!check.matched) {
-      line(check.note || "Sports Card Pro did not find this card. Check the name, year, set and card number.");
+      line(check.note || "No value or Sports Card Pro card was found. Check the name, year, set and card number.");
       const missedInfo = (check.info && check.info.mismatches) || [];
       const missedLook = (check.look && check.look.mismatches) || [];
       missedInfo.concat(missedLook).forEach(line);
       return;
     }
-    line("Sports Card Pro value: " + (check.price_text
+    const sourceName = check.price_source || "Sports Card Pro";
+    const sourceSite = (check.source_site && check.source_site !== sourceName)
+      ? " (" + check.source_site + ")" : "";
+    line(sourceName + " value" + sourceSite + ": " + (check.price_text
       ? check.price_text + (check.grade_label ? " (" + check.grade_label + ")" : "")
       : "no price for this grade"));
     if (check.product) {
       line("Sports Card Pro card: " + check.product + (check.set_name ? " — " + check.set_name : ""));
+    } else if (check.scp_error) {
+      line("Sports Card Pro: " + check.scp_error);
     }
     if (check.note) line(check.note);
     const info = check.info || {};
@@ -1067,6 +1072,17 @@
       const p = document.createElement("p");
       const a = document.createElement("a");
       a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Open price source" + sourceSite;
+      p.appendChild(a);
+      target.appendChild(p);
+    }
+    const scpUrl = safeUrl(check.scp_url);
+    if (scpUrl && scpUrl !== url) {
+      const p = document.createElement("p");
+      const a = document.createElement("a");
+      a.href = scpUrl;
       a.target = "_blank";
       a.rel = "noopener";
       a.textContent = "Open on Sports Card Pro";
@@ -1102,7 +1118,7 @@
     });
   });
 
-  // Save the card details, then check value, description and picture on Sports Card Pro.
+  // Save the card details, then check value (Groq), description and picture (Sports Card Pro).
   $all(".card-check-card").forEach(function (button) {
     button.addEventListener("click", function (ev) {
       ev.preventDefault();
@@ -1112,7 +1128,7 @@
       if (result) { result.hidden = true; result.innerHTML = ""; }
       const body = cardDetailsBody(form);
       body.check = true;
-      setCardFormStatus(form, "Checking the card on Sports Card Pro...");
+      setCardFormStatus(form, "Checking the card value, details and picture...");
       fetch("/api/card/details/" + encodeURIComponent(form.dataset.id || ""), {
         method: "POST",
         headers: { "Content-Type": "application/json" },

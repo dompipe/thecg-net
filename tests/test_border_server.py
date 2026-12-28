@@ -248,7 +248,9 @@ class BorderServerTest(unittest.TestCase):
             "matched": True, "product_id": "90916",
             "product": "Kareem Abdul-Jabbar #1",
             "set_name": "Basketball Cards 1986 Fleer Sticker",
-            "url": "https://www.sportscardspro.com/game/90916",
+            "source": "Groq", "price_source": "Groq", "price_site": "eBay sold",
+            "url": "https://www.ebay.com/itm/123",
+            "scp_url": "https://www.sportscardspro.com/game/90916",
             "price": 1234.56, "grade_label": "Grade 7", "note": "",
             "info": {"checked": True, "ok": True, "mismatches": []},
             "look": {"checked": True, "ok": False,
@@ -275,6 +277,10 @@ class BorderServerTest(unittest.TestCase):
         self.assertTrue(got["matched"])
         self.assertEqual(got["price_text"], "$1,234.56")
         self.assertEqual(got["grade_label"], "Grade 7")
+        self.assertEqual(got["price_source"], "Groq")
+        self.assertEqual(got["source_site"], "eBay sold")
+        self.assertEqual(got["url"], "https://www.ebay.com/itm/123")
+        self.assertEqual(got["scp_url"], "https://www.sportscardspro.com/game/90916")
         self.assertTrue(got["info"]["ok"])
         self.assertFalse(got["look"]["ok"])
         self.assertTrue(got["border"]["known"])

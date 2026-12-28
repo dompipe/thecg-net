@@ -1,4 +1,4 @@
-"""Weekly full scrub of card prices and pictures, from Sports Card Pro.
+"""Weekly full scrub of card prices and pictures, from Groq and Sports Card Pro.
 
 The cron job /etc/cron.d/thecg-card-prices runs this every Sunday at 03:30,
 and a card is also checked as soon as it is saved or put up for sale:
@@ -6,8 +6,9 @@ and a card is also checked as soon as it is saved or put up for sale:
     cd /var/www/thecg.net && .venv/bin/python tools/card_prices.py
 
 The weekly scrub takes every card for sale on the site with a grade of 6 or
-higher, one card every 10 seconds. It reads the Sports Card Pro card page and
-saves the price for the card's grade in data/prices/latest.json. It always
+higher, one card every 10 seconds. Groq finds the price for the card's grade
+when GROQ_API_KEY is set; Sports Card Pro is the fallback. It reads the Sports
+Card Pro card page and saves the price in data/prices/latest.json. It always
 double-checks the card details. It compares the card picture with the Sports
 Card Pro picture only when that picture has not already looked right this week;
 a save always compares the picture again. A mismatch is sent up to the owners
@@ -46,15 +47,18 @@ def main(argv=None) -> int:
     if args.delay > 0 and len(rows) > 1:
         print("weekly scrub: %d cards, one card every %g seconds" % (len(rows), args.delay))
     result = card_prices.update(rows=rows, reuse_look=True, delay=args.delay)
+    source = (card_prices.GROQ_SOURCE_NAME if card_prices.groq_configured()
+              else card_prices.SOURCE_NAME)
     print("card prices %s: %d card(s), source %s" % (
-        result["updated"], len(result["results"]), card_prices.SOURCE_NAME))
+        result["updated"], len(result["results"]), source))
     for card, record in result["results"]:
         label = "%s #%s %s" % (card.get("name") or "", card.get("number") or "",
                                _grade_text(card.get("grade")))
         if record.get("price") is not None:
             print("  %s: %s %s = $%.2f (%s)" % (
-                card_prices.SOURCE_NAME, label, record.get("grade_label") or "",
-                record["price"], record.get("url") or ""))
+                record.get("source") or card_prices.SOURCE_NAME, label,
+                record.get("grade_label") or "", record["price"],
+                record.get("url") or ""))
         else:
             print("  %s: no price - %s" % (label, record.get("note") or "unknown reason"))
         if record.get("flags"):
