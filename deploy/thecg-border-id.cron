@@ -1,7 +1,0 @@
-# Installed as /etc/cron.d/thecg-border-id on thecg.net.
-# Every 20 minutes, collect up to 100 new border samples (one image for each
-# sport, year and maker) and retrain border_model.json. Sports Card Pro is read
-# at no more than 10 requests a minute. flock stops two runs at the same time.
-SHELL=/bin/sh
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-*/20 * * * * carder /usr/bin/flock -n /tmp/thecg-border-id.lock /bin/sh -c 'cd /var/www/thecg.net && nice -n 15 .venv/bin/python tools/border_id.py collect --max-new 100 && nice -n 15 .venv/bin/python tools/border_id.py train --data data/border_id --model border_model.json' >> /var/www/thecg.net/data/border_id_collect.log 2>&1
