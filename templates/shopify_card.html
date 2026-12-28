@@ -123,7 +123,9 @@
             <a class="paypal-wallet-btn" href="/cgstore/checkout?item={{ item.key }}:{{ item.id }}">{{ paypal_wallet_text() }}</a>
           </div>
           {% if card_checkout_ready %}
-          <p class="tiny">PayPal Wallet opens PayPal to pay the seller. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
+          <p class="tiny">PayPal Wallet opens PayPal to pay the seller. Pay with your PayPal account, or with a credit or debit card when PayPal offers it. The card is marked sold after PayPal confirms the payment. <a href="/buyer-protection">Buyer protection</a>.</p>
+          {% elif marketplace_ready %}
+          <p class="tiny">The seller has not added a PayPal email yet. <a href="{{ item.card_url }}">Open the card page</a> to chat with the seller.</p>
           {% else %}
           <p class="tiny">PayPal Wallet opens checkout. Card payments are not active yet, so checkout shows how to sign in and pay the seller directly with PayPal Goods and Services.</p>
           {% endif %}
@@ -132,6 +134,8 @@
             <div id="paypal-card-message"></div>
             <div id="paylater-card-button"></div>
             <p class="tiny" id="paylater-card-error" hidden></p>
+            <div id="credit-card-button" style="margin-top:8px;"></div>
+            <p class="tiny" id="credit-card-error" hidden></p>
           </div>
           {% endif %}
           {% if offer_ready %}
@@ -229,7 +233,10 @@
 (function () {
   if (!window.CGPayPalBnpl) { return; }
   window.CGPayPalBnpl.renderCardMessage("#paypal-card-message", {{ "%.2f"|format(item.price) }});
-  window.CGPayPalBnpl.mountCardButton("paylater-card-button", "paylater-card-error",
+  window.CGPayPalBnpl.mountPayLaterButton("paylater-card-button", "paylater-card-error",
+    {owner_key: {{ item.key|tojson }}, card_id: {{ item.id|tojson }}},
+    {{ ("/trade/card/%s/%s" % (item.key, item.id))|tojson }});
+  window.CGPayPalBnpl.mountCreditCardButton("credit-card-button", "credit-card-error",
     {owner_key: {{ item.key|tojson }}, card_id: {{ item.id|tojson }}},
     {{ ("/trade/card/%s/%s" % (item.key, item.id))|tojson }});
 })();

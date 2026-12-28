@@ -92,7 +92,7 @@
 
   <section class="trade-panel" id="seller-payout">
     <h2>PayPal for card sale payments</h2>
-    <p class="tiny">Eligible card payments can have <a href="/buyer-protection">PayPal Purchase Protection</a> for the buyer. Buyers pay with PayPal. When card payments are active, PayPal sends the payment to your PayPal account under PayPal's rules. Enter the PayPal email for your account. It is not shown to the public or on your public cards.{% if not marketplace_ready %} Until card payments are active, signed-in members can see it to pay you directly with PayPal Goods and Services.{% endif %}</p>
+    <p class="tiny">Eligible card payments can have <a href="/buyer-protection">PayPal Purchase Protection</a> for the buyer. Buyers pay with PayPal, or with a credit or debit card when PayPal offers it. PayPal sends the payment to your PayPal account under PayPal's rules. Enter the PayPal email for your account. It is not shown to the public or on your public cards.{% if not marketplace_ready %} Until card payments are active, signed-in members can see it to pay you directly with PayPal Goods and Services.{% endif %}</p>
     <form class="contact-form" id="paypal-form">
       <label for="paypal-email">PayPal email for payouts</label>
       <input id="paypal-email" name="paypal_email" type="email" maxlength="120" value="{{ my_profile.paypal_email or '' }}" placeholder="you@example.com" autocomplete="email">

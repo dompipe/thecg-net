@@ -622,15 +622,7 @@ class SearchSalesTest(unittest.TestCase):
                 self.assertEqual(unit["payment_instruction"], {"disbursement_mode": "DELAYED"})
                 headers = kwargs["headers"]
                 self.assertEqual(headers["PayPal-Partner-Attribution-Id"], "TESTBN123")
-                assertion = headers["PayPal-Auth-Assertion"]
-                parts = assertion.split(".")
-                self.assertEqual(len(parts), 3)
-                self.assertEqual(parts[2], "")
-                def decode(part):
-                    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-                self.assertEqual(decode(parts[0]), {"alg": "none"})
-                self.assertEqual(decode(parts[1]),
-                                 {"iss": "test-client-id", "email": "seller@example.com"})
+                self.assertNotIn("PayPal-Auth-Assertion", headers)
 
                 request.return_value = {
                     "id": "ORDERXYZ124",
@@ -668,7 +660,8 @@ class SearchSalesTest(unittest.TestCase):
                                                     escrow=True)
                 args, kwargs = request.call_args
                 self.assertTrue(args[1].endswith("/v2/checkout/orders/ORDERXYZ123/capture"))
-                self.assertEqual(kwargs["headers"]["PayPal-Auth-Assertion"], assertion)
+                self.assertEqual(kwargs["headers"]["PayPal-Partner-Attribution-Id"], "TESTBN123")
+                self.assertNotIn("PayPal-Auth-Assertion", kwargs["headers"])
                 details = web.paypal.capture_details(captured)
                 self.assertEqual(details["capture_id"], "CAP123")
                 self.assertEqual(details["disbursement_mode"], "DELAYED")
@@ -679,8 +672,13 @@ class SearchSalesTest(unittest.TestCase):
                                                    "CARDER_PAYPAL_CLIENT_SECRET": "secret",
                                                    "PAYPAL_PARTNER_BN_CODE": "",
                                                    "PAYPAL_ESCROW": "0"}):
-            self.assertFalse(web.paypal.marketplace_ready())
+            self.assertTrue(web.paypal.marketplace_ready())
             self.assertFalse(web.paypal.escrow_enabled())
+        with unittest.mock.patch.dict(os.environ, {
+                "CARDER_PAYPAL_CLIENT_ID": "", "CARDER_PAYPAL_CLIENT_SECRET": "",
+                "PAYPAL_CLIENT_ID": "", "PAYPAL_CLIENT_SECRET": "",
+                "PAYPAL_PARTNER_BN_CODE": ""}):
+            self.assertFalse(web.paypal.marketplace_ready())
 
     def test_card_sale_pays_seller_paypal_and_marks_card_sold(self):
         profiles.set_paypal_email(self.alice, "alice-pay@example.com")

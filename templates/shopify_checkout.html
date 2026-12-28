@@ -29,9 +29,8 @@
     <div class="shop-hero-copy">
       <span class="hero-eyebrow">The CG Store checkout</span>
       <h1>Pay with PayPal Wallet</h1>
-      <p>Pay for your cards with your PayPal account. Each card goes to its seller's PayPal.
-         PayPal is the only payment method here. Credit cards and debit cards do not work
-         on this site.</p>
+      <p>Pay for your cards with your PayPal account, or with a credit or debit card
+         when PayPal offers it. Each card goes to its seller's PayPal.</p>
     </div>
     <div class="shop-hero-side">
       <span class="shop-wallet-chip">{{ paypal_wallet_text() }}</span>
@@ -99,12 +98,14 @@
           <p class="tiny">The seller has not set a price for this card yet. <a href="{{ item.card_url }}">Open the card page</a>.</p>
           {% elif item.pay_hint == 'marketplace' %}
           <a class="paypal-wallet-btn" href="{{ item.pay_url }}">{{ paypal_wallet_text() }} · {{ item.price_text }}</a>
-          <p class="tiny">PayPal handles the payment to the seller. The card is marked sold after PayPal confirms the payment.</p>
+          <p class="tiny">PayPal handles the payment to the seller. Pay with your PayPal account, or with a credit or debit card when PayPal offers it. The card is marked sold after PayPal confirms the payment.</p>
           {% if item.bnpl %}
           <div class="paypal-bnpl" style="margin-top:12px;">
             <div id="{{ item.bnpl_message_id }}"></div>
             <div id="{{ item.bnpl_button_id }}"></div>
             <p class="tiny" id="{{ item.bnpl_error_id }}" hidden></p>
+            <div id="{{ item.card_button_id }}" style="margin-top:8px;"></div>
+            <p class="tiny" id="{{ item.card_error_id }}" hidden></p>
           </div>
           {% endif %}
           {% elif item.pay_hint == 'direct' %}
@@ -127,8 +128,8 @@
         </li>
         {% endfor %}
       </ul>
-      <p class="tiny">Every card goes to its seller's PayPal account. You need a PayPal
-         account to pay; credit cards and debit cards do not work on this site. Read
+      <p class="tiny">Every card goes to its seller's PayPal account. Pay with your PayPal
+         account, or with a credit or debit card when PayPal offers it. Read
          <a href="/buyer-protection">buyer protection</a> and
          <a href="/seller-protection">seller protection</a>.</p>
       {% endif %}
@@ -159,7 +160,9 @@
   var items = {{ checkout_bnpl|tojson }};
   items.forEach(function (item) {
     window.CGPayPalBnpl.renderCardMessage("#" + item.message_id, item.amount);
-    window.CGPayPalBnpl.mountCardButton(item.button_id, item.error_id,
+    window.CGPayPalBnpl.mountPayLaterButton(item.button_id, item.error_id,
+      {owner_key: item.owner_key, card_id: item.card_id}, item.cancel_url);
+    window.CGPayPalBnpl.mountCreditCardButton(item.card_button_id, item.card_error_id,
       {owner_key: item.owner_key, card_id: item.card_id}, item.cancel_url);
   });
 })();

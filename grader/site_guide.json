@@ -2476,7 +2476,7 @@
           "do": "On the cart page, check your cards, then press Pay with PayPal Wallet or Pay Later where offered.",
           "details": [
             "PayPal handles the payment. The site does not see your card or bank details.",
-            "You need a PayPal account. Credit cards and debit cards do not work on this site.",
+            "You can pay with a PayPal account, or with a credit or debit card when PayPal offers it.",
             "The card is marked sold after PayPal confirms.",
             "After a paid sale, leave a sale review and use Report Transaction if there is a problem."
           ]
@@ -2581,7 +2581,7 @@
           "do": "Check the item, amount and your account, then press Pay with PayPal Wallet or Pay Later if shown.",
           "details": [
             "Checkout works only for signed-in members.",
-            "You need a PayPal account. Credit cards and debit cards do not work on this site.",
+            "You can pay with a PayPal account, or with a credit or debit card when PayPal offers it.",
             "PayPal confirms payment and the card is marked sold.",
             "Buyer and seller protection links explain PayPal rules."
           ]
@@ -3416,8 +3416,7 @@
               "title": "Pay with PayPal",
               "do": "Approve the payment in PayPal. Eligible accounts can also see Pay in 4 with PayPal Pay Later.",
               "details": [
-                "PayPal is the only payment method. You need a PayPal account.",
-                "Credit cards and debit cards do not work on this site.",
+                "PayPal handles the payment. Pay with a PayPal account, or with a credit or debit card when PayPal offers it.",
                 "The site never sees your card or bank details.",
                 "After PayPal confirms, the site returns to Pay and adds 30 days."
               ]

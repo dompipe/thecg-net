@@ -22,11 +22,12 @@
     });
   }
 
-  function mountCardButton(targetId, errorId, payload, cancelUrl) {
+  function mountFundingButton(targetId, errorId, payload, cancelUrl, fundingName) {
     var target = document.getElementById(targetId);
-    if (!target || !window.paypal || !paypal.FUNDING || !paypal.FUNDING.PAYLATER) { return; }
+    var funding = window.paypal && paypal.FUNDING && paypal.FUNDING[fundingName];
+    if (!target || !funding) { return; }
     var button = paypal.Buttons({
-      fundingSource: paypal.FUNDING.PAYLATER,
+      fundingSource: funding,
       createOrder: function () {
         return createOrder({purpose: "card", owner_key: payload.owner_key, card_id: payload.card_id});
       },
@@ -39,11 +40,17 @@
       onError: function (err) { showError(errorId, err); }
     });
     if (button.isEligible && !button.isEligible()) {
-      var wrap = target.closest(".paypal-bnpl");
-      if (wrap) { wrap.hidden = true; }
       return;
     }
     button.render(target);
+  }
+
+  function mountPayLaterButton(targetId, errorId, payload, cancelUrl) {
+    mountFundingButton(targetId, errorId, payload, cancelUrl, "PAYLATER");
+  }
+
+  function mountCreditCardButton(targetId, errorId, payload, cancelUrl) {
+    mountFundingButton(targetId, errorId, payload, cancelUrl, "CARD");
   }
 
   function renderCardMessage(selector, amount) {
@@ -56,7 +63,8 @@
   }
 
   window.CGPayPalBnpl = {
-    mountCardButton: mountCardButton,
+    mountPayLaterButton: mountPayLaterButton,
+    mountCreditCardButton: mountCreditCardButton,
     renderCardMessage: renderCardMessage
   };
 })();

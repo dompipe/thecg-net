@@ -56,41 +56,27 @@ def partner_bn_code() -> str:
 
 
 def marketplace_ready() -> bool:
-    """True when PayPal can pay a seller: configured and partner-approved."""
-    return bool(configured() and partner_bn_code())
+    """True when PayPal can take a card payment and pay a seller: configured.
+
+    A partner BN code is optional. It is sent for attribution when present.
+    """
+    return configured()
 
 
 def escrow_enabled() -> bool:
-    """Use delayed disbursement unless PAYPAL_ESCROW is set to a false value."""
+    """True only when PAYPAL_ESCROW asks for delayed disbursement."""
     told = (os.environ.get("PAYPAL_ESCROW") or "").strip().lower()
-    return told not in ("0", "no", "false", "off")
+    return told in ("1", "yes", "true", "on")
 
 
-def _b64url(text: str) -> str:
-    return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=")
-
-
-def _compact_json(value: dict) -> str:
-    return json.dumps(value, separators=(",", ":"))
-
-
-def auth_assertion(seller_email: str) -> str:
-    """The PayPal-Auth-Assertion JWT for a seller's PayPal account email."""
-    header = _b64url(_compact_json({"alg": "none"}))
-    payload = _b64url(_compact_json({"iss": client_id(), "email": seller_email}))
-    return header + "." + payload + "."
-
-
-def _marketplace_headers(payee_email: str, escrow: bool, bn_code: str = "") -> dict:
+def _marketplace_headers(payee_email: str, escrow: bool = False, bn_code: str = "") -> dict:
+    """Optional attribution header for an order paid to a seller."""
     if not payee_email:
         return {}
-    headers = {}
     bn = (bn_code or partner_bn_code()).strip()
     if bn:
-        headers["PayPal-Partner-Attribution-Id"] = bn
-    if escrow:
-        headers["PayPal-Auth-Assertion"] = auth_assertion(payee_email)
-    return headers
+        return {"PayPal-Partner-Attribution-Id": bn}
+    return {}
 
 
 def _is_sandbox() -> bool:
@@ -131,7 +117,7 @@ def sdk_url(client: str = "") -> str:
         "currency": CURRENCY,
         "intent": "capture",
         "components": "buttons,messages,funding-eligibility",
-        "enable-funding": "paylater",
+        "enable-funding": "paylater,card",
     })
     return web_base() + "/sdk/js?" + params
 

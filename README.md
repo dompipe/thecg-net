@@ -194,7 +194,11 @@ Settings are read from the environment or `site.env`. Common names:
   `CARDER_PAYPAL_CLIENT_SECRET` (or `PAYPAL_CLIENT_ID` /
   `PAYPAL_CLIENT_SECRET`), `PAYPAL_ENV` (`sandbox` for testing), `PAYPAL_API_BASE`,
   `PAYPAL_PARTNER_BN_CODE`, `PAYPAL_ESCROW`, `PAYPAL_BUYER_PROTECTION_URL`,
-  `PAYPAL_SELLER_PROTECTION_URL`.
+  `PAYPAL_SELLER_PROTECTION_URL`. PayPal checkout takes a PayPal account or a
+  credit or debit card when PayPal offers it. Card sales pay the seller's PayPal
+  account directly once the client id and secret are set. A partner BN code is
+  optional and sent for attribution when present. `PAYPAL_ESCROW=1` asks for
+  delayed disbursement; it is off by default.
 - PSA slab lookup: `PSA_API_TOKEN`, `PSA_API_BASE`.
 - Shopify Storefront API: `SHOPIFY_STOREFRONT_TOKEN` (server-only),
   `SHOPIFY_STORE_DOMAIN` (default `thecardgrader.myshopify.com`),

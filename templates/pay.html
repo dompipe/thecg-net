@@ -31,9 +31,9 @@
     <p>One payment of ${{ grading_pass_price }} gives you unlimited grading, selling on
        Trade and buying in The CG Store on this site for {{ grading_pass_days }} days.
        Use is unlimited. There is no daily card limit. It is one pass for all of them,
-       not separate fees. PayPal handles the payment. You need a PayPal account. Credit
-       cards and debit cards do not work on this site. Press the button to open PayPal's
-       payment page. The site never sees your card or bank details.</p>
+       not separate fees. PayPal handles the payment. Pay with your PayPal account, or
+       with a credit or debit card when PayPal offers it. Press the button to open
+       PayPal's payment page. The site never sees your card or bank details.</p>
     {% endif %}
   </div>
 
@@ -101,7 +101,9 @@
         <div id="paypal-pass-message"></div>
         <div id="paylater-pass-button" style="margin-top:8px;"></div>
         <p class="tiny" id="paylater-pass-error" hidden></p>
-        <p class="tiny">Pay in 4 with PayPal Pay Later. Availability depends on your PayPal account and country.</p>
+        <div id="card-pass-button" style="margin-top:8px;"></div>
+        <p class="tiny" id="card-pass-error" hidden></p>
+        <p class="tiny">Pay in 4 with PayPal Pay Later, or pay with a credit or debit card. Availability depends on your PayPal account and country.</p>
       </div>
       {% endif %}
       {% else %}
@@ -110,8 +112,8 @@
          <a href="mailto:{{ contact }}">{{ contact }}</a> to add the month to your account.</p>
       {% endif %}
       {% endif %}
-      <p class="tiny">PayPal is the only payment method here. You need a PayPal account.
-         Credit cards and debit cards are not accepted on this site.</p>
+      <p class="tiny">PayPal handles the payment. Pay with your PayPal account, or with
+         a credit or debit card when PayPal offers it.</p>
       <p class="tiny">The month pass is not money and cannot be exchanged for cash. See the
          <a href="/terms">terms of use</a>.</p>
     </section>
@@ -141,7 +143,9 @@
         <div class="paypal-bnpl" id="paypal-bnpl-trial" style="margin-top:12px;">
           <div id="paylater-trial-button"></div>
           <p class="tiny" id="paylater-trial-error" hidden></p>
-          <p class="tiny">Pay Later with PayPal. Availability depends on your PayPal account and country.</p>
+          <div id="card-trial-button" style="margin-top:8px;"></div>
+          <p class="tiny" id="card-trial-error" hidden></p>
+          <p class="tiny">Pay with PayPal Pay Later, or with a credit or debit card. Availability depends on your PayPal account and country.</p>
         </div>
         <p class="tiny">One trial for each account. After the trial, the month pass adds {{ grading_pass_days }} days for ${{ grading_pass_price }}.</p>
         {% else %}
@@ -178,9 +182,9 @@
   </div>
 
   {% if not (seller and seller.owner) %}
-  <p class="tiny">PayPal handles the payment under its own rules. PayPal is the only
-     payment method here: you need a PayPal account, and credit cards and debit cards do
-     not work on this site. The month is added after PayPal confirms the payment.
+  <p class="tiny">PayPal handles the payment under its own rules. Pay with your PayPal
+     account, or with a credit or debit card when PayPal offers it. The month is added
+     after PayPal confirms the payment.
      Questions? Write to
      <a href="mailto:{{ contact }}">{{ contact }}</a>.</p>
   {% endif %}
@@ -212,11 +216,12 @@
     el.hidden = false;
     el.textContent = (err && err.message) ? err.message : "PayPal could not start the payment.";
   }
-  function mountPayLater(containerId, purpose, errorId) {
+  function mountFunding(containerId, purpose, errorId, fundingName) {
     var target = document.getElementById(containerId);
-    if (!target || !paypal.FUNDING || !paypal.FUNDING.PAYLATER) { return; }
+    var funding = paypal.FUNDING && paypal.FUNDING[fundingName];
+    if (!target || !funding) { return; }
     var button = paypal.Buttons({
-      fundingSource: paypal.FUNDING.PAYLATER,
+      fundingSource: funding,
       createOrder: function () { return createOrderFor(purpose); },
       onApprove: function (data) {
         window.location.href = "/paypal/return?token=" + encodeURIComponent(data.orderID || data.orderId || "");
@@ -241,8 +246,10 @@
       style: {layout: "text", logo: {type: "inline"}, text: {color: "white"}}
     }).render("#paypal-pass-message");
   }
-  mountPayLater("paylater-pass-button", "pass", "paylater-pass-error");
-  mountPayLater("paylater-trial-button", "trial", "paylater-trial-error");
+  mountFunding("paylater-pass-button", "pass", "paylater-pass-error", "PAYLATER");
+  mountFunding("card-pass-button", "pass", "card-pass-error", "CARD");
+  mountFunding("paylater-trial-button", "trial", "paylater-trial-error", "PAYLATER");
+  mountFunding("card-trial-button", "trial", "card-trial-error", "CARD");
 })();
 </script>
 {% endif %}

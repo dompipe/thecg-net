@@ -4484,8 +4484,8 @@ def card_detail_page(owner_key, item_id):
     contact_visible = bool(is_self or member)
     marketplace_ready = paypal.marketplace_ready()
     site_seller = _site_card_seller(profile)
-    card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
     seller_paypal_set = bool(profile.get("paypal_email"))
+    card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
     bnpl_ready = bool(member and not is_self and card.get("for_sale")
                       and not card.get("sold") and card.get("price") is not None
                       and card_checkout_ready and paypal.configured()
@@ -5246,10 +5246,14 @@ def shopify_checkout_page():
             item["bnpl_message_id"] = "paypal-checkout-message-%d" % number
             item["bnpl_button_id"] = "paylater-checkout-button-%d" % number
             item["bnpl_error_id"] = "paylater-checkout-error-%d" % number
+            item["card_button_id"] = "credit-card-checkout-button-%d" % number
+            item["card_error_id"] = "credit-card-checkout-error-%d" % number
             checkout_bnpl.append({
                 "message_id": item["bnpl_message_id"],
                 "button_id": item["bnpl_button_id"],
                 "error_id": item["bnpl_error_id"],
+                "card_button_id": item["card_button_id"],
+                "card_error_id": item["card_error_id"],
                 "amount": "%.2f" % item["price"],
                 "owner_key": row["owner_key"], "card_id": item["id"],
                 "cancel_url": "/cgstore/checkout?item=%s:%s" % (row["owner_key"], item["id"]),

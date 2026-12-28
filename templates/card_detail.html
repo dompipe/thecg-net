@@ -118,12 +118,14 @@
               {% if not site_seller and not seller_paypal_set %}
                 <p class="detail-note">This seller cannot take PayPal payments yet.</p>
               {% else %}
-                <p class="tiny">PayPal handles the payment under PayPal's rules. The card is marked sold after PayPal confirms the payment.</p>
+                <p class="tiny">PayPal handles the payment under PayPal's rules. Pay with your PayPal account, or with a credit or debit card when PayPal offers it. The card is marked sold after PayPal confirms the payment.</p>
                 {% if paypal_sdk_url %}
                 <div class="paypal-bnpl" id="paypal-bnpl-card" style="margin-top:12px;">
                   <div id="paypal-card-message"></div>
                   <div id="paylater-card-button"></div>
                   <p class="tiny" id="paylater-card-error" hidden></p>
+                  <div id="credit-card-button" style="margin-top:8px;"></div>
+                  <p class="tiny" id="credit-card-error" hidden></p>
                 </div>
                 {% endif %}
               {% endif %}
@@ -467,7 +469,10 @@
 (function () {
   if (!window.CGPayPalBnpl) { return; }
   window.CGPayPalBnpl.renderCardMessage("#paypal-card-message", {{ "%.2f"|format(card.price) }});
-  window.CGPayPalBnpl.mountCardButton("paylater-card-button", "paylater-card-error",
+  window.CGPayPalBnpl.mountPayLaterButton("paylater-card-button", "paylater-card-error",
+    {owner_key: {{ owner_key|tojson }}, card_id: {{ (card.id or '')|tojson }}},
+    {{ ("/trade/card/%s/%s?pay=cancel" % (owner_key, card.id or ''))|tojson }});
+  window.CGPayPalBnpl.mountCreditCardButton("credit-card-button", "credit-card-error",
     {owner_key: {{ owner_key|tojson }}, card_id: {{ (card.id or '')|tojson }}},
     {{ ("/trade/card/%s/%s?pay=cancel" % (owner_key, card.id or ''))|tojson }});
 })();
