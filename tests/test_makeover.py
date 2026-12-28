@@ -383,7 +383,10 @@ class MakeoverTest(unittest.TestCase):
         self.assertIn('href="/login"', anon_guide)
         self.assertIn('href="/join"', anon_guide)
         self.assertIn(">Join</a>", anon_guide)
+        self.assertIn("4 FREE GRADINGS FOR JOINING!", anon_guide)
+        self.assertIn('class="pill nav-join-pill"', anon_guide)
         alice_guide = alice.get("/guide").get_data(as_text=True)
+        self.assertNotIn("4 FREE GRADINGS FOR JOINING!", alice_guide)
         self.assertIn("My list", alice_guide)
         # Visitor-only join/sign-in links disappear for a signed-in user.
         self.assertNotIn("site-nav-join", alice_guide)

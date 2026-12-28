@@ -1099,6 +1099,17 @@
     grid-column: 1 / -1;
   }
 
+  .site-nav .nav-join-pill {
+    flex: 1 1 100%;
+    min-height: 54px;
+    padding: 10px 12px;
+    font-size: 19px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    text-align: center;
+    white-space: normal;
+  }
+
   .site-nav-links {
     grid-column: 1 / -1;
     grid-row: 3;
