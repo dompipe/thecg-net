@@ -13,6 +13,9 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <meta name="app-build" content="{{ build }}">
+{% set og_title = "Phone alerts — The Card Game" %}
+{% set og_description = "Get phone alerts for new cards, deals and price changes on The Card Game." %}
+{% include "_og.html" %}
 </head>
 <body class="daily-page">
 {% include "_nav.html" %}

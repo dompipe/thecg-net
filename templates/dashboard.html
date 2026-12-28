@@ -13,6 +13,9 @@
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <meta name="theme-color" content="#0f1219">
 <meta name="app-build" content="{{ build }}">
+{% set og_title = "Dashboard — The Card Game" %}
+{% set og_description = "Manage your cards, saved grades and account on The Card Game." %}
+{% include "_og.html" %}
 </head>
 <body class="daily-page">
 {% from "deal_review.html" import deal_review_form, deal_stars %}

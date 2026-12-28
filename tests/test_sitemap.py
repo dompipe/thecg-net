@@ -189,6 +189,26 @@ class SitemapTest(unittest.TestCase):
             self.assertTrue(100 <= len(match.group(1)) <= 140,
                             "%s: %d characters" % (path, len(match.group(1))))
 
+    def test_every_page_template_has_share_and_twitter_tags(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        folder = os.path.join(root, "templates")
+        for name in sorted(os.listdir(folder)):
+            if not name.endswith(".html"):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                text = handle.read()
+            if "<head>" not in text:
+                continue
+            self.assertIn('{% include "_og.html" %}', text, name)
+        with open(os.path.join(folder, "_og.html"), encoding="utf-8") as handle:
+            tags = handle.read()
+        for tag in ('property="og:type"', 'property="og:title"',
+                    'property="og:description"', 'property="og:url"',
+                    'property="og:image"', 'name="twitter:card"',
+                    'name="twitter:title"', 'name="twitter:description"',
+                    'name="twitter:image"'):
+            self.assertIn(tag, tags)
+
     def test_robots_txt_points_to_the_sitemap(self):
         res = web.app.test_client().get("/robots.txt")
         self.assertEqual(res.status_code, 200)

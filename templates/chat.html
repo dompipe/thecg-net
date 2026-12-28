@@ -13,6 +13,9 @@
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <meta name="theme-color" content="#0f1219">
 <meta name="app-build" content="{{ build }}">
+{% set og_title = "Chat — The Card Game" %}
+{% set og_description = "Message buyers and sellers about cards on The Card Game." %}
+{% include "_og.html" %}
 </head>
 <body class="daily-page">
 {% from "_trade_info.html" import trade_info with context %}
