@@ -31,6 +31,31 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+
+def _load_env_file() -> str:
+    """Load site.env (beside app.py or in deploy/) without overriding env vars."""
+    for path in (ROOT / "site.env", ROOT / "deploy" / "site.env"):
+        if not path.is_file():
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    name, _, value = line.partition("=")
+                    name = name.strip()
+                    value = value.strip().strip('"').strip("'")
+                    if name and value and name not in os.environ:
+                        os.environ[name] = value
+        except OSError:
+            continue
+        return str(path)
+    return ""
+
+
+_load_env_file()
+
 from grader import imaging, photo_refs, pipeline  # noqa: E402
 
 GAMES = ("pokemon", "magic", "sports")
@@ -419,9 +444,10 @@ def run(day: dt.date | None = None, count: int | None = None, seed: int | None =
         if photo_refs.provider():
             photo_rows = reference_check(rows, refs)
         else:
-            photo_note = ("no picture search key: set %s and %s, or %s, and a low card "
-                          "is set against pictures of it in a lower grade"
-                          % (photo_refs.GOOGLE_KEY, photo_refs.GOOGLE_CX, photo_refs.BRAVE_KEY))
+            photo_note = ("no picture search key: set %s and %s, or %s, or %s, and a low "
+                          "card is set against pictures of it in a lower grade"
+                          % (photo_refs.GOOGLE_KEY, photo_refs.GOOGLE_CX,
+                             photo_refs.BRAVE_KEY, photo_refs.GROQ_KEY))
 
     anchors = {}
     anchors_note = ""

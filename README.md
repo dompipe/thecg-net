@@ -204,8 +204,10 @@ Settings are read from the environment or `site.env`. Common names:
 - Card prices: `GROQ_API_KEY` (server-only key for Groq; Groq with browser
   search reads card prices from Sports Card Pro when set), `GROQ_MODEL` (default
   `openai/gpt-oss-120b`). Without a Groq key, prices come from Sports Card Pro.
-- Card photos: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`,
-  `BRAVE_SEARCH_API_KEY`.
+- Card photos and picture search: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`,
+  `GOOGLE_CSE_ID`, `BRAVE_SEARCH_API_KEY`, `GROQ_API_KEY`. Picture search asks
+  Google first, then Brave, then Groq. With only a Groq key, Groq browser search
+  finds direct card picture links for the daily ten-card check.
 - Payments: `CARDER_PAY_URL`, `CARDER_PAYPAL_CLIENT_ID`,
   `CARDER_PAYPAL_CLIENT_SECRET` (or `PAYPAL_CLIENT_ID` /
   `PAYPAL_CLIENT_SECRET`), `PAYPAL_ENV` (`sandbox` for testing), `PAYPAL_API_BASE`,

@@ -1,4 +1,4 @@
-"""Picture search for lower-grade reference photos (Google, then Brave)."""
+"""Picture search for lower-grade reference photos (Google, then Brave, then Groq)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from . import paths
 GOOGLE_KEY = "GOOGLE_API_KEY"
 GOOGLE_CX = "GOOGLE_CSE_ID"
 BRAVE_KEY = "BRAVE_SEARCH_API_KEY"
+GROQ_KEY = "GROQ_API_KEY"
+GROQ_ALT_KEY = "CARDER_GROQ_API_KEY"
 
 GOOGLE_URL = "https://www.googleapis.com/customsearch/v1"
 BRAVE_URL = "https://api.search.brave.com/res/v1/images/search"
@@ -41,11 +43,13 @@ def _setting(name: str) -> str:
 
 
 def provider() -> str:
-    """The picture search this machine can use: "google", "brave", or ""."""
+    """The picture search this machine can use: "google", "brave", "groq", or ""."""
     if _setting(GOOGLE_KEY) and _setting(GOOGLE_CX):
         return "google"
     if _setting(BRAVE_KEY):
         return "brave"
+    if _setting(GROQ_KEY) or _setting(GROQ_ALT_KEY):
+        return "groq"
     return ""
 
 
@@ -178,16 +182,71 @@ def _brave(query: str, count: int) -> list:
     return out
 
 
+def _groq(query: str, count: int) -> list:
+    """Picture links found by Groq browser search."""
+    from . import card_prices
+    prompt = "\n".join([
+        "You find trading card pictures on the web. Always use browser_search "
+        "to check current listings. Return one JSON object only, with no markdown.",
+        "Search: %s" % query[:300],
+        "Find pictures of this exact card and grade.",
+        "Prefer Sports Card Pro, PriceCharting, eBay, and collector card pages.",
+        "Return direct image file links (jpg, jpeg, png or webp), not the web page "
+        "address. Use the full card picture when possible.",
+        "Return JSON with one key, photos: a list of objects with url (direct image "
+        "link), thumb (optional), and title (optional).",
+        "Return at most %d pictures. If none are found, return {\"photos\": []}."
+        % max(1, int(count)),
+    ])
+    try:
+        content = card_prices.groq_chat([{"role": "user", "content": prompt}])
+    except card_prices.PriceError as exc:
+        raise PhotoRefsError(str(exc)) from exc
+    data = card_prices.groq_json(content, key="photos")
+    if not isinstance(data, dict):
+        raise PhotoRefsError("the picture search sent an answer that could not be read")
+    rows = data.get("photos")
+    if not isinstance(rows, list):
+        rows = []
+    out = []
+    seen = set()
+    for item in rows:
+        if isinstance(item, str):
+            link, thumb, title = item, "", ""
+        elif isinstance(item, dict):
+            link = item.get("url") or item.get("image") or item.get("image_url") or ""
+            thumb = item.get("thumb") or item.get("thumbnail") or ""
+            title = item.get("title") or ""
+        else:
+            continue
+        link = str(link or "").strip()
+        if not link.startswith(("http://", "https://")) or link in seen:
+            continue
+        seen.add(link)
+        thumb_text = str(thumb or "").strip()
+        if not thumb_text.startswith(("http://", "https://")):
+            thumb_text = ""
+        out.append({"url": link, "thumb": thumb_text,
+                    "title": str(title or "").strip()})
+        if len(out) >= max(1, int(count)):
+            break
+    return out
+
+
 def _search(provider_name: str, query: str, count: int) -> list:
-    return _google(query, count) if provider_name == "google" else _brave(query, count)
+    if provider_name == "google":
+        return _google(query, count)
+    if provider_name == "brave":
+        return _brave(query, count)
+    return _groq(query, count)
 
 
 def _require_provider() -> str:
     name = provider()
     if not name:
         raise PhotoRefsError(
-            "no picture search key: set %s and %s, or %s"
-            % (GOOGLE_KEY, GOOGLE_CX, BRAVE_KEY))
+            "no picture search key: set %s and %s, or %s, or %s"
+            % (GOOGLE_KEY, GOOGLE_CX, BRAVE_KEY, GROQ_KEY))
     return name
 
 

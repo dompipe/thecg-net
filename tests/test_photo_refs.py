@@ -1,6 +1,7 @@
 """The picture search: pictures of a lower-grade card, and what they say."""
 
 import io
+import json
 import os
 import shutil
 import sys
@@ -13,7 +14,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import daily_tens  # noqa: E402
-from grader import photo_refs  # noqa: E402
+from grader import card_prices, photo_refs  # noqa: E402
 
 GOOD = {"items": [{"link": "https://img.example/a.jpg",
                    "image": {"thumbnailLink": "https://img.example/a-t.jpg"},
@@ -27,7 +28,8 @@ class ProviderTest(unittest.TestCase):
     def setUp(self):
         self.saved = {name: os.environ.pop(name, None)
                       for name in (photo_refs.GOOGLE_KEY, photo_refs.GOOGLE_CX,
-                                   photo_refs.BRAVE_KEY)}
+                                   photo_refs.BRAVE_KEY, photo_refs.GROQ_KEY,
+                                   photo_refs.GROQ_ALT_KEY)}
 
     def tearDown(self):
         for name, value in self.saved.items():
@@ -53,6 +55,12 @@ class ProviderTest(unittest.TestCase):
         os.environ[photo_refs.BRAVE_KEY] = "b"
         self.assertEqual(photo_refs.provider(), "brave")
 
+    def test_groq_is_the_last_fallback(self):
+        os.environ[photo_refs.GROQ_KEY] = "g"
+        self.assertEqual(photo_refs.provider(), "groq")
+        os.environ[photo_refs.BRAVE_KEY] = "b"
+        self.assertEqual(photo_refs.provider(), "brave")
+
     def test_a_google_key_alone_is_not_a_search(self):
         os.environ[photo_refs.GOOGLE_KEY] = "k"
         self.assertEqual(photo_refs.provider(), "")
@@ -63,11 +71,14 @@ class SearchTest(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.saved = {name: os.environ.get(name) for name in
                       (photo_refs.GOOGLE_KEY, photo_refs.GOOGLE_CX, photo_refs.BRAVE_KEY,
+                       photo_refs.GROQ_KEY, photo_refs.GROQ_ALT_KEY,
                        photo_refs.CACHE_ENV)}
         os.environ[photo_refs.CACHE_ENV] = self.root
         os.environ[photo_refs.GOOGLE_KEY] = "k"
         os.environ[photo_refs.GOOGLE_CX] = "cx"
         os.environ.pop(photo_refs.BRAVE_KEY, None)
+        os.environ.pop(photo_refs.GROQ_KEY, None)
+        os.environ.pop(photo_refs.GROQ_ALT_KEY, None)
 
     def tearDown(self):
         for name, value in self.saved.items():
@@ -97,6 +108,41 @@ class SearchTest(unittest.TestCase):
         with unittest.mock.patch.object(photo_refs, "_get_json", return_value=BRAVE):
             found = photo_refs.photos("Fleer 107 card")
         self.assertEqual([p["url"] for p in found], ["https://img.example/b.jpg"])
+
+    def test_a_groq_answer_is_read_as_pictures(self):
+        os.environ.pop(photo_refs.GOOGLE_KEY, None)
+        os.environ.pop(photo_refs.GOOGLE_CX, None)
+        os.environ.pop(photo_refs.BRAVE_KEY, None)
+        os.environ[photo_refs.GROQ_KEY] = "g"
+        answer = json.dumps({"photos": [
+            {"url": "https://img.example/c.jpg",
+             "thumb": "https://img.example/c-t.jpg", "title": "Fleer 107"},
+            {"url": "javascript:alert(1)", "title": "bad"},
+            {"url": "https://img.example/c.jpg", "title": "copy"},
+        ]})
+        with unittest.mock.patch.object(card_prices, "groq_chat",
+                                         return_value=answer) as chat:
+            found = photo_refs.photos("Fleer 107 card", 3)
+        self.assertEqual([p["url"] for p in found], ["https://img.example/c.jpg"])
+        self.assertEqual(found[0]["thumb"], "https://img.example/c-t.jpg")
+        self.assertEqual(found[0]["title"], "Fleer 107")
+        self.assertEqual(chat.call_count, 1)
+        prompt = chat.call_args.args[0][0]["content"]
+        self.assertIn("Fleer 107 card", prompt)
+        self.assertIn("browser_search", prompt)
+        self.assertIn("direct image", prompt)
+
+    def test_a_groq_error_is_a_reason(self):
+        os.environ.pop(photo_refs.GOOGLE_KEY, None)
+        os.environ.pop(photo_refs.GOOGLE_CX, None)
+        os.environ.pop(photo_refs.BRAVE_KEY, None)
+        os.environ[photo_refs.GROQ_KEY] = "g"
+        with unittest.mock.patch.object(
+                card_prices, "groq_chat",
+                side_effect=card_prices.PriceError("Groq rate limit reached")):
+            with self.assertRaises(photo_refs.PhotoRefsError) as caught:
+                photo_refs.photos("Fleer 107 card")
+        self.assertIn("rate limit", str(caught.exception))
 
     def test_a_refused_key_is_a_reason(self):
         error = photo_refs.urllib.error.HTTPError("u", 403, "no", {}, io.BytesIO(b""))
@@ -347,7 +393,8 @@ class ReportTest(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.saved = {name: os.environ.pop(name, None)
                       for name in (photo_refs.GOOGLE_KEY, photo_refs.GOOGLE_CX,
-                                   photo_refs.BRAVE_KEY)}
+                                   photo_refs.BRAVE_KEY, photo_refs.GROQ_KEY,
+                                   photo_refs.GROQ_ALT_KEY)}
         self.grade = unittest.mock.patch.object(
             daily_tens, "grade_path",
             return_value={"grade": 9.0, "subgrades": {}, "severity": {},

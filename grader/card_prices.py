@@ -161,7 +161,7 @@ def _is_scp_url(url: str) -> bool:
     return host == SPORTS_CARD_PRO_HOST or host.endswith("." + SPORTS_CARD_PRO_HOST)
 
 
-def _groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
+def groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
     """Ask Groq for one answer with browser search turned on."""
     key = _groq_key()
     if not key:
@@ -208,8 +208,8 @@ def _groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
     return str(content or "")
 
 
-def _json_object(text):
-    """The first JSON object in a model answer, with or without fences."""
+def groq_json(text, key: str = "price"):
+    """The JSON object with the wanted key in a model answer, or the last one."""
     raw = str(text or "").strip()
     if not raw:
         return None
@@ -228,9 +228,9 @@ def _json_object(text):
                 continue
             if isinstance(value, dict):
                 found.append(value)
-    priced = [value for value in found if "price" in value]
-    if priced:
-        return priced[-1]
+    preferred = [value for value in found if key and key in value]
+    if preferred:
+        return preferred[-1]
     return found[-1] if found else None
 
 
@@ -273,7 +273,7 @@ def groq_price(card: dict, candidates=None, completion=None, now=None) -> dict:
     if completion is None and not groq_configured():
         out["note"] = "Groq API key is not set"
         return out
-    reader = completion or _groq_chat
+    reader = completion or groq_chat
     try:
         content = reader(_groq_messages(card, labels))
     except PriceError as exc:
@@ -282,7 +282,7 @@ def groq_price(card: dict, candidates=None, completion=None, now=None) -> dict:
     except Exception as exc:  # noqa: BLE001 - a price check never stops the card check
         out["note"] = "Groq could not be read: %s" % exc
         return out
-    data = _json_object(content)
+    data = groq_json(content)
     if not isinstance(data, dict):
         out["note"] = "Groq did not return a price answer"
         return out
