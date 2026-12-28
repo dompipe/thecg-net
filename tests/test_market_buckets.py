@@ -64,6 +64,18 @@ class MarketBucketsTest(unittest.TestCase):
         self.assertTrue(added)
         return row
 
+    def test_top_searches_merges_duplicate_card_queries(self):
+        for query, times in (("Kareem Abdul-Jabbar #1 1986-87", 3),
+                             ("Kareem Abdul-Jabbar 1", 2),
+                             ("Kareem Abdul-Jabbar", 1)):
+            for n in range(times):
+                market_buckets.record_search(query, now=BASE + n)
+        top = market_buckets.top_searches()
+        self.assertEqual(len(top), 1)
+        self.assertEqual(top[0]["text"], "Kareem Abdul-Jabbar")
+        self.assertEqual(top[0]["count"], 6)
+        self.assertEqual(top[0]["url"], "/search?q=Kareem+Abdul-Jabbar")
+
     def test_search_and_grade_buckets_count_queries_and_grade_bands(self):
         self.assertTrue(market_buckets.record_search("Michael Jordan", 9.5, None, now=BASE))
         self.assertTrue(market_buckets.record_search("  michael   jordan ", 9.5, None, now=BASE + 1))

@@ -229,8 +229,37 @@ def stats() -> dict:
     }
 
 
+def _number_key(word: str) -> str:
+    """Card number or year token from a search word, or ''."""
+    raw = str(word or "").strip(WORD_PUNCT)
+    if raw.isdigit():
+        return str(int(raw))
+    parts = raw.split("-")
+    if len(parts) == 2 and all(part.isdigit() for part in parts):
+        return str(int(parts[0]))
+    return ""
+
+
+def _search_base(text) -> tuple[str, str]:
+    """Base card name and one card number/year token for duplicate grouping."""
+    words = _words(text)
+    base = []
+    numbers = []
+    for word in words:
+        number = _number_key(word)
+        if number:
+            numbers.append(number)
+        else:
+            base.append(word)
+    return (" ".join(base) or " ".join(words), numbers[0] if numbers else "")
+
+
 def top_searches(limit: int = 6) -> list[dict]:
-    """Most searched terms from the search buckets, highest count first."""
+    """Most searched cards from the search buckets, highest count first.
+
+    Queries for the same card name with or without a card number or year are
+    merged into one row, and their counts are added together.
+    """
     data = load()
     rows = []
     for key, bucket in data["searches"].items():
@@ -240,10 +269,26 @@ def top_searches(limit: int = 6) -> list[dict]:
         count = int(bucket.get("count") or 0)
         if len(text) < 2 or count <= 0:
             continue
+        base, number = _search_base(text)
         rows.append({"key": key, "text": text, "count": count,
-                     "url": _search_url(text)})
-    rows.sort(key=lambda row: (-row["count"], row["text"].lower()))
-    return rows[:max(1, int(limit or 6))]
+                     "base": base, "number": number})
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["base"], []).append(row)
+    merged = []
+    for base_rows in groups.values():
+        numbers = {row["number"] for row in base_rows if row["number"]}
+        if len(numbers) <= 1:
+            pick = min(base_rows, key=lambda row: (len(row["text"]), row["text"].lower()))
+            total = sum(row["count"] for row in base_rows)
+            merged.append({"key": pick["key"], "text": pick["text"], "count": total,
+                           "url": _search_url(pick["text"])})
+        else:
+            for row in base_rows:
+                merged.append({"key": row["key"], "text": row["text"],
+                               "count": row["count"], "url": _search_url(row["text"])})
+    merged.sort(key=lambda row: (-row["count"], row["text"].lower()))
+    return merged[:max(1, int(limit or 6))]
 
 
 def _search_url(query, min_grade=None) -> str:
