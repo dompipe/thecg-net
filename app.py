@@ -196,8 +196,9 @@ app.config.update(
 PUBLIC_ASSET_CACHE = "public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400"
 # Start with a report-only CSP. Inline styles and some third-party scripts still report.
 CSP_REPORT_ONLY = (
-    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
-    "style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; "
+    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://a5.surf; "
+    "style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: https://a5.surf; "
+    "connect-src 'self' https://a5.surf; "
     "report-uri /csp-report/"
 )
 # The apex is HTTPS. mail.thecg.net has no valid HTTPS certificate yet, so HSTS
