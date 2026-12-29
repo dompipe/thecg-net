@@ -73,6 +73,20 @@ def _clean_text(value, limit: int = 80) -> str:
     return " ".join(str(value or "").split())[:limit]
 
 
+def _is_placeholder_query(text) -> bool:
+    """True for template text that is not a real card search.
+
+    Bots sometimes request /search?q={search_term_string} from the site schema.
+    Such rows must never show on the home page or become buy requests.
+    """
+    low = str(text or "").casefold()
+    if "search_term_string" in low or "{" in low or "}" in low:
+        return True
+    if "%7b" in low or "%7d" in low or "%3c" in low or "%3e" in low:
+        return True
+    return "<" in low or ">" in low
+
+
 def _grade_value(value):
     if value is None or str(value).strip() == "":
         return None
@@ -146,7 +160,7 @@ def record_search(query, min_grade=None, max_grade=None, now=None) -> bool:
     """Add one search to its query + grade band bucket."""
     text = _clean_text(query)
     key = _fold(text)
-    if len(key) < 2:
+    if len(key) < 2 or _is_placeholder_query(text):
         return False
     stamp = _stamp(now)
     band = grade_band(min_grade) if _grade_value(min_grade) is not None else "any"
@@ -267,7 +281,7 @@ def top_searches(limit: int = 6) -> list[dict]:
             continue
         text = _clean_text(bucket.get("text") or key)
         count = int(bucket.get("count") or 0)
-        if len(text) < 2 or count <= 0:
+        if len(text) < 2 or count <= 0 or _is_placeholder_query(text):
             continue
         base, number = _search_base(text)
         rows.append({"key": key, "text": text, "count": count,
@@ -399,6 +413,8 @@ def build_requests(user=None, limit: int = 6) -> dict:
         if not isinstance(bucket, dict):
             continue
         text = str(bucket.get("text") or key)
+        if _is_placeholder_query(text):
+            continue
         tokens = _tokens(text)
         if not tokens:
             continue
