@@ -1538,6 +1538,50 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertTrue(any(f["label"] == "Surface wear" for f in metrics["findings"]))
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
+    def test_a_white_tip_from_the_frame_line_into_the_picture_is_edge_wear(self):
+        # A bright white tip that starts on the inner border line and points
+        # into the picture is edge wear, not surface wear.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        for k in range(24):
+            depth = max(1, int(round(18 * (1.0 - k / 24.0))))
+            card[500 + k, 980 - depth:981] = (250, 250, 245)
+        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
+                           metrics["edges"]["right"])
+        self.assertEqual(metrics["surface"]["counts"]["scuff"], 0, metrics["surface"])
+        self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+        self.assertFalse(any(f["label"] == "Surface wear" for f in metrics["findings"]))
+
+    def test_a_white_tip_from_the_frame_line_into_the_border_is_edge_wear(self):
+        # The same white tip pointing back into the border band is edge wear
+        # too, even far from the outer cut edge.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        for k in range(24):
+            depth = max(1, int(round(18 * (1.0 - k / 24.0))))
+            card[500 + k, 980:980 + depth] = (250, 250, 245)
+        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
+                           metrics["edges"]["right"])
+        self.assertEqual(metrics["surface"]["count"], 0, metrics["surface"])
+        self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+        self.assertFalse(any(f["label"] == "Surface wear" for f in metrics["findings"]))
+
+    def test_a_white_tip_two_px_inside_the_frame_line_is_edge_wear(self):
+        # A tip that starts within two pixels of the inner border line is edge
+        # wear, while one five pixels inside stays surface wear (test below).
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        for k in range(12):
+            depth = max(1, int(round(26 * (1.0 - k / 12.0))))
+            card[500 + k, 979 - depth:979] = (250, 250, 245)
+        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
+                           metrics["edges"]["right"])
+        self.assertEqual(metrics["surface"]["counts"]["scuff"], 0, metrics["surface"])
+        self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+
     def test_white_scuff_at_five_px_inside_the_guide_line_is_surface_wear(self):
         # Bright white wear starts 5 px inside the line and must not be hidden
         # as glare or dropped for touching the edge of the printed area.

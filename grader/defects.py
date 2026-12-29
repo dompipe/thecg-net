@@ -100,6 +100,16 @@ DARK_DAMAGE_PIXELS = 260      # px, dark marks must be stain-sized
 EDGE_RUN_MIN = 10             # px along an edge for a run to count as wear
 EDGE_STRONG_K = 2.5           # strong deviation in multiples of the damage threshold
 
+# --- bright white tips at the inner frame line -----------------------------
+TIP_ANCHOR_PX = 2             # px from the frame line where a white tip starts
+TIP_REACH_PX = 40             # px from the frame line over which a tip is read
+TIP_MIN_AREA = 6              # px, smallest bright white tip
+TIP_MAX_AREA = 600            # px, larger white regions are print or decals
+TIP_MIN_DEPTH = 4             # px a tip reaches away from the frame line
+TIP_MAX_FILL = 0.68           # bbox fill above which the mark is a patch, not a tip
+TIP_LUM_MIN = 225.0           # bright white luminance
+TIP_SAT_MAX = 0.18            # near-grey white
+
 # --- edge pitting ---------------------------------------------------------
 # Small, sharp pits on the border edge are shorter than a wear run and often
 # smaller than the print-grain floor, so the run and patch filters drop them.
@@ -2816,6 +2826,73 @@ def _drop_background_triangles(ctx: dict, damage: np.ndarray) -> np.ndarray:
     return out
 
 
+def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
+    """Bright white tips that start on an inner frame line.
+
+    A small pointed white mark that begins on the inner border line (within
+    TIP_ANCHOR_PX) and runs into the picture or back into the border band is
+    edge wear. Big white print, solid blocks and marks well inside the picture
+    are not tips.
+    """
+    h, w = ctx["height"], ctx["width"]
+    left, right, top, bottom = _frame_lines(ctx, frame)
+    bright = (
+        (ctx["lum"] >= TIP_LUM_MIN)
+        & (ctx["sat"] <= TIP_SAT_MAX)
+        & ~ctx["exclude"]
+    )
+    if not bright.any():
+        return {}
+    xs = np.arange(w, dtype=np.float32)[None, :]
+    ys = np.arange(h, dtype=np.float32)[:, None]
+    side_span = (ys >= top + FRINGE) & (ys <= bottom - FRINGE)
+    cross_span = (xs >= left + FRINGE) & (xs <= right - FRINGE)
+    near = (
+        ((np.abs(xs - left) <= TIP_REACH_PX) & side_span)
+        | ((np.abs(xs - right) <= TIP_REACH_PX) & side_span)
+        | ((np.abs(ys - top) <= TIP_REACH_PX) & cross_span)
+        | ((np.abs(ys - bottom) <= TIP_REACH_PX) & cross_span)
+    )
+    mask = bright & near
+    if not mask.any():
+        return {}
+    labels, stats = label_mask(mask)
+    out: dict[str, np.ndarray] = {}
+
+    def gap(a: int, b: int, line: float) -> float:
+        if b < line:
+            return line - b
+        if a > line:
+            return a - line
+        return 0.0
+
+    for st in stats:
+        area = int(st["area"])
+        if area < TIP_MIN_AREA or area > TIP_MAX_AREA:
+            continue
+        x0, y0, x1, y1 = int(st["x0"]), int(st["y0"]), int(st["x1"]), int(st["y1"])
+        bw, bh = x1 - x0 + 1, y1 - y0 + 1
+        if float(area) / float(bw * bh) > TIP_MAX_FILL:
+            continue
+        gaps = {
+            "left": gap(x0, x1, left),
+            "right": gap(x0, x1, right),
+            "top": gap(y0, y1, top),
+            "bottom": gap(y0, y1, bottom),
+        }
+        side = min(gaps, key=gaps.get)
+        if gaps[side] > TIP_ANCHOR_PX:
+            continue
+        depth = bw if side in ("left", "right") else bh
+        if depth < TIP_MIN_DEPTH:
+            continue
+        keep = labels == int(st["label"])
+        if side not in out:
+            out[side] = np.zeros((h, w), dtype=bool)
+        out[side] |= keep
+    return out
+
+
 def _apply_bends(ctx: dict, corners: dict, pattern: np.ndarray) -> None:
     """Add corner bend scores; printed pattern edges never count as folds."""
     ctx["exclude"] = ctx["exclude"] | pattern
@@ -2914,6 +2991,19 @@ def analyse(
     damage = _drop_light_bands(damage, strong, ctx, fz)
     damage = _apply_edge_runs(damage, fz, strong)
     damage = _drop_background_triangles(ctx, damage)
+    # A bright white tip that starts on an inner border line is edge wear,
+    # whether it points into the picture or back into the border band.
+    tips = _frame_white_tips(ctx, frame)
+    if tips:
+        all_tips = np.zeros_like(damage)
+        for side, tip_mask in tips.items():
+            damage |= tip_mask
+            fz["edge_zones"][side] = fz["edge_zones"][side] | tip_mask
+            all_tips |= tip_mask
+        ctx["exclude"] = ctx["exclude"] | all_tips
+        ctx["protect"] = ctx["protect"] | all_tips
+        # The tip is damage, not glare or foil: keep it in the measured zone.
+        fz["clear"] = (~ctx["protect"]) | all_tips
     # Pits are real edge damage even when they are too short for a wear run.
     damage = damage | pits
     damage_cache = {k: damage for k in ("top", "bottom", "left", "right")}
