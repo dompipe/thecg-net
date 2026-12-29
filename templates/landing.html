@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Trading card grading and tcg card grading | The CG</title>
+<title>Card Grading from Photos & Card Trading | The Card Game</title>
 <link rel="canonical" href="{{ canonical_url }}">
-{% set og_title = "The Card Game — grade cards from photos, search and trade" %}
-{% set og_description = "Grade any card free from a photo, find live cards for sale, and trade safely with card collectors on The Card Game today." %}
+{% set og_title = "Card Grading from Photos & Card Trading | The Card Game" %}
+{% set og_description = "Free card grading from front and back photos. Check centering, corners, edges and surface, search live cards for sale and trade safely on The Card Game." %}
 {% include "_og.html" %}
 {% include "_jsonld.html" %}
 <!-- Home CSS bundle: fonts.css + style.css + makeover.css + landing.css + mobile.css + contemporary.css -->
@@ -355,6 +355,21 @@
       </a>
     </div>
   </section>
+
+  {% if faqs %}
+  <section class="panel landing-about landing-faq" id="faq">
+    <h2>Card grading questions</h2>
+    <div class="landing-about-cols">
+      {% for item in faqs %}
+      <div class="landing-about-box">
+        <h3>{{ item.q }}</h3>
+        <p>{{ item.a }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    <p><a href="/card-grading">Read the Card Grading guide</a> · <a href="/grader">Open the card grader</a> · <a href="/trade">Open Trade</a></p>
+  </section>
+  {% endif %}
 
   <section class="landing-cta">
     <div>

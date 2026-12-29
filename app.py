@@ -942,14 +942,15 @@ def landing_page():
         "wanted": sum(int(row.get("count") or 0) for row in wanted_all),
         "buckets": bucket_stats,
     }
+    faqs = _home_faqs()
     return render_template("landing.html", user=user, build=BUILD,
                            featured=featured, deals=deals, store_deals=store_deals,
                            store_more=store_more,
                            store_available=store_available, new_cards=new_cards,
                            recent_sales=recent_sales, wanted_rows=wanted_all[:6],
                            searched_rows=searched_rows,
-                           buy_requests=buy_requests, stats=stats,
-                           jsonld=_home_jsonld())
+                           buy_requests=buy_requests, stats=stats, faqs=faqs,
+                           jsonld=_home_jsonld() + _faq_jsonld(faqs))
 
 
 def _landing_store_data(limit: int = 12) -> tuple[list, int]:
@@ -1921,6 +1922,15 @@ def _home_jsonld() -> list[dict]:
         "logo": logo,
         "image": _og_image_url(),
         "description": description,
+        "areaServed": {"@type": "City", "name": "Flint, Michigan"},
+        "contactPoint": {
+            "@type": "ContactPoint",
+            "contactType": "customer service",
+            "telephone": "+1-810-336-1617",
+            "email": _legal()["contact"],
+            "areaServed": "US",
+            "availableLanguage": "English",
+        },
     }
     website = {
         "@type": "WebSite",
@@ -1941,6 +1951,59 @@ def _home_jsonld() -> list[dict]:
         },
     }
     return [{"@context": "https://schema.org", "@graph": [organization, website]}]
+
+
+def _home_faqs() -> list[dict]:
+    """Questions and answers shown on the home page and its FAQ schema."""
+    return [
+        {
+            "q": "How does card grading work?",
+            "a": ("Load a clear front photo and a clear back photo. The grader "
+                  "straightens the card, measures centering and checks corners, "
+                  "edges and surface. The result is an estimate on a PSA-style or "
+                  "BGS-style scale, with marks on visible flaws."),
+        },
+        {
+            "q": "What is the difference between free and paid grading?",
+            "a": ("A visitor gets %d free card each day with no account. A "
+                  "signed-in member gets %d free cards each day. The $%d month "
+                  "pass gives %d days of unlimited grading and selling. A $%d trial "
+                  "gives %d days once. Every grade uses the same photo check; a "
+                  "pass removes the daily limit."
+                  % (usage.GUEST_FREE_CARDS, usage.FREE_CARDS,
+                     usage.PASS_PRICE_USD, usage.PASS_DAYS,
+                     usage.TRIAL_PRICE_USD, usage.TRIAL_DAYS)),
+        },
+        {
+            "q": "Is a photo grade an official PSA, BGS or CGC grade?",
+            "a": ("No. Every grade on The Card Game is an estimate from photos. "
+                  "It is not an official grade and not a certificate. PSA, BGS or "
+                  "CGC can give a different grade or decline the card."),
+        },
+        {
+            "q": "How do I sell a card on The Card Game?",
+            "a": ("Grade a card, save it to My list, add a price and press Sell "
+                  "this card. Buyers find it on Trade and Search, ask questions "
+                  "in site chat and pay with PayPal Goods and Services. Selling "
+                  "needs the $%d month pass." % usage.PASS_PRICE_USD),
+        },
+    ]
+
+
+def _faq_jsonld(faqs: list[dict]) -> list[dict]:
+    """FAQPage structured data for a list of question and answer pairs."""
+    return [{
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": item["q"],
+                "acceptedAnswer": {"@type": "Answer", "text": item["a"]},
+            }
+            for item in faqs
+        ],
+    }]
 
 
 def _article_jsonld(headline: str, description: str) -> list[dict]:
@@ -2039,18 +2102,7 @@ def _card_grading_jsonld(faqs: list[dict]) -> list[dict]:
         "Card Grading: Standards, Photo Workflow and FAQ",
         CARD_GRADING_DESCRIPTION,
     )
-    blocks.append({
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
-            {
-                "@type": "Question",
-                "name": item["q"],
-                "acceptedAnswer": {"@type": "Answer", "text": item["a"]},
-            }
-            for item in faqs
-        ],
-    })
+    blocks.extend(_faq_jsonld(faqs))
     return blocks
 
 
@@ -2093,6 +2145,87 @@ def _product_jsonld(card: dict, photo_url: str, seller_name: str) -> list[dict]:
                        "name": str(seller_name or "The Card Game")},
         }
     return [data]
+
+
+def _cgstore_jsonld(items: list, store_products: list) -> list[dict]:
+    """ItemList of Product entries for cards shown on the CG Store page."""
+    base = _site_base()
+    entries: list[dict] = []
+    for item in (items or [])[:24]:
+        price = _shop_price(item.get("price"))
+        if price is None:
+            continue
+        title = str(item.get("title") or _shop_title(item))
+        link = base + str(item.get("detail_url") or "/cgstore")
+        product = {
+            "@type": "Product",
+            "name": title,
+            "url": link,
+            "description": "%s. Card photos, grade estimate and price on The Card Game."
+                           % title,
+            "offers": {
+                "@type": "Offer",
+                "url": link,
+                "price": "%.2f" % price,
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock",
+                "itemCondition": "https://schema.org/UsedCondition",
+                "seller": {"@type": "Organization",
+                           "name": str(item.get("owner_name") or "The Card Game")},
+            },
+        }
+        image = _absolute_url(item.get("photo_url") or "")
+        if image:
+            product["image"] = [image]
+        if item.get("maker"):
+            product["brand"] = {"@type": "Brand", "name": str(item.get("maker"))}
+        if item.get("game_label"):
+            product["category"] = str(item.get("game_label"))
+        entries.append({"@type": "ListItem", "position": len(entries) + 1,
+                        "item": product})
+    for product_row in (store_products or [])[:24]:
+        title = str(product_row.get("title") or "").strip()
+        if not title:
+            continue
+        prices = []
+        for variant in product_row.get("variants") or []:
+            try:
+                value = round(float(variant.get("price")), 2)
+            except (TypeError, ValueError):
+                continue
+            if value > 0:
+                prices.append(value)
+        product = {
+            "@type": "Product",
+            "name": title,
+            "description": str(product_row.get("description") or title)[:200],
+        }
+        image = _absolute_url(product_row.get("image") or "")
+        if image:
+            product["image"] = [image]
+        if prices:
+            product["offers"] = {
+                "@type": "AggregateOffer",
+                "priceCurrency": "USD",
+                "lowPrice": "%.2f" % min(prices),
+                "highPrice": "%.2f" % max(prices),
+                "offerCount": len(prices),
+                "availability": ("https://schema.org/InStock"
+                                 if product_row.get("available")
+                                 else "https://schema.org/OutOfStock"),
+            }
+        entries.append({"@type": "ListItem", "position": len(entries) + 1,
+                        "item": product})
+    if not entries:
+        return []
+    return [{
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "CG Store cards for sale",
+        "url": _canonical_url(),
+        "numberOfItems": len(entries),
+        "itemListElement": entries,
+    }]
 
 
 def _legal() -> dict:
@@ -5394,7 +5527,8 @@ def shop_page():
                            store_products=store_products, store_total=store_total,
                            store_available=store_available, store_error=store_error,
                            member=member, paid=paid, pass_pay_url=pass_pay_url,
-                           marketplace_ready=paypal.marketplace_ready(), build=BUILD)
+                           marketplace_ready=paypal.marketplace_ready(), build=BUILD,
+                           jsonld=_cgstore_jsonld(items, store_products))
 
 
 # Words that name the game of a Shopify product in its title or details.

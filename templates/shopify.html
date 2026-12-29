@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>The CG Store — The Card Game</title>
+<title>CG Store — Trading Cards and Supplies | The Card Game</title>
 <link rel="canonical" href="{{ canonical_url }}">
-{% set og_title = "The CG Store — cards for sale | The Card Game" %}
-{% set og_description = "Shop graded and raw trading cards at the CG Store. See today's deals and new items for sale right now on The Card Game." %}
+{% set og_title = "CG Store — Trading Cards and Supplies | The Card Game" %}
+{% set og_description = "Shop graded and raw trading cards and supplies at the CG Store on The Card Game. See card prices, photos, current deals, discounts and items for sale right now." %}
 {% include "_og.html" %}
+{% include "_jsonld.html" %}
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">

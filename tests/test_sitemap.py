@@ -186,7 +186,7 @@ class SitemapTest(unittest.TestCase):
             page = client.get(path, base_url="https://thecg.net").get_data(as_text=True)
             match = re.search(r'<meta property="og:description" content="([^"]*)">', page)
             self.assertTrue(match, path)
-            self.assertTrue(100 <= len(match.group(1)) <= 140,
+            self.assertTrue(150 <= len(match.group(1)) <= 160,
                             "%s: %d characters" % (path, len(match.group(1))))
 
     def test_every_page_template_has_share_and_twitter_tags(self):
