@@ -1547,27 +1547,47 @@ class TestBorderWearScoring(unittest.TestCase):
                 else:
                     card[y0 + k, 980:980 + depth] = (250, 250, 245)
 
-    def test_white_tips_pointing_into_the_picture_are_edge_wear_when_more_than_three(self):
+    def test_four_white_tips_pointing_into_the_picture_take_one_point(self):
         # Bright white tips that start on the inner border line and point into
-        # the picture are edge wear when more than three show on one edge.
+        # the picture are edge wear. Four tips take one edge grade point.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
         self._white_tips(card, (300, 500, 700, 900))
-        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
-        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
-                           metrics["edges"]["right"])
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["white_tips"], 4,
+                         metrics["edges"]["right"])
+        self.assertEqual(metrics["edges"]["right"]["tip_deduction"], 1.0,
+                         metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 9.0, g["subgrades"])
+        self.assertEqual(g["edges"]["worst"], "right", g["edges"])
         self.assertEqual(metrics["surface"]["counts"]["scuff"], 0, metrics["surface"])
         self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
         self.assertFalse(any(f["label"] == "Surface wear" for f in metrics["findings"]))
 
-    def test_three_white_tips_on_one_edge_are_not_edge_wear(self):
-        # Three tips are too few to show edge wear.
+    def test_three_white_tips_on_one_edge_take_half_a_point(self):
+        # Three tips on one edge are edge wear and take 0.5 edge grade point.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
         self._white_tips(card, (300, 500, 700))
-        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["white_tips"], 3,
+                         metrics["edges"]["right"])
+        self.assertEqual(metrics["edges"]["right"]["tip_deduction"], 0.5,
+                         metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 9.5, g["subgrades"])
+        self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+
+    def test_two_white_tips_on_one_edge_are_not_edge_wear(self):
+        # Two tips are too few to show edge wear.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        self._white_tips(card, (300, 500))
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["white_tips"], 0,
+                         metrics["edges"]["right"])
         self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0,
                          metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 10.0, g["subgrades"])
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
     def test_white_tips_pointing_into_the_border_are_not_edge_wear(self):
@@ -1576,9 +1596,12 @@ class TestBorderWearScoring(unittest.TestCase):
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
         self._white_tips(card, (300, 500, 700, 900), into_picture=False)
-        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["white_tips"], 0,
+                         metrics["edges"]["right"])
         self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0,
                          metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 10.0, g["subgrades"])
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
     def test_white_tips_two_px_inside_the_frame_line_are_edge_wear(self):
@@ -1587,9 +1610,10 @@ class TestBorderWearScoring(unittest.TestCase):
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
         self._white_tips(card, (300, 500, 700, 900), inside=2)
-        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
-        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
-                           metrics["edges"]["right"])
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["white_tips"], 4,
+                         metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 9.0, g["subgrades"])
         self.assertEqual(metrics["surface"]["counts"]["scuff"], 0, metrics["surface"])
         self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
 

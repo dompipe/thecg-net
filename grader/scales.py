@@ -256,16 +256,20 @@ def _edge_rows(metrics: dict, profile: dict | None) -> list[dict]:
     rows = []
     for eid in EDGE_IDS:
         item = metrics.get("edges", {}).get(eid, {"severity": 0.0, "damage_pct": 0.0})
+        tip_points = float(item.get("tip_deduction", 0.0) or 0.0)
+        base = severity_grade(item.get("severity", 0.0), "edges", profile)
         rows.append(
             {
                 "id": eid,
                 "severity": float(item.get("severity", 0.0)),
                 "damage_pct": float(item.get("damage_pct", 0.0)),
                 "pits": int(item.get("pits", 0) or 0),
+                "white_tips": int(item.get("white_tips", 0) or 0),
+                "tip_deduction": tip_points,
                 "warp_px": float(item.get("warp_px", 0.0)),
                 "warp_pct": float(item.get("warp_pct", 0.0)),
                 "warp_lowered": bool(item.get("warp_lowered", False)),
-                "grade": severity_grade(item.get("severity", 0.0), "edges", profile),
+                "grade": max(LOWEST_GRADE, round(base - tip_points, 1)),
             }
         )
     return rows
@@ -309,13 +313,13 @@ def grade_side(
     corners = _corner_rows(metrics, profile)
     edges = _edge_rows(metrics, profile)
     worst_corner = max(corners, key=lambda c: c["severity"])
-    worst_edge = max(edges, key=lambda e: e["severity"])
+    worst_edge = min(edges, key=lambda e: (e["grade"], -e["severity"]))
     surface = _surface_row(metrics, profile)
 
     subgrades = {
         "centering": cent["grade"],
         "corners": severity_grade(worst_corner["severity"], "corners", profile),
-        "edges": severity_grade(worst_edge["severity"], "edges", profile),
+        "edges": worst_edge["grade"],
         "surface": surface["grade"],
     }
     return {

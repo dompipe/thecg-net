@@ -107,9 +107,12 @@ TIP_MIN_AREA = 6              # px, smallest bright white tip
 TIP_MAX_AREA = 600            # px, larger white regions are print or decals
 TIP_MIN_DEPTH = 4             # px a tip reaches away from the frame line
 TIP_MAX_FILL = 0.68           # bbox fill above which the mark is a patch, not a tip
-TIP_MIN_COUNT = 3             # tips on one side needed before they count (> 3)
+TIP_MIN_COUNT = 3             # tips on one side needed before they count
 TIP_LUM_MIN = 225.0           # bright white luminance
 TIP_SAT_MAX = 0.18            # near-grey white
+TIP_GRADE_GROUP = 3           # tips per group that costs TIP_GRADE_STEP
+TIP_GRADE_STEP = 0.5          # edge grade points off per group
+TIP_GRADE_FULL = 1.0          # edge grade points off with 4 or more tips
 
 # --- edge pitting ---------------------------------------------------------
 # Small, sharp pits on the border edge are shorter than a wear run and often
@@ -1829,24 +1832,33 @@ def _drop_light_bands(damage: np.ndarray, strong: np.ndarray, ctx: dict, fz: dic
 
 
 def measure_edges(ctx: dict, refs: dict, whitening: bool, fz: dict, damage_cache: dict,
-                  pit_counts: dict | None = None) -> dict:
+                  pit_counts: dict | None = None, tip_masks: dict | None = None,
+                  tip_counts: dict | None = None) -> dict:
     items = {}
     clear = fz["clear"]
     for name, mask in fz["edge_zones"].items():
         valid = mask & clear
         area = int(valid.sum())
         pits = int((pit_counts or {}).get(name, 0) or 0)
+        tips = int((tip_counts or {}).get(name, 0) or 0)
+        tip_points = _white_tip_deduction(tips)
+        tip_mask = (tip_masks or {}).get(name)
         if area < ZONE_MIN_VALID_PX:
-            items[name] = {"id": name, "damage_pct": 0.0, "severity": 0.0, "pits": pits}
+            items[name] = {"id": name, "damage_pct": 0.0, "severity": 0.0, "pits": pits,
+                           "white_tips": tips, "tip_deduction": tip_points}
             continue
         damage = damage_cache[name]
-        frac = float(damage[valid].sum()) / float(area)
+        # White tip groups cost fixed grade points, not pixel-area severity.
+        plain = damage if tip_mask is None else damage & ~tip_mask
+        frac = float(plain[valid].sum()) / float(area)
         severity = 100.0 * frac / EDGE_AREA_FULL + PIT_SEVERITY * pits
         items[name] = {
             "id": name,
             "damage_pct": round(frac * 100.0, 3),
             "severity": round(min(100.0, severity), 3),
             "pits": pits,
+            "white_tips": tips,
+            "tip_deduction": tip_points,
         }
     return items
 
@@ -2565,7 +2577,10 @@ def _border_finding_candidates(kind: str, zones: dict, metrics: dict, names: dic
         boxes = [[int(st["x0"]), int(st["y0"]), int(st["width"]), int(st["height"])] for st in stats]
         areas = {tuple(b): int(st["area"]) for b, st in zip(boxes, stats)}
         total_area = float(sum(st["area"] for st in stats)) or 1.0
+        tips = int(item.get("white_tips", 0) or 0)
         zone_score = sev if sev > 0.0 else min(100.0, dmg * FINDING_DMG_SCALE)
+        if zone_score <= 0.0 and tips > 0:
+            zone_score = min(100.0, 8.0 * tips)
         for group in _cluster_items(boxes, FINDING_MERGE_GAP, FINDING_GROUP_SPAN):
             group_area = float(sum(areas.get(tuple(b), 1) for b in group))
             score = zone_score * ((group_area / total_area) ** 0.5)
@@ -2576,6 +2591,8 @@ def _border_finding_candidates(kind: str, zones: dict, metrics: dict, names: dic
                     detail += " · %.2f%% wear" % dmg
             else:
                 detail = "%.2f%% wear" % dmg if dmg > 0.0 else ""
+            if tips > 0:
+                detail = (detail + " · %d white tips" % tips) if detail else "%d white tips" % tips
             out.append({
                 "box": _union_box(group), "kind": kind, "category": "%s:%s" % (kind, name),
                 "label": label, "detail": detail, "score": score,
@@ -2831,10 +2848,10 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
     """Bright white tips that start on an inner frame line.
 
     A small pointed white mark that begins on the inner border line (within
-    TIP_ANCHOR_PX) and points into the picture is edge wear. A single tip is
-    too weak: more than TIP_MIN_COUNT tips must show together on the same side.
-    Tips that point back into the border band, big white print, solid blocks
-    and marks well inside the picture are not tips.
+    TIP_ANCHOR_PX) and points into the picture is edge wear. TIP_MIN_COUNT or
+    more tips must show together on the same side. Tips that point back into
+    the border band, big white print, solid blocks and marks well inside the
+    picture are not tips. Returns the tip mask and tip count for each side.
     """
     h, w = ctx["height"], ctx["width"]
     left, right, top, bottom = _frame_lines(ctx, frame)
@@ -2903,14 +2920,29 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
             continue
         per_side.setdefault(side, []).append(keep)
     out: dict[str, np.ndarray] = {}
+    counts: dict[str, int] = {}
     for side, items in per_side.items():
-        if len(items) <= TIP_MIN_COUNT:
+        if len(items) < TIP_MIN_COUNT:
             continue
         side_mask = np.zeros((h, w), dtype=bool)
         for item in items:
             side_mask |= item
         out[side] = side_mask
-    return out
+        counts[side] = len(items)
+    return out, counts
+
+
+def _white_tip_deduction(count: int) -> float:
+    """Edge grade points off for bright white tip groups.
+
+    Three tips cost 0.5 point. Four or more tips cost 1 point, plus 0.5 for
+    every full group of three tips above four.
+    """
+    if count < TIP_MIN_COUNT:
+        return 0.0
+    if count == TIP_MIN_COUNT:
+        return TIP_GRADE_STEP
+    return TIP_GRADE_FULL + TIP_GRADE_STEP * ((count - TIP_MIN_COUNT - 1) // TIP_GRADE_GROUP)
 
 
 def _apply_bends(ctx: dict, corners: dict, pattern: np.ndarray) -> None:
@@ -3012,8 +3044,8 @@ def analyse(
     damage = _apply_edge_runs(damage, fz, strong)
     damage = _drop_background_triangles(ctx, damage)
     # Bright white tips that start on an inner border line and point into the
-    # picture are edge wear when more than TIP_MIN_COUNT show on one side.
-    tips = _frame_white_tips(ctx, frame)
+    # picture are edge wear when TIP_MIN_COUNT or more show on one side.
+    tips, tip_counts = _frame_white_tips(ctx, frame)
     if tips:
         all_tips = np.zeros_like(damage)
         for side, tip_mask in tips.items():
@@ -3033,7 +3065,8 @@ def analyse(
         else measure_corners(ctx, refs, whitening, fz, damage_cache, model)
     )
     _apply_bends(ctx, corners, pattern)
-    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts)
+    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts,
+                          tip_masks=tips, tip_counts=tip_counts)
     surface = measure_surface(ctx, frame)
     findings = _wear_findings(damage, corners, edges, surface, fz, ctx["width"], ctx["height"])
     notes = _analysis_notes(ctx, corners, whitening)
