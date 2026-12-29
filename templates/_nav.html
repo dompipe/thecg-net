@@ -1,7 +1,7 @@
 {% set nav_user = user if user is defined else none %}
 {% set nav_path = request.path or '/' %}
 {% set nav_root = request.script_root or '' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='contemporary.css') }}?v={{ build }}">
+{% if not css_bundled %}<link rel="stylesheet" href="{{ url_for('static', filename='contemporary.css') }}?v={{ build }}">{% endif %}
 <header class="site-nav" role="banner">
   <div class="site-nav-inner">
     <a class="site-nav-brand" href="{{ nav_root }}/" title="The Card Game home">

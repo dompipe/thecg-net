@@ -23,6 +23,14 @@ class MobileDesignTest(unittest.TestCase):
             "dashboard.html", "list.html", "slab_lookup.html", "guide.html",
         ):
             html = read(os.path.join("templates", name))
+            if name == "landing.html":
+                # The home page loads one preloaded bundle whose source order ends
+                # with mobile.css before contemporary.css.
+                self.assertIn("/assets/landing.css?v={{ build }}", html, name)
+                self.assertIn('rel="preload"', html, name)
+                self.assertIn('as="style"', html, name)
+                self.assertIn("onload=\"this.rel='stylesheet'\"", html, name)
+                continue
             links = re.findall(r"<link[^>]+stylesheet[^>]*>", html)
             self.assertTrue(links, name)
             self.assertIn("mobile.css", links[-1], name)
@@ -177,6 +185,9 @@ class MobileDesignTest(unittest.TestCase):
             if "<html" not in html:
                 continue
             self.assertRegex(html, r'<html[^>]*class="[^"]*ui-scale', path)
+            if path == "landing.html":
+                self.assertIn("/assets/landing.css?v={{ build }}", html, path)
+                continue
             links = re.findall(r'<link[^>]+stylesheet[^>]*>', html)
             self.assertTrue(links and "mobile.css" in links[-1], path)
 

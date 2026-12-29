@@ -17,6 +17,7 @@ import re
 import secrets
 import time
 from contextlib import nullcontext
+from functools import lru_cache
 from urllib.parse import quote, urlencode
 from xml.sax.saxutils import escape as xml_escape
 
@@ -188,6 +189,23 @@ app.config.update(
     # 0 = do not let the browser keep a copy of a static file.
     SEND_FILE_MAX_AGE_DEFAULT=0,
 )
+
+# Versioned static assets may stay in the browser and a shared cache for 7 days.
+PUBLIC_ASSET_CACHE = "public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400"
+# Start with a report-only CSP. Inline styles and some third-party scripts still report.
+CSP_REPORT_ONLY = (
+    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+    "style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; "
+    "report-uri /csp-report/"
+)
+# The apex is HTTPS. mail.thecg.net has no valid HTTPS certificate yet, so HSTS
+# does not include subdomains until every subdomain serves HTTPS.
+HSTS_VALUE = "max-age=63072000"
+# Home page: one CSS file replaces the six stylesheet requests.
+CSS_BUNDLES = {
+    "landing": ("fonts.css", "style.css", "makeover.css", "landing.css",
+                "mobile.css", "contemporary.css"),
+}
 
 
 def _signed_in():
@@ -649,10 +667,12 @@ def _canonical_redirect():
 @app.before_request
 def _require_join_agreement():
     """Send signed-in accounts without the current Terms agreement to /join."""
+    path = request.path or "/"
+    if path.startswith(("/static/", "/assets/", "/auth/")):
+        return None
     user = _signed_in()
     if not user:
         return None
-    path = request.path or "/"
     state = moderation.state_of(profiles.key(user["id"]))
     if (state.get("status") in moderation.BLOCKED_STATUSES
             and not _private_owner(user)):
@@ -742,13 +762,17 @@ def _record_page_view(resp) -> None:
 
 @app.after_request
 def _headers(resp):
-    # The look and the features must not stay in a cache. A page, a style sheet
-    # or a script is asked for again every time, so an update shows at once.
-    # Flask gives static files their own long cache time, so this overrides it.
-    # Small cropped list pictures may stay in the browser's private cache.
+    # Versioned static files and the CSS bundle may stay in a shared and browser
+    # cache for 7 days. Pages, API answers and private pictures stay fresh.
+    public_asset = (request.path.startswith("/static/")
+                    or request.path.startswith("/assets/"))
     if (request.path.startswith("/my-photo/crop/")
             or request.path.startswith("/trade/photo/crop/")) and resp.status_code == 200:
         resp.headers["Cache-Control"] = "private, max-age=86400"
+        resp.headers.pop("Pragma", None)
+        resp.headers.pop("Expires", None)
+    elif public_asset and resp.status_code in (200, 304):
+        resp.headers["Cache-Control"] = PUBLIC_ASSET_CACHE
         resp.headers.pop("Pragma", None)
         resp.headers.pop("Expires", None)
     else:
@@ -756,22 +780,30 @@ def _headers(resp):
         resp.headers["Pragma"] = "no-cache"
         resp.headers["Expires"] = "0"
     resp.headers["X-Content-Type-Options"] = "nosniff"
-    fresh = getattr(g, "visitor_new", "")
-    if fresh and request.cookies.get(visitors.COOKIE) != fresh:
-        resp.set_cookie(visitors.COOKIE, fresh,
-                        max_age=visitors.COOKIE_DAYS * SECONDS_PER_DAY, httponly=True,
-                        samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
-                        path="/")
-    owner = _signed_in() or session.get("pending_user")
-    if _private_owner(owner) and request.cookies.get(OWNER_PRIVATE_COOKIE) != _owner_private_token():
-        resp.set_cookie(OWNER_PRIVATE_COOKIE, _owner_private_token(),
-                        max_age=OWNER_PRIVATE_DAYS * SECONDS_PER_DAY, httponly=True,
-                        samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
-                        path="/")
-    try:
-        _record_page_view(resp)
-    except Exception as exc:
-        app.logger.debug("page count skipped: %s", exc)
+    resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    resp.headers["Strict-Transport-Security"] = HSTS_VALUE
+    resp.headers["Content-Security-Policy-Report-Only"] = CSP_REPORT_ONLY
+    if not public_asset:
+        fresh = getattr(g, "visitor_new", "")
+        if fresh and request.cookies.get(visitors.COOKIE) != fresh:
+            resp.set_cookie(visitors.COOKIE, fresh,
+                            max_age=visitors.COOKIE_DAYS * SECONDS_PER_DAY, httponly=True,
+                            samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
+                            path="/")
+        owner = _signed_in() or session.get("pending_user")
+        if _private_owner(owner) and request.cookies.get(OWNER_PRIVATE_COOKIE) != _owner_private_token():
+            resp.set_cookie(OWNER_PRIVATE_COOKIE, _owner_private_token(),
+                            max_age=OWNER_PRIVATE_DAYS * SECONDS_PER_DAY, httponly=True,
+                            samesite="Lax", secure=bool(os.environ.get("CARDER_HTTPS")),
+                            path="/")
+        try:
+            _record_page_view(resp)
+        except Exception as exc:
+            app.logger.debug("page count skipped: %s", exc)
+    if public_asset and resp.status_code in (200, 304):
+        # Public files do not depend on the session cookie.
+        resp.headers["Vary"] = "Accept-Encoding"
     return resp
 
 
@@ -2418,6 +2450,83 @@ def sitemap_xml():
         parts.append("  </url>")
     parts.append("</urlset>")
     return Response("\n".join(parts) + "\n", mimetype="application/xml")
+
+
+def _minify_css(css):
+    """Remove CSS comments and extra whitespace without changing strings."""
+    out = []
+    i = 0
+    quote = ""
+    while i < len(css):
+        ch = css[i]
+        if quote:
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(css):
+                out.append(css[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in "\"'":
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < len(css) and css[i + 1] == "*":
+            end = css.find("*/", i + 2)
+            if end == -1:
+                break
+            out.append(" ")
+            i = end + 2
+            continue
+        if ch.isspace():
+            if out and not out[-1].isspace() and out[-1] not in "{;,":
+                out.append(" ")
+            i += 1
+            continue
+        if ch in "{;},":
+            while out and out[-1] == " ":
+                out.pop()
+            out.append(ch)
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out).strip()
+
+
+@lru_cache(maxsize=8)
+def _css_bundle_text(key):
+    """Join and minify the CSS files for one bundle in load order."""
+    names = CSS_BUNDLES.get(key)
+    if not names:
+        return None
+    folder = app.static_folder
+    parts = []
+    for name in names:
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:
+            parts.append(fh.read())
+    return _minify_css("\n".join(parts))
+
+
+@app.get("/assets/<key>.css")
+def css_bundle_asset(key):
+    """Serve one combined, cacheable CSS file for a page bundle."""
+    body = _css_bundle_text(key)
+    if body is None:
+        abort(404)
+    resp = Response(body, mimetype="text/css")
+    resp.headers["Cache-Control"] = PUBLIC_ASSET_CACHE
+    return resp
+
+
+@app.post("/csp-report/")
+@app.post("/csp-report")
+def csp_report():
+    """Accept report-only CSP reports. No report body is kept."""
+    return "", 204
 
 
 @app.get("/robots.txt")

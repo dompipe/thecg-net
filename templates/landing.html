@@ -10,11 +10,13 @@
 {% set og_description = "Grade any card free from a photo, find live cards for sale, and trade safely with card collectors on The Card Game today." %}
 {% include "_og.html" %}
 {% include "_jsonld.html" %}
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='landing.css') }}?v={{ build }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
+<!-- Home CSS bundle: fonts.css + style.css + makeover.css + landing.css + mobile.css + contemporary.css -->
+<link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+{% include "_critical_landing.html" %}
+<link rel="preload" href="/assets/landing.css?v={{ build }}" as="style" onload="this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="/assets/landing.css?v={{ build }}"></noscript>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <meta name="theme-color" content="#0f1219">
@@ -24,7 +26,7 @@
 {% macro landing_card(item, market_text='') %}
 <a class="landing-card" href="{{ item.detail_url }}">
   <div class="landing-card-media">
-    {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
+    {% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy" width="400" height="500">{% else %}<span class="landing-card-empty">No picture</span>{% endif %}
     {% if item.featured_active %}<span class="pill featured">Featured</span>{% endif %}
   </div>
   <div class="landing-card-body">
@@ -37,6 +39,7 @@
   </div>
 </a>
 {% endmacro %}
+{% set css_bundled = true %}
 {% include "_nav.html" %}
 
 <main class="daily-main landing-main">
