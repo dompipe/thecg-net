@@ -157,6 +157,7 @@ class PictureCheckTest(unittest.TestCase):
         self.assertTrue(card_prices.number_matches("#57", "57"))
         self.assertTrue(card_prices.number_matches("057", "57"))
         self.assertTrue(card_prices.number_matches("SV-107", "sv107"))
+        self.assertTrue(card_prices.number_matches("39", "39/102"))
         self.assertFalse(card_prices.number_matches("57", "58"))
 
     def test_route_requires_sign_in(self):

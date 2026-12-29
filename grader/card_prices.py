@@ -385,7 +385,8 @@ def year_matches(saved, found) -> bool:
 def number_matches(saved, found) -> bool:
     """True when a saved card number and a picture number are the same number."""
     def clean(value):
-        text = re.sub(r"[^A-Za-z0-9]", "", str(value or "")).upper()
+        text = str(value or "").split("/")[0]
+        text = re.sub(r"[^A-Za-z0-9]", "", text).upper()
         return re.sub(r"^0+(?=\d)", "", text)
 
     first, second = clean(saved), clean(found)

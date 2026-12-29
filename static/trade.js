@@ -1175,8 +1175,8 @@
 
   function pictureNumberMatch(first, second) {
     function clean(text) {
-      return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, "")
-        .replace(/^0+(?=\d)/, "");
+      return String(text || "").split("/")[0].toUpperCase()
+        .replace(/[^A-Z0-9]/g, "").replace(/^0+(?=\d)/, "");
     }
     const a = clean(first);
     const b = clean(second);
