@@ -341,7 +341,12 @@ def _corner_bg_depth(bglike: np.ndarray, x0: int, y0: int, sx: int, sy: int, w: 
 
 
 def corner_wedges(rgb: np.ndarray, bg_color, bg_spread: float, max_frac: float = 0.06, rounded: bool = True):
-    """Masks of rounded-corner background wedges; returns (union_mask, info)."""
+    """Masks of rounded-corner background wedges; returns (union_mask, info).
+
+    A faint arc counts: a short background run of one pixel along the corner
+    diagonal is enough when three or more corners agree, so a small corner
+    radius is still read as rounded.
+    """
     h, w = rgb.shape[:2]
     if not rounded:
         return np.zeros((h, w), dtype=bool), {}
@@ -349,6 +354,20 @@ def corner_wedges(rgb: np.ndarray, bg_color, bg_spread: float, max_frac: float =
     bg = np.asarray(bg_color, dtype=np.float32).reshape(3)
     thr = float(np.clip(4.0 * bg_spread, 26.0, 70.0))
     bglike = np.sqrt(np.sum((a - bg) ** 2, axis=2)) < thr
+
+    # The probe trusts bg_color. When the card border is close to that colour,
+    # the border itself reads as background, so a wedge there is not an arc.
+    strips = (
+        rgb[2:min(9, h), int(0.3 * w):int(0.7 * w)],
+        rgb[max(0, h - 9):h - 2, int(0.3 * w):int(0.7 * w)],
+        rgb[int(0.3 * h):int(0.7 * h), 2:min(9, w)],
+        rgb[int(0.3 * h):int(0.7 * h), max(0, w - 9):w - 2],
+    )
+    flat = [s.reshape(-1, 3) for s in strips if s.size]
+    if flat:
+        border = np.median(np.concatenate(flat), axis=0).astype(np.float32)
+        if float(np.linalg.norm(border - bg)) < thr:
+            return np.zeros((h, w), dtype=bool), {}
 
     cap = max(6.0, min(max_frac, 0.045) * w)
     corners = {
@@ -365,7 +384,7 @@ def corner_wedges(rgb: np.ndarray, bg_color, bg_spread: float, max_frac: float =
         # the mat, not a round corner arc: a real arc stops on the card border.
         if depth >= int(cap * 1.8):
             continue
-        if depth >= 3:
+        if depth >= 1:
             # Generous radius: cover the blurred arc edge around the wedge.
             cand[name] = float(min(cap, 3.5 * (depth + 1)))
 
@@ -374,7 +393,7 @@ def corner_wedges(rgb: np.ndarray, bg_color, bg_spread: float, max_frac: float =
     if len(cand) < 3:
         return np.zeros((h, w), dtype=bool), {}
     med = float(np.median(list(cand.values())))
-    if med < 8.0:
+    if med < 6.0:
         return np.zeros((h, w), dtype=bool), {}
     keep = {k: v for k, v in cand.items() if 0.6 * med <= v <= 1.6 * med}
     if len(keep) < 3:

@@ -852,6 +852,36 @@ class TestPhotoLikeCapture(unittest.TestCase):
         self.assertFalse(any("bent or creased" in w for w in res["warnings"]), res["warnings"])
 
 
+class TestCornerShape(unittest.TestCase):
+    """Corner shape comes from the photo, with a game fallback when unsure."""
+
+    def analyse(self, card, game):
+        h, w = card.shape[:2]
+        quad = synth.rotated_quad(500, 650, w, h, 1.5, 1.0, 0.01)
+        photo = synth.compose(card, (1000, 1300), quad)
+        return pipeline.analyse_photo(synth.capture(photo, quality=92), "front", game=game)
+
+    def test_a_small_corner_arc_is_still_rounded_from_the_photo(self):
+        card, _ = synth.make_card(600, round_corners=6)
+        res = self.analyse(card, "pokemon")
+        self.assertEqual(res["corner_shape"], "rounded")
+        self.assertEqual(res["corner_shape_source"], "photo")
+        self.assertTrue(res["corner_radius"])
+
+    def test_plain_corners_on_a_sports_card_fall_back_to_square(self):
+        card, _ = synth.make_card(600)
+        res = self.analyse(card, "sports")
+        self.assertEqual(res["corner_shape"], "square")
+        self.assertEqual(res["corner_shape_source"], "fallback")
+        self.assertEqual(res["corner_radius"], {})
+
+    def test_plain_corners_on_a_tcg_card_fall_back_to_rounded(self):
+        card, _ = synth.make_card(600)
+        res = self.analyse(card, "pokemon")
+        self.assertEqual(res["corner_shape"], "rounded")
+        self.assertEqual(res["corner_shape_source"], "fallback")
+
+
 class TestScannedCrop(unittest.TestCase):
     """A tight, clean scan is gradeable, printed banners are not wear."""
 
