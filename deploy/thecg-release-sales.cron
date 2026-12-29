@@ -1,0 +1,4 @@
+# Hourly held-funds release job for thecg.net
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 * * * * carder cd /var/www/thecg.net && .venv/bin/python tools/release_sales.py >> /tmp/thecg-release-sales.log 2>&1

@@ -341,3 +341,25 @@ def capture_details(captured: dict) -> dict:
         "seller_protection": _protection(capture),
         "disbursement_mode": str(mode)[:MODE_MAX].upper(),
     }
+
+
+def release_funds(capture_id: str, *, partner_bn_code: str = "") -> dict:
+    """Release held money for one PayPal capture to its seller."""
+    capture_id = str(capture_id or "").strip()
+    if not _ORDER_ID.match(capture_id):
+        raise PayPalError("bad PayPal capture id")
+    headers = {}
+    bn = ((partner_bn_code or "").strip()
+          or (os.environ.get("PAYPAL_PARTNER_BN_CODE") or "").strip())
+    if bn:
+        headers["PayPal-Partner-Attribution-Id"] = bn
+    answer = _request(
+        "POST",
+        api_base() + "/v1/payments/referenced-payouts-items",
+        token=token(),
+        body={"reference_id": capture_id, "reference_type": "TRANSACTION_ID"},
+        headers=headers or None,
+    )
+    if not isinstance(answer, dict):
+        raise PayPalError("PayPal did not return the release result")
+    return answer

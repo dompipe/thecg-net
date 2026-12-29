@@ -68,6 +68,7 @@ REQUIRED_MODULES = (
     "defects",
     "detect",
     "ebay",
+    "escrow",
     "feedback",
     "forms",
     "formpdf",
@@ -122,7 +123,7 @@ if _missing:
         "file in grader/) and restart this app." % ", ".join("grader/%s.py" % n for n in _missing)
     )
 
-from grader import (BUILD, accounts, agreements, analytics, assistant, border_id, browse, card_catalog, card_prices, chat, clock, feedback, games, geometry, googleauth,
+from grader import (BUILD, accounts, agreements, analytics, assistant, border_id, browse, card_catalog, card_prices, chat, clock, escrow, feedback, games, geometry, googleauth,
                     idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, safety, scales,
                     search_prefs,
@@ -3385,6 +3386,7 @@ def _transaction_view(sale: dict, my_key: str) -> dict | None:
         "title": title,
         "amount_text": amount_text,
         "date_text": clock.date(sale.get("paid_at")),
+        "release": escrow.status_for(sale),
         "role": side,
         "other_key": other_key,
         "other_name": str(person.get("name") or "the other person"),
@@ -3439,6 +3441,13 @@ def report_transaction_page():
                 error = ("Write what happened with this transaction in a few words."
                          if "write what happened" in message else message)
             else:
+                if tx["role"] == "buyer":
+                    try:
+                        escrow.hold_for_problem(
+                            tx["order_id"], complaint_id=str(complaint.get("id") or ""))
+                    except (OSError, ValueError) as exc:
+                        app.logger.warning("could not hold the sale release %s: %s",
+                                           tx["order_id"], exc)
                 _count_event("transaction_report", user)
                 try:
                     push.send_owner_push(
@@ -3454,6 +3463,38 @@ def report_transaction_page():
         return html, 400
     return render_template("report_transaction.html", user=user, tx=tx,
                            text="", error="", sent=sent, build=BUILD)
+
+
+@app.route("/sale/<order_id>/ship", methods=["POST"])
+def sale_mark_shipped(order_id):
+    """The seller marks a paid card shipped and starts the 3-day wait."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=" + quote(request.path, safe="/"))
+    sale = sellers.read_sale(order_id)
+    if not sale:
+        abort(404)
+    my_key = profiles.key(user["id"])
+    if str(sale.get("seller_key") or "") != my_key:
+        abort(403)
+    detail = _sale_detail_url(sale)
+    if not escrow.is_held(sale):
+        dest = (detail + "?sale=notheld") if detail else "/dashboard?sale=notheld"
+        return redirect(dest)
+    try:
+        saved, changed = escrow.mark_shipped(order_id)
+    except (OSError, ValueError) as exc:
+        app.logger.warning("could not mark sale %s shipped: %s", order_id, exc)
+        saved, changed = sale, False
+        code = "bad"
+    else:
+        code = "shipped" if changed else "alreadyshipped"
+    if not saved:
+        abort(404)
+    if changed:
+        _count_event("sale_shipped", user)
+    dest = (detail + "?sale=" + code) if detail else ("/dashboard?sale=" + code)
+    return redirect(dest)
 
 
 @app.route("/feedback", methods=["GET", "POST"])
@@ -3807,6 +3848,28 @@ def _own_cards(user, raw_cards=None) -> list:
     return _decorate_own_cards(accounts.merged_cards(accounts.graded_cards(raw)), my_key)
 
 
+def _escrow_notice(code: str) -> str:
+    return {
+        "shipped": "Card marked shipped. The money releases in 3 days if the buyer does not report a problem.",
+        "alreadyshipped": "This card is already marked shipped.",
+        "bad": "Could not mark this card shipped. Try again.",
+        "notheld": "This sale has no held money. The seller got the payment directly.",
+        "held": "Your report is sent. The held money will not release while the team reviews it.",
+    }.get(str(code or ""), "")
+
+
+def _release_due_sales() -> dict:
+    """Release held sales whose 3-day wait is over. Errors do not break the page."""
+    try:
+        outcome = escrow.release_due()
+    except Exception:
+        app.logger.warning("could not scan held sales for release", exc_info=True)
+        return {}
+    for order_id, message in outcome.get("failed") or []:
+        app.logger.warning("could not release held sale %s: %s", order_id, message)
+    return outcome
+
+
 def _decorate_sales(sales: list, purchases: list) -> None:
     """Add detail URL, price text and date text to sale rows in place."""
     for sale in sales + purchases:
@@ -3819,6 +3882,9 @@ def _decorate_sales(sales: list, purchases: list) -> None:
         sale["date_text"] = clock.date(sale.get("paid_at"))
         order_id = str(sale.get("order_id") or "")
         sale["report_url"] = (("/report-transaction?order=" + order_id) if order_id else "")
+        sale["release"] = escrow.status_for(sale)
+        sale["ship_url"] = (("/sale/%s/ship" % quote(order_id, safe=""))
+                            if order_id and sale["release"].get("can_ship") else "")
 
 
 def _dashboard_notice(user) -> str:
@@ -3828,6 +3894,8 @@ def _dashboard_notice(user) -> str:
         return "Your license was sent. Your address check is waiting for review."
     if verify == "change":
         return "Your change request was sent to the owner. You can send new information after the owner allows the change."
+    if request.args.get("sale"):
+        return _escrow_notice(request.args.get("sale"))
     if request.args.get("pay") != "pass":
         return ""
     notice = "Payment received. %d days of grading and selling were added to your account." % usage.PASS_DAYS
@@ -3843,6 +3911,7 @@ def dashboard_page():
     if not user:
         return redirect("/login")
     my_key = profiles.key(user["id"])
+    _release_due_sales()
     cards = _own_cards(user)
     seller = sellers.status(user)
     prefs = search_prefs.load_for(user, session)
@@ -4585,12 +4654,19 @@ def _deal_view_for_card(owner_key: str, card: dict, my_key: str) -> dict | None:
         return None
     other = userreviews.other_key(deal, side)
     person = profiles.read_by_key(other) or {}
+    order_id = str(deal.get("order_id") or "")
+    release = escrow.status_for(deal)
     return {
-        "order_id": str(deal.get("order_id") or ""),
+        "order_id": order_id,
         "side": side,
         "other_name": str(person.get("name") or "the other person"),
-        "existing": userreviews.review_on(str(deal.get("order_id") or ""), side),
+        "existing": userreviews.review_on(order_id, side),
         "back": request.path,
+        "release": release,
+        "ship_url": (("/sale/%s/ship" % quote(order_id, safe=""))
+                     if order_id and release.get("can_ship") else ""),
+        "report_url": (("/report-transaction?order=" + quote(order_id, safe=""))
+                       if order_id else ""),
     }
 
 
@@ -4703,6 +4779,7 @@ def _other_side_card(card: dict, owner_key: str, is_self: bool, my_key: str) -> 
 def card_detail_page(owner_key, item_id):
     """One card for sale: scrutiny, flaw outlines, slab lookup and buying."""
     user = _page_user()
+    _release_due_sales()
     profile, card, my_key, is_self = _card_for_detail_page(user, owner_key, item_id)
     photo_url = _card_photo_url(card, owner_key, is_self)
     card_crops = _card_crop_urls(card, owner_key, is_self)
@@ -4731,7 +4808,9 @@ def card_detail_page(owner_key, item_id):
     graded_slab = bool(card.get("slab_company") and card.get("cert_number"))
     flaws = [] if graded_slab else (card.get("flaws") or [])
     code = str(request.args.get("pay") or "")
-    notice = (_sale_notice(code) if code else "") or _deal_notice(request.args.get("deal_review"))
+    notice = ((_sale_notice(code) if code else "")
+              or _escrow_notice(request.args.get("sale"))
+              or _deal_notice(request.args.get("deal_review")))
     card_offers = []
     my_offer = None
     offer_ready = bool(not is_self and card.get("for_sale")
@@ -6728,16 +6807,19 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
     """Record a paid card sale and mark the card sold."""
     info = paypal.capture_details(captured)
     paid_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    disbursement_mode = info.get("disbursement_mode") or ("DELAYED" if order.get("escrow") else "INSTANT")
+    escrow_held = bool(order.get("escrow")) or disbursement_mode == "DELAYED"
     sale = {
         "card_id": card.get("id"),
         "title": " ".join(str(card.get(key) or "") for key in
                           ("year", "set", "name", "number")).strip(),
         "buyer_key": my_key, "seller_key": order.get("seller_key"),
-        "amount": order.get("amount"), "escrow": bool(order.get("escrow")),
+        "amount": order.get("amount"), "escrow": escrow_held,
         "payee_email": order.get("payee_email"),
         "capture_id": info.get("capture_id") or "",
         "seller_protection": info.get("seller_protection") or {},
-        "disbursement_mode": info.get("disbursement_mode") or ("DELAYED" if order.get("escrow") else "INSTANT"),
+        "disbursement_mode": disbursement_mode,
+        "release_status": ("waiting" if escrow_held and info.get("capture_id") else "instant"),
         "paid_at": paid_at,
     }
     try:

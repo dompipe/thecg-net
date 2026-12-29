@@ -387,7 +387,7 @@
               <td><b>{{ sale.title or ('Card #' ~ (sale.card_id or '')) }}</b></td>
               <td>{{ sale.date_text }}</td>
               <td class="num">{{ sale.amount_text }}</td>
-              <td>{% if sale.escrow %}<span class="tag amber">Delayed</span>{% else %}<span class="tag green">Paid</span>{% endif %}</td>
+              <td>{% if sale.release and sale.release.held %}<span class="tag {% if sale.release.state == 'released' %}green{% else %}amber{% endif %}">{{ sale.release.label }}</span>{% if sale.release.due_text and sale.release.state == 'waiting' %} <span class="tiny">Due {{ sale.release.due_text }}</span>{% endif %}{% if sale.ship_url %} <form method="post" action="{{ sale.ship_url }}" style="display:inline;"><button class="btn btn-sm" type="submit">Mark shipped</button></form>{% endif %}{% else %}<span class="tag green">Paid</span>{% endif %}</td>
               <td>{% if sale.detail_url %}<a class="btn btn-sm" href="{{ sale.detail_url }}">Open</a>{% endif %}{% if sale.buyer_key %} <a class="btn subtle btn-sm" href="/chat?with={{ sale.buyer_key }}">Chat with buyer</a>{% endif %}{% if sale.report_url %} <a class="btn subtle btn-sm" href="{{ sale.report_url }}">Report Transaction</a>{% endif %}</td>
             </tr>
             {% endfor %}

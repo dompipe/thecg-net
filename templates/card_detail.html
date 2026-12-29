@@ -289,6 +289,22 @@
       <p class="tiny deal-rating-line">Seller rating: <b>★ {{ '%.1f'|format(seller_rating.average) }}</b> from {{ seller_rating.count }} paid sale review{{ '' if seller_rating.count == 1 else 's' }}{% if seller_rating.as_seller.count %} ({{ '%.1f'|format(seller_rating.as_seller.average) }} as seller){% endif %}.</p>
       {% endif %}
       {% if deal %}
+      {% if deal.release and deal.release.held %}
+      <section class="deal-review-box" id="held-funds">
+        <h3>Held payment</h3>
+        <p><span class="tag {% if deal.release.state == 'released' %}green{% else %}amber{% endif %}">{{ deal.release.label }}</span> {{ deal.release.detail }}</p>
+        {% if deal.release.error %}<p class="tiny">Last release error: {{ deal.release.error }}</p>{% endif %}
+        {% if deal.side == 'seller' and deal.ship_url %}
+        <form method="post" action="{{ deal.ship_url }}">
+          <button class="btn primary btn-sm" type="submit">Mark as shipped</button>
+        </form>
+        <p class="tiny">After you mark shipped, the 3-day wait starts. The site releases the money to your PayPal account unless the buyer reports a problem.</p>
+        {% elif deal.side == 'buyer' and deal.release.state != 'released' %}
+        <p><a class="btn subtle btn-sm" href="{{ deal.report_url }}">Report a problem</a></p>
+        <p class="tiny">A problem report stops the held money from releasing until the moderation team resolves it.</p>
+        {% endif %}
+      </section>
+      {% endif %}
       <section class="deal-review-box" id="deal-reviews">
         <h3>Sale review</h3>
         <p class="tiny">You are the {{ 'buyer' if deal.side == 'buyer' else 'seller' }} in this sale. Rate your deal with {{ deal.other_name }}. The review is public.</p>

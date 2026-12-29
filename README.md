@@ -217,7 +217,11 @@ Settings are read from the environment or `site.env`. Common names:
   credit or debit card when PayPal offers it. Card sales pay the seller's PayPal
   account directly once the client id and secret are set. A partner BN code is
   optional and sent for attribution when present. `PAYPAL_ESCROW=1` asks for
-  delayed disbursement; it is off by default. Card orders send one physical-good
+  delayed disbursement; it is off by default. With held funds, the seller marks
+  the card shipped, the site waits 3 days, then releases the money to the seller
+  with PayPal Referenced Payouts. A buyer problem report holds the release. The
+  hourly cron `deploy/thecg-release-sales.cron` runs `tools/release_sales.py`;
+  the dashboard and sold-card page also check due releases. Card orders send one physical-good
   line item and the buyer's PayPal shipping address. Pass, trial, worksheet,
   featured and seat orders send a digital-good line item with no shipping.
   Card fields (`paypal.CardFields`) let eligible buyers enter card and billing
@@ -275,6 +279,7 @@ again. Without PayPal set up, the owner adds it by hand with
 - `tools/border_check.py`, `border_truth.py`, `wear_probe.py` - border and wear
   diagnostics.
 - `tools/add_pass.py`, `mark_seller_paid.py` - manual account helpers.
+- `tools/release_sales.py` - release held card-sale money after the 3-day wait.
 - `tools/ebay_sheet.py` - build an eBay listing sheet.
 - `tools/cutout.py`, `google_link.py`, `daily_task.py` - utility scripts.
 

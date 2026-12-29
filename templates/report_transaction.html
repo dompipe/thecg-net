@@ -28,7 +28,7 @@
        Only the buyer and the seller of the sale can send this report.</p>
   </div>
 
-  {% if sent %}<p class="mod-banner mod-banner-ok" role="status">Transaction report sent to the moderation team.</p>{% endif %}
+  {% if sent %}<p class="mod-banner mod-banner-ok" role="status">{% if tx.release and tx.release.state == 'held' %}Transaction report sent. The held money is now on hold and will not release while the team reviews it.{% else %}Transaction report sent to the moderation team.{% endif %}</p>{% endif %}
   {% if error %}<p class="mod-banner mod-banner-error" role="alert">{{ error }}</p>{% endif %}
 
   <section class="panel mod-report-card">
@@ -40,6 +40,7 @@
         <tr><th>Paid</th><td>{{ tx.date_text or '—' }}</td></tr>
         <tr><th>Your role</th><td>{{ tx.role|capitalize }}</td></tr>
         <tr><th>Other party</th><td>{{ tx.other_name }}</td></tr>
+        {% if tx.release and tx.release.held %}<tr><th>Held payment</th><td><b>{{ tx.release.label }}</b> · {{ tx.release.detail }}</td></tr>{% endif %}
       </tbody>
     </table>
     <form class="join-form" method="post" action="/report-transaction">

@@ -262,6 +262,20 @@ def read_sale(order_id: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def update_sale(order_id: str, changes: dict) -> dict | None:
+    """Change fields on one paid card sale record, or return None."""
+    order_id = str(order_id or "")
+    if not _valid_order_id(order_id) or not isinstance(changes, dict):
+        return None
+    sale = read_sale(order_id)
+    if not sale:
+        return None
+    sale.update(changes)
+    sale["order_id"] = order_id
+    _write_json(sales_folder() / (order_id + ".json"), sale)
+    return sale
+
+
 def _sale_row(target: Path) -> dict | None:
     try:
         data = json.loads(target.read_text(encoding="utf-8"))
