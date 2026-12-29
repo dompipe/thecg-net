@@ -690,6 +690,19 @@ def _catalog_reference(card, game: str, side: str, frame: dict, rect_h: int, war
     return frame, reference
 
 
+def _tilt_note(border_tilt: dict | None) -> str | None:
+    """Warn text for an askew inner border, or None when no side is tilted."""
+    worst = (border_tilt or {}).get("worst")
+    if not worst:
+        return None
+    return (
+        "the printed inner border is askew: the %s border is %.1f px wider at the %s "
+        "than at the %s (%.2f%% of the card width). This is a centering issue; the "
+        "centering line sits at the mean border width along the side"
+        % (worst["side"], worst["px"], worst["wide_end"], worst["narrow_end"], worst["pct"])
+    )
+
+
 def _append_bow_warnings(warnings: list[str], bow_note, warp: dict | None, wear: dict) -> None:
     """Add the bow note, or a measured warp note, with the cut-notch exception."""
     if bow_note:
@@ -781,7 +794,7 @@ def _centering_reference(listed_pcts) -> dict | None:
 
 def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad, boundary_quad,
                    bow_px: list[float], detection: dict, rect_u8: np.ndarray, frame: dict,
-                   wear: dict, warp: dict | None, bow: dict, wedge_info: dict,
+                   wear: dict, warp: dict | None, bow: dict, border_tilt: dict, wedge_info: dict,
                    corners_rounded: bool, corner_shape_source: str, centering_reference, reference, quality: dict,
                    not_measurable, centering_measured: bool, centering_note,
                    outline_reliable: bool, warnings: list[str], started: float) -> dict:
@@ -821,6 +834,7 @@ def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad,
         "foil_pct": wear["foil_pct"],
         "glare_pct": wear["glare_pct"],
         "bow": bow,
+        "border_tilt": border_tilt,
         "whitening_measurable": wear["whitening_measurable"],
         "corner_radius": {k: v["radius"] for k, v in wedge_info.items()},
         "corner_rule": "edge-style" if corners_rounded else "corner-style",
@@ -944,6 +958,7 @@ def analyse_photo(
         rect_u8, frame, detection, suggestion, listed_pcts, bg_color, card, rect_h, warnings
     )
     frame, reference = _catalog_reference(card, game, side, frame, rect_h, warnings)
+    border_tilt = borders.border_tilt(rect_u8)
     wear = defects.analyse(
         rect_u8, bg_color, bg_spread, frame,
         exclude=wedges, corner_as_edge=corners_rounded, ignore=ignore,
@@ -954,6 +969,9 @@ def analyse_photo(
     warnings.extend(quality["warnings"])
     warnings.extend(wear["notes"])
     _append_bow_warnings(warnings, bow_note, warp, wear)
+    tilt_note = _tilt_note(border_tilt)
+    if tilt_note:
+        warnings.append(tilt_note)
     if not_measurable:
         warnings.append(not_measurable)
     outline_reliable = _outline_reliable(detection)
@@ -965,7 +983,7 @@ def analyse_photo(
     centering_reference = _centering_reference(listed_pcts)
     return _result_record(
         side, game, h, w, rect_h, card_quad, boundary_quad, bow_px, detection, rect_u8, frame,
-        wear, warp, bow, wedge_info, corners_rounded, corner_shape_source,
+        wear, warp, bow, border_tilt, wedge_info, corners_rounded, corner_shape_source,
         centering_reference, reference, quality,
         not_measurable, centering_measured, centering_note, outline_reliable, warnings, started,
     )
@@ -990,6 +1008,7 @@ def _grade_side_payload(side: str, item: dict, scale: str, profile: dict | None,
         and bool(item.get("centering_measured", True)),
         game=game,
         centering_reference=item.get("centering_reference"),
+        border_tilt=item.get("border_tilt"),
     )
 
 

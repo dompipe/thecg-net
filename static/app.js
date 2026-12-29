@@ -1577,6 +1577,7 @@
         measurable: res.measurable !== false,
         centering_measured: res.centering_measured !== false,
         outline_reliable: res.outline_reliable !== false,
+        border_tilt: res.border_tilt || null,
         provisional: res.provisional || null,
       };
     }
@@ -4743,6 +4744,10 @@
     const listedNote = listed
       ? `<div class="hintline">No border was found on this photo. Drag the frame to the card edge if it is off.</div>`
       : "";
+    const tilt = res.border_tilt && res.border_tilt.worst ? res.border_tilt.worst : null;
+    const tiltNote = tilt
+      ? `<div class="hintline tilt-note"><b>Askew inner border.</b> The ${esc(tilt.side)} border is ${Number(tilt.px).toFixed(1)} px wider at the ${esc(tilt.wide_end)} than at the ${esc(tilt.narrow_end)} (${Number(tilt.pct).toFixed(2)}% of card width). This is a centering issue; the grade uses the border line at its mean width along the side.</div>`
+      : "";
 
     const dPx = Math.abs(c.left - c.right);
     const dSrc = dPx * scale;
@@ -4781,6 +4786,7 @@
     <div class="card" id="centering-card">
       <h3>Centering ${tag} <span class="right">${g && g.tolerance ? esc(g.tolerance + " rule") : ""}</span></h3>
       ${listedNote}
+      ${tiltNote}
       <div class="row">
         <span class="label">L/R</span>
         <span class="val"><b>${c.left.toFixed(1)}</b> / ${c.right.toFixed(1)} px<span class="srcpx">${(c.left * scale).toFixed(0)} / ${(c.right * scale).toFixed(0)} photo px</span></span>

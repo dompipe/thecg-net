@@ -69,6 +69,20 @@ PLAIN_BIN_PX = 2.0
 PLAIN_CLUSTER_PX = 5.0
 PLAIN_REF_TOL = 60.0    # line edge colour may differ this far from the side's
 
+# Askew inner border: one border line tilted so one end of its side is wider.
+TILT_WARN_PX = 4.5       # px width change from one end of the side to the other
+TILT_WARN_PCT = 0.4      # ... and as a share of the card width
+TILT_MAX_RMS = 1.6       # px; a straight tilt fits the side, a step does not
+TILT_EDGE_TRIM = 0.12    # share skipped at each end: the corner borders join there
+TILT_MIN_SAMPLES = 12    # valid lines needed for a fit
+TILT_MIN_WIDTH_PX = 8.0  # median border width needed to trust a width reading
+TILT_ENDS = {
+    "left": ("top", "bottom"),
+    "right": ("top", "bottom"),
+    "top": ("left", "right"),
+    "bottom": ("left", "right"),
+}
+
 
 def catalog_path() -> str:
     return os.environ.get(ENV) or os.path.join(
@@ -372,6 +386,81 @@ def printed_border_pcts(rgb, inner: dict | None = None, border_rgb=None) -> dict
         "top": 100.0 * widths_pair["top"] / max(h - 1, 1),
         "bottom": 100.0 * widths_pair["bottom"] / max(h - 1, 1),
     }
+
+
+def _tilt_fit(widths) -> dict | None:
+    """Straight line through the border widths along one side, or None.
+
+    The ends of the side are skipped because the corner border joins there.
+    A tilted line is a straight slope, so the widths must sit close to the
+    fitted line; a step or a patch fails the residual check.
+    """
+    w = np.asarray(widths, dtype=float)
+    n = int(w.size)
+    if n < TILT_MIN_SAMPLES:
+        return None
+    t = np.arange(n, dtype=float) / max(n - 1, 1)
+    keep = (w >= MIN_BORDER_PX) & (t >= TILT_EDGE_TRIM) & (t <= 1.0 - TILT_EDGE_TRIM)
+    if int(keep.sum()) < TILT_MIN_SAMPLES:
+        return None
+    tt, ww = t[keep], w[keep]
+    coef = np.polyfit(tt, ww, 1)
+    for _ in range(3):
+        resid = ww - np.polyval(coef, tt)
+        med = float(np.median(resid))
+        mad = float(np.median(np.abs(resid - med)) * 1.4826)
+        nk = np.abs(resid - med) <= max(1.5, 3.0 * mad)
+        if nk.all() or int(nk.sum()) < TILT_MIN_SAMPLES:
+            break
+        tt, ww = tt[nk], ww[nk]
+        coef = np.polyfit(tt, ww, 1)
+    resid = ww - np.polyval(coef, tt)
+    return {
+        "slope_px": float(np.polyval(coef, 1.0) - np.polyval(coef, 0.0)),
+        "rms_px": float(np.sqrt(np.mean(resid ** 2))),
+        "median_px": float(np.median(ww)),
+        "width_start": float(np.polyval(coef, 0.0)),
+        "width_end": float(np.polyval(coef, 1.0)),
+    }
+
+
+def border_tilt(rgb) -> dict:
+    """Find an askew printed border: one side wider at one end than the other.
+
+    Each side is read line by line from the cut edge. A tilted inner border
+    gives a straight slope in the border width along the side. The result
+    holds every tilted side and the worst one, with which end is wider.
+    """
+    a = np.asarray(rgb, dtype=np.float32)
+    if a.ndim == 3 and a.shape[2] > 3:
+        a = a[:, :, :3]
+    h, w = a.shape[:2]
+    empty = {"found": False, "sides": {}, "worst": None}
+    if h < 40 or w < 40:
+        return empty
+    sides = {}
+    for name in BORDER_FIELDS:
+        fit = _tilt_fit(_line_widths(a, name))
+        if fit is None or fit["median_px"] < TILT_MIN_WIDTH_PX:
+            continue
+        px = abs(fit["slope_px"])
+        pct = 100.0 * px / max(w, 1)
+        if px < TILT_WARN_PX or pct < TILT_WARN_PCT or fit["rms_px"] > TILT_MAX_RMS:
+            continue
+        end0, end1 = TILT_ENDS[name]
+        wide_end, narrow_end = (end1, end0) if fit["width_end"] > fit["width_start"] else (end0, end1)
+        sides[name] = {
+            "side": name,
+            "px": round(px, 1),
+            "pct": round(pct, 2),
+            "wide_end": wide_end,
+            "narrow_end": narrow_end,
+            "rms_px": round(fit["rms_px"], 2),
+        }
+    if not sides:
+        return empty
+    worst = max(sides.values(), key=lambda row: row["px"])
+    return {"found": True, "sides": sides, "worst": worst}
 
 
 def _side_width(a: np.ndarray, name: str) -> float:

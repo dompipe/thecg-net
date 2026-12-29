@@ -882,6 +882,57 @@ class TestCornerShape(unittest.TestCase):
         self.assertEqual(res["corner_shape_source"], "fallback")
 
 
+class TestAskewBorder(unittest.TestCase):
+    """A border line tilted so one end is wider is reported as a centering issue."""
+
+    @staticmethod
+    def tilted_card(tilt=24):
+        card, _ = synth.make_card(900, borders=(60, 90, 46, 46))
+        out = card.astype(np.float32).copy()
+        h, w = out.shape[:2]
+        bx = (60 + tilt * np.arange(h) / max(h - 1, 1)).astype(int)
+        out[np.arange(w)[None, :] < bx[:, None]] = np.array(synth.BORDER, np.float32)
+        return np.clip(out, 0, 255).astype(np.uint8)
+
+    def analyse(self, card):
+        quad = synth.rotated_quad(500, 650, card.shape[1], card.shape[0], 1.5, 1.0, 0.01)
+        photo = synth.compose(card, (1000, 1300), quad)
+        return pipeline.analyse_photo(synth.capture(photo, quality=92), "front", game="pokemon")
+
+    def test_a_tilted_left_border_is_reported(self):
+        res = self.analyse(self.tilted_card(24))
+        tilt = res["border_tilt"]
+        self.assertTrue(tilt["found"])
+        worst = tilt["worst"]
+        self.assertEqual(worst["side"], "left")
+        self.assertEqual(worst["wide_end"], "bottom")
+        self.assertEqual(worst["narrow_end"], "top")
+        self.assertGreater(worst["px"], 10.0)
+        self.assertGreater(worst["pct"], 0.4)
+        self.assertTrue(any("askew" in w for w in res["warnings"]), res["warnings"])
+
+    def test_a_clean_card_has_no_tilt_report(self):
+        card, _ = synth.make_card(900, borders=(60, 90, 46, 46))
+        res = self.analyse(card)
+        self.assertFalse(res["border_tilt"]["found"])
+        self.assertFalse(any("askew" in w for w in res["warnings"]), res["warnings"])
+
+    def test_the_tilt_reaches_the_centering_report_and_summary(self):
+        res = self.analyse(self.tilted_card(24))
+        graded = pipeline.grade_request({
+            "game": "pokemon", "scale": "bgs",
+            "sides": {"front": {
+                "rect": res["rect"], "frame": res["frame"], "metrics": res["metrics"],
+                "border_tilt": res["border_tilt"],
+            }},
+        })
+        cent = graded["sides"]["front"]["centering"]
+        self.assertEqual(cent.get("tilt_side"), "left")
+        self.assertGreater(cent.get("tilt_px", 0.0), 10.0)
+        self.assertTrue(any("askew" in line.lower() for line in graded["summary"]),
+                        graded["summary"])
+
+
 class TestScannedCrop(unittest.TestCase):
     """A tight, clean scan is gradeable, printed banners are not wear."""
 

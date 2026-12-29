@@ -52,8 +52,9 @@ _BREAKDOWN_CENTERING_NUM = (
     "left_pct", "right_pct", "top_pct", "bottom_pct",
     "deviation_x", "deviation_y", "deviation", "grade",
     "left_px", "right_px", "top_px", "bottom_px",
+    "tilt_px", "tilt_pct",
 )
-_BREAKDOWN_CENTERING_TEXT = ("frame_source", "tolerance")
+_BREAKDOWN_CENTERING_TEXT = ("frame_source", "tolerance", "tilt_side", "tilt_wide_end", "tilt_narrow_end")
 _BREAKDOWN_ITEM_NUM = ("grade", "damage_pct", "severity")
 _BREAKDOWN_SURFACE_NUM = ("grade", "severity", "count", "specks", "area_pct")
 _FLAW_NUM = ("grade", "damage_pct", "severity", "length", "thickness", "area")

@@ -258,6 +258,9 @@
           {% if bd.centering.get('frame_source') %}
             <li><span>Frame</span><b>{{ bd.centering.get('frame_source') }}</b></li>
           {% endif %}
+          {% if bd.centering.get('tilt_px') %}
+            <li><span>Askew border</span><b>{{ bd.centering.get('tilt_side')|capitalize }} line {{ bd.centering.get('tilt_px') }} px wider at the {{ bd.centering.get('tilt_wide_end') }} than the {{ bd.centering.get('tilt_narrow_end') }} ({{ bd.centering.get('tilt_pct') }}% of card width)</b></li>
+          {% endif %}
         </ul>
       </div>
       {% endif %}

@@ -215,12 +215,20 @@ def label_tier_designation(value) -> str:
     return ""
 
 
-def _centering_item(rect_w, rect_h, frame, scale, profile, side, centering_ok, reference) -> dict:
+def _centering_item(rect_w, rect_h, frame, scale, profile, side, centering_ok, reference,
+                    border_tilt=None) -> dict:
     cent = centering_measure(rect_w, rect_h, frame, reference)
     cent["grade"] = centering_grade(cent["deviation"], scale, profile, side)
     cent["tolerance"] = "front" if side != "back" else "back"
     cent["measured"] = bool(centering_ok)
     cent["frame_source"] = "photo" if centering_ok else "listed border"
+    worst = (border_tilt or {}).get("worst") if isinstance(border_tilt, dict) else None
+    if worst:
+        cent["tilt_side"] = str(worst.get("side", ""))
+        cent["tilt_wide_end"] = str(worst.get("wide_end", ""))
+        cent["tilt_narrow_end"] = str(worst.get("narrow_end", ""))
+        cent["tilt_px"] = float(worst.get("px", 0.0))
+        cent["tilt_pct"] = float(worst.get("pct", 0.0))
     return cent
 
 
@@ -286,6 +294,7 @@ def grade_side(
     centering_ok: bool = True,
     game: str = "pokemon",
     centering_reference: dict | None = None,
+    border_tilt: dict | None = None,
 ) -> dict:
     """Combine centering and wear measurements into subgrades for one side.
 
@@ -296,7 +305,7 @@ def grade_side(
     rect_w = float(rect.get("w", RECTIFIED_WIDTH))
     rect_h = float(rect.get("h", rect_w * CARD_ASPECT))
     cent = _centering_item(rect_w, rect_h, frame, scale, profile, side,
-                           centering_ok, centering_reference)
+                           centering_ok, centering_reference, border_tilt)
     corners = _corner_rows(metrics, profile)
     edges = _edge_rows(metrics, profile)
     worst_corner = max(corners, key=lambda c: c["severity"])
@@ -379,6 +388,12 @@ def _summary_centering(c: dict) -> list[str]:
             c["deviation_y"],
         )
     )
+    if c.get("tilt_side"):
+        lines.append(
+            "  Inner border askew: %s border %.1f px wider at the %s than at the %s (%.2f%%)"
+            % (c["tilt_side"], float(c.get("tilt_px") or 0.0),
+               c.get("tilt_wide_end"), c.get("tilt_narrow_end"), float(c.get("tilt_pct") or 0.0))
+        )
     return lines
 
 
