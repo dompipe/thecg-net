@@ -782,16 +782,18 @@ def _centering_reference(listed_pcts) -> dict | None:
 def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad, boundary_quad,
                    bow_px: list[float], detection: dict, rect_u8: np.ndarray, frame: dict,
                    wear: dict, warp: dict | None, bow: dict, wedge_info: dict,
-                   centering_reference, reference, quality: dict, not_measurable,
-                   centering_measured: bool, centering_note, outline_reliable: bool,
-                   warnings: list[str], started: float) -> dict:
+                   corners_rounded: bool, centering_reference, reference, quality: dict,
+                   not_measurable, centering_measured: bool, centering_note,
+                   outline_reliable: bool, warnings: list[str], started: float) -> dict:
     """Build the public analysis response."""
     quad_used = boundary_quad if boundary_quad is not None else card_quad
     return {
         "side": side,
         "game": game,
         "game_label": games.label(game),
-        "corner_shape": "square" if game == "sports" else "rounded",
+        # The corner shape comes from the measured corner arcs, not from the game:
+        # sports cards can have round corners and TCG cards can have square ones.
+        "corner_shape": "rounded" if corners_rounded else "square",
         "source": {"w": int(w), "h": int(h)},
         "rect": {"w": RECT_WIDTH, "h": rect_h},
         "source_scale": round(geometry.rectified_scale(card_quad, RECT_WIDTH), 4),
@@ -820,7 +822,7 @@ def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad,
         "bow": bow,
         "whitening_measurable": wear["whitening_measurable"],
         "corner_radius": {k: v["radius"] for k, v in wedge_info.items()},
-        "corner_rule": "edge-style" if game != "sports" else "corner-style",
+        "corner_rule": "edge-style" if corners_rounded else "corner-style",
         "centering_reference": centering_reference,
         "border_refs": wear["border_refs"],
         "reference": reference,
@@ -873,15 +875,19 @@ def _outline_bow_plan(card_quad, outline_bow, detection) -> tuple[float, list[fl
     return card_width, bow_px, bow_moved
 
 
-def _frame_and_bow(rect_u8, bg_color, bg_spread, game: str, rect_h: int):
-    """Corner wedges, border suggestion, bow profile and first centering frame."""
-    wedges, wedge_info = defects.corner_wedges(
-        rect_u8, bg_color, bg_spread, rounded=game != "sports"
-    )
+def _frame_and_bow(rect_u8, bg_color, bg_spread, rect_h: int):
+    """Corner wedges, border suggestion, bow profile and first centering frame.
+
+    The corner shape is measured on every card, whatever its game: three or
+    more corners with a matching background arc are rounded corners, and no
+    matching arcs means square corners.
+    """
+    wedges, wedge_info = defects.corner_wedges(rect_u8, bg_color, bg_spread, rounded=True)
+    corners_rounded = bool(wedge_info)
     suggestion = detect.suggest_inner_frame(rect_u8)
     bow = detect.bow_profile(rect_u8, suggestion, bg_color, bg_spread)
     frame = detect.average_frame(suggestion, bow, RECT_WIDTH, rect_h)
-    return wedges, wedge_info, suggestion, bow, frame
+    return wedges, wedge_info, corners_rounded, suggestion, bow, frame
 
 
 def _append_aspect_warning(detection: dict, warnings: list[str]) -> None:
@@ -918,8 +924,8 @@ def analyse_photo(
     rect_u8, rect_h = _warp_and_trim(
         rgb, card_quad, bow_px, bow_moved, bg_color, bg_spread, exact_quad, detection, warnings
     )
-    wedges, wedge_info, suggestion, bow, frame = _frame_and_bow(
-        rect_u8, bg_color, bg_spread, game, rect_h
+    wedges, wedge_info, corners_rounded, suggestion, bow, frame = _frame_and_bow(
+        rect_u8, bg_color, bg_spread, rect_h
     )
     bow["shift"] = frame["shift"]
     if not bow_moved:
@@ -934,7 +940,7 @@ def analyse_photo(
     frame, reference = _catalog_reference(card, game, side, frame, rect_h, warnings)
     wear = defects.analyse(
         rect_u8, bg_color, bg_spread, frame,
-        exclude=wedges, corner_as_edge=game != "sports", ignore=ignore,
+        exclude=wedges, corner_as_edge=corners_rounded, ignore=ignore,
     )
     warp = _warp_metrics(traced, card_quad) if bow_moved else None
     _apply_warp_severity(wear, warp)
@@ -953,8 +959,8 @@ def analyse_photo(
     centering_reference = _centering_reference(listed_pcts)
     return _result_record(
         side, game, h, w, rect_h, card_quad, boundary_quad, bow_px, detection, rect_u8, frame,
-        wear, warp, bow, wedge_info, centering_reference, reference, quality, not_measurable,
-        centering_measured, centering_note, outline_reliable, warnings, started,
+        wear, warp, bow, wedge_info, corners_rounded, centering_reference, reference, quality,
+        not_measurable, centering_measured, centering_note, outline_reliable, warnings, started,
     )
 
 

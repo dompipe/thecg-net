@@ -1525,6 +1525,13 @@
         syncSportField();
         syncCategoryField();
       }
+      // The photo decides the corner shape: round corners show measured arcs,
+      // square corners have none, whatever game the card belongs to.
+      if (res.corner_shape === "square" || res.corner_shape === "rounded") {
+        state.cornerShape = res.corner_shape === "square" ? "square" : "round";
+        const shapeSel = $("#corner-shape");
+        if (shapeSel) shapeSel.value = state.cornerShape;
+      }
       applyAnalyzeFrame(side, res, quad, prevFrame);
       applyOutlineMode(res, keepOutline);
       state.focusTarget = null;
@@ -4866,7 +4873,7 @@
       return `<button type="button" class="erow" data-jump-edge="${id}" title="Zoom to ${id} edge">
         <span class="en">${id}</span>
         <span class="ebar"><i style="width:${clamp(sev, 0, 100).toFixed(1)}%"></i></span>
-        <span class="es">${dmg.toFixed(2)}%<i class="esv">sev ${sev.toFixed(1)}${it.warp_lowered ? " · warped" : ""}</i></span>
+        <span class="es">${dmg.toFixed(2)}%<i class="esv">sev ${sev.toFixed(1)}${Number(it.pits || 0) > 0 ? " · " + Number(it.pits) + (Number(it.pits) === 1 ? " pit" : " pits") : ""}${it.warp_lowered ? " · warped" : ""}</i></span>
         <span class="eg ${gradeClass(g)}">${fmtGrade(g)}</span>
       </button>`;
     }).join("");

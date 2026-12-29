@@ -99,6 +99,19 @@ MIN_DAMAGE_PIXELS = 14        # px, smaller connected specks are print grain
 DARK_DAMAGE_PIXELS = 260      # px, dark marks must be stain-sized
 EDGE_RUN_MIN = 10             # px along an edge for a run to count as wear
 EDGE_STRONG_K = 2.5           # strong deviation in multiples of the damage threshold
+
+# --- edge pitting ---------------------------------------------------------
+# Small, sharp pits on the border edge are shorter than a wear run and often
+# smaller than the print-grain floor, so the run and patch filters drop them.
+# A compact, clearly off-colour spot in an edge zone counts as one pit.
+PIT_MIN_AREA = 4              # px, smallest compact spot kept as a pit
+PIT_MAX_AREA = 320            # px, largest spot read as a pit (bigger is wear)
+PIT_MAX_SIDE = 32             # px, largest box side of a pit
+PIT_MIN_FILL = 0.30           # share of its box a pit fills
+PIT_MAX_ASPECT = 3.2          # longest / shortest box side of a pit
+PIT_CONTRAST_MIN = 35.0       # RGB distance from the border that counts as a pit
+PIT_CONTRAST_K = 1.45         # ... or this many damage thresholds
+PIT_SEVERITY = 1.15           # edge severity cost added by one pit
 EDGE_UNIFORM_WEAK_SHARE = 0.9  # weak share of a side that can be a measure offset
 LIGHT_BAND_RUN = 10           # px unbroken weak run along an edge read as lighting
 PRINT_THICKNESS = 10          # px depth that marks a region as printed design
@@ -348,6 +361,10 @@ def corner_wedges(rgb: np.ndarray, bg_color, bg_spread: float, max_frac: float =
     cand = {}
     for name, (x0, y0, sx, sy) in corners.items():
         depth = _corner_bg_depth(bglike, x0, y0, sx, sy, w, h, cap)
+        # Background that runs the whole probe means the border colour matches
+        # the mat, not a round corner arc: a real arc stops on the card border.
+        if depth >= int(cap * 1.8):
+            continue
         if depth >= 3:
             # Generous radius: cover the blurred arc edge around the wedge.
             cand[name] = float(min(cap, 3.5 * (depth + 1)))
@@ -1341,8 +1358,54 @@ def _debug_damage(ctx: dict, light, bglike, white, dark, damage) -> None:
             np.asarray(ctx["rgb"])[ys, xs].mean(axis=0).astype(int).tolist()))
 
 
-def _damage(ctx: dict, model: dict, whitening: bool, pattern: np.ndarray | None = None) -> np.ndarray:
-    """Pixels that do not belong to the border's local colour."""
+def _edge_pits(raw: np.ndarray, ctx: dict, fz: dict, model: dict,
+               pattern: np.ndarray | None) -> tuple[np.ndarray, dict]:
+    """Compact, high-contrast pits in the edge zones, and their counts.
+
+    A pit is a small isolated spot on the border of the card edge: a tiny
+    nick, dent or pinhole. It is too short for the edge run rule and often
+    below the general patch floor, so it is found here from the raw wear
+    pixels and added back to the edge measurement.
+    """
+    out = np.zeros(raw.shape, dtype=bool)
+    counts = {name: 0 for name in fz["edge_zones"]}
+    zones = fz["edge_zones"]
+    zone_any = np.zeros(raw.shape, dtype=bool)
+    for zone in zones.values():
+        zone_any |= zone
+    threshold = float(model["threshold"])
+    contrast = np.maximum(PIT_CONTRAST_MIN, PIT_CONTRAST_K * threshold)
+    candidate = raw & zone_any & (model["residual"] >= contrast)
+    if pattern is not None:
+        candidate &= ~pattern
+    if not candidate.any():
+        return out, counts
+    labels, stats = label_mask(candidate)
+    for st in stats:
+        area = int(st["area"])
+        bw = int(st["width"])
+        bh = int(st["height"])
+        if area < PIT_MIN_AREA or area > PIT_MAX_AREA:
+            continue
+        if bw <= 0 or bh <= 0 or max(bw, bh) > PIT_MAX_SIDE:
+            continue
+        if area / float(bw * bh) < PIT_MIN_FILL:
+            continue
+        if max(bw, bh) / float(max(min(bw, bh), 1)) > PIT_MAX_ASPECT:
+            continue
+        comp = labels == int(st["label"])
+        touched = [name for name, zone in zones.items() if (zone & comp).any()]
+        if not touched:
+            continue
+        name = max(touched, key=lambda n: int((zones[n] & comp).sum()))
+        out |= comp & zones[name]
+        counts[name] += 1
+    return out, counts
+
+
+def _damage(ctx: dict, model: dict, whitening: bool, pattern: np.ndarray | None = None,
+            fz: dict | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Pixels that do not belong to the border's local colour, plus edge pits."""
     exp_lum = luminance(model["expected"])
     near_edge = _near_edge_mask(ctx)
     light, dark = _light_dark_masks(ctx, model, exp_lum, near_edge)
@@ -1374,13 +1437,21 @@ def _damage(ctx: dict, model: dict, whitening: bool, pattern: np.ndarray | None 
     if fringe.any():
         damage &= ~fringe
         dark &= ~fringe
+    # Raw wear before the patch and run filters: compact pits are found here so
+    # the general print-grain floor does not hide them.
+    raw = damage | dark
+    if pattern is not None and pattern.any():
+        raw &= ~pattern
+    pits, pit_counts = (np.zeros_like(damage), {})
+    if fz is not None:
+        pits, pit_counts = _edge_pits(raw, ctx, fz, model, pattern)
     damage = _keep_patches(damage, MIN_DAMAGE_PIXELS, ctx)
     dark = _keep_patches(dark, DARK_DAMAGE_PIXELS, ctx)
     _debug_damage(ctx, light, bglike, white, dark, damage)
     damage = damage | dark
     if pattern is not None and pattern.any():
         damage &= ~pattern
-    return damage
+    return damage, pits, pit_counts
 
 
 # ---------------------------------------------------------------------------
@@ -1727,22 +1798,25 @@ def _drop_light_bands(damage: np.ndarray, strong: np.ndarray, ctx: dict, fz: dic
     return out
 
 
-def measure_edges(ctx: dict, refs: dict, whitening: bool, fz: dict, damage_cache: dict) -> dict:
+def measure_edges(ctx: dict, refs: dict, whitening: bool, fz: dict, damage_cache: dict,
+                  pit_counts: dict | None = None) -> dict:
     items = {}
     clear = fz["clear"]
     for name, mask in fz["edge_zones"].items():
         valid = mask & clear
         area = int(valid.sum())
+        pits = int((pit_counts or {}).get(name, 0) or 0)
         if area < ZONE_MIN_VALID_PX:
-            items[name] = {"id": name, "damage_pct": 0.0, "severity": 0.0}
+            items[name] = {"id": name, "damage_pct": 0.0, "severity": 0.0, "pits": pits}
             continue
         damage = damage_cache[name]
         frac = float(damage[valid].sum()) / float(area)
-        severity = 100.0 * frac / EDGE_AREA_FULL
+        severity = 100.0 * frac / EDGE_AREA_FULL + PIT_SEVERITY * pits
         items[name] = {
             "id": name,
             "damage_pct": round(frac * 100.0, 3),
             "severity": round(min(100.0, severity), 3),
+            "pits": pits,
         }
     return items
 
@@ -2813,7 +2887,7 @@ def analyse(
 
     model = _band_model(ctx, fz)
     pattern = _print_pattern_mask(ctx, model, frame)
-    damage = _damage(ctx, model, whitening, pattern)
+    damage, pits, pit_counts = _damage(ctx, model, whitening, pattern, fz)
     strong = _strong_mask(ctx, model)
     # An endless weak offset along a whole side is a measure error, and a faint
     # unbroken run along an edge is lighting; clear both before reading runs.
@@ -2821,6 +2895,8 @@ def analyse(
     damage = _drop_light_bands(damage, strong, ctx, fz)
     damage = _apply_edge_runs(damage, fz, strong)
     damage = _drop_background_triangles(ctx, damage)
+    # Pits are real edge damage even when they are too short for a wear run.
+    damage = damage | pits
     damage_cache = {k: damage for k in ("top", "bottom", "left", "right")}
     corners = (
         measure_corners_as_edges(ctx, fz, damage_cache, model)
@@ -2828,7 +2904,7 @@ def analyse(
         else measure_corners(ctx, refs, whitening, fz, damage_cache, model)
     )
     _apply_bends(ctx, corners, pattern)
-    edges = measure_edges(ctx, refs, whitening, fz, damage_cache)
+    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts)
     surface = measure_surface(ctx, frame)
     findings = _wear_findings(damage, corners, edges, surface, fz, ctx["width"], ctx["height"])
     notes = _analysis_notes(ctx, corners, whitening)

@@ -253,6 +253,7 @@ def _edge_rows(metrics: dict, profile: dict | None) -> list[dict]:
                 "id": eid,
                 "severity": float(item.get("severity", 0.0)),
                 "damage_pct": float(item.get("damage_pct", 0.0)),
+                "pits": int(item.get("pits", 0) or 0),
                 "warp_px": float(item.get("warp_px", 0.0)),
                 "warp_pct": float(item.get("warp_pct", 0.0)),
                 "warp_lowered": bool(item.get("warp_lowered", False)),

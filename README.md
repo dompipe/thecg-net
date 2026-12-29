@@ -43,8 +43,8 @@ card, aspect 1.4). Results are independent of photo angle and distance.
 | Area | Measurement |
 | --- | --- |
 | Centering | The four inner-frame lines give left/right and top/bottom border widths, the split in percent, and deviation from 50:50. The rounded card corners are excluded. |
-| Corners | Color distance from a local border-color model, hue break, whitening, missing material, and a straight-fold search. |
-| Edges | The same wear tests along each edge band, excluding corner patches. Printed patterns, keylines and large even-color border blocks are treated as design, not wear. |
+| Corners | The corner shape is measured from the photo, not from the game: three or more matching background arcs mean rounded corners, and no arcs means square corners. Rounded corners are excluded from wear; square corners are scored against the corner border. Color distance from a local border-color model, hue break, whitening, missing material, and a straight-fold search. |
+| Edges | The same wear tests along each edge band, excluding corner patches. Printed patterns, keylines and large even-color border blocks are treated as design, not wear. Small, sharp pits on the border edge are counted as wear even when they are too short or too small for the run and patch rules; each pit adds severity to that edge. |
 | Surface | Scratches, creases, fish eyes, specks and wear patches on the printed area, inside the frame lines. A fish eye is a small dark round print defect inside a light halo on quiet print. Scuffs inside a guide line are counted and named as surface wear, not edge or corner wear. |
 
 ### Centering standards
