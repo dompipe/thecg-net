@@ -258,13 +258,17 @@ def groq_json(text, key: str = "price"):
     return found[-1] if found else None
 
 
-PICTURE_NAME_PROMPT = (
-    "You look at a trading card picture and read the name of its main player or "
-    "character. Use the card front. Return one JSON object only, with no markdown, "
-    "with keys: name (the player or character name as printed on the card, without "
-    "a card number), kind (player or character), confidence (high, medium or low), "
-    "note (a short reason). If no player or character name is visible, set name to "
-    "an empty string."
+PICTURE_PROMPT = (
+    "You look at a trading card picture and read its card details. Use the card "
+    "front. Return one JSON object only, with no markdown, with keys: name (the "
+    "player or character name as printed on the card, without a card number), "
+    "kind (player or character), year (the year or season printed on the card, "
+    "such as 1986-87 or 2025), maker (the card maker or brand, such as Topps, "
+    "Fleer, Panini, Upper Deck, Pokemon or Wizards of the Coast), sport (baseball, "
+    "basketball, football, hockey, soccer, golf, racing, wrestling, boxing or "
+    "games), number (the card number printed on the card, without the #), "
+    "confidence (high, medium or low), note (a short reason). If a value is not "
+    "visible, set it to an empty string."
 )
 
 
@@ -286,16 +290,22 @@ def picture_data_url(raw: bytes, max_side: int = PICTURE_NAME_MAX_SIDE) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def _picture_name_messages(data_url: str) -> list:
+def _picture_messages(data_url: str) -> list:
     return [{"role": "user", "content": [
-        {"type": "text", "text": PICTURE_NAME_PROMPT},
+        {"type": "text", "text": PICTURE_PROMPT},
         {"type": "image_url", "image_url": {"url": data_url}},
     ]}]
 
 
-def picture_name_check(raw: bytes, completion=None, now=None) -> dict:
-    """Ask Groq vision for the player or character name on one card picture."""
-    out = {"ok": False, "name": "", "kind": "", "confidence": "", "note": "",
+def _picture_number(value) -> str:
+    """A card number from a model answer, without a leading #."""
+    return _clip(value, 30).lstrip("#").strip()
+
+
+def picture_check(raw: bytes, completion=None, now=None) -> dict:
+    """Ask Groq vision for the player or character and card details in one picture."""
+    out = {"ok": False, "name": "", "kind": "", "year": "", "maker": "",
+           "sport": "", "number": "", "confidence": "", "note": "",
            "model": groq_vision_model(), "checked_at": _stamp(now)}
     if completion is None and not groq_configured():
         out["note"] = "Groq API key is not set"
@@ -306,7 +316,7 @@ def picture_name_check(raw: bytes, completion=None, now=None) -> dict:
         return out
     reader = completion or groq_vision
     try:
-        content = reader(_picture_name_messages(data_url))
+        content = reader(_picture_messages(data_url))
     except PriceError as exc:
         out["note"] = str(exc)
         return out
@@ -315,7 +325,7 @@ def picture_name_check(raw: bytes, completion=None, now=None) -> dict:
         return out
     data = groq_json(content, key="name")
     if not isinstance(data, dict):
-        out["note"] = "Groq did not return a name answer"
+        out["note"] = "Groq did not return a card answer"
         return out
     name = _clip(data.get("name"), PICTURE_NAME_MAX)
     if name.lower() in ("unknown", "none", "n/a", "null", "no name"):
@@ -325,11 +335,15 @@ def picture_name_check(raw: bytes, completion=None, now=None) -> dict:
         kind = ""
     out["name"] = name
     out["kind"] = kind if name else ""
+    out["year"] = _clip(data.get("year"), 20)
+    out["maker"] = _clip(data.get("maker"), PICTURE_NAME_MAX)
+    out["sport"] = _clip(data.get("sport"), 30).lower()
+    out["number"] = _picture_number(data.get("number"))
     out["confidence"] = _clip(data.get("confidence"), 20).lower()
     out["note"] = _clip(data.get("note"), 240)
-    out["ok"] = bool(name)
+    out["ok"] = any(out[key] for key in ("name", "year", "maker", "sport", "number"))
     if not out["ok"] and not out["note"]:
-        out["note"] = "Groq found no player or character name in the picture"
+        out["note"] = "Groq found no card details in the picture"
     return out
 
 
@@ -342,6 +356,40 @@ def name_matches(saved, found) -> bool:
     if first == second:
         return True
     return (" %s " % first) in (" %s " % second) or (" %s " % second) in (" %s " % first)
+
+
+def _year_numbers(text) -> list:
+    """The 4-digit years in a card year such as 1986-87, 2025-26 or 1999."""
+    found = []
+    for match in re.finditer(r"(\d{4})(?:\s*[-/]\s*(\d{2}|\d{4}))?", str(text or "")):
+        start = int(match.group(1))
+        found.append(str(start))
+        end = match.group(2)
+        if end:
+            if len(end) == 2:
+                found.append(str(start // 100 * 100 + int(end)))
+            else:
+                found.append(str(int(end)))
+    return found
+
+
+def year_matches(saved, found) -> bool:
+    """True when a saved card year and a picture year share a year."""
+    first = _year_numbers(saved)
+    second = _year_numbers(found)
+    if first and second:
+        return any(year in second for year in first)
+    return name_matches(saved, found)
+
+
+def number_matches(saved, found) -> bool:
+    """True when a saved card number and a picture number are the same number."""
+    def clean(value):
+        text = re.sub(r"[^A-Za-z0-9]", "", str(value or "")).upper()
+        return re.sub(r"^0+(?=\d)", "", text)
+
+    first, second = clean(saved), clean(found)
+    return bool(first) and first == second
 
 
 def _groq_messages(card: dict, candidates: list) -> list:

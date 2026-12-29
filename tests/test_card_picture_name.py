@@ -1,4 +1,4 @@
-"""Groq reads the player or character name from a saved card picture."""
+"""Groq reads the player or character, year, maker, sport and number from a saved card picture."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class FakeAnswer:
         return self._body
 
 
-class PictureNameTest(unittest.TestCase):
+class PictureCheckTest(unittest.TestCase):
     def setUp(self):
         self._temp = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp.cleanup)
@@ -69,10 +69,10 @@ class PictureNameTest(unittest.TestCase):
                 sess["agreed"] = agreements.JOIN_VERSION
         return client
 
-    def named_card(self, name):
-        card = {"game": "games", "set": "Base Set", "number": "4",
-                "name": name, "year": "1999", "scale": "psa", "grade": 9.0,
-                "side": "front"}
+    def named_card(self, name, year="1999", maker="Wizards of the Coast", number="58"):
+        card = {"game": "games", "set": "Base Set", "number": number,
+                "name": name, "year": year, "maker": maker, "scale": "psa",
+                "grade": 9.0, "side": "front"}
         accounts.add(self.alice["id"], card, side="front")
         return next(row for row in accounts.read(self.alice["id"]) if row.get("name") == name)
 
@@ -83,63 +83,88 @@ class PictureNameTest(unittest.TestCase):
             sent["url"] = req.full_url
             sent["body"] = json.loads(req.data.decode("utf-8"))
             return FakeAnswer(json.dumps({"name": "Michael Jordan", "kind": "player",
+                                          "year": "1986-87", "maker": "Fleer",
+                                          "sport": "basketball", "number": "57",
                                           "confidence": "high", "note": "Bulls jersey"}))
 
         os.environ["GROQ_API_KEY"] = "g"
         with unittest.mock.patch.object(card_prices.urllib.request, "urlopen", fake_urlopen):
             answer = card_prices.groq_vision(
-                card_prices._picture_name_messages("data:image/jpeg;base64,AAAA"))
+                card_prices._picture_messages("data:image/jpeg;base64,AAAA"))
         self.assertEqual(sent["url"], card_prices.GROQ_URL)
         self.assertEqual(sent["body"]["model"], "qwen/qwen3.8-27b")
         self.assertEqual(sent["body"]["response_format"], {"type": "json_object"})
         content = sent["body"]["messages"][0]["content"]
         self.assertEqual(content[1]["type"], "image_url")
         self.assertEqual(content[1]["image_url"]["url"], "data:image/jpeg;base64,AAAA")
+        prompt = content[0]["text"]
+        for word in ("year", "maker", "sport", "number"):
+            self.assertIn(word, prompt)
         self.assertIn("Michael Jordan", answer)
 
-    def test_picture_name_check_reads_json_answer(self):
+    def test_picture_check_reads_all_card_fields(self):
         seen = {}
 
         def completion(messages):
             seen["messages"] = messages
             return ("```json\n" + json.dumps({
-                "name": "Pikachu", "kind": "character", "confidence": "high",
-                "note": "yellow card"}) + "\n```")
+                "name": "Pikachu", "kind": "character", "year": "1999",
+                "maker": "Wizards of the Coast", "sport": "games", "number": "#58",
+                "confidence": "high", "note": "yellow card"}) + "\n```")
 
-        out = card_prices.picture_name_check(make_picture(), completion=completion)
+        out = card_prices.picture_check(make_picture(), completion=completion)
         self.assertTrue(out["ok"])
         self.assertEqual(out["name"], "Pikachu")
         self.assertEqual(out["kind"], "character")
+        self.assertEqual(out["year"], "1999")
+        self.assertEqual(out["maker"], "Wizards of the Coast")
+        self.assertEqual(out["sport"], "games")
+        self.assertEqual(out["number"], "58")
         self.assertEqual(out["confidence"], "high")
         content = seen["messages"][0]["content"]
         self.assertEqual(content[0]["type"], "text")
         self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
 
-    def test_picture_name_check_without_key_or_name(self):
-        out = card_prices.picture_name_check(make_picture())
+    def test_picture_check_without_key_or_details(self):
+        out = card_prices.picture_check(make_picture())
         self.assertFalse(out["ok"])
         self.assertIn("Groq API key is not set", out["note"])
-        out = card_prices.picture_name_check(b"not an image", completion=lambda m: "{}")
+        out = card_prices.picture_check(b"not an image", completion=lambda m: "{}")
         self.assertFalse(out["ok"])
         self.assertIn("picture could not be read", out["note"])
-        out = card_prices.picture_name_check(
+        out = card_prices.picture_check(
             make_picture(),
-            completion=lambda m: json.dumps({"name": "", "note": "No person on the card"}))
+            completion=lambda m: json.dumps({"name": "", "year": "", "maker": "",
+                                             "sport": "", "number": "",
+                                             "note": "No card details are visible"}))
         self.assertFalse(out["ok"])
-        self.assertEqual(out["note"], "No person on the card")
+        self.assertEqual(out["note"], "No card details are visible")
+        out = card_prices.picture_check(
+            make_picture(),
+            completion=lambda m: json.dumps({"name": "", "number": "57"}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["number"], "57")
 
-    def test_name_matches(self):
+    def test_name_year_number_matches(self):
         self.assertTrue(card_prices.name_matches("Michael Jordan", "michael jordan"))
         self.assertTrue(card_prices.name_matches("Jordan", "Michael Jordan"))
         self.assertFalse(card_prices.name_matches("Michael Jordan", "Scottie Pippen"))
         self.assertFalse(card_prices.name_matches("", "Michael Jordan"))
+        self.assertTrue(card_prices.name_matches("Fleer", "FLEER"))
+        self.assertTrue(card_prices.year_matches("1986-87", "1987"))
+        self.assertTrue(card_prices.year_matches("1986-87", "1986-87"))
+        self.assertFalse(card_prices.year_matches("1986-87", "1985"))
+        self.assertTrue(card_prices.number_matches("#57", "57"))
+        self.assertTrue(card_prices.number_matches("057", "57"))
+        self.assertTrue(card_prices.number_matches("SV-107", "sv107"))
+        self.assertFalse(card_prices.number_matches("57", "58"))
 
     def test_route_requires_sign_in(self):
-        res = self.client(signed_in=False).post("/api/card/picture-name/" + self.item_id)
+        res = self.client(signed_in=False).post("/api/card/picture-check/" + self.item_id)
         self.assertEqual(res.status_code, 401)
 
     def test_route_needs_a_saved_picture(self):
-        res = self.client().post("/api/card/picture-name/" + self.item_id)
+        res = self.client().post("/api/card/picture-check/" + self.item_id)
         self.assertEqual(res.status_code, 404)
         self.assertIn("no saved picture", res.get_json()["error"])
 
@@ -147,65 +172,81 @@ class PictureNameTest(unittest.TestCase):
         with unittest.mock.patch.object(
                 web, "_card_border_photo",
                 return_value=({"id": self.item_id}, make_picture())):
-            res = self.client().post("/api/card/picture-name/" + self.item_id)
+            res = self.client().post("/api/card/picture-check/" + self.item_id)
         self.assertEqual(res.status_code, 503)
         self.assertIn("Groq", res.get_json()["error"])
 
-    def test_route_fills_name_when_saved_name_is_empty(self):
+    def test_route_returns_every_field_when_saved_values_are_empty(self):
         os.environ["GROQ_API_KEY"] = "g"
         answer = json.dumps({"name": "Michael Jordan", "kind": "player",
+                             "year": "1986-87", "maker": "Fleer",
+                             "sport": "basketball", "number": "57",
                              "confidence": "high", "note": "Bulls jersey"})
         with unittest.mock.patch.object(
                 web, "_card_border_photo",
                 return_value=({"id": self.item_id}, make_picture())), \
                 unittest.mock.patch.object(card_prices, "groq_vision", return_value=answer):
-            res = self.client().post("/api/card/picture-name/" + self.item_id)
+            res = self.client().post("/api/card/picture-check/" + self.item_id)
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertTrue(data["ok"])
         self.assertEqual(data["name"], "Michael Jordan")
         self.assertEqual(data["kind"], "player")
+        self.assertEqual(data["year"], "1986-87")
+        self.assertEqual(data["maker"], "Fleer")
+        self.assertEqual(data["sport"], "basketball")
+        self.assertEqual(data["number"], "57")
         self.assertEqual(data["confidence"], "high")
-        self.assertEqual(data["saved_name"], "")
-        self.assertIsNone(data["match"])
+        self.assertEqual(data["saved"], {"name": "", "year": "1986-87", "maker": "",
+                                         "number": "57"})
+        self.assertEqual(data["matches"], {"name": None, "year": True,
+                                           "maker": None, "number": True})
 
-    def test_route_flags_a_different_saved_name(self):
+    def test_route_flags_different_saved_details(self):
         os.environ["GROQ_API_KEY"] = "g"
-        card = self.named_card("Scottie Pippen")
+        card = self.named_card("Scottie Pippen", year="1999", maker="Topps", number="57")
         answer = json.dumps({"name": "Michael Jordan", "kind": "player",
+                             "year": "1998", "maker": "Fleer",
+                             "sport": "basketball", "number": "58",
                              "confidence": "high", "note": ""})
         with unittest.mock.patch.object(
                 web, "_card_border_photo",
                 return_value=(card, make_picture())), \
                 unittest.mock.patch.object(card_prices, "groq_vision", return_value=answer):
-            res = self.client().post("/api/card/picture-name/" + card["id"])
+            res = self.client().post("/api/card/picture-check/" + card["id"])
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
-        self.assertEqual(data["saved_name"], "Scottie Pippen")
-        self.assertFalse(data["match"])
+        self.assertEqual(data["sport"], "basketball")
+        self.assertFalse(data["matches"]["name"])
+        self.assertFalse(data["matches"]["year"])
+        self.assertFalse(data["matches"]["maker"])
+        self.assertFalse(data["matches"]["number"])
 
-    def test_route_matches_the_saved_name(self):
+    def test_route_matches_saved_details(self):
         os.environ["GROQ_API_KEY"] = "g"
-        card = self.named_card("Pikachu")
+        card = self.named_card("Pikachu", year="1999", maker="Wizards of the Coast",
+                               number="58")
         answer = json.dumps({"name": "Pikachu", "kind": "character",
+                             "year": "1999", "maker": "Wizards of the Coast",
+                             "sport": "games", "number": "58",
                              "confidence": "high", "note": ""})
         with unittest.mock.patch.object(
                 web, "_card_border_photo",
                 return_value=(card, make_picture())), \
                 unittest.mock.patch.object(card_prices, "groq_vision", return_value=answer):
-            res = self.client().post("/api/card/picture-name/" + card["id"])
+            res = self.client().post("/api/card/picture-check/" + card["id"])
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["kind"], "character")
-        self.assertTrue(data["match"])
+        self.assertTrue(all(data["matches"][key] for key in ("name", "year", "maker", "number")))
 
-    def test_card_form_has_the_picture_name_button(self):
+    def test_card_form_has_the_picture_check_button(self):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "templates", "_card.html")
         with open(path, encoding="utf-8") as fh:
             html = fh.read()
-        self.assertIn("card-picture-name", html)
-        self.assertIn("Check picture name", html)
+        self.assertIn("card-picture-check", html)
+        self.assertIn("Check card picture", html)
 
 
 if __name__ == "__main__":

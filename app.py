@@ -4433,9 +4433,9 @@ def api_card_border(item_id):
     return jsonify(_card_border_identify(side_card, raw))
 
 
-@app.post("/api/card/picture-name/<item_id>")
-def api_card_picture_name(item_id):
-    """Ask Groq to read the player or character name from one own card picture."""
+@app.post("/api/card/picture-check/<item_id>")
+def api_card_picture_check(item_id):
+    """Ask Groq to read the player or character and details from one own card picture."""
     user = _signed_in()
     if not user:
         return jsonify({"error": "Sign in to check your card picture.", "signed_in": False}), 401
@@ -4447,9 +4447,9 @@ def api_card_picture_name(item_id):
     side_card, raw = _card_border_photo(user, card)
     if not raw or side_card is None:
         return jsonify({"error": "This card has no saved picture to check."}), 404
-    result = card_prices.picture_name_check(raw)
+    result = card_prices.picture_check(raw)
     if not result.get("ok"):
-        note = str(result.get("note") or "Groq found no player or character name.")
+        note = str(result.get("note") or "Groq found no card details in the picture.")
         if note == "Groq API key is not set":
             status = 503
         elif note.startswith("the card picture"):
@@ -4458,16 +4458,32 @@ def api_card_picture_name(item_id):
             status = 502
         return jsonify({"ok": False, "error": note}), status
     merged = card_prices._merged_for(cards, item_id) or card
-    saved = str(merged.get("name") or card.get("name") or "").strip()
-    match = card_prices.name_matches(saved, result.get("name")) if saved else None
+    saved = {field: str(merged.get(field) or card.get(field) or "").strip()
+             for field in ("name", "year", "maker", "number")}
+
+    def compared(field, matcher):
+        if not saved[field] or not result.get(field):
+            return None
+        return matcher(saved[field], result.get(field))
+
+    matches = {
+        "name": compared("name", card_prices.name_matches),
+        "year": compared("year", card_prices.year_matches),
+        "maker": compared("maker", card_prices.name_matches),
+        "number": compared("number", card_prices.number_matches),
+    }
     return jsonify({
         "ok": True,
         "name": result.get("name") or "",
         "kind": result.get("kind") or "",
+        "year": result.get("year") or "",
+        "maker": result.get("maker") or "",
+        "sport": result.get("sport") or "",
+        "number": result.get("number") or "",
         "confidence": result.get("confidence") or "",
         "note": result.get("note") or "",
-        "saved_name": saved,
-        "match": match,
+        "saved": saved,
+        "matches": matches,
     })
 
 

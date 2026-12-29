@@ -1151,8 +1151,39 @@
     });
   });
 
-  // Ask Groq to read the player or character name from the saved card picture.
-  $all(".card-picture-name").forEach(function (button) {
+  // Ask Groq to read the saved card picture: player or character, year,
+  // maker, sport and card number. Fill empty fields and report differences.
+  function pictureWords(text) {
+    return String(text || "").toLowerCase().match(/[a-z0-9]+/g) || [];
+  }
+
+  function pictureWordsMatch(first, second) {
+    const a = pictureWords(first).join(" ");
+    const b = pictureWords(second).join(" ");
+    if (!a || !b) return false;
+    if (a === b) return true;
+    return (" " + a + " ").indexOf(" " + b + " ") !== -1
+      || (" " + b + " ").indexOf(" " + a + " ") !== -1;
+  }
+
+  function pictureYearMatch(first, second) {
+    const a = String(first || "").match(/\d{4}/g) || [];
+    const b = String(second || "").match(/\d{4}/g) || [];
+    if (!a.length || !b.length) return pictureWordsMatch(first, second);
+    return a.some(function (year) { return b.indexOf(year) !== -1; });
+  }
+
+  function pictureNumberMatch(first, second) {
+    function clean(text) {
+      return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+        .replace(/^0+(?=\d)/, "");
+    }
+    const a = clean(first);
+    const b = clean(second);
+    return !!a && a === b;
+  }
+
+  $all(".card-picture-check").forEach(function (button) {
     button.addEventListener("click", function (ev) {
       ev.preventDefault();
       const form = button.closest(".card-details-form");
@@ -1160,7 +1191,7 @@
       const result = form.querySelector(".card-check-result");
       if (result) { result.hidden = true; result.innerHTML = ""; }
       setCardFormStatus(form, "Groq is looking at the card picture...");
-      fetch("/api/card/picture-name/" + encodeURIComponent(form.dataset.id || ""), {
+      fetch("/api/card/picture-check/" + encodeURIComponent(form.dataset.id || ""), {
         method: "POST",
         credentials: "same-origin",
       })
@@ -1174,25 +1205,56 @@
             return;
           }
           const data = out.body || {};
-          const nameInput = form.querySelector('[name="name"]');
-          const saved = nameInput ? String(nameInput.value || "").trim() : "";
-          const found = String(data.name || "").trim();
-          const kind = data.kind || "player or character";
           const lines = [];
-          let first = "Groq reads the " + kind + ": " + found;
-          if (data.confidence) first += " (" + data.confidence + " confidence)";
-          lines.push(first);
-          if (saved && data.match === false) {
-            lines.push("The saved card name is \"" + saved + "\". It differs from the picture name.");
-          } else if (saved && data.match === true) {
-            lines.push("The picture name matches the saved card name.");
-          } else if (!saved && found && nameInput) {
-            nameInput.value = found;
-            lines.push("Card name filled from the picture. Press Save details to keep it.");
+          let differs = false;
+          const kind = String(data.kind || "").toLowerCase();
+          const labels = {
+            name: kind === "character" ? "Character name"
+              : (kind === "player" ? "Player name" : "Name"),
+            year: "Year", maker: "Maker", number: "Card number",
+          };
+          const matchers = {
+            name: pictureWordsMatch,
+            year: pictureYearMatch,
+            maker: pictureWordsMatch,
+            number: pictureNumberMatch,
+          };
+          ["name", "year", "maker", "number"].forEach(function (key) {
+            const found = String(data[key] || "").trim();
+            if (!found) return;
+            const input = form.querySelector('[name="' + key + '"]');
+            const now = input ? String(input.value || "").trim() : "";
+            const more = key === "name" && data.confidence
+              ? " (" + data.confidence + " confidence)" : "";
+            if (!now && input) {
+              input.value = found;
+              lines.push(labels[key] + " filled from the picture: " + found + more
+                + ". Press Save details to keep it.");
+            } else if (now && matchers[key](now, found)) {
+              lines.push(labels[key] + ": " + found + more + " (matches).");
+            } else if (now) {
+              differs = true;
+              lines.push(labels[key] + ": the picture says " + found + more
+                + ", the card says " + now + ".");
+            }
+          });
+          const sport = String(data.sport || "").trim();
+          if (sport) {
+            const known = String(form.dataset.sport || "").trim();
+            if (!known) {
+              form.dataset.sport = sport;
+              lines.push("Sport filled from the picture: " + sport + ".");
+            } else if (pictureWordsMatch(known, sport)) {
+              lines.push("Sport: " + sport + " (matches).");
+            } else {
+              differs = true;
+              lines.push("Sport: the picture says " + sport
+                + ", the card border says " + known + ".");
+            }
           }
           if (data.note) lines.push(data.note);
-          setCardFormStatus(form, data.match === false
-            ? "The picture name differs from the saved card name."
+          setCardFormStatus(form, differs
+            ? "The picture details differ from the card details."
             : "Picture checked.");
           if (result) {
             result.hidden = false;
