@@ -84,6 +84,7 @@ REQUIRED_MODULES = (
     "namecheck",
     "notify",
     "offers",
+    "onboarding",
     "passkeys",
     "paths",
     "paypal",
@@ -124,7 +125,7 @@ if _missing:
     )
 
 from grader import (BUILD, accounts, agreements, analytics, assistant, border_id, browse, card_catalog, card_prices, chat, clock, escrow, feedback, games, geometry, googleauth,
-                    idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, passkeys, paypal,
+                    idcheck, imaging, linking, market_buckets, member_notify, moderation, namecheck, notify, onboarding, passkeys, paypal,
                     pictures, pipeline, postal, presence, profiles, push, qr, reviews, safety, scales,
                     search_prefs,
                     sellers, offers, shopify_store, slabs, stores, usage, userreviews, visitors, wanted,
@@ -3478,6 +3479,9 @@ def sale_mark_shipped(order_id):
     if str(sale.get("seller_key") or "") != my_key:
         abort(403)
     detail = _sale_detail_url(sale)
+    if escrow.is_refunded(sale):
+        dest = (detail + "?sale=alreadyrefunded") if detail else "/dashboard?sale=alreadyrefunded"
+        return redirect(dest)
     if not escrow.is_held(sale):
         dest = (detail + "?sale=notheld") if detail else "/dashboard?sale=notheld"
         return redirect(dest)
@@ -3495,6 +3499,102 @@ def sale_mark_shipped(order_id):
         _count_event("sale_shipped", user)
     dest = (detail + "?sale=" + code) if detail else ("/dashboard?sale=" + code)
     return redirect(dest)
+
+
+@app.route("/sale/<order_id>/refund", methods=["POST"])
+def sale_refund(order_id):
+    """The seller refunds one captured card sale through PayPal."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=" + quote(request.path, safe="/"))
+    sale = sellers.read_sale(order_id)
+    if not sale:
+        abort(404)
+    my_key = profiles.key(user["id"])
+    if str(sale.get("seller_key") or "") != my_key:
+        abort(403)
+    detail = _sale_detail_url(sale)
+    if escrow.is_refunded(sale):
+        dest = (detail + "?sale=alreadyrefunded") if detail else "/dashboard?sale=alreadyrefunded"
+        return redirect(dest)
+    if not str(sale.get("capture_id") or "").strip():
+        dest = (detail + "?sale=nocapture") if detail else "/dashboard?sale=nocapture"
+        return redirect(dest)
+    try:
+        saved, changed = escrow.refund_sale(order_id)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not refund sale %s: %s", order_id, exc)
+        saved, changed = sale, False
+        code = "refundbad"
+    else:
+        code = "refunded" if changed else "alreadyrefunded"
+    if not saved:
+        abort(404)
+    if changed:
+        _count_event("sale_refunded", user)
+    dest = (detail + "?sale=" + code) if detail else ("/dashboard?sale=" + code)
+    return redirect(dest)
+
+
+@app.get("/seller/paypal/connect")
+def seller_paypal_connect():
+    """Start PayPal partner onboarding for the signed-in seller."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=" + quote(request.path, safe="/"))
+    if not paypal.partner_onboarding_configured():
+        return redirect("/trade?paypal=notconfigured")
+    my_key = profiles.key(user["id"])
+    return_url = _site_base() + "/seller/paypal/return"
+    try:
+        answer = onboarding.start_onboarding(my_key, return_url)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not start PayPal onboarding for %s: %s", my_key, exc)
+        return redirect("/trade?paypal=onboard_error")
+    return redirect(answer["action_url"])
+
+
+@app.get("/seller/paypal/return")
+def seller_paypal_return():
+    """PayPal sends the seller here after onboarding."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=" + quote(request.path, safe="/"))
+    my_key = profiles.key(user["id"])
+    try:
+        record = onboarding.handle_return(my_key, request.args)
+    except (OSError, ValueError) as exc:
+        app.logger.warning("bad PayPal onboarding return for %s: %s", my_key, exc)
+        return redirect("/trade?paypal=badreturn")
+    if not record.get("merchant_id"):
+        return redirect("/trade?paypal=notconnected")
+    if not paypal.partner_onboarding_configured():
+        return redirect("/trade?paypal=onboard_saved")
+    try:
+        record = onboarding.verify(my_key)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not verify PayPal onboarding for %s: %s", my_key, exc)
+        return redirect("/trade?paypal=onboard_saved")
+    return redirect("/trade?paypal=" + ("onboard_ok" if record.get("ready") else "onboard_notready"))
+
+
+@app.post("/seller/paypal/verify")
+def seller_paypal_verify():
+    """Check again whether PayPal verified the seller's payout account."""
+    user = _page_user()
+    if not user:
+        return redirect("/login?next=" + quote(request.path, safe="/"))
+    if not paypal.partner_onboarding_configured():
+        return redirect("/trade?paypal=notconfigured")
+    my_key = profiles.key(user["id"])
+    if not onboarding.read(my_key).get("merchant_id"):
+        return redirect("/trade?paypal=notconnected")
+    try:
+        record = onboarding.verify(my_key)
+    except (paypal.PayPalError, OSError, ValueError) as exc:
+        app.logger.warning("could not verify PayPal onboarding for %s: %s", my_key, exc)
+        return redirect("/trade?paypal=verify_error")
+    return redirect("/trade?paypal=" + ("verified" if record.get("ready") else "notready"))
 
 
 @app.route("/feedback", methods=["GET", "POST"])
@@ -3855,6 +3955,10 @@ def _escrow_notice(code: str) -> str:
         "bad": "Could not mark this card shipped. Try again.",
         "notheld": "This sale has no held money. The seller got the payment directly.",
         "held": "Your report is sent. The held money will not release while the team reviews it.",
+        "refunded": "Refund sent. PayPal returns the money to the buyer, and the site will not release this payment.",
+        "alreadyrefunded": "This sale is already refunded.",
+        "nocapture": "This sale has no PayPal capture to refund.",
+        "refundbad": "The refund could not be sent. Try again.",
     }.get(str(code or ""), "")
 
 
@@ -3885,6 +3989,10 @@ def _decorate_sales(sales: list, purchases: list) -> None:
         sale["release"] = escrow.status_for(sale)
         sale["ship_url"] = (("/sale/%s/ship" % quote(order_id, safe=""))
                             if order_id and sale["release"].get("can_ship") else "")
+        sale["refund_url"] = (("/sale/%s/refund" % quote(order_id, safe=""))
+                              if (order_id and str(sale.get("capture_id") or "")
+                                  and sale["release"].get("state") != "released"
+                                  and not escrow.is_refunded(sale)) else "")
 
 
 def _dashboard_notice(user) -> str:
@@ -4497,12 +4605,27 @@ def trade_page():
         "notready": "Card payments are not active yet.",
         "error": "The PayPal payment could not be completed. Try again.",
     }.get(str(request.args.get("pay") or ""), "") if user else ""
+    if user and not notice:
+        notice = {
+            "onboard_ok": "PayPal connected and verified for card payouts.",
+            "onboard_saved": "PayPal connected. Run the check to verify payouts.",
+            "onboard_notready": "PayPal connected. Payout checks are not complete yet.",
+            "onboard_error": "Could not start PayPal onboarding. Try again.",
+            "notconfigured": "PayPal seller onboarding is not set up yet.",
+            "notconnected": "Connect PayPal before you run the payout check.",
+            "verified": "PayPal payouts are verified.",
+            "notready": "PayPal payout checks are not complete yet.",
+            "verify_error": "Could not check your PayPal account. Try again.",
+            "badreturn": "The PayPal return did not match this account.",
+        }.get(str(request.args.get("paypal") or ""), "")
     return render_template("trade.html", user=user, sections=_trade_sections(user),
                            seller=seller, quota=_quota(user) if user else None,
                            paypal_ready=paypal.configured(),
                            pay_url=_pay_url(), notice=notice, chats=chats,
                            month_label=_month_label(seller["month"]) if seller else "",
                            my_profile=(profiles.read(user["id"]) or {}) if user else {},
+                           paypal_onboarding=onboarding.public_view(my_key) if user else {},
+                           paypal_onboarding_enabled=paypal.partner_onboarding_configured(),
                            my_key=my_key, build=BUILD,
                            marketplace_ready=paypal.marketplace_ready(),
                            escrow_enabled=paypal.escrow_enabled())
@@ -4665,6 +4788,11 @@ def _deal_view_for_card(owner_key: str, card: dict, my_key: str) -> dict | None:
         "release": release,
         "ship_url": (("/sale/%s/ship" % quote(order_id, safe=""))
                      if order_id and release.get("can_ship") else ""),
+        "refund_url": (("/sale/%s/refund" % quote(order_id, safe=""))
+                       if (order_id and side == "seller"
+                           and str(deal.get("capture_id") or "")
+                           and release.get("state") != "released"
+                           and not escrow.is_refunded(deal)) else ""),
         "report_url": (("/report-transaction?order=" + quote(order_id, safe=""))
                        if order_id else ""),
     }
@@ -4678,6 +4806,8 @@ def _sale_notice(code: str) -> str:
         "unavailable": "Card payments are not active yet. Pay the seller directly with PayPal using the details on the card page.",
         "noprice": "The seller has not set a price for this card yet.",
         "noseller": "The seller has not added a PayPal email for payouts yet.",
+        "selleronboard": "The seller must connect and verify PayPal payouts before card payments can start.",
+        "declined": "Your payment method was declined. Choose another payment method and try again.",
         "own": "This is your own card.",
         "offernotopen": "This offer is not ready to pay. Wait for the seller to accept it.",
         "notfound": "That card was not found.",
@@ -4798,7 +4928,12 @@ def card_detail_page(owner_key, item_id):
     marketplace_ready = paypal.marketplace_ready()
     site_seller = _site_card_seller(profile)
     seller_paypal_set = bool(profile.get("paypal_email"))
-    card_checkout_ready = bool(marketplace_ready or (site_seller and paypal.configured()))
+    seller_onboard_required = bool(not site_seller and paypal.escrow_enabled()
+                                   and paypal.partner_onboarding_configured())
+    seller_onboard_ok = bool(not seller_onboard_required
+                             or onboarding.seller_ready(owner_key))
+    card_checkout_ready = bool((marketplace_ready and seller_onboard_ok)
+                               or (site_seller and paypal.configured()))
     bnpl_ready = bool(member and not is_self and card.get("for_sale")
                       and not card.get("sold") and card.get("price") is not None
                       and card_checkout_ready and paypal.configured()
@@ -4867,6 +5002,8 @@ def card_detail_page(owner_key, item_id):
                            can_buy=bool(card.get("for_sale") and not is_self),
                            marketplace_ready=marketplace_ready,
                            card_checkout_ready=card_checkout_ready,
+                           seller_onboard_required=seller_onboard_required,
+                           seller_onboard_ok=seller_onboard_ok,
                            site_seller=site_seller,
                            paypal_sdk_url=paypal.sdk_url() if bnpl_ready else "",
                            escrow_enabled=paypal.escrow_enabled(),
@@ -6410,6 +6547,7 @@ CARD_PAY_ERRORS = {
     "unavailable": "card payments are not active yet",
     "noprice": "the seller has not set a price for this card yet",
     "noseller": "the seller has not added a PayPal email for payouts yet",
+    "selleronboard": "the seller has not verified PayPal payouts yet",
     "error": "PayPal could not start the payment",
 }
 
@@ -6443,6 +6581,10 @@ def _checkout_card(user, owner_key: str, item_id: str):
         return None, None, detail, "noprice"
     if not site_card and not str(profile.get("paypal_email") or "").strip():
         return None, None, detail, "noseller"
+    if (not site_card and paypal.escrow_enabled()
+            and paypal.partner_onboarding_configured()
+            and not onboarding.seller_ready(owner_key)):
+        return None, None, detail, "selleronboard"
     return profile, card, detail, ""
 
 
@@ -6475,6 +6617,7 @@ def _start_card_order(user, owner_key: str, item_id: str):
             "order_id": order["id"], "user_key": profiles.key(user["id"]),
             "purpose": "sale", "amount": amount, "seller_key": owner_key,
             "card_id": card["id"], "escrow": escrow, "payee_email": payee_email,
+            "create_debug_id": paypal.last_debug_id(),
         })
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the card sale payment: %s", exc)
@@ -6529,6 +6672,7 @@ def _start_offer_order(user, row: dict):
             "purpose": "offer", "amount": amount, "seller_key": owner_key,
             "card_id": card["id"], "escrow": escrow, "payee_email": payee_email,
             "offer_id": str(row.get("id") or ""),
+            "create_debug_id": paypal.last_debug_id(),
         })
     except (paypal.PayPalError, OSError, ValueError) as exc:
         app.logger.warning("could not start the offer payment: %s", exc)
@@ -6821,6 +6965,7 @@ def _finish_sale_return(user, my_key: str, order: dict, order_id: str, card: dic
         "disbursement_mode": disbursement_mode,
         "release_status": ("waiting" if escrow_held and info.get("capture_id") else "instant"),
         "paid_at": paid_at,
+        "capture_debug_id": paypal.last_debug_id(),
     }
     try:
         sellers.save_sale(order_id, sale)
@@ -7006,6 +7151,10 @@ def paypal_return():
         if not valid:
             return redirect(fail)
         captured, error = _capture_return_order(order_id, order, purpose)
+        if error and purpose in ("sale", "offer") and paypal.is_instrument_declined(error):
+            sale_detail = _sale_detail_url(order)
+            dest = (sale_detail + "?pay=declined") if sale_detail else "/search?pay=declined"
+            return redirect(dest)
         if error or str(captured.get("status") or "").upper() != "COMPLETED":
             return redirect(fail)
         return _finish_return(user, my_key, order, order_id, purpose, card,

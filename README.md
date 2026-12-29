@@ -212,16 +212,26 @@ Settings are read from the environment or `site.env`. Common names:
 - Payments: `CARDER_PAY_URL`, `CARDER_PAYPAL_CLIENT_ID`,
   `CARDER_PAYPAL_CLIENT_SECRET` (or `PAYPAL_CLIENT_ID` /
   `PAYPAL_CLIENT_SECRET`), `PAYPAL_ENV` (`sandbox` for testing), `PAYPAL_API_BASE`,
-  `PAYPAL_PARTNER_BN_CODE`, `PAYPAL_ESCROW`, `PAYPAL_BUYER_PROTECTION_URL`,
-  `PAYPAL_SELLER_PROTECTION_URL`. PayPal checkout takes a PayPal account or a
-  credit or debit card when PayPal offers it. Card sales pay the seller's PayPal
-  account directly once the client id and secret are set. A partner BN code is
-  optional and sent for attribution when present. `PAYPAL_ESCROW=1` asks for
-  delayed disbursement; it is off by default. With held funds, the seller marks
-  the card shipped, the site waits 3 days, then releases the money to the seller
-  with PayPal Referenced Payouts. A buyer problem report holds the release. The
-  hourly cron `deploy/thecg-release-sales.cron` runs `tools/release_sales.py`;
-  the dashboard and sold-card page also check due releases. Card orders send one physical-good
+  `PAYPAL_PARTNER_BN_CODE`, `PAYPAL_PARTNER_MERCHANT_ID`, `PAYPAL_ESCROW`,
+  `PAYPAL_BUYER_PROTECTION_URL`, `PAYPAL_SELLER_PROTECTION_URL`. PayPal checkout
+  takes a PayPal account or a credit or debit card when PayPal offers it. Card
+  sales pay the seller's PayPal account directly once the client id and secret
+  are set. A partner BN code is optional and sent for attribution when present.
+  `PAYPAL_ESCROW=1` asks for delayed disbursement; it is off by default. With
+  held funds, the seller marks the card shipped, the site waits 3 days, then
+  releases the money to the seller with PayPal Referenced Payouts. A buyer
+  problem report holds the release. The seller can refund the buyer through
+  PayPal from the sold-card page; a refund stops the release. The hourly cron
+  `deploy/thecg-release-sales.cron` runs `tools/release_sales.py`; the dashboard
+  and sold-card page also check due releases. Seller PayPal onboarding uses
+  Partner Referrals from `/seller/paypal/connect` and checks the merchant
+  integration record before held card payments start. The integration needs
+  `PAYPAL_PARTNER_MERCHANT_ID`; a return saves the merchant ID and verifies
+  payments receivable, confirmed email and the PAYMENT, REFUND and
+  DELAY_FUNDS_DISBURSEMENT permissions. PayPal debug IDs are logged to
+  `data/paypal_debug.log` and saved on sale records. An `INSTRUMENT_DECLINED`
+  capture sends the buyer back to the card page to choose another payment
+  method instead of retrying the same capture. Card orders send one physical-good
   line item and the buyer's PayPal shipping address. Pass, trial, worksheet,
   featured and seat orders send a digital-good line item with no shipping.
   Card fields (`paypal.CardFields`) let eligible buyers enter card and billing

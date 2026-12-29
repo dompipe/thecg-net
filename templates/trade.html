@@ -99,6 +99,24 @@
       <button class="btn btn-sm" type="submit">Save PayPal email</button>
       <span class="tiny" id="paypal-status"></span>
     </form>
+    {% if paypal_onboarding_enabled %}
+    <div id="paypal-onboarding">
+      <p class="tiny">For held card payments, connect your PayPal business account so PayPal can verify payouts.</p>
+      {% if paypal_onboarding.ready %}
+        <p><span class="pill green">{{ paypal_onboarding.label }}</span></p>
+        <p class="tiny">{{ paypal_onboarding.detail }}{% if paypal_onboarding.checked_at %} Checked {{ paypal_onboarding.checked_at }} UTC.{% endif %}</p>
+      {% elif paypal_onboarding.connected %}
+        <p><span class="pill amber">{{ paypal_onboarding.label }}</span></p>
+        <p class="tiny">{{ paypal_onboarding.detail }}</p>
+        <form method="post" action="/seller/paypal/verify">
+          <button class="btn btn-sm" type="submit">Check PayPal payouts</button>
+        </form>
+      {% else %}
+        <p><a class="btn btn-sm" href="/seller/paypal/connect">Connect PayPal</a></p>
+        <p class="tiny">{{ paypal_onboarding.detail }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
     <p class="tiny">
       {% if marketplace_ready %}<span class="pill green">Card payments are active</span>
       {% else %}<span class="pill amber">Card payments are not active yet</span> Buyers cannot pay for a card until then.{% endif %}

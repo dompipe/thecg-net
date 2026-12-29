@@ -17,6 +17,7 @@ RELEASE_RETRY_SECONDS = 60 * 60
 STATE_WAITING = "waiting"
 STATE_HELD = "held"
 STATE_RELEASED = "released"
+STATE_REFUNDED = "refunded"
 _RELEASE_LOCK = threading.Lock()
 
 
@@ -38,11 +39,22 @@ def is_held(sale: dict) -> bool:
     return held and bool(str(sale.get("capture_id") or "").strip())
 
 
+def is_refunded(sale: dict) -> bool:
+    """True when the seller refunded this sale through PayPal."""
+    if not isinstance(sale, dict):
+        return False
+    return bool(str(sale.get("refund_id") or "").strip()
+                or str(sale.get("refunded_at") or "").strip()
+                or str(sale.get("release_status") or "") == STATE_REFUNDED)
+
+
 def mark_shipped(order_id: str, now=None) -> tuple[dict | None, bool]:
     """Record shipping. Returns (sale, changed)."""
     sale = sellers.read_sale(order_id)
     if not sale:
         return None, False
+    if is_refunded(sale):
+        return sale, False
     if sale.get("shipped_at"):
         return sale, False
     moment = _now(now)
@@ -62,6 +74,8 @@ def hold_for_problem(order_id: str, complaint_id: str = "", now=None) -> dict | 
     sale = sellers.read_sale(order_id)
     if not sale or not is_held(sale):
         return sale
+    if is_refunded(sale):
+        return sale
     if str(sale.get("release_status") or "") == STATE_RELEASED:
         return sale
     changes = {
@@ -77,13 +91,36 @@ def status_for(sale: dict, now=None) -> dict:
     """View fields for the held-funds status of one sale."""
     if not isinstance(sale, dict) or not sale:
         return {}
+    refunded = is_refunded(sale)
     if not is_held(sale):
+        if refunded:
+            return {
+                "held": False, "state": STATE_REFUNDED, "label": "Refunded",
+                "detail": "The seller refunded the buyer through PayPal.",
+                "can_ship": False, "shipped": bool(sale.get("shipped_at")),
+                "refunded": True,
+                "refund_text": clock.text(clock.as_utc(sale.get("refunded_at")))
+                               if sale.get("refunded_at") else "",
+            }
         return {
             "held": False, "state": "instant", "label": "Paid directly",
             "detail": "The seller got the payment directly. No money is held.",
             "can_ship": False, "shipped": bool(sale.get("shipped_at")),
         }
     moment = _now(now)
+    if refunded:
+        refunded_at = (clock.as_utc(sale.get("refunded_at"))
+                       if sale.get("refunded_at") else None)
+        return {
+            "held": True, "state": STATE_REFUNDED, "label": "Refunded",
+            "detail": "The seller refunded the buyer through PayPal. The site will not release this payment.",
+            "can_ship": False, "shipped": bool(sale.get("shipped_at")),
+            "shipped_text": (clock.text(clock.as_utc(sale.get("shipped_at")))
+                             if sale.get("shipped_at") else ""),
+            "due_text": "", "due_passed": False, "released_text": "",
+            "problem_text": "", "error": "", "refunded": True,
+            "refund_text": clock.text(refunded_at) if refunded_at else "",
+        }
     state = str(sale.get("release_status") or STATE_WAITING)
     if state not in (STATE_WAITING, STATE_HELD, STATE_RELEASED):
         state = STATE_WAITING
@@ -143,7 +180,7 @@ def _release_due_locked(now=None, release_func=None, max_attempts: int = 20) -> 
     outcome = {"released": [], "failed": []}
     attempts = 0
     for sale in sellers.list_sales(limit=sellers.SALES_SCAN_LIMIT):
-        if not is_held(sale):
+        if not is_held(sale) or is_refunded(sale):
             continue
         if str(sale.get("release_status") or STATE_WAITING) != STATE_WAITING:
             continue
@@ -185,3 +222,34 @@ def _release_due_locked(now=None, release_func=None, max_attempts: int = 20) -> 
         })
         outcome["released"].append(order_id)
     return outcome
+
+
+def refund_sale(order_id: str, now=None, refund_func=None, note: str = "") -> tuple[dict | None, bool]:
+    """Refund one captured sale through PayPal and stop its release."""
+    sale = sellers.read_sale(order_id)
+    if not sale:
+        return None, False
+    if is_refunded(sale):
+        return sale, False
+    capture_id = str(sale.get("capture_id") or "").strip()
+    if not capture_id:
+        raise ValueError("sale has no capture id")
+    do_refund = refund_func or paypal.refund_capture
+    answer = do_refund(capture_id, note_to_payer=note)
+    answer = answer if isinstance(answer, dict) else {}
+    refund_id = str(answer.get("id") or answer.get("refund_id") or "")
+    status = str(answer.get("status") or "COMPLETED").upper()[:30]
+    if not refund_id and status != "COMPLETED":
+        raise paypal.PayPalError("PayPal did not return the refund result")
+    amount = answer.get("amount") if isinstance(answer.get("amount"), dict) else {}
+    stamp = _stamp(now)
+    changes = {
+        "refund_id": refund_id,
+        "refund_status": status,
+        "refunded_at": stamp,
+        "refund_amount": str(amount.get("value") or sale.get("amount") or ""),
+        "refund_debug_id": paypal.last_debug_id(),
+        "release_status": STATE_REFUNDED,
+        "release_error": "",
+    }
+    return sellers.update_sale(order_id, changes), True

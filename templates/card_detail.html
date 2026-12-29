@@ -113,6 +113,8 @@
             {% endif %}
           {% elif card.price is none %}
             <p class="detail-note">The seller has not set a price for this card yet.</p>
+          {% elif seller_onboard_required and not seller_onboard_ok %}
+            <p class="detail-note">This seller is not set up for PayPal card payments yet.</p>
           {% elif card_checkout_ready %}
             {% if member %}
               <p><a class="btn primary buy-btn" href="{{ buy_url }}">Pay ${{ '%.2f'|format(card.price) }} with PayPal</a></p>
@@ -299,9 +301,15 @@
           <button class="btn primary btn-sm" type="submit">Mark as shipped</button>
         </form>
         <p class="tiny">After you mark shipped, the 3-day wait starts. The site releases the money to your PayPal account unless the buyer reports a problem.</p>
-        {% elif deal.side == 'buyer' and deal.release.state != 'released' %}
+        {% elif deal.side == 'buyer' and deal.release.state not in ('released', 'refunded') %}
         <p><a class="btn subtle btn-sm" href="{{ deal.report_url }}">Report a problem</a></p>
         <p class="tiny">A problem report stops the held money from releasing until the moderation team resolves it.</p>
+        {% endif %}
+        {% if deal.refund_url %}
+        <form method="post" action="{{ deal.refund_url }}">
+          <button class="btn subtle btn-sm" type="submit">Refund buyer</button>
+        </form>
+        <p class="tiny">Send a full refund through PayPal. The site will not release this payment.</p>
         {% endif %}
       </section>
       {% endif %}
