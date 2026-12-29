@@ -1538,14 +1538,21 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertTrue(any(f["label"] == "Surface wear" for f in metrics["findings"]))
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
-    def test_a_white_tip_from_the_frame_line_into_the_picture_is_edge_wear(self):
-        # A bright white tip that starts on the inner border line and points
-        # into the picture is edge wear, not surface wear.
+    def _white_tips(self, card, rows, into_picture=True, inside=0):
+        for y0 in rows:
+            for k in range(24):
+                depth = max(1, int(round(18 * (1.0 - k / 24.0))))
+                if into_picture:
+                    card[y0 + k, 980 - inside - depth:981 - inside] = (250, 250, 245)
+                else:
+                    card[y0 + k, 980:980 + depth] = (250, 250, 245)
+
+    def test_white_tips_pointing_into_the_picture_are_edge_wear_when_more_than_three(self):
+        # Bright white tips that start on the inner border line and point into
+        # the picture are edge wear when more than three show on one edge.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
-        for k in range(24):
-            depth = max(1, int(round(18 * (1.0 - k / 24.0))))
-            card[500 + k, 980 - depth:981] = (250, 250, 245)
+        self._white_tips(card, (300, 500, 700, 900))
         metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
         self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
                            metrics["edges"]["right"])
@@ -1553,29 +1560,33 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
         self.assertFalse(any(f["label"] == "Surface wear" for f in metrics["findings"]))
 
-    def test_a_white_tip_from_the_frame_line_into_the_border_is_edge_wear(self):
-        # The same white tip pointing back into the border band is edge wear
-        # too, even far from the outer cut edge.
+    def test_three_white_tips_on_one_edge_are_not_edge_wear(self):
+        # Three tips are too few to show edge wear.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
-        for k in range(24):
-            depth = max(1, int(round(18 * (1.0 - k / 24.0))))
-            card[500 + k, 980:980 + depth] = (250, 250, 245)
+        self._white_tips(card, (300, 500, 700))
         metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
-        self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
-                           metrics["edges"]["right"])
-        self.assertEqual(metrics["surface"]["count"], 0, metrics["surface"])
-        self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
-        self.assertFalse(any(f["label"] == "Surface wear" for f in metrics["findings"]))
+        self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0,
+                         metrics["edges"]["right"])
+        self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
-    def test_a_white_tip_two_px_inside_the_frame_line_is_edge_wear(self):
-        # A tip that starts within two pixels of the inner border line is edge
-        # wear, while one five pixels inside stays surface wear (test below).
+    def test_white_tips_pointing_into_the_border_are_not_edge_wear(self):
+        # A tip that points back into the border band does not count, even when
+        # many show on one edge far from the outer cut edge.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
-        for k in range(12):
-            depth = max(1, int(round(26 * (1.0 - k / 12.0))))
-            card[500 + k, 979 - depth:979] = (250, 250, 245)
+        self._white_tips(card, (300, 500, 700, 900), into_picture=False)
+        metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["edges"]["right"]["damage_pct"], 0.0,
+                         metrics["edges"]["right"])
+        self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
+
+    def test_white_tips_two_px_inside_the_frame_line_are_edge_wear(self):
+        # Tips that start within two pixels of the inner border line count as
+        # edge wear, while one five pixels inside stays surface wear (test below).
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        self._white_tips(card, (300, 500, 700, 900), inside=2)
         metrics, _ = self.grades(np.clip(card, 0, 255).astype(np.uint8))
         self.assertGreater(metrics["edges"]["right"]["damage_pct"], 0.0,
                            metrics["edges"]["right"])

@@ -107,6 +107,7 @@ TIP_MIN_AREA = 6              # px, smallest bright white tip
 TIP_MAX_AREA = 600            # px, larger white regions are print or decals
 TIP_MIN_DEPTH = 4             # px a tip reaches away from the frame line
 TIP_MAX_FILL = 0.68           # bbox fill above which the mark is a patch, not a tip
+TIP_MIN_COUNT = 3             # tips on one side needed before they count (> 3)
 TIP_LUM_MIN = 225.0           # bright white luminance
 TIP_SAT_MAX = 0.18            # near-grey white
 
@@ -2830,9 +2831,10 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
     """Bright white tips that start on an inner frame line.
 
     A small pointed white mark that begins on the inner border line (within
-    TIP_ANCHOR_PX) and runs into the picture or back into the border band is
-    edge wear. Big white print, solid blocks and marks well inside the picture
-    are not tips.
+    TIP_ANCHOR_PX) and points into the picture is edge wear. A single tip is
+    too weak: more than TIP_MIN_COUNT tips must show together on the same side.
+    Tips that point back into the border band, big white print, solid blocks
+    and marks well inside the picture are not tips.
     """
     h, w = ctx["height"], ctx["width"]
     left, right, top, bottom = _frame_lines(ctx, frame)
@@ -2857,7 +2859,7 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
     if not mask.any():
         return {}
     labels, stats = label_mask(mask)
-    out: dict[str, np.ndarray] = {}
+    per_side: dict[str, list[np.ndarray]] = {}
 
     def gap(a: int, b: int, line: float) -> float:
         if b < line:
@@ -2887,9 +2889,27 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
         if depth < TIP_MIN_DEPTH:
             continue
         keep = labels == int(st["label"])
-        if side not in out:
-            out[side] = np.zeros((h, w), dtype=bool)
-        out[side] |= keep
+        py, px = np.nonzero(keep)
+        # The tip must reach from the line into the picture, not into the border.
+        if side == "left":
+            inward = float(px.max()) - left
+        elif side == "right":
+            inward = right - float(px.min())
+        elif side == "top":
+            inward = float(py.max()) - top
+        else:
+            inward = bottom - float(py.min())
+        if inward < TIP_MIN_DEPTH:
+            continue
+        per_side.setdefault(side, []).append(keep)
+    out: dict[str, np.ndarray] = {}
+    for side, items in per_side.items():
+        if len(items) <= TIP_MIN_COUNT:
+            continue
+        side_mask = np.zeros((h, w), dtype=bool)
+        for item in items:
+            side_mask |= item
+        out[side] = side_mask
     return out
 
 
@@ -2991,8 +3011,8 @@ def analyse(
     damage = _drop_light_bands(damage, strong, ctx, fz)
     damage = _apply_edge_runs(damage, fz, strong)
     damage = _drop_background_triangles(ctx, damage)
-    # A bright white tip that starts on an inner border line is edge wear,
-    # whether it points into the picture or back into the border band.
+    # Bright white tips that start on an inner border line and point into the
+    # picture are edge wear when more than TIP_MIN_COUNT show on one side.
     tips = _frame_white_tips(ctx, frame)
     if tips:
         all_tips = np.zeros_like(damage)
