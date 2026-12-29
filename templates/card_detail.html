@@ -428,7 +428,7 @@
           {% if cent.get('top_pct') is not none %}<li><span>Top / Bottom</span><b>{{ cent.get('top_pct') }}% / {{ cent.get('bottom_pct') }}%</b></li>{% endif %}
           {% if cent.get('deviation_x') is not none %}<li><span>Deviation</span><b>{{ cent.get('deviation_x') }} / {{ cent.get('deviation_y') }} pts</b></li>{% endif %}
           {% if cent.get('frame_source') %}<li><span>Frame</span><b>{{ cent.get('frame_source') }}</b></li>{% endif %}
-          {% if cent.get('tilt_px') %}<li><span>Askew border</span><b>{{ cent.get('tilt_side')|capitalize }} line {{ cent.get('tilt_px') }} px wider at the {{ cent.get('tilt_wide_end') }} than the {{ cent.get('tilt_narrow_end') }} ({{ cent.get('tilt_pct') }}% of card width)</b></li>{% endif %}
+          {% if cent.get('tilt_px') %}<li><span>Askew border</span><b>{{ cent.get('tilt_side')|capitalize }} border line is {{ cent.get('tilt_px') }} px wider at the {{ cent.get('tilt_wide_end') }} than at the {{ cent.get('tilt_narrow_end') }} ({{ cent.get('tilt_pct') }}% of card width)</b></li>{% endif %}
         </ul>
       </div>
       {% endif %}
