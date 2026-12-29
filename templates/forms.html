@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Submission worksheet — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
@@ -12,13 +12,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 {% set og_title = "Submission worksheet — The Card Game" %}
 {% set og_description = "Fill in the form to make a printable card submission worksheet for PSA or BGS. Pay $2 with PayPal and download the printable PDF from The Card Game today." %}
 {% include "_og.html" %}
 </head>
 <body class="daily-page ff-page">
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 {% macro card_row(r, number='') %}
@@ -236,6 +237,7 @@
       <p class="tiny ff-review-hint">Check your details above. Use Back to change anything. When it looks right, press Pay and PayPal opens.</p>
       <p class="ff-pay-warning" role="note"><b>This is a worksheet, not the official form.</b> BGS accepts only its official form. PSA card submissions are made online. View a sample: <a href="/forms/sample.pdf?grader=PSA" target="_blank" rel="noopener">PSA sample PDF</a> <span aria-hidden="true">·</span> <a href="/forms/sample.pdf?grader=BGS" target="_blank" rel="noopener">BGS sample PDF</a>.</p>
       <p class="ff-step-error" data-ff-step-error hidden></p>
+      {{ turnstile_box() }}
       <div class="ff-submit">
         <div class="ff-submit-actions">
           <button class="btn subtle" type="button" data-ff-back>Back</button>

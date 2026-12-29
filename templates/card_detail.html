@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 {% set bd = card.breakdown or {} %}
 {% set cent = bd.get('centering') or {} %}
 {% set detail_quad = card.photo_quad or ((card.guide or {}).get('quad')) %}
@@ -22,13 +22,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 </head>
 <body class="daily-page card-detail-page">
 {% from "_trade_info.html" import trade_info with context %}
 {% from "deal_review.html" import deal_review_form, deal_stars %}
 {% from "_card_fields.html" import card_fields %}
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main trade-main card-detail-main">
@@ -117,6 +118,7 @@
             <p class="detail-note">This seller is not set up for PayPal card payments yet.</p>
           {% elif card_checkout_ready %}
             {% if member %}
+              {{ turnstile_box() }}
               <p><a class="btn primary buy-btn" href="{{ buy_url }}">Pay ${{ '%.2f'|format(card.price) }} with PayPal</a></p>
               {% if not site_seller and not seller_paypal_set %}
                 <p class="detail-note">This seller cannot take PayPal payments yet.</p>

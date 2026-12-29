@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>{% if store %}{{ store.name }} — Store banner{% else %}Store banner{% endif %} — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
@@ -11,13 +11,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 {% set og_title = ((store.name ~ " — Store banner") if store else "Store banner") ~ " — The Card Game" %}
 {% set og_description = "Share your store and cards for sale with other collectors on The Card Game." %}
 {% include "_og.html" %}
 </head>
 <body class="daily-page">
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main page-shell">
@@ -43,7 +44,9 @@
   {% elif pay == 'done' %}<p class="callout warn">No open payment was found. If you paid already, the seat shows Paid below.</p>
   {% elif pay == 'cancel' %}<p class="callout warn">Payment cancelled. Nothing was charged.</p>
   {% elif pay == 'error' %}<p class="callout warn">The payment did not finish. Nothing was added to the seat.</p>
+  {% elif pay == 'human' %}<p class="callout warn">Complete the human check, then press the pay button again.</p>
   {% elif pay == 'notready' %}<p class="callout warn">PayPal is not set up yet. Try again later.</p>{% endif %}
+  {% if user and (seat and seat.status == 'active') or is_head %}{{ turnstile_box() }}{% endif %}
   {% set seat_flag = request.args.get('seat') %}
   {% if is_head and seat_flag == 'approved' %}<p class="callout good">Seat approved. The person can now open the banner and pay the ${{ grading_pass_price }} month pass to grade and sell under {{ store.name }}.</p>
   {% elif is_head and seat_flag == 'declined' %}<p class="callout warn">Request declined. The seat was not added.</p>

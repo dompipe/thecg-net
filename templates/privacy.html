@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Privacy — The Card Game</title>
 <link rel="canonical" href="{{ canonical_url }}">
 {% set og_title = "Privacy — The Card Game" %}
@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 </head>
 <body class="daily-page">
@@ -206,6 +206,12 @@
         the page you came from and your browser language. The request also shows
         a5.surf your IP address and browser name. It sets no cookies. It is used
         only for site counts, not for ads.</li>
+    <li><b>Cloudflare Turnstile</b> checks that a buyer is a person before a
+        payment starts on the pay page, the CG Store checkout and the CG Store
+        buy buttons. When you complete the check, Cloudflare receives your IP
+        address, browser name and the page it runs on. It sets no cookies for the
+        check. Cloudflare handles it under its own privacy policy. The check runs
+        only on payment pages and payment buttons.</li>
     <li><b>Google</b> signs you in, under the
         <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>.</li>
     <li><b>PayPal</b> handles payments for the ${{ grading_pass_price }} month pass,

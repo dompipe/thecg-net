@@ -11,8 +11,8 @@
   border: 1px solid var(--border-strong);
   border-radius: 22px;
   background:
-    radial-gradient(600px 280px at 0% 0%, rgba(245, 158, 11, 0.16), transparent 70%),
-    radial-gradient(520px 300px at 100% 100%, rgba(56, 189, 248, 0.14), transparent 70%),
+    radial-gradient(600px 280px at 0% 0%, rgba(29, 78, 216, 0.16), transparent 70%),
+    radial-gradient(520px 300px at 100% 100%, rgba(29, 78, 216, 0.14), transparent 70%),
     var(--bg-elevated);
   margin-bottom: 18px;
 }
@@ -47,11 +47,11 @@
   max-width: 270px;
   aspect-ratio: 5 / 7;
   border-radius: 18px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  border: 1px solid rgba(29, 78, 216, 0.35);
   background:
-    linear-gradient(145deg, rgba(255, 209, 102, 0.22), rgba(56, 189, 248, 0.16) 55%, rgba(7, 12, 24, 0.9)),
+    linear-gradient(145deg, rgba(29, 78, 216, 0.22), rgba(29, 78, 216, 0.16) 55%, rgba(255, 255, 255, 0.9)),
     var(--bg-control);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 22px 50px rgba(15, 23, 42, 0.171);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -226,7 +226,7 @@
 
 .landing-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(245, 158, 11, 0.42);
+  border-color: rgba(29, 78, 216, 0.42);
 }
 
 .landing-card-media {
@@ -292,9 +292,9 @@
 }
 
 .landing-card-price-line .pill.deal {
-  background: rgba(52, 211, 153, 0.16);
+  background: rgba(21, 128, 61, 0.16);
   color: var(--emerald);
-  border-color: rgba(52, 211, 153, 0.4);
+  border-color: rgba(21, 128, 61, 0.4);
 }
 
 .landing-search-row {
@@ -339,7 +339,7 @@
 
 .landing-wanted li { grid-template-columns: 110px minmax(0, 1fr) auto auto; }
 .landing-wanted img,
-.landing-wanted-blank { display: block; width: 110px; height: 150px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1px solid var(--border); object-fit: contain; }
+.landing-wanted-blank { display: block; width: 110px; height: 150px; border-radius: 10px; background: rgba(15, 23, 42, 0.06); border: 1px solid var(--border); object-fit: contain; }
 .landing-wanted-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .landing-wanted-spec { font-size: 11.5px; line-height: 1.35; color: var(--ink-3); overflow-wrap: anywhere; }
 .landing-wanted-name { font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
@@ -393,7 +393,7 @@
   text-decoration: none;
 }
 
-.landing-feature:hover { border-color: rgba(245, 158, 11, 0.42); }
+.landing-feature:hover { border-color: rgba(29, 78, 216, 0.42); }
 .landing-feature b { font-size: 13px; color: var(--amber-bright); }
 .landing-feature span { font-size: 11.5px; color: var(--ink-2); line-height: 1.5; }
 
@@ -401,9 +401,9 @@
   margin-top: 28px;
   padding: 22px 26px;
   border-radius: 18px;
-  border: 1px solid rgba(245, 158, 11, 0.28);
+  border: 1px solid rgba(29, 78, 216, 0.28);
   background:
-    radial-gradient(420px 180px at 0% 0%, rgba(245, 158, 11, 0.14), transparent 70%),
+    radial-gradient(420px 180px at 0% 0%, rgba(29, 78, 216, 0.14), transparent 70%),
     var(--bg-elevated);
   display: flex;
   align-items: center;

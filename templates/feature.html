@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Feature listing — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
@@ -11,13 +11,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 {% set og_title = "Feature listing — The Card Game" %}
 {% set og_description = "Feature your card for sale so more collectors see it on The Card Game." %}
 {% include "_og.html" %}
 </head>
 <body class="daily-page">
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main page-shell">
@@ -44,6 +45,8 @@
     <p class="form-error" role="alert">Enter ${{ '%.2f'|format(min_usd) }} or more, for example 2, 5 or 10.</p>
     {% elif error == "paypal" %}
     <p class="form-error" role="alert">PayPal could not start the payment. Try again in a moment.</p>
+    {% elif error == "human" %}
+    <p class="form-error" role="alert">Complete the human check below, then try the payment again.</p>
     {% endif %}
 
     {% if featured %}
@@ -55,6 +58,7 @@
     <p class="alert-box warn">PayPal is not set up yet, so a featured spot cannot be paid right now.</p>
     {% else %}
     <form method="post" action="/feature/{{ item_id }}" class="feature-form">
+      {{ turnstile_box() }}
       <label for="feature-amount">Featured spot price in US dollars (minimum ${{ '%.2f'|format(min_usd) }})</label>
       <input id="feature-amount" name="amount" type="number" min="{{ '%.2f'|format(min_usd) }}"
              step="0.01" value="{{ amount }}" inputmode="decimal" required>

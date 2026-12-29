@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Card Grading from Photos & Card Trading | The Card Game</title>
 <link rel="canonical" href="{{ canonical_url }}">
 {% set og_title = "Card Grading from Photos & Card Trading | The Card Game" %}
@@ -19,7 +19,7 @@
 <noscript><link rel="stylesheet" href="/assets/landing.css?v={{ build }}"></noscript>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 </head>
 <body class="daily-page landing-page">
@@ -49,7 +49,7 @@
       <h1>Grade your cards. Find your next card.</h1>
       <p>The Card Game is a home for card collectors. Check a card grade from a photo, search live cards for sale, trade with members, and see what other people are buying and selling.</p>
       <div class="hero-actions">
-        <a class="btn primary" href="/grader">Open the grader</a>
+        <a class="btn primary btn-lg" href="/grader">Grade Card Yourself</a>
         <a class="btn subtle" href="/trade">Browse cards for sale</a>
         {% if not user %}<a class="btn subtle" href="/join">Join The Card Game</a>{% endif %}
       </div>
@@ -367,7 +367,7 @@
       </div>
       {% endfor %}
     </div>
-    <p><a href="/card-grading">Read the Card Grading guide</a> · <a href="/grader">Open the card grader</a> · <a href="/trade">Open Trade</a></p>
+    <p class="landing-faq-actions"><a class="btn primary" href="/grader">Grade Card Yourself</a> <a href="/card-grading">Read the Card Grading guide</a> · <a href="/trade">Open Trade</a></p>
   </section>
   {% endif %}
 

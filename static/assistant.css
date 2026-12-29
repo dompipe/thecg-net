@@ -3,26 +3,26 @@
 .assistant-panel { padding: 16px; }
 .assistant-log { display: flex; flex-direction: column; gap: 10px; max-height: 58vh; min-height: 220px; overflow-y: auto; padding: 8px 4px 12px; }
 .assistant-msg { max-width: 92%; border-radius: 12px; padding: 10px 12px; line-height: 1.5; }
-.assistant-msg-bot { align-self: flex-start; background: rgba(120, 150, 200, 0.12); border: 1px solid rgba(140, 170, 220, 0.28); color: #e8edf7; }
-.assistant-msg-user { align-self: flex-end; background: rgba(255, 176, 32, 0.14); border: 1px solid rgba(255, 176, 32, 0.4); color: #ffe3b0; }
+.assistant-msg-bot { align-self: flex-start; background: rgba(29, 78, 216, 0.12); border: 1px solid rgba(29, 78, 216, 0.28); color: #0f172a; }
+.assistant-msg-user { align-self: flex-end; background: rgba(29, 78, 216, 0.14); border: 1px solid rgba(29, 78, 216, 0.4); color: #1d4ed8; }
 .assistant-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; }
 .assistant-link-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.assistant-link { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; text-decoration: none; background: rgba(60, 140, 220, 0.16); border: 1px solid rgba(90, 170, 250, 0.45); color: #9fd0ff; }
-.assistant-link:hover { background: rgba(60, 140, 220, 0.28); }
-.assistant-form textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: #0d1118; color: #e8edf7; border: 1px solid rgba(255, 255, 255, 0.18); font: inherit; resize: vertical; }
+.assistant-link { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; text-decoration: none; background: rgba(29, 78, 216, 0.16); border: 1px solid rgba(29, 78, 216, 0.45); color: #1d4ed8; }
+.assistant-link:hover { background: rgba(29, 78, 216, 0.28); }
+.assistant-form textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: #ffffff; color: #0f172a; border: 1px solid rgba(15, 23, 42, 0.18); font: inherit; resize: vertical; }
 .assistant-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 .assistant-examples-panel { margin-top: 14px; padding: 16px; }
 .assistant-examples-panel h2 { margin-top: 0; font-size: 18px; }
 .assistant-examples, .assistant-suggestions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
-.assistant-example { cursor: pointer; padding: 6px 11px; border-radius: 999px; background: rgba(120, 150, 200, 0.12); border: 1px solid rgba(140, 170, 220, 0.35); color: #dbe7ff; font: inherit; font-size: 12.5px; text-align: left; }
-.assistant-example:hover { background: rgba(120, 150, 200, 0.24); }
-.assistant-feedback { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(140, 170, 220, 0.25); }
+.assistant-example { cursor: pointer; padding: 6px 11px; border-radius: 999px; background: rgba(29, 78, 216, 0.12); border: 1px solid rgba(29, 78, 216, 0.35); color: #1e3a8a; font: inherit; font-size: 12.5px; text-align: left; }
+.assistant-example:hover { background: rgba(29, 78, 216, 0.24); }
+.assistant-feedback { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(29, 78, 216, 0.25); }
 .assistant-feedback h2 { margin: 0 0 8px; font-size: 18px; }
 .assistant-feedback-form { display: grid; gap: 10px; }
 .assistant-feedback-form fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .assistant-feedback-form legend { font-weight: 700; width: 100%; margin-bottom: 4px; }
 .assistant-feedback-form label { font-size: 13px; }
-.assistant-feedback-form textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: #0d1118; color: #e8edf7; border: 1px solid rgba(255, 255, 255, 0.18); font: inherit; resize: vertical; }
+.assistant-feedback-form textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: #ffffff; color: #0f172a; border: 1px solid rgba(15, 23, 42, 0.18); font: inherit; resize: vertical; }
 @media (max-width: 640px) {
   .assistant-log { max-height: 52vh; }
   .assistant-msg { max-width: 100%; }

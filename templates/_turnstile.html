@@ -1,0 +1,10 @@
+{% macro turnstile_box() %}
+{% if turnstile_on %}
+<div class="turnstile-box" data-turnstile-inline data-turnstile-sitekey="{{ turnstile_site_key }}">
+  <p class="turnstile-title"><b>Human check</b></p>
+  <p class="tiny">Cloudflare checks that you are a person before you pay. This check runs only when you pay.</p>
+  <div class="turnstile-slot" data-turnstile-inline-slot></div>
+  <p class="tiny turnstile-msg" data-turnstile-msg></p>
+</div>
+{% endif %}
+{% endmacro %}

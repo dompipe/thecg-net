@@ -11,13 +11,13 @@
   gap: 18px;
   margin: 0 0 14px;
   padding: 26px 26px 24px;
-  border: 1px solid rgba(245, 158, 11, 0.28);
+  border: 1px solid rgba(29, 78, 216, 0.28);
   border-radius: 18px;
   background:
-    radial-gradient(620px 260px at 0% 0%, rgba(245, 158, 11, 0.16), transparent 70%),
-    radial-gradient(520px 260px at 100% 100%, rgba(56, 189, 248, 0.12), transparent 70%),
-    linear-gradient(160deg, #171b25, #0f1219);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.35);
+    radial-gradient(620px 260px at 0% 0%, rgba(29, 78, 216, 0.16), transparent 70%),
+    radial-gradient(520px 260px at 100% 100%, rgba(29, 78, 216, 0.12), transparent 70%),
+    linear-gradient(160deg, #ffffff, #ffffff);
+  box-shadow: 0 22px 50px rgba(15, 23, 42, 0.158);
 }
 .ff-hero-copy { max-width: 660px; }
 .ff-hero h1 {
@@ -330,16 +330,16 @@
   align-items: center;
   gap: 14px;
   padding: 12px 18px;
-  background: #0f1116;
+  background: #ffffff;
   color: #d1d5db;
   font-size: 12px;
 }
-.ff-print-bar a { color: #fbbf24; margin-left: auto; }
+.ff-print-bar a { color: #1d4ed8; margin-left: auto; }
 .ff-print-btn {
   padding: 8px 16px;
   border: 0;
   border-radius: 7px;
-  background: #f59e0b;
+  background: #1d4ed8;
   color: #111827;
   font: inherit;
   font-weight: 700;
@@ -350,19 +350,19 @@
   margin: 22px auto 40px;
   padding: 0.5in;
   background: #ffffff;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.081);
 }
 .ff-doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
 .ff-doc-eyebrow { margin: 0 0 4px; color: #6b7280; font-size: 8px; font-weight: 700; letter-spacing: 0.1em; }
 .ff-doc-title { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.01em; color: #111827; }
 .ff-doc-sub { margin: 0; color: #6b7280; font-size: 10px; }
-.ff-doc-paid { margin: 0; color: #047857; font-size: 10px; font-weight: 700; text-align: right; white-space: nowrap; }
+.ff-doc-paid { margin: 0; color: #15803d; font-size: 10px; font-weight: 700; text-align: right; white-space: nowrap; }
 .ff-doc-disclaimer {
   margin: 12px 0 0;
   padding: 8px 10px;
-  border: 1px solid #edc36b;
+  border: 1px solid #93c5fd;
   border-radius: 4px;
-  background: #fff7e6;
+  background: #eff6ff;
   color: #374151;
   font-size: 9px;
   line-height: 1.5;
@@ -449,7 +449,7 @@
   font-size: 11px;
 }
 .ff-progress li.active { border-color: var(--amber); background: var(--amber-bg); color: var(--ink); }
-.ff-progress li.active span { background: var(--amber); color: #14110a; }
+.ff-progress li.active span { background: var(--amber); color: #eff6ff; }
 .ff-progress li.done { border-color: var(--emerald-border); color: var(--ink-2); }
 .ff-progress li.done span { background: var(--emerald-bg); color: var(--emerald); }
 

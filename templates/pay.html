@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Month Pass — $10 for 30 Days of Card Grading | The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 {% set og_title = "Month Pass — $10 for 30 Days of Card Grading | The Card Game" %}
 {% set og_description = "Buy the $10 month pass or the $1 week trial to grade more cards, sell on Trade and use the CG Store. PayPal handles the payment on The Card Game pay page." %}
@@ -19,6 +19,7 @@
 </head>
 <body class="daily-page">
 {% from "_card_fields.html" import card_fields %}
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main page-shell">
@@ -47,6 +48,10 @@
   {% elif trial_flag == 'cancel' %}<div class="callout warn"><b>Trial payment cancelled.</b> Nothing was charged.</div>
   {% elif trial_flag == 'error' %}<div class="callout warn"><b>The trial payment did not finish.</b> Nothing was added to your account.</div>
   {% elif trial_flag == 'notready' %}<div class="callout warn"><b>PayPal is not set up yet.</b> Use the payment link in the Trial pass box, then send the receipt to add the trial.</div>{% endif %}
+
+  {% if request.args.get('human') %}<div class="callout warn"><b>Human check needed.</b> Complete the human check on this page, then press the pay button again.</div>{% endif %}
+
+  {{ turnstile_box() }}
 
   {% if quota and quota.seat_blocked %}
   <div class="callout warn"><b>Your store seat has no paid month.</b> Grading and selling wait
@@ -203,18 +208,30 @@
 (function () {
   if (!window.paypal) { return; }
   function createOrderFor(purpose) {
+    var gate = window.CGTurnstile;
+    var token = gate ? gate.token() : "";
+    if (gate && !token) {
+      gate.gate("Complete the human check above, then try again.");
+      return Promise.reject(new Error("Complete the human check above, then try again."));
+    }
+    var payload = {purpose: purpose};
+    if (token) { payload.turnstile_token = token; }
     return fetch("/api/paypal/order", {
       method: "POST",
       credentials: "same-origin",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({purpose: purpose})
+      body: JSON.stringify(payload)
     }).then(function (res) {
+      if (gate) { gate.reset(); }
       return res.json().catch(function () { return {}; }).then(function (body) {
         if (!res.ok || !body.id) {
           throw new Error(body.error || "PayPal could not start the payment.");
         }
         return body.id;
       });
+    }, function (err) {
+      if (gate) { gate.reset(); }
+      throw err;
     });
   }
   function showError(targetId, err) {

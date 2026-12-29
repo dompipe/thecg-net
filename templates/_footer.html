@@ -6,8 +6,8 @@
       <a class="site-footer-logo" href="/" aria-label="The Card Game home">
         <svg viewBox="0 0 28 28" aria-hidden="true">
           <rect x="4" y="2" width="20" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.45"/>
-          <rect x="7" y="5" width="14" height="18" rx="1.5" fill="none" stroke="#ffb020" stroke-width="1.4"/>
-          <path d="M14 9v10M9 14h10" stroke="#5cc8ff" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="7" y="5" width="14" height="18" rx="1.5" fill="none" stroke="#1d4ed8" stroke-width="1.4"/>
+          <path d="M14 9v10M9 14h10" stroke="#3b82f6" stroke-width="1.4" stroke-linecap="round"/>
         </svg>
         <span><b>THE CARD</b><em>GAME</em></span>
       </a>
@@ -69,6 +69,15 @@
     <p class="site-footer-official">Official grading bodies: <a href="https://www.psacard.com/" target="_blank" rel="noopener">PSA</a> · <a href="https://www.beckett.com/grading" target="_blank" rel="noopener">BGS</a> · <a href="https://www.cgccards.com/" target="_blank" rel="noopener">CGC</a>.</p>
   </div>
 </footer>
+{% if turnstile_on %}
+<div class="turnstile-box turnstile-gate" data-turnstile-gate data-turnstile-sitekey="{{ turnstile_site_key }}" hidden>
+  <p class="turnstile-title"><b>Human check</b></p>
+  <p class="tiny">Cloudflare checks that you are a person before a payment starts.</p>
+  <div class="turnstile-slot" data-turnstile-slot></div>
+  <p class="tiny turnstile-msg" data-turnstile-msg></p>
+</div>
+<script defer src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>
+<script src="{{ url_for('static', filename='turnstile.js') }}?v={{ build }}" defer></script>
+{% endif %}
 <script src="{{ url_for('static', filename='gesture-ui.js') }}?v={{ build }}" defer></script>
-<script type="module" src="{{ url_for('static', filename='three-ui.js') }}?v={{ build }}"></script>
 <script defer src="https://a5.surf/t/thecg.net/a477e3bad6eee959db2497b86823300c.js"></script>

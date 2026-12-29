@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import time
+import urllib.request
 from contextlib import nullcontext
 from functools import lru_cache
 from urllib.parse import quote, urlencode
@@ -196,18 +197,77 @@ app.config.update(
 PUBLIC_ASSET_CACHE = "public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400"
 # Start with a report-only CSP. Inline styles and some third-party scripts still report.
 CSP_REPORT_ONLY = (
-    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://a5.surf; "
+    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://a5.surf "
+    "https://challenges.cloudflare.com; "
     "style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: https://a5.surf; "
-    "connect-src 'self' https://a5.surf; "
+    "connect-src 'self' https://a5.surf https://challenges.cloudflare.com; "
+    "frame-src https://challenges.cloudflare.com; "
     "report-uri /csp-report/"
 )
+
+# Cloudflare Turnstile checks that a buyer is a person before a payment starts.
+# The check is on when both keys are set in site.env.
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+
+def _turnstile_site_key() -> str:
+    return (os.environ.get("TURNSTILE_SITE_KEY") or "").strip()
+
+
+def _turnstile_secret_key() -> str:
+    return (os.environ.get("TURNSTILE_SECRET_KEY") or "").strip()
+
+
+def _turnstile_on() -> bool:
+    """True when both Cloudflare Turnstile keys are set."""
+    return bool(_turnstile_site_key() and _turnstile_secret_key())
+
+
+def _turnstile_token(payload=None) -> str:
+    """Turnstile response token from JSON, a header, a form or the query."""
+    if isinstance(payload, dict):
+        for name in ("turnstile_token", "cf-turnstile-response", "cf_turnstile"):
+            if payload.get(name):
+                return str(payload.get(name)).strip()
+    for value in (request.headers.get("CF-Turnstile-Response"),
+                  request.form.get("cf-turnstile-response"),
+                  request.form.get("cf_turnstile"),
+                  request.args.get("cf-turnstile-response"),
+                  request.args.get("cf_turnstile")):
+        if value:
+            return str(value).strip()
+    return ""
+
+
+def _turnstile_ok(payload=None) -> bool:
+    """Check the visitor with Cloudflare Turnstile. No keys means the check is off."""
+    if not _turnstile_on():
+        return True
+    token = _turnstile_token(payload)
+    if not token or len(token) > 2048:
+        return False
+    body = urlencode({
+        "secret": _turnstile_secret_key(),
+        "response": token,
+        "remoteip": request.remote_addr or "",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        TURNSTILE_VERIFY_URL, data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as res:
+            data = json.loads(res.read().decode("utf-8", "ignore"))
+    except Exception as exc:
+        app.logger.warning("Cloudflare Turnstile check failed: %s", exc)
+        return False
+    return bool(isinstance(data, dict) and data.get("success"))
 # The apex is HTTPS. mail.thecg.net has no valid HTTPS certificate yet, so HSTS
 # does not include subdomains until every subdomain serves HTTPS.
 HSTS_VALUE = "max-age=63072000"
 # Home page: one CSS file replaces the six stylesheet requests.
 CSS_BUNDLES = {
     "landing": ("fonts.css", "style.css", "makeover.css", "landing.css",
-                "mobile.css", "contemporary.css"),
+                "mobile.css", "contemporary.css", "corporate.css"),
 }
 
 
@@ -416,6 +476,8 @@ def _grading_pricing():
         "site_contact": _legal()["contact"],
         "canonical_url": _canonical_url(),
         "og_image": _og_image_url(),
+        "turnstile_on": _turnstile_on(),
+        "turnstile_site_key": _turnstile_site_key() if _turnstile_on() else "",
     }
 
 
@@ -1769,6 +1831,8 @@ def feature_start(item_id):
         return redirect("/feature/%s?error=amount" % card_id)
     if not paypal.configured():
         return redirect("/feature/%s?error=paypal" % card_id)
+    if not _turnstile_ok():
+        return redirect("/feature/%s?error=human" % card_id)
     return_url, cancel_url = _paypal_urls()
     try:
         order = paypal.create_order(
@@ -2811,8 +2875,8 @@ def web_app_manifest():
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#0f1219",
-        "theme_color": "#0f1219",
+        "background_color": "#f4f6fa",
+        "theme_color": "#ffffff",
         "icons": [
             {"src": "/static/icons/icon-192.png", "sizes": "192x192",
              "type": "image/png", "purpose": "any"},
@@ -5001,6 +5065,7 @@ def _sale_notice(code: str) -> str:
         "own": "This is your own card.",
         "offernotopen": "This offer is not ready to pay. Wait for the seller to accept it.",
         "notfound": "That card was not found.",
+        "human": "Complete the human check, then press the pay button again.",
     }.get(str(code or ""), "")
 
 
@@ -5647,6 +5712,8 @@ def shopify_store_buy(variant_number):
         return redirect("/login?next=/cgstore")
     if not sellers.is_paid(user):
         return redirect("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
+    if not _turnstile_ok():
+        return redirect("/cgstore?human=1#shopify-store")
     if not shopify_store.configured():
         abort(404)
     number = str(variant_number or "")
@@ -5703,6 +5770,8 @@ def shopify_store_cart():
         return redirect("/login?next=/cgstore")
     if not sellers.is_paid(user):
         return redirect("/paypal/pass?next=cgstore" if paypal.configured() else "/pay")
+    if not _turnstile_ok():
+        return redirect("/cgstore?human=1#shopify-store")
     if not shopify_store.configured():
         abort(404)
     lines = []
@@ -5981,6 +6050,9 @@ def forms_submit():
         notice = ("PayPal checkout is not set up yet. Write to %s and we can send "
                   "you a payment link." % _legal()["contact"])
         return _forms_render(user, values, notice=notice, error_notice=True)
+    if not _turnstile_ok():
+        return _forms_render(user, values, error_notice=True,
+                             notice="Complete the human check, then send the form again.")
     my_key = profiles.key(user["id"])
     record = grading_forms.create(my_key, submission)
     return_url, cancel_url = _paypal_urls()
@@ -6527,6 +6599,8 @@ def paypal_seller():
         return redirect("/paypal/seat/" + seat["key"])
     if not paypal.configured():
         return redirect("/trade?pay=notready")
+    if not _turnstile_ok():
+        return redirect("/pay?human=1")
     try:
         order = _start_plan_order(user, "trade")
     except (paypal.PayPalError, OSError, ValueError) as exc:
@@ -6547,6 +6621,8 @@ def paypal_pass():
     store, seat = stores.find_for_key(profiles.key(user["id"]))
     if store and seat and seat.get("status") == "active":
         return redirect("/paypal/seat/" + seat["key"])
+    if not _turnstile_ok():
+        return redirect("/pay?human=1")
     if not paypal.configured():
         return redirect(_pay_url())
     back = "cgstore" if request.args.get("next") in ("cgstore", "shopify") else "home"
@@ -6584,6 +6660,8 @@ def paypal_trial():
         return redirect("/pay?trial=used")
     if not paypal.configured():
         return redirect("/pay?trial=notready")
+    if not _turnstile_ok():
+        return redirect("/pay?human=1")
     try:
         order = _start_trial_order(user)
     except (paypal.PayPalError, OSError, ValueError) as exc:
@@ -6602,6 +6680,8 @@ def api_paypal_order():
     purpose = str(payload.get("purpose") or "").strip() if isinstance(payload, dict) else ""
     if purpose not in ("pass", "trial", "card"):
         return jsonify({"error": "bad payment purpose"}), 400
+    if not _turnstile_ok(payload):
+        return jsonify({"error": "Complete the human check above, then try again."}), 403
     if purpose == "card":
         if not _shop_member(user):
             return jsonify({"error": "Join to pay with PayPal"}), 403
@@ -6698,6 +6778,8 @@ def paypal_store_seats(token):
         return redirect("/banner/" + token + "?pay=error")
     if not paypal.configured():
         return redirect("/banner/" + token + "?pay=notready")
+    if not _turnstile_ok():
+        return redirect(_store_back({"store_key": store["key"]}, "human"))
     try:
         order = _start_store_order(user, store, seats)
     except (paypal.PayPalError, OSError, ValueError) as exc:
@@ -6722,6 +6804,8 @@ def paypal_seat(seat_key):
         abort(403)
     if not paypal.configured():
         return redirect(_store_back({"store_key": store["key"]}, "notready"))
+    if not _turnstile_ok():
+        return redirect(_store_back({"store_key": store["key"]}, "human"))
     try:
         order = _start_seat_order(user, store, seat)
     except (paypal.PayPalError, OSError, ValueError) as exc:
@@ -6823,6 +6907,8 @@ def pay_card(owner_key, item_id):
     user = _page_user()
     if not _shop_member(user):
         return redirect("/login")
+    if not _turnstile_ok():
+        return redirect("/cgstore?human=1")
     order, detail, code = _start_card_order(user, owner_key, item_id)
     if code == "missing":
         abort(404)
@@ -6888,6 +6974,8 @@ def pay_offer(offer_id):
         return redirect("/trade?pay=error")
     if row.get("status") != offers.ACCEPTED:
         return redirect(detail + "?pay=offernotopen")
+    if not _turnstile_ok():
+        return redirect(detail + "?pay=human")
     order, detail, code = _start_offer_order(user, row)
     if code == "missing":
         return redirect("/search?pay=error")

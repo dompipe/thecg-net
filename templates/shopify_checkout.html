@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>PayPal Wallet checkout — The CG Store — The Card Game</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 {% set og_title = "PayPal Wallet checkout — The CG Store — The Card Game" %}
 {% set og_description = "Pay for your CG Store cards with PayPal Wallet checkout on The Card Game." %}
@@ -21,6 +21,7 @@
 <body class="daily-page shop-page">
 {% from "_shop_cart.html" import paypal_wallet_text with context %}
 {% from "_card_fields.html" import card_fields %}
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-checkout-main">
@@ -47,6 +48,9 @@
 
   {% if skipped %}
   <p class="alert-box warn">Some cards are no longer for sale and were left out of this checkout.</p>
+  {% endif %}
+  {% if request.args.get('human') or request.args.get('pay') == 'human' %}
+  <p class="alert-box warn">Complete the human check, then press the pay button again.</p>
   {% endif %}
 
   {% if items %}
@@ -78,6 +82,7 @@
     </section>
 
     <section class="shop-checkout-pay" aria-label="PayPal Wallet payment">
+      {{ turnstile_box() }}
       <div class="shop-wallet-head">
         <span class="shop-wallet-word">{{ paypal_wallet_text() }}</span>
         <span class="tiny">PayPal Wallet</span>

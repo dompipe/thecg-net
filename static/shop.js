@@ -317,7 +317,9 @@
         }
       });
       if (!storeParams.length) return;
-      window.location.href = "/cgstore/store/cart?" + storeParams.join("&");
+      var storeUrl = "/cgstore/store/cart?" + storeParams.join("&");
+      if (window.CGTurnstile) { window.CGTurnstile.go(storeUrl); return; }
+      window.location.href = storeUrl;
       return;
     }
     var openBtn = target.closest("[data-shop-cart-open]");

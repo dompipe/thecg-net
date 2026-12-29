@@ -7,18 +7,33 @@
   }
 
   function createOrder(payload) {
+    var gate = window.CGTurnstile;
+    var token = gate ? gate.token() : "";
+    if (gate && !token) {
+      gate.gate("Complete the human check above, then try again.");
+      return Promise.reject(new Error("Complete the human check above, then try again."));
+    }
+    var body = {};
+    for (var name in payload) {
+      if (Object.prototype.hasOwnProperty.call(payload, name)) { body[name] = payload[name]; }
+    }
+    if (token) { body.turnstile_token = token; }
     return fetch("/api/paypal/order", {
       method: "POST",
       credentials: "same-origin",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(payload)
+      body: JSON.stringify(body)
     }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (body) {
-        if (!res.ok || !body.id) {
-          throw new Error(body.error || "PayPal could not start the payment.");
+      if (gate) { gate.reset(); }
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok || !data.id) {
+          throw new Error(data.error || "PayPal could not start the payment.");
         }
-        return body.id;
+        return data.id;
       });
+    }, function (err) {
+      if (gate) { gate.reset(); }
+      throw err;
     });
   }
 

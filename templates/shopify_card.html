@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>{{ item.title }} — The CG Store — The Card Game</title>
 <link rel="canonical" href="{{ canonical_url }}">
 {% set og_title = item.title ~ " — The CG Store — The Card Game" %}
@@ -16,12 +16,13 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#0f1219">
+<meta name="theme-color" content="#ffffff">
 <meta name="app-build" content="{{ build }}">
 </head>
 <body class="daily-page shop-page">
 {% from "_shop_cart.html" import cart_button, cart_drawer, paypal_wallet_text with context %}
 {% from "_card_fields.html" import card_fields %}
+{% from "_turnstile.html" import turnstile_box with context %}
 {% include "_nav.html" %}
 
 <main class="daily-main shop-main shop-card-main">
@@ -86,6 +87,7 @@
       {% endif %}
 
       <div class="shop-buy-box">
+        {% if member and paid and not item.is_self and item.price is not none %}{{ turnstile_box() }}{% endif %}
         {% if item.price is not none %}
         <span class="shop-price shop-price-lg">{{ item.price_text }}</span>
         {% else %}
