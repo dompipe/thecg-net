@@ -69,10 +69,11 @@ class PictureCheckTest(unittest.TestCase):
                 sess["agreed"] = agreements.JOIN_VERSION
         return client
 
-    def named_card(self, name, year="1999", maker="Wizards of the Coast", number="58"):
+    def named_card(self, name, year="1999", maker="Wizards of the Coast", number="58",
+                   designation=""):
         card = {"game": "games", "set": "Base Set", "number": number,
-                "name": name, "year": year, "maker": maker, "scale": "psa",
-                "grade": 9.0, "side": "front"}
+                "name": name, "year": year, "maker": maker, "scale": "bgs",
+                "grade": 9.0, "designation": designation, "side": "front"}
         accounts.add(self.alice["id"], card, side="front")
         return next(row for row in accounts.read(self.alice["id"]) if row.get("name") == name)
 
@@ -85,6 +86,7 @@ class PictureCheckTest(unittest.TestCase):
             return FakeAnswer(json.dumps({"name": "Michael Jordan", "kind": "player",
                                           "year": "1986-87", "maker": "Fleer",
                                           "sport": "basketball", "number": "57",
+                                          "designation": "Black Label",
                                           "confidence": "high", "note": "Bulls jersey"}))
 
         os.environ["GROQ_API_KEY"] = "g"
@@ -98,7 +100,8 @@ class PictureCheckTest(unittest.TestCase):
         self.assertEqual(content[1]["type"], "image_url")
         self.assertEqual(content[1]["image_url"]["url"], "data:image/jpeg;base64,AAAA")
         prompt = content[0]["text"]
-        for word in ("year", "maker", "sport", "number"):
+        for word in ("year", "maker", "sport", "number", "designation",
+                     "Black Label", "Pristine"):
             self.assertIn(word, prompt)
         self.assertIn("Michael Jordan", answer)
 
@@ -110,6 +113,7 @@ class PictureCheckTest(unittest.TestCase):
             return ("```json\n" + json.dumps({
                 "name": "Pikachu", "kind": "character", "year": "1999",
                 "maker": "Wizards of the Coast", "sport": "games", "number": "#58",
+                "designation": "Black Label",
                 "confidence": "high", "note": "yellow card"}) + "\n```")
 
         out = card_prices.picture_check(make_picture(), completion=completion)
@@ -120,6 +124,7 @@ class PictureCheckTest(unittest.TestCase):
         self.assertEqual(out["maker"], "Wizards of the Coast")
         self.assertEqual(out["sport"], "games")
         self.assertEqual(out["number"], "58")
+        self.assertEqual(out["designation"], "Black Label")
         self.assertEqual(out["confidence"], "high")
         content = seen["messages"][0]["content"]
         self.assertEqual(content[0]["type"], "text")
@@ -144,6 +149,15 @@ class PictureCheckTest(unittest.TestCase):
             completion=lambda m: json.dumps({"name": "", "number": "57"}))
         self.assertTrue(out["ok"])
         self.assertEqual(out["number"], "57")
+        for raw_mark, expected in (("black label", "Black Label"),
+                                   ("Pristine", "Pristine"),
+                                   ("gold label", "Pristine"),
+                                   ("", "")):
+            out = card_prices.picture_check(
+                make_picture(),
+                completion=lambda m, mark=raw_mark: json.dumps(
+                    {"name": "Michael Jordan", "designation": mark}))
+            self.assertEqual(out["designation"], expected)
 
     def test_name_year_number_matches(self):
         self.assertTrue(card_prices.name_matches("Michael Jordan", "michael jordan"))
@@ -199,16 +213,19 @@ class PictureCheckTest(unittest.TestCase):
         self.assertEqual(data["number"], "57")
         self.assertEqual(data["confidence"], "high")
         self.assertEqual(data["saved"], {"name": "", "year": "1986-87", "maker": "",
-                                         "number": "57"})
+                                         "number": "57", "designation": ""})
         self.assertEqual(data["matches"], {"name": None, "year": True,
-                                           "maker": None, "number": True})
+                                           "maker": None, "number": True,
+                                           "designation": None})
 
     def test_route_flags_different_saved_details(self):
         os.environ["GROQ_API_KEY"] = "g"
-        card = self.named_card("Scottie Pippen", year="1999", maker="Topps", number="57")
+        card = self.named_card("Scottie Pippen", year="1999", maker="Topps",
+                               number="57", designation="Pristine")
         answer = json.dumps({"name": "Michael Jordan", "kind": "player",
                              "year": "1998", "maker": "Fleer",
                              "sport": "basketball", "number": "58",
+                             "designation": "Black Label",
                              "confidence": "high", "note": ""})
         with unittest.mock.patch.object(
                 web, "_card_border_photo",
@@ -218,18 +235,21 @@ class PictureCheckTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["sport"], "basketball")
+        self.assertEqual(data["designation"], "Black Label")
         self.assertFalse(data["matches"]["name"])
         self.assertFalse(data["matches"]["year"])
         self.assertFalse(data["matches"]["maker"])
         self.assertFalse(data["matches"]["number"])
+        self.assertFalse(data["matches"]["designation"])
 
     def test_route_matches_saved_details(self):
         os.environ["GROQ_API_KEY"] = "g"
         card = self.named_card("Pikachu", year="1999", maker="Wizards of the Coast",
-                               number="58")
+                               number="58", designation="Black Label")
         answer = json.dumps({"name": "Pikachu", "kind": "character",
                              "year": "1999", "maker": "Wizards of the Coast",
                              "sport": "games", "number": "58",
+                             "designation": "Black Label",
                              "confidence": "high", "note": ""})
         with unittest.mock.patch.object(
                 web, "_card_border_photo",
@@ -239,7 +259,8 @@ class PictureCheckTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["kind"], "character")
-        self.assertTrue(all(data["matches"][key] for key in ("name", "year", "maker", "number")))
+        self.assertTrue(all(data["matches"][key] for key in
+                            ("name", "year", "maker", "number", "designation")))
 
     def test_card_form_has_the_picture_check_button(self):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

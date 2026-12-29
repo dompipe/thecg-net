@@ -1252,6 +1252,20 @@
                 + ", the card border says " + known + ".");
             }
           }
+          const designation = String(data.designation || "").trim();
+          if (designation) {
+            const savedDesignation = String(((data.saved || {}).designation) || "").trim();
+            if (!savedDesignation) {
+              lines.push("Label: the picture shows " + designation
+                + ". The card has no label mark saved.");
+            } else if (pictureWordsMatch(savedDesignation, designation)) {
+              lines.push("Label: " + designation + " (matches).");
+            } else {
+              differs = true;
+              lines.push("Label: the picture shows " + designation
+                + ", the card says " + savedDesignation + ".");
+            }
+          }
           if (data.note) lines.push(data.note);
           setCardFormStatus(form, differs
             ? "The picture details differ from the card details."

@@ -206,8 +206,8 @@ Settings are read from the environment or `site.env`. Common names:
   set), `GROQ_MODEL` (default `openai/gpt-oss-120b`). Without a Groq key,
   prices are not updated. `GROQ_VISION_MODEL` (default `qwen/qwen3.8-27b`) lets
   Groq look at a logged-in member's saved card picture and read its player or
-  character, year, maker, sport and card number from the Card info form on My
-  list.
+  character, year, maker, sport, card number and Black Label or Pristine slab
+  label mark from the Card info form on My list.
 - Card photos and picture search: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`,
   `GOOGLE_CSE_ID`, `BRAVE_SEARCH_API_KEY`, `GROQ_API_KEY`. Picture search asks
   Google first, then Brave, then Groq. With only a Groq key, Groq browser search

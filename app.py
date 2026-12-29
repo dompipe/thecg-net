@@ -4459,7 +4459,7 @@ def api_card_picture_check(item_id):
         return jsonify({"ok": False, "error": note}), status
     merged = card_prices._merged_for(cards, item_id) or card
     saved = {field: str(merged.get(field) or card.get(field) or "").strip()
-             for field in ("name", "year", "maker", "number")}
+             for field in ("name", "year", "maker", "number", "designation")}
 
     def compared(field, matcher):
         if not saved[field] or not result.get(field):
@@ -4471,6 +4471,7 @@ def api_card_picture_check(item_id):
         "year": compared("year", card_prices.year_matches),
         "maker": compared("maker", card_prices.name_matches),
         "number": compared("number", card_prices.number_matches),
+        "designation": compared("designation", card_prices.name_matches),
     }
     return jsonify({
         "ok": True,
@@ -4480,6 +4481,7 @@ def api_card_picture_check(item_id):
         "maker": result.get("maker") or "",
         "sport": result.get("sport") or "",
         "number": result.get("number") or "",
+        "designation": result.get("designation") or "",
         "confidence": result.get("confidence") or "",
         "note": result.get("note") or "",
         "saved": saved,

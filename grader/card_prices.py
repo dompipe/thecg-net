@@ -29,7 +29,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import accounts, browse, clock, notify, pictures, push
+from . import accounts, browse, clock, notify, pictures, push, scales
 
 SOURCE_NAME = "Sports Card Pro"
 GROQ_SOURCE_NAME = "Groq"
@@ -267,8 +267,12 @@ PICTURE_PROMPT = (
     "Fleer, Panini, Upper Deck, Pokemon or Wizards of the Coast), sport (baseball, "
     "basketball, football, hockey, soccer, golf, racing, wrestling, boxing or "
     "games), number (the card number printed on the card, without the #), "
-    "confidence (high, medium or low), note (a short reason). If a value is not "
-    "visible, set it to an empty string."
+    "designation (the slab label mark: Black Label or Pristine), "
+    "confidence (high, medium or low), note (a short reason). Read the slab label "
+    "mark carefully: use Black Label only for a BGS 10 Black Label slab, and "
+    "Pristine only for a BGS 10 Pristine slab. For a raw card or another slab, "
+    "set designation to an empty string. If any other value is not visible, set "
+    "it to an empty string."
 )
 
 
@@ -305,8 +309,8 @@ def _picture_number(value) -> str:
 def picture_check(raw: bytes, completion=None, now=None) -> dict:
     """Ask Groq vision for the player or character and card details in one picture."""
     out = {"ok": False, "name": "", "kind": "", "year": "", "maker": "",
-           "sport": "", "number": "", "confidence": "", "note": "",
-           "model": groq_vision_model(), "checked_at": _stamp(now)}
+           "sport": "", "number": "", "designation": "", "confidence": "",
+           "note": "", "model": groq_vision_model(), "checked_at": _stamp(now)}
     if completion is None and not groq_configured():
         out["note"] = "Groq API key is not set"
         return out
@@ -339,9 +343,15 @@ def picture_check(raw: bytes, completion=None, now=None) -> dict:
     out["maker"] = _clip(data.get("maker"), PICTURE_NAME_MAX)
     out["sport"] = _clip(data.get("sport"), 30).lower()
     out["number"] = _picture_number(data.get("number"))
+    mark = _clip(data.get("designation"), 40).lower()
+    if "black label" in mark or mark == "black":
+        out["designation"] = scales.BGS_BLACK_LABEL
+    elif "pristine" in mark or "gold label" in mark or mark == "gold":
+        out["designation"] = scales.BGS_PRISTINE
     out["confidence"] = _clip(data.get("confidence"), 20).lower()
     out["note"] = _clip(data.get("note"), 240)
-    out["ok"] = any(out[key] for key in ("name", "year", "maker", "sport", "number"))
+    out["ok"] = any(out[key] for key in ("name", "year", "maker", "sport", "number",
+                                         "designation"))
     if not out["ok"] and not out["note"]:
         out["note"] = "Groq found no card details in the picture"
     return out
