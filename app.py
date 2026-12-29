@@ -1964,6 +1964,93 @@ def _article_jsonld(headline: str, description: str) -> list[dict]:
     }]
 
 
+CARD_GRADING_DESCRIPTION = ("Learn card grading standards, how to submit front and "
+                            "back photos, and answers to common FAQ. Start free "
+                            "card grading on The Card Game.")
+
+
+def _card_grading_faqs() -> list[dict]:
+    """Questions and answers for the Card Grading page and its FAQ schema."""
+    return [
+        {
+            "q": "Is free card grading on The Card Game really free?",
+            "a": ("Yes. A visitor gets one free card grading each day with no "
+                  "account. A signed-in member gets %d free cards each day. A $%d "
+                  "pass gives %d days of unlimited grading and selling."
+                  % (usage.FREE_CARDS, usage.PASS_PRICE_USD, usage.PASS_DAYS)),
+        },
+        {
+            "q": "Is The Card Game an official card grading service?",
+            "a": ("No. The Card Game is a photo card grading service and measuring "
+                  "aid. Every grade is an estimate, not an official grade from "
+                  "PSA, BGS or CGC. An official grader can give a different grade "
+                  "or decline the card."),
+        },
+        {
+            "q": "Which photos do I need for the photo-submission workflow?",
+            "a": ("Use a clear front photo and a clear back photo. Lay the card flat, "
+                  "use soft even light, avoid glare and keep the whole card in the "
+                  "frame. A sharp photo with all corners inside the frame gives the "
+                  "best estimate."),
+        },
+        {
+            "q": "What card grading standards does the site use?",
+            "a": ("Pick PSA-style or BGS-style. Both check centering, corners, "
+                  "edges and surface. PSA-style uses whole grades and follows the "
+                  "lowest subgrade. BGS-style uses half grades, weights the four "
+                  "areas and shows Black Label or Pristine labels for top cards."),
+        },
+        {
+            "q": "Does card grading work for sports cards and TCG cards?",
+            "a": ("Yes. The grader works with Pokemon, Magic: The Gathering, One "
+                  "Piece and sports cards. Photos are measured on the same standard "
+                  "card frame, so angle and distance have less effect."),
+        },
+        {
+            "q": "How does card grading help on a card trade marketplace?",
+            "a": ("An estimate and a clear flaw check help you write an honest "
+                  "listing and set a price. Buyers compare grades on the card trade "
+                  "marketplace. A photo estimate is only a guide, so share clear "
+                  "photos and note any flaws."),
+        },
+        {
+            "q": "How do I prepare a PSA or BGS submission?",
+            "a": ("Use the submission worksheet to type your details and card list, "
+                  "pay $2 and download a printable PDF. It is not an official "
+                  "form. BGS accepts only its official form, and PSA submissions "
+                  "are made online. Check current fees and rules with the grader."),
+        },
+        {
+            "q": "What if the photo report shows a flaw I cannot see?",
+            "a": ("Glare, dust, printed patterns or a bad outline can cause a false "
+                  "mark. Check the spot by eye and retake the photo with softer "
+                  "light or a better outline. Treat the photo grade as an estimate "
+                  "and ask an official grader for a hand check."),
+        },
+    ]
+
+
+def _card_grading_jsonld(faqs: list[dict]) -> list[dict]:
+    """Article and FAQ structured data for the Card Grading pillar page."""
+    blocks: list[dict] = _article_jsonld(
+        "Card Grading: Standards, Photo Workflow and FAQ",
+        CARD_GRADING_DESCRIPTION,
+    )
+    blocks.append({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": item["q"],
+                "acceptedAnswer": {"@type": "Answer", "text": item["a"]},
+            }
+            for item in faqs
+        ],
+    })
+    return blocks
+
+
 def _product_jsonld(card: dict, photo_url: str, seller_name: str) -> list[dict]:
     """Product structured data for one card for sale."""
     url = _canonical_url()
@@ -2095,6 +2182,15 @@ def guide_page():
                                "How to use The Card Game",
                                "A step-by-step guide to grading, searching, "
                                "buying and selling cards on The Card Game."))
+
+
+@app.get("/card-grading")
+def card_grading_page():
+    """Dedicated Card Grading pillar page: standards, photos, trading and FAQ."""
+    faqs = _card_grading_faqs()
+    return render_template("card_grading.html", user=_page_user(), build=BUILD,
+                           contact=_legal()["contact"], faqs=faqs,
+                           jsonld=_card_grading_jsonld(faqs))
 
 
 @app.get("/analytics")
@@ -2423,6 +2519,7 @@ def sitemap_xml():
         ("/search", "weekly", "0.8"),
         ("/wanted", "daily", "0.8"),
         ("/guide", "monthly", "0.7"),
+        ("/card-grading", "monthly", "0.8"),
         ("/slab-lookup", "monthly", "0.6"),
         ("/join", "monthly", "0.5"),
         ("/buyer-protection", "yearly", "0.4"),

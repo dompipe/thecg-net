@@ -147,7 +147,8 @@
   margin-bottom: 0;
 }
 
-.landing-about ul {
+.landing-about ul,
+.landing-about ol {
   margin: 0;
   padding-left: 18px;
 }
@@ -166,6 +167,10 @@
   align-items: stretch;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+.landing-trading-cols {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .landing-about-box {

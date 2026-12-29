@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en" class="ui-scale">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Card Grading: Standards, Photo Workflow and FAQ — The Card Game</title>
+<link rel="canonical" href="{{ canonical_url }}">
+{% set og_title = "Card Grading: Standards, Photo Workflow and FAQ — The Card Game" %}
+{% set og_description = "Learn card grading standards, how to submit front and back photos, and answers to common FAQ. Start free card grading on The Card Game." %}
+{% set og_type = "article" %}
+{% include "_og.html" %}
+{% include "_jsonld.html" %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='makeover.css') }}?v={{ build }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}?v={{ build }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<meta name="theme-color" content="#0f1219">
+<meta name="app-build" content="{{ build }}">
+</head>
+<body class="daily-page article-page">
+{% include "_nav.html" %}
+
+<main class="daily-main page-shell article-page">
+  <div class="page-hero">
+    <span class="hero-eyebrow">Card grading guide</span>
+    <h1>Card Grading</h1>
+    <p>Card grading checks centering, corners, edges and surface so you can compare cards and set a fair price. The Card Game is a photo card grading service: load clear pictures and get an estimate. Start with free card grading, then save the report, list the card on the card trade marketplace or prepare for an official grader.</p>
+    <div class="hero-actions">
+      <a class="btn primary btn-sm" href="/grader">Start free card grading</a>
+      <a class="btn btn-sm" href="#grading-standards">Grading standards</a>
+      <a class="btn btn-sm" href="#photo-submission">Photo-submission workflow</a>
+      <a class="btn subtle btn-sm" href="#faq">Read the FAQ</a>
+      <a class="btn subtle btn-sm" href="/trade">Open Trade</a>
+    </div>
+  </div>
+
+  <section class="panel article-section" id="what-is-card-grading">
+    <h2>What card grading means</h2>
+    <p>Card grading is a close look at a trading card. A grader checks four areas: centering, corners, edges and surface. The result is a grade and notes about visible flaws. Collectors use grades to compare cards, set prices and describe a card to a buyer.</p>
+    <p>The Card Game gives a photo card grading service for Pokémon, Magic: The Gathering, One Piece and sports cards. You load the front and the back. The grader straightens the card, measures the border split and marks flaws it can see. Switch between BGS-style and PSA-style scales to compare the result.</p>
+    <p>Use free card grading before you buy, sell or trade a card. The report shows a centering split, a soft corner or a scratch. It helps you decide if a card is worth an official submission.</p>
+    <p>Every result is an estimate from photos, not an official grade from PSA, Beckett (BGS) or CGC. Those companies grade cards themselves, and they can give a different grade or decline the card.</p>
+  </section>
+
+  <section class="panel article-section" id="grading-standards">
+    <h2>Card grading standards</h2>
+    <p>The site uses two common scales so you can compare a card with the labels collectors see most. Pick BGS-style or PSA-style in the grader. The same photos can give a different result.</p>
+
+    <h3>Centering standards</h3>
+    <p>Centering compares the border widths on opposite sides. A 55/45 split means the wider side has 55% of the space. The worse axis decides the grade. The back side has a wider limit than the front.</p>
+    <ul>
+      <li><b>PSA-style front:</b> 10 = 55/45, 9 = 60/40, 8 = 65/35, 7 = 70/30, 6 = 80/20, 5 and 4 = 85/15, 3 and 2 = 90/10, 1 = no limit.</li>
+      <li><b>PSA-style back:</b> 10 = 75/25, lower grades = 90/10.</li>
+      <li><b>BGS-style front:</b> 10 = 52/48, 9.5 and 9 = 55/45, 8 = 60/40, 7 = 65/35, 6 = 70/30, 5 = 75/25, 4 = 80/20, 3 = 85/15, 2 = 90/10, 1 = no limit.</li>
+      <li><b>BGS-style back:</b> 10 = 55/45, 9.5 = 60/40, 9 = 70/30, 8 = 80/20, 7 = 90/10, 6 and 5 = 95/5, 4 and below = no limit.</li>
+    </ul>
+    <p>When a printed border width is known, the grader compares it with the photo. A large gap shows as a warning.</p>
+
+    <h3>Corners, edges and surface</h3>
+    <p>Corners are checked for whitening, bends, missing material and color breaks. Edges are checked for wear, nicks and soft spots. Printed patterns, keylines and border blocks count as design. Surface checks look for scratches, creases, fish eyes, specks and wear patches. A fish eye is a dark print defect inside a light halo.</p>
+    <p>Each area earns a subgrade. Wear runs from 0 for a clean card to 100 for heavy wear. Photos can miss a faint scratch or show glare as a flaw. Check the marks by eye.</p>
+
+    <h3>Overall grade, labels and estimates</h3>
+    <p>The overall grade follows the scale you pick. PSA-style follows the lowest subgrade. BGS-style uses a weighted mean: centering counts four, corners three, edges two and surface one. The result rounds down to the nearest half point and stays no more than 0.5 above the worst subgrade. Four 10 subgrades show Black Label. Three 10s and one 9.5 show Pristine. These labels are estimates, not official slab labels.</p>
+    <p>A photo cannot replace a hand check. Compare the report with current standards from <a href="https://www.psacard.com/" target="_blank" rel="noopener">PSA</a>, <a href="https://www.beckett.com/grading" target="_blank" rel="noopener">BGS</a> or <a href="https://www.cgccards.com/" target="_blank" rel="noopener">CGC</a> if you plan to submit a card.</p>
+  </section>
+
+  <section class="panel article-section" id="photo-submission">
+    <h2>Photo-submission workflow</h2>
+    <p>Good photos give the best estimate. Follow these steps to submit a card. A visitor can use free card grading for one card each day with no account. Sign in to grade up to {{ free_cards }} cards each day and keep the cards in your list.</p>
+    <div class="step-grid">
+      <article class="step-card">
+        <span class="step-num">1</span>
+        <h3>Prepare the card and the light</h3>
+        <p>Lay the card flat on a clean, plain surface. Use soft, even light with no shadows. Clean the sleeve if it has dust or glare. Fill the photo with the card, keep all corners inside and hold the camera square.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">2</span>
+        <h3>Pick a scale and open the grader</h3>
+        <p>Open the <a href="/grader">card grader</a>. Pick BGS-style for half grades and a weighted overall grade. Pick PSA-style for whole grades and the lowest subgrade rule. Sign in to keep more than one card.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">3</span>
+        <h3>Load the front photo</h3>
+        <p>Use Camera, Upload, paste or drag and drop to add the front photo. A sharp photo with no glare works best. A visitor who is not signed in opens with a sample card in Adjust outline mode. The sample does not use the free card.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">4</span>
+        <h3>Check the outline</h3>
+        <p>Check the outline around the card. Drag each corner point to the real card corner if the line is off. Fix a cut-off corner before the report.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">5</span>
+        <h3>Place the centering frame</h3>
+        <p>Place the centering frame on the inner border lines. Move the lines until they sit on the frame on all four sides. Good lines show where the print border ends and give a useful split.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">6</span>
+        <h3>Add the back photo</h3>
+        <p>Turn the card over and add the back photo. Use the same light and a plain background. The back has its own centering limits and its own checks. A report with both sides is more useful to you and to a buyer.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">7</span>
+        <h3>Read the report</h3>
+        <p>Read the overall grade estimate and each subgrade: centering, corners, edges and surface. Look at the flaw marks. Use the thumbnails or arrows to flip between sides. If a mark sits on glare or a printed pattern, check it by eye.</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">8</span>
+        <h3>Save, list or prepare a submission</h3>
+        <p>Press Save to my list to keep both graded sides with the card details. From My list you can set a price, mark the card for sale on Trade, or compare scales. For an official submission, use the $2 <a href="/forms">submission worksheet</a> to prepare a card list. It is not an official form.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel article-section" id="grading-and-trading">
+    <h2>From card grading to the card trade marketplace</h2>
+    <p>Card grading and trading work together. A clear grade estimate and honest photos help a buyer trust a listing. On The Card Game, the <a href="/trade">card trade marketplace</a> lets members buy, sell and talk about cards in one place. Signed-in members can compare grades and prices and chat with a seller.</p>
+    <p>When you list a card, use the report to write a clear title and note any flaws. Add both photos if you have them. Use site chat for questions and pay with PayPal Goods and Services so eligible purchases can have <a href="/buyer-protection">Purchase Protection</a>. Read the <a href="/seller-protection">seller protection</a> and <a href="/shipping-returns">shipping and returns</a> pages before a sale.</p>
+    <p>For an official submission, use the free sample PDFs and the $2 worksheet to copy details into the PSA online form or BGS official form. Check fees, rules and address before you send a card. The Card Game is not affiliated with PSA, BGS or CGC.</p>
+    <p>Read the <a href="/#card-trading">Card Trading guide</a> on the home page for a short how-to, safety tips and member stories.</p>
+  </section>
+
+  <section class="panel article-section" id="faq">
+    <h2>Card grading FAQ</h2>
+    <div class="step-grid">
+      {% for item in faqs %}
+      <article class="step-card">
+        <h3>{{ item.q }}</h3>
+        <p>{{ item.a }}</p>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel article-section">
+    <h2>Start your card grading check</h2>
+    <p>Grade one card free each day with no account. Sign in to keep your cards and grade more. When you are ready, share your card on the card trade marketplace.</p>
+    <div class="hero-actions">
+      <a class="btn primary btn-sm" href="/grader">Open the card grader</a>
+      <a class="btn btn-sm" href="/trade">Browse cards on Trade</a>
+      <a class="btn subtle btn-sm" href="/forms">Submission worksheet</a>
+      <a class="btn subtle btn-sm" href="/guide">How to use the site</a>
+    </div>
+  </section>
+</main>
+
+{% include "_footer.html" %}
+</body>
+</html>
