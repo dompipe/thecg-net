@@ -1419,7 +1419,7 @@
   }
 
   /* Full-screen photo viewer on the card details page.
-     Tap the photo to open it, then pinch to zoom up to 40x, or tap 2x / 3x,
+     Tap the photo to open it, then pinch to zoom up to 20x, or tap 2x / 3x,
      and drag to move around. */
   body.detail-fs-open {
     overflow: hidden;

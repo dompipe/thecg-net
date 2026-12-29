@@ -83,9 +83,9 @@
   const COLOUR_DIM = "rgba(5, 8, 13, 0.55)";
   const LOUPE_MAGS = [3, 5, 8, 12, 18];
   // Deepest the stage zooms. At fit a card pixel is under one screen pixel, so
-  // this is roughly 18 screen pixels per card pixel - enough to read a single
+  // this is roughly 9 screen pixels per card pixel - enough to read a single
   // flagged pixel with the Pixels grid on.
-  const MAX_ZOOM = 40;
+  const MAX_ZOOM = 20;
   // Surface is graded at 10x, the power card graders judge surface at (CGC's
   // top grade is flawless under 10x). Findings open at no more than that; the
   // stage itself can still be magnified further for inspection.
@@ -2889,7 +2889,7 @@
 
   // Outline guide handles ("buttons"): all drawn in fixed screen pixels, so
   // the stage zoom scales the photo only and never shrinks a button or its
-  // press area. A handle is the same size to see and to press at 1x and at 40x.
+  // press area. A handle is the same size to see and to press at 1x and at 20x.
   const OUTLINE_CORNER_ARM = 20;    // arm length of a pink corner bracket, px
   const OUTLINE_CORNER_R = 8;       // radius of the round pink corner button, px
   const OUTLINE_BOW_SIZE = 20;      // side of the violet bow diamond, px

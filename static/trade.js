@@ -1554,7 +1554,7 @@
     updatePanState();
 
     // Phones: tap the picture to open it full screen, then pinch to zoom up to
-    // 40x (or tap 2x / 3x) and drag the photo to move around.
+    // 20x (or tap 2x / 3x) and drag the photo to move around.
     const viewer = $("#detail-fs");
     const viewerFrame = $("#detail-fs-frame");
     const viewerStage = viewerFrame ? viewerFrame.querySelector(".detail-fs-stage") : null;
@@ -1562,7 +1562,7 @@
     const viewerClose = $("#detail-fs-close");
     const viewerLevel = $("#detail-fs-level");
     const mobilePhoto = window.matchMedia("(max-width: 1024px), (hover: none) and (pointer: coarse)");
-    const VIEWER_MAX_ZOOM = 40;
+    const VIEWER_MAX_ZOOM = 20;
     let viewerZoom = 1;
 
     function viewerPanState() {
