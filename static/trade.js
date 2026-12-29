@@ -1151,6 +1151,63 @@
     });
   });
 
+  // Ask Groq to read the player or character name from the saved card picture.
+  $all(".card-picture-name").forEach(function (button) {
+    button.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      const form = button.closest(".card-details-form");
+      if (!form) return;
+      const result = form.querySelector(".card-check-result");
+      if (result) { result.hidden = true; result.innerHTML = ""; }
+      setCardFormStatus(form, "Groq is looking at the card picture...");
+      fetch("/api/card/picture-name/" + encodeURIComponent(form.dataset.id || ""), {
+        method: "POST",
+        credentials: "same-origin",
+      })
+        .then(jsonResponse)
+        .then(function (out) {
+          if (out.status === 401) { location.assign("/login"); return; }
+          if (out.status !== 200) {
+            const message = (out.body && out.body.error) || "The picture check failed.";
+            setCardFormStatus(form, message);
+            if (result) { result.hidden = false; result.textContent = message; }
+            return;
+          }
+          const data = out.body || {};
+          const nameInput = form.querySelector('[name="name"]');
+          const saved = nameInput ? String(nameInput.value || "").trim() : "";
+          const found = String(data.name || "").trim();
+          const kind = data.kind || "player or character";
+          const lines = [];
+          let first = "Groq reads the " + kind + ": " + found;
+          if (data.confidence) first += " (" + data.confidence + " confidence)";
+          lines.push(first);
+          if (saved && data.match === false) {
+            lines.push("The saved card name is \"" + saved + "\". It differs from the picture name.");
+          } else if (saved && data.match === true) {
+            lines.push("The picture name matches the saved card name.");
+          } else if (!saved && found && nameInput) {
+            nameInput.value = found;
+            lines.push("Card name filled from the picture. Press Save details to keep it.");
+          }
+          if (data.note) lines.push(data.note);
+          setCardFormStatus(form, data.match === false
+            ? "The picture name differs from the saved card name."
+            : "Picture checked.");
+          if (result) {
+            result.hidden = false;
+            result.innerHTML = "";
+            lines.forEach(function (text) {
+              const p = document.createElement("p");
+              p.textContent = text;
+              result.appendChild(p);
+            });
+          }
+        })
+        .catch(function () { setCardFormStatus(form, "The picture check failed."); });
+    });
+  });
+
   // Slab cert lookup: PSA only.
   function esc(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {

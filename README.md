@@ -204,7 +204,9 @@ Settings are read from the environment or `site.env`. Common names:
 - Card prices: `GROQ_API_KEY` (server-only key for Groq; Groq browser search
   is the only reader of Sports Card Pro and reads card and wanted prices when
   set), `GROQ_MODEL` (default `openai/gpt-oss-120b`). Without a Groq key,
-  prices are not updated.
+  prices are not updated. `GROQ_VISION_MODEL` (default `qwen/qwen3.8-27b`) lets
+  Groq look at a logged-in member's saved card picture and read its player or
+  character name from the Card info form on My list.
 - Card photos and picture search: `CARDER_PHOTO_CACHE`, `GOOGLE_API_KEY`,
   `GOOGLE_CSE_ID`, `BRAVE_SEARCH_API_KEY`, `GROQ_API_KEY`. Picture search asks
   Google first, then Brave, then Groq. With only a Groq key, Groq browser search

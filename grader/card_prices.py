@@ -15,6 +15,7 @@ picture copies are off.
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import html as html_lib
 import io
@@ -35,6 +36,9 @@ GROQ_SOURCE_NAME = "Groq"
 DIRECT_READ_NOTE = "Sports Card Pro is read only by Groq"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_VISION_MODEL = "qwen/qwen3.8-27b"
+PICTURE_NAME_MAX = 80
+PICTURE_NAME_MAX_SIDE = 1024
 GROQ_TIMEOUT = 90
 SPORTS_CARD_PRO_HOST = "sportscardspro.com"
 PRICE_MAX = 20000000.0
@@ -132,6 +136,11 @@ def groq_model() -> str:
     return (os.environ.get("GROQ_MODEL") or GROQ_MODEL).strip() or GROQ_MODEL
 
 
+def groq_vision_model() -> str:
+    """The Groq vision model name, with an optional GROQ_VISION_MODEL setting."""
+    return (os.environ.get("GROQ_VISION_MODEL") or GROQ_VISION_MODEL).strip() or GROQ_VISION_MODEL
+
+
 def _safe_url(value) -> str:
     text = str(value or "").strip()
     if not text or len(text) > 500:
@@ -158,21 +167,11 @@ def _is_scp_url(url: str) -> bool:
     return host == SPORTS_CARD_PRO_HOST or host.endswith("." + SPORTS_CARD_PRO_HOST)
 
 
-def groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
-    """Ask Groq for one answer with browser search turned on."""
+def _groq_reply(payload: dict, timeout: int = GROQ_TIMEOUT) -> str:
+    """Send one chat completion request to Groq and return its answer text."""
     key = _groq_key()
     if not key:
         raise PriceError("Groq API key is not set")
-    payload = {
-        "model": groq_model(),
-        "messages": messages,
-        "temperature": 0.2,
-        "max_completion_tokens": 2048,
-        "reasoning_effort": "low",
-        "tool_choice": "required",
-        "tools": [{"type": "browser_search"}],
-        "stream": False,
-    }
     request = urllib.request.Request(
         GROQ_URL,
         data=json.dumps(payload).encode("utf-8"),
@@ -205,6 +204,34 @@ def groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
     return str(content or "")
 
 
+def groq_chat(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
+    """Ask Groq for one answer with browser search turned on."""
+    payload = {
+        "model": groq_model(),
+        "messages": messages,
+        "temperature": 0.2,
+        "max_completion_tokens": 2048,
+        "reasoning_effort": "low",
+        "tool_choice": "required",
+        "tools": [{"type": "browser_search"}],
+        "stream": False,
+    }
+    return _groq_reply(payload, timeout)
+
+
+def groq_vision(messages: list, timeout: int = GROQ_TIMEOUT) -> str:
+    """Ask a Groq vision model about a picture and return its JSON answer."""
+    payload = {
+        "model": groq_vision_model(),
+        "messages": messages,
+        "temperature": 0.1,
+        "max_completion_tokens": 1024,
+        "response_format": {"type": "json_object"},
+        "stream": False,
+    }
+    return _groq_reply(payload, timeout)
+
+
 def groq_json(text, key: str = "price"):
     """The JSON object with the wanted key in a model answer, or the last one."""
     raw = str(text or "").strip()
@@ -229,6 +256,92 @@ def groq_json(text, key: str = "price"):
     if preferred:
         return preferred[-1]
     return found[-1] if found else None
+
+
+PICTURE_NAME_PROMPT = (
+    "You look at a trading card picture and read the name of its main player or "
+    "character. Use the card front. Return one JSON object only, with no markdown, "
+    "with keys: name (the player or character name as printed on the card, without "
+    "a card number), kind (player or character), confidence (high, medium or low), "
+    "note (a short reason). If no player or character name is visible, set name to "
+    "an empty string."
+)
+
+
+def picture_data_url(raw: bytes, max_side: int = PICTURE_NAME_MAX_SIDE) -> str:
+    """A JPEG data URL of one card photo, small enough for Groq vision."""
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(bytes(raw or b""))) as opened:
+            image = opened.convert("RGB")
+    except Exception:
+        return ""
+    image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    try:
+        image.save(buffer, format="JPEG", quality=85)
+    except Exception:
+        return ""
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def _picture_name_messages(data_url: str) -> list:
+    return [{"role": "user", "content": [
+        {"type": "text", "text": PICTURE_NAME_PROMPT},
+        {"type": "image_url", "image_url": {"url": data_url}},
+    ]}]
+
+
+def picture_name_check(raw: bytes, completion=None, now=None) -> dict:
+    """Ask Groq vision for the player or character name on one card picture."""
+    out = {"ok": False, "name": "", "kind": "", "confidence": "", "note": "",
+           "model": groq_vision_model(), "checked_at": _stamp(now)}
+    if completion is None and not groq_configured():
+        out["note"] = "Groq API key is not set"
+        return out
+    data_url = picture_data_url(raw)
+    if not data_url:
+        out["note"] = "the card picture could not be read"
+        return out
+    reader = completion or groq_vision
+    try:
+        content = reader(_picture_name_messages(data_url))
+    except PriceError as exc:
+        out["note"] = str(exc)
+        return out
+    except Exception as exc:  # noqa: BLE001 - a picture check never stops the card check
+        out["note"] = "Groq could not be read: %s" % exc
+        return out
+    data = groq_json(content, key="name")
+    if not isinstance(data, dict):
+        out["note"] = "Groq did not return a name answer"
+        return out
+    name = _clip(data.get("name"), PICTURE_NAME_MAX)
+    if name.lower() in ("unknown", "none", "n/a", "null", "no name"):
+        name = ""
+    kind = _clip(data.get("kind"), 20).lower()
+    if kind not in ("player", "character"):
+        kind = ""
+    out["name"] = name
+    out["kind"] = kind if name else ""
+    out["confidence"] = _clip(data.get("confidence"), 20).lower()
+    out["note"] = _clip(data.get("note"), 240)
+    out["ok"] = bool(name)
+    if not out["ok"] and not out["note"]:
+        out["note"] = "Groq found no player or character name in the picture"
+    return out
+
+
+def name_matches(saved, found) -> bool:
+    """True when a saved card name and a picture name are the same name."""
+    first = " ".join(re.findall(r"[a-z0-9]+", str(saved or "").lower()))
+    second = " ".join(re.findall(r"[a-z0-9]+", str(found or "").lower()))
+    if not first or not second:
+        return False
+    if first == second:
+        return True
+    return (" %s " % first) in (" %s " % second) or (" %s " % second) in (" %s " % first)
 
 
 def _groq_messages(card: dict, candidates: list) -> list:
