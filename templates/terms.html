@@ -36,7 +36,20 @@
      Signed-in users get a dashboard, can save cards,
      set a price and slab details, put cards up for sale on the public Trade page,
      chat, and buy and sell cards. A public analytics page shows simple site
-     counts only. The <a href="/guide">guide</a> explains each part.</p>
+     counts only. The site also counts page views with a small script from
+     a5.surf; see <a href="#tracking">Page views and tracking</a> below. The
+     <a href="/guide">guide</a> explains each part.</p>
+
+  <h2 id="tracking">Page views and tracking</h2>
+  <p>The site counts page views for the owner. Each page loads a small page-view
+     script from a5.surf. The script sends a5.surf the site name and site key, the
+     page path, the page you came from and your browser language. The request also
+     shows a5.surf your IP address and browser name. The script does not read or
+     set cookies. It is used only for site counts, not for ads. It runs on every
+     page, for signed-in users and visitors. The <a href="/privacy">privacy
+     policy</a> says what a5.surf receives and what the site keeps. The site's own
+     anonymous counts and the public <a href="/analytics">analytics page</a> stay
+     on this server.</p>
 
   <h2>The grade is an estimate</h2>
   <ul>

@@ -32,7 +32,8 @@
      promote this site and its Trade page. Your profile and chat help run the trade
      page, your saved card search
      choices stay with your account or browser, and we keep records of your grading
-     time, month pass and card sales.</p>
+     time, month pass and card sales. We also count page views with a small script
+     from a5.surf. It sends no name, email or account id, and it sets no cookies.</p>
 
   <h2>Who runs the site</h2>
   <p>{{ owner }}. {% if contact %}Write to <a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}Write to the owner of this site{% endif %} for any
@@ -137,6 +138,14 @@
         IP address, browser cookie, account, email, search words or card
         names. Opening or refreshing the analytics page or the users online page
         adds no page view and no live visit.</li>
+    <li><b>Page views with a5.surf.</b> Every page loads a small page-view script
+        from a5.surf. When you open a page, the script sends a5.surf the site name
+        and site key, the page path, the page you came from (the referrer) and your
+        browser language. The page path does not include search words or form
+        text. The script does not read or set cookies. It does not get your name,
+        email, account id, photos, saved cards or chats from this site. The request
+        also shows your IP address and browser name to a5.surf, as any web request
+        does. See <a href="#other-companies">Other companies</a> below.</li>
   </ul>
 
   <h2 id="photo-permission">Your photo and permission</h2>
@@ -173,9 +182,10 @@
      promotion.</p>
 
   <h2>What we do not collect</h2>
-  <p>We do not show ads on this site, we do not use third-party tracking pixels or
-     advertising analytics, and we do not build a profile of you beyond the data
-     listed here.
+  <p>We do not show ads on this site, we do not use advertising analytics, and we
+     do not build a profile of you beyond the data listed here. We use one
+     outside page-view script from a5.surf, listed above and below. It is used
+     only for site counts, not for ads, and it sets no cookies.
      The <a href="/analytics">analytics page</a> uses only anonymous counts. Those
      counts are not tied to a person, browser or account. The <a href="/users">users
      online page</a> also uses only anonymous counts: an IP address, a browser
@@ -187,10 +197,15 @@
      browser when you are not signed in. Signing out removes the sign-in part.
      A visitor who grades without signing in gets a visitor cookie that holds a random
      code for that browser and the one card graded that day. Signing in needs this
-     cookie. The site counts use no cookies.</p>
+     cookie. The site counts and the a5.surf page-view script use no cookies.</p>
 
-  <h2>Other companies</h2>
+  <h2 id="other-companies">Other companies</h2>
   <ul>
+    <li><b>a5.surf</b> counts page views for the owner. Each page loads a small
+        script from a5.surf. It sends the site name and site key, the page path,
+        the page you came from and your browser language. The request also shows
+        a5.surf your IP address and browser name. It sets no cookies. It is used
+        only for site counts, not for ads.</li>
     <li><b>Google</b> signs you in, under the
         <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>.</li>
     <li><b>PayPal</b> handles payments for the ${{ grading_pass_price }} month pass,
@@ -222,7 +237,8 @@
         media or ad platform. They handle the photo under their own privacy policy.
         We only share it with them for that promotion.</li>
     <li><b>Our hosting provider</b> keeps the site and network logs, as every web
-        host does. No site count data is sent to another company.</li>
+        host does. The page-view script sends page views to a5.surf. The site's own
+        anonymous counts stay on this server.</li>
   </ul>
 
   <h2>How long we keep it</h2>
@@ -244,7 +260,9 @@
      us to correct it. You can withdraw your permission to display or promote with a
      photo by taking its card off sale, marking it sold, removing the card from your
      list, or asking us to delete the photo. You can also ask for a copy of your photos, profile, contact
-     info, chat messages and payment records, or ask us to delete them. {% if contact %}To do any of this, write to
+     info, chat messages and payment records, or ask us to delete them. Page views
+     sent to a5.surf have no name or account id with them, so we cannot link a
+     view back to you or remove one view. {% if contact %}To do any of this, write to
      <a href="mailto:{{ contact }}">{{ contact }}</a>.{% else %}To do any of this,
      write to the owner of this site.{% endif %}</p>
 
