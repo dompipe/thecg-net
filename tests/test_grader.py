@@ -1469,12 +1469,17 @@ class TestBorderWearScoring(unittest.TestCase):
         self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
     def test_a_faded_print_patch_is_surface_wear(self):
-        # A big flat ink field half washed out by rubbing or fading: ink that
-        # lost its density keeps the hue but is much lighter and paler.
+        # A big flat ink field half washed out by fading: ink that lost its
+        # density keeps the hue but is much lighter and paler, and the wash
+        # fades into the full ink across a soft edge.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
-        card[150:560, 140:940] = (198, 45, 78)
-        card[150:560, 560:940] = (239, 190, 193)
+        ink = np.array([198, 45, 78], np.float32)
+        wash = np.array([239, 190, 193], np.float32)
+        xx = np.mgrid[150:560, 140:940][1]
+        t = np.clip((xx - 500) / 38.0, 0, 1)
+        t = t * t * (3 - 2 * t)
+        card[150:560, 140:940] = ink + (wash - ink) * t[..., None]
         metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
         self.assertEqual(metrics["surface"]["counts"]["fade"], 1, metrics["surface"])
         self.assertGreater(metrics["surface"]["severity"], 5.0)
@@ -1490,8 +1495,12 @@ class TestBorderWearScoring(unittest.TestCase):
         # be measured, or damage there is seen by no stage at all.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
-        card[90:400, 140:940] = (198, 45, 78)
-        card[90:400, 560:940] = (239, 190, 193)
+        ink = np.array([198, 45, 78], np.float32)
+        wash = np.array([239, 190, 193], np.float32)
+        xx = np.mgrid[90:400, 140:940][1]
+        t = np.clip((xx - 500) / 38.0, 0, 1)
+        t = t * t * (3 - 2 * t)
+        card[90:400, 140:940] = ink + (wash - ink) * t[..., None]
         frame = {"left": 100.0, "right": 980.0, "top": 452.0, "bottom": 1412.0}
         metrics = defects.analyse(np.clip(card, 0, 255).astype(np.uint8),
                                   synth.MAT, 1.0, frame, corner_as_edge=True)
@@ -1514,11 +1523,28 @@ class TestBorderWearScoring(unittest.TestCase):
         # must still be found to read the wash against.
         card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
         card[100:1412, 100:980] = (70, 80, 100)
-        card[150:560, 140:940] = (198, 45, 78)
-        card[150:560, 140:840] = (218, 106, 119)
+        ink = np.array([198, 45, 78], np.float32)
+        wash = np.array([218, 106, 119], np.float32)
+        xx = np.mgrid[150:560, 140:940][1]
+        t = np.clip((840 - xx) / 45.0, 0, 1)
+        t = t * t * (3 - 2 * t)
+        card[150:560, 140:940] = ink + (wash - ink) * t[..., None]
         metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
         self.assertEqual(metrics["surface"]["counts"]["fade"], 1, metrics["surface"])
         self.assertLess(g["subgrades"]["surface"], 10.0)
+
+    def test_a_printed_pale_colour_field_is_design_not_faded_print(self):
+        # A card that is meant to be coloured this way: a pale printed field
+        # next to a full-strength band of the same hue, joined by a crisp print
+        # edge. It is design, not ink that lost density.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        card[150:900, 140:940] = (239, 190, 193)
+        card[150:300, 140:940] = (198, 45, 78)
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8))
+        self.assertEqual(metrics["surface"]["counts"]["fade"], 0, metrics["surface"])
+        self.assertFalse(any(f["kind"] == "fade" for f in metrics["findings"]))
+        self.assertEqual(g["subgrades"]["surface"], 10.0)
 
     def test_a_lighter_printed_band_away_from_full_ink_is_not_faded_print(self):
         # A tint band printed in its own colour, with no full ink beside it, is

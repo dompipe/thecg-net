@@ -185,6 +185,9 @@ FADE_MIN_AREA = 20000         # px; a faded patch must be this big to count
 FADE_MIN_SIDE = 120           # px shortest box side of a faded patch
 FADE_MIN_FILL = 0.25          # share of its box a faded patch fills
 FADE_AREA_FULL = 0.40         # faded share of the printed area scoring 100
+FADE_PRINT_EDGE_PX = 8        # px reach from full ink for a printed edge contact
+FADE_PRINT_EDGE_GRAD = 4.0    # levels per px colour step that a printed edge makes
+FADE_PRINT_EDGE_MIN = 80      # px of contact band needed to call a printed edge
 
 # --- fish eye print defects -----------------------------------------------
 FISH_EYE_CORE_MIN = 6          # px area, smallest dark core kept
@@ -2246,6 +2249,12 @@ def _fade_candidates(ctx: dict, valid: np.ndarray, valid_area: float) -> tuple[l
     lum = luminance(soft)
     pale = np.zeros(flat.shape, dtype=bool)
     near = np.zeros(flat.shape, dtype=bool)
+    printed = np.zeros(flat.shape, dtype=bool)
+    gx = np.zeros_like(soft)
+    gx[:, 1:-1] = (soft[:, 2:] - soft[:, :-2]) * 0.5
+    gy = np.zeros_like(soft)
+    gy[1:-1, :] = (soft[2:, :] - soft[:-2, :]) * 0.5
+    grad = np.sqrt((gx * gx).sum(axis=2) + (gy * gy).sum(axis=2))
     for ink, soft_wash in _ink_palette(soft, flat, valid):
         ink_h, ink_s = _hue_sat(ink.reshape(1, 1, 3))
         ink_lum = float(luminance(ink.reshape(1, 1, 3))[0, 0])
@@ -2272,6 +2281,15 @@ def _fade_candidates(ctx: dict, valid: np.ndarray, valid_area: float) -> tuple[l
             continue
         pale |= washed
         near |= dilate(full, FADE_TOUCH_PX)
+        # A pale printed colour field that meets full ink of the same hue across
+        # a crisp print edge is design, not ink that lost density. A wash fades
+        # into the full ink across a soft edge.
+        band = (dilate(full, FADE_PRINT_EDGE_PX)
+                & dilate(washed, FADE_PRINT_EDGE_PX) & ~(full & washed))
+        edge = grad[band]
+        if (edge.size >= FADE_PRINT_EDGE_MIN
+                and float(np.median(edge)) >= FADE_PRINT_EDGE_GRAD):
+            printed |= dilate(full, 2 * FADE_PRINT_EDGE_PX) & washed
     marks: list[dict] = []
     total_area = 0.0
     parts, labels = _components(pale, FADE_MIN_AREA)
@@ -2282,6 +2300,8 @@ def _fade_candidates(ctx: dict, valid: np.ndarray, valid_area: float) -> tuple[l
         if c["area"] / float(bw * bh) < FADE_MIN_FILL:
             continue
         if labels is None or not ((labels == c["label"]) & near).any():
+            continue
+        if ((labels == c["label"]) & printed).any():
             continue
         area = int(c["area"])
         share = area / valid_area
@@ -2862,7 +2882,7 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
         & ~ctx["exclude"]
     )
     if not bright.any():
-        return {}
+        return {}, {}
     xs = np.arange(w, dtype=np.float32)[None, :]
     ys = np.arange(h, dtype=np.float32)[:, None]
     side_span = (ys >= top + FRINGE) & (ys <= bottom - FRINGE)
@@ -2875,7 +2895,7 @@ def _frame_white_tips(ctx: dict, frame: dict) -> dict[str, np.ndarray]:
     )
     mask = bright & near
     if not mask.any():
-        return {}
+        return {}, {}
     labels, stats = label_mask(mask)
     per_side: dict[str, list[np.ndarray]] = {}
 
