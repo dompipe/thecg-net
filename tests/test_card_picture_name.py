@@ -159,6 +159,14 @@ class PictureCheckTest(unittest.TestCase):
                     {"name": "Michael Jordan", "designation": mark}))
             self.assertEqual(out["designation"], expected)
 
+    def test_picture_check_reads_the_set_name(self):
+        out = card_prices.picture_check(
+            make_picture(),
+            completion=lambda m: json.dumps({"name": "Pikachu", "set": "Base Set"}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["set"], "Base Set")
+        self.assertIn("set (the card set", card_prices.PICTURE_PROMPT)
+
     def test_name_year_number_matches(self):
         self.assertTrue(card_prices.name_matches("Michael Jordan", "michael jordan"))
         self.assertTrue(card_prices.name_matches("Jordan", "Michael Jordan"))

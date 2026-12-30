@@ -1104,14 +1104,116 @@ def _card_designation() -> str:
     return designation if designation in scales.BGS_DESIGNATIONS else ""
 
 
+CARD_PICTURE_FOLDER = "picture_checks"
+CARD_PICTURE_FILE = "known.json"
+CARD_PICTURE_FIELDS = ("name", "year", "maker", "set", "number", "sport",
+                       "designation")
+
+
+def _card_picture_cache_path():
+    return accounts.root() / CARD_PICTURE_FOLDER / CARD_PICTURE_FILE
+
+
+def _card_picture_cache() -> dict:
+    """The remembered Groq card details of card photos, by photo file name."""
+    try:
+        data = json.loads(_card_picture_cache_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _remember_card_picture(photo: str, fields: dict) -> None:
+    """Keep the Groq picture details of one card photo for later page views."""
+    if not photo or not isinstance(fields, dict):
+        return
+    target = _card_picture_cache_path()
+    try:
+        data = _card_picture_cache()
+        data[photo] = dict(fields)
+        if len(data) > 2000:
+            for old in sorted(data)[:len(data) - 2000]:
+                data.pop(old, None)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(target.name + ".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, target)
+    except OSError:
+        pass
+
+
+def _card_page_photo_bytes(grader, photo: str) -> bytes:
+    """The kept photo bytes of this grader user or visitor archive, or b""""""."""
+    if not photo or not _photo_ok(photo):
+        return b""
+    key = accounts.key(grader["id"])
+    if not pictures.exists_by_key(key, photo):
+        return b""
+    try:
+        return (pictures.folder_by_key(key) / photo).read_bytes()
+    except OSError:
+        return b""
+
+
+def _card_page_picture_fields(photo: str, raw: bytes) -> dict:
+    """Groq card details of one kept card photo, remembered after the first read."""
+    if not photo or not _photo_ok(photo):
+        return {}
+    saved = _card_picture_cache().get(photo)
+    if isinstance(saved, dict) and any(saved.get(key) for key in CARD_PICTURE_FIELDS):
+        return {key: str(saved.get(key) or "") for key in CARD_PICTURE_FIELDS}
+    if not raw or not card_prices.groq_configured():
+        return {}
+    result = card_prices.picture_check(raw)
+    if not result.get("ok"):
+        return {}
+    fields = {key: str(result.get(key) or "").strip() for key in CARD_PICTURE_FIELDS}
+    _remember_card_picture(photo, fields)
+    return fields
+
+
+@app.get("/card/photo/<filename>")
+def card_photo(filename):
+    """A kept card photo shown on a card page: anyone with its name can view it."""
+    if not _photo_ok(filename):
+        return jsonify({"error": "no such photo"}), 404
+    root = accounts.root() / "pictures"
+    try:
+        folders = sorted(root.iterdir()) if root.is_dir() else []
+    except OSError:
+        folders = []
+    for folder in folders:
+        if folder.is_dir() and (folder / filename).is_file():
+            return send_from_directory(str(folder), filename)
+    return jsonify({"error": "no such photo"}), 404
+
+
 @app.get("/card")
 def card_page():
-    """One card page: the card fields and the estimated grade in hand."""
+    """One card page: the card fields, the card picture and the estimated grade."""
     card = _card_query()
     grade = str(request.args.get("grade") or "").strip()
     designation = _card_designation()
+    photo = str(request.args.get("photo") or "").strip()
+    photo_url = ""
+    if photo and _photo_ok(photo):
+        grader = _grader_user()
+        raw = _card_page_photo_bytes(grader, photo)
+        fields = {}
+        if any(not card.get(key) for key in ("name", "number", "year", "maker", "set")):
+            fields = _card_page_picture_fields(photo, raw)
+        for key in ("name", "year", "maker", "set", "number"):
+            if fields.get(key) and not card.get(key):
+                card[key] = fields[key]
+        if raw or fields:
+            photo_url = "/card/photo/" + quote(photo)
+        if not designation and fields.get("designation") in scales.BGS_DESIGNATIONS:
+            designation = fields["designation"]
     return render_template("card.html", card=card, grade=grade,
-                           designation=designation, build=BUILD, user=_signed_in())
+                           designation=designation, photo_url=photo_url,
+                           og_image=(_absolute_url(photo_url) if photo_url
+                                     else _og_image_url()),
+                           build=BUILD, user=_signed_in())
 
 
 def _setup_visible() -> bool:
@@ -4677,6 +4779,7 @@ def api_card_picture_check(item_id):
         "kind": result.get("kind") or "",
         "year": result.get("year") or "",
         "maker": result.get("maker") or "",
+        "set": result.get("set") or "",
         "sport": result.get("sport") or "",
         "number": result.get("number") or "",
         "designation": result.get("designation") or "",

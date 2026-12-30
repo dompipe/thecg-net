@@ -6,10 +6,13 @@
   {% set shown_name = card.name or "Card" %}
   {% set shown_number = card.number %}
   {% set shown_line = [card.year, card.release, card.set]|select|list %}
-  <title>{{ shown_name }}{% if shown_number %} #{{ shown_number }}{% endif %} · The Card Game</title>
+  {% set shown_label = shown_name ~ ((' #' ~ shown_number) if shown_number else '') %}
+  {% set shown_title = [card.year, card.set, card.maker, shown_label]|select|join(' ') %}
+  <title>{{ shown_label }} · The Card Game</title>
   <link rel="canonical" href="{{ canonical_url }}">
-{% set og_title = shown_name ~ ((' #' ~ shown_number) if shown_number else '') ~ ' · The Card Game' %}
-{% set og_description = shown_name ~ ((' #' ~ shown_number) if shown_number else '') ~ ' card details and estimated grade' ~ ((' ' ~ grade) if grade else '') ~ ' on The Card Game. Open the page for the full card.' %}
+{% set og_title = shown_label ~ ' · The Card Game' %}
+{% set grade_words = (' and estimated grade ' ~ grade) if grade else '' %}
+{% set og_description = shown_title ~ ' trading card' ~ grade_words ~ ' from photos on The Card Game. Open the page for card details and the card picture.' %}
 {% include "_og.html" %}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ build }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='card-page.css') }}?v={{ build }}">
@@ -24,10 +27,15 @@
   {% include "_nav.html" %}
 
   <main class="cp-main">
-  {% if not card.number and not card.name %}
+  {% if not card.number and not card.name and not photo_url %}
     <p class="cp-empty">No card yet. Grade a card on the <a href="/grader">grader page</a>, then open its card page from My list.</p>
   {% else %}
     <div class="cp-grid">
+      {% if photo_url %}
+      <figure class="cp-photo">
+        <img src="{{ photo_url }}" alt="{{ shown_title }} card picture" loading="lazy">
+      </figure>
+      {% endif %}
       <section class="cp-info">
         <h1 class="cp-name">{{ shown_name }}{% if shown_number %}<span class="cp-num">#{{ shown_number }}</span>{% endif %}</h1>
         <p class="cp-line">{{ shown_line|join(" · ") }}</p>

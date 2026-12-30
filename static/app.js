@@ -5027,8 +5027,10 @@
   // came from My list.
   function openCard() {
     const card = panelCard();
-    if (!card.number) {
-      toast("Open a saved card from My list, or type its number, so the card page knows which card it is.");
+    const photo = (state.photos && state.photos[state.side]) || null;
+    const photoName = String((photo && photo.savedName) || "").trim();
+    if (!card.number && !card.name && !photoName) {
+      toast("Grade a card or open a saved card from My list, so the card page knows which card it is.");
       return;
     }
     const grade = heroGrade();
@@ -5044,6 +5046,7 @@
       release: card.release || "",
       grade: grade == null ? "" : String(grade),
       designation: desig,
+      photo: photoName,
     });
     const url = "/card?" + query.toString();
     // The card page opens in its own tab, so the photo, both sides and the

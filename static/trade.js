@@ -1211,15 +1211,16 @@
           const labels = {
             name: kind === "character" ? "Character name"
               : (kind === "player" ? "Player name" : "Name"),
-            year: "Year", maker: "Maker", number: "Card number",
+            year: "Year", maker: "Maker", set: "Set", number: "Card number",
           };
           const matchers = {
             name: pictureWordsMatch,
             year: pictureYearMatch,
             maker: pictureWordsMatch,
+            set: pictureWordsMatch,
             number: pictureNumberMatch,
           };
-          ["name", "year", "maker", "number"].forEach(function (key) {
+          ["name", "year", "maker", "set", "number"].forEach(function (key) {
             const found = String(data[key] || "").trim();
             if (!found) return;
             const input = form.querySelector('[name="' + key + '"]');

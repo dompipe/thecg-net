@@ -264,7 +264,8 @@ PICTURE_PROMPT = (
     "player or character name as printed on the card, without a card number), "
     "kind (player or character), year (the year or season printed on the card, "
     "such as 1986-87 or 2025), maker (the card maker or brand, such as Topps, "
-    "Fleer, Panini, Upper Deck, Pokemon or Wizards of the Coast), sport (baseball, "
+    "Fleer, Panini, Upper Deck, Pokemon or Wizards of the Coast), set (the card set "
+    "or series printed on the card, such as Base Set or 1986-87 Fleer), sport (baseball, "
     "basketball, football, hockey, soccer, golf, racing, wrestling, boxing or "
     "games), number (the card number printed on the card, without the #), "
     "designation (the slab label mark: Black Label or Pristine), "
@@ -309,7 +310,7 @@ def _picture_number(value) -> str:
 def picture_check(raw: bytes, completion=None, now=None) -> dict:
     """Ask Groq vision for the player or character and card details in one picture."""
     out = {"ok": False, "name": "", "kind": "", "year": "", "maker": "",
-           "sport": "", "number": "", "designation": "", "confidence": "",
+           "set": "", "sport": "", "number": "", "designation": "", "confidence": "",
            "note": "", "model": groq_vision_model(), "checked_at": _stamp(now)}
     if completion is None and not groq_configured():
         out["note"] = "Groq API key is not set"
@@ -341,6 +342,7 @@ def picture_check(raw: bytes, completion=None, now=None) -> dict:
     out["kind"] = kind if name else ""
     out["year"] = _clip(data.get("year"), 20)
     out["maker"] = _clip(data.get("maker"), PICTURE_NAME_MAX)
+    out["set"] = _clip(data.get("set"), PICTURE_NAME_MAX)
     out["sport"] = _clip(data.get("sport"), 30).lower()
     out["number"] = _picture_number(data.get("number"))
     mark = _clip(data.get("designation"), 40).lower()
@@ -350,8 +352,8 @@ def picture_check(raw: bytes, completion=None, now=None) -> dict:
         out["designation"] = scales.BGS_PRISTINE
     out["confidence"] = _clip(data.get("confidence"), 20).lower()
     out["note"] = _clip(data.get("note"), 240)
-    out["ok"] = any(out[key] for key in ("name", "year", "maker", "sport", "number",
-                                         "designation"))
+    out["ok"] = any(out[key] for key in ("name", "year", "maker", "set", "sport",
+                                         "number", "designation"))
     if not out["ok"] and not out["note"]:
         out["note"] = "Groq found no card details in the picture"
     return out
