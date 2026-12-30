@@ -66,10 +66,12 @@ class SitemapTest(unittest.TestCase):
         private = self.add_card("Private Card", number="58")
         locs = self.locs()
         self.assertEqual(len(locs), len(set(locs)))
-        for path in ("/", "/grader", "/trade", "/search", "/wanted",
+        for path in ("/", "/grader", "/card", "/trade", "/search", "/wanted",
                      "/cgstore", "/slab-lookup", "/guide", "/join",
                      "/terms", "/privacy", "/buyer-protection",
-                     "/seller-protection", "/shipping-returns"):
+                     "/seller-protection", "/shipping-returns", "/forms",
+                     "/pay", "/assistant", "/review", "/users",
+                     "/analytics", "/login"):
             self.assertIn("https://thecg.net" + path, locs)
         self.assertIn("https://thecg.net/trade/card/%s/%s" % (self.alice_key, sold["id"]), locs)
         self.assertNotIn("https://thecg.net/cgstore/card/%s/%s" % (self.alice_key, sold["id"]), locs)
@@ -79,22 +81,27 @@ class SitemapTest(unittest.TestCase):
         locs = self.locs()
         self.assertEqual(locs[0], "https://thecg.net/")
 
-    def test_www_and_trailing_slash_addresses_redirect_to_one_address(self):
+    def test_www_and_trailing_slash_addresses_serve_the_same_page(self):
         client = web.app.test_client()
-        res = client.get("/grader", base_url="https://www.thecg.net")
-        self.assertEqual(res.status_code, 301)
-        self.assertEqual(res.headers["Location"], "https://thecg.net/grader")
-        res = client.get("/grader/", base_url="https://thecg.net")
-        self.assertEqual(res.status_code, 301)
-        self.assertEqual(res.headers["Location"], "https://thecg.net/grader")
+        for url, base in (("/grader", "https://www.thecg.net"),
+                          ("/grader/", "https://thecg.net"),
+                          ("/grader", "http://thecg.net")):
+            res = client.get(url, base_url=base)
+            self.assertEqual(res.status_code, 200, base + url)
+            html = res.get_data(as_text=True)
+            self.assertIn('<link rel="canonical" href="https://thecg.net/grader">', html)
+            self.assertIn('<meta name="robots" content="index, follow">', html)
         res = client.get("/index.html", base_url="https://thecg.net")
-        self.assertEqual(res.status_code, 301)
-        self.assertEqual(res.headers["Location"], "https://thecg.net/")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('<link rel="canonical" href="https://thecg.net/">',
+                      res.get_data(as_text=True))
 
     def test_public_pages_have_a_canonical_link(self):
         client = web.app.test_client()
         for path in ("/grader", "/terms", "/privacy", "/guide", "/join",
-                     "/buyer-protection", "/seller-protection", "/shipping-returns"):
+                     "/buyer-protection", "/seller-protection", "/shipping-returns",
+                     "/card", "/analytics", "/assistant", "/forms", "/pay",
+                     "/review", "/users", "/login"):
             res = client.get(path, base_url="https://thecg.net")
             self.assertEqual(res.status_code, 200, path)
             html = res.get_data(as_text=True)

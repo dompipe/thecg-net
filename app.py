@@ -155,6 +155,8 @@ RECENT_CARDS_LIMIT = 4
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config["MAX_CONTENT_LENGTH"] = MAX_PAYLOAD
 app.json.sort_keys = False
+# Page addresses work with or without a trailing slash; no redirect is needed.
+app.url_map.strict_slashes = False
 app.logger.setLevel(logging.INFO)
 
 
@@ -702,34 +704,6 @@ JOIN_OPEN_PATHS = ("/join", "/logout", "/terms", "/privacy", "/shipping-returns"
 
 
 @app.before_request
-def _canonical_redirect():
-    """Send www, index.html and trailing-slash page addresses to one address."""
-    if request.method not in ("GET", "HEAD"):
-        return None
-    host = request.host.split(":")[0].lower()
-    path = request.path or "/"
-    host_changed = host.startswith("www.")
-    if path == "/index.html":
-        path = "/"
-        path_changed = True
-    else:
-        path_changed = len(path) > 1 and path.endswith("/")
-        if path_changed:
-            path = path.rstrip("/") or "/"
-    if not host_changed and not path_changed:
-        return None
-    if host_changed or host in ("thecg.net", "www.thecg.net"):
-        base = (_legal()["site_url"] or SITE_URL_FALLBACK).rstrip("/")
-    else:
-        base = request.url_root.rstrip("/")
-    target = base + path
-    query = request.query_string.decode("utf-8", "ignore")
-    if query:
-        target += "?" + query
-    return redirect(target, code=301)
-
-
-@app.before_request
 def _require_join_agreement():
     """Send signed-in accounts without the current Terms agreement to /join."""
     path = request.path or "/"
@@ -909,6 +883,7 @@ def _landing_card(row: dict, percent=None) -> dict:
 
 
 @app.get("/")
+@app.get("/index.html")
 def landing_page():
     """Public front page: live sales, deals, wanted cards and buy requests."""
     user = _page_user()
@@ -2043,6 +2018,8 @@ def _canonical_url() -> str:
     path = request.path or "/"
     if path != "/":
         path = path.rstrip("/") or "/"
+    if path == "/index.html":
+        path = "/"
     return base + path
 
 
@@ -2816,6 +2793,7 @@ def sitemap_xml():
     for path, changefreq, priority in (
         ("/", "daily", "1.0"),
         ("/grader", "weekly", "0.9"),
+        ("/card", "weekly", "0.8"),
         ("/cgstore", "daily", "0.9"),
         ("/trade", "daily", "0.9"),
         ("/search", "weekly", "0.8"),
@@ -2823,6 +2801,13 @@ def sitemap_xml():
         ("/guide", "monthly", "0.7"),
         ("/card-grading", "monthly", "0.8"),
         ("/slab-lookup", "monthly", "0.6"),
+        ("/forms", "monthly", "0.5"),
+        ("/pay", "monthly", "0.6"),
+        ("/assistant", "monthly", "0.4"),
+        ("/review", "monthly", "0.3"),
+        ("/users", "daily", "0.5"),
+        ("/analytics", "weekly", "0.3"),
+        ("/login", "monthly", "0.3"),
         ("/join", "monthly", "0.5"),
         ("/buyer-protection", "yearly", "0.4"),
         ("/seller-protection", "yearly", "0.4"),

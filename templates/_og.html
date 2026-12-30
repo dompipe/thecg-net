@@ -3,6 +3,7 @@
 {% set share_image = og_image if (og_image is defined and og_image) else "https://thecg.net/static/og-image.png" %}
 {% set share_type = og_type if (og_type is defined and og_type) else "website" %}
 <meta name="description" content="{{ share_text }}">
+<meta name="robots" content="index, follow">
 <meta property="og:type" content="{{ share_type }}">
 <meta property="og:site_name" content="The Card Game">
 <meta property="og:title" content="{{ share_title }}">
