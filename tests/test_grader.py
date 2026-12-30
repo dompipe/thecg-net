@@ -1092,9 +1092,11 @@ class TestBorderWearScoring(unittest.TestCase):
             "bottom": card.shape[0] - bottom,
         }
 
-    def grades(self, card):
+    def grades(self, card, source_scale=1.6):
         frame = self.frame(card)
-        metrics = defects.analyse(card, synth.MAT, 1.0, frame, corner_as_edge=True)
+        metrics = defects.analyse(
+            card, synth.MAT, 1.0, frame, corner_as_edge=True, source_scale=source_scale
+        )
         g = scales.grade_side(
             {"w": card.shape[1], "h": card.shape[0]}, frame, metrics, "bgs"
         )
@@ -1576,6 +1578,18 @@ class TestBorderWearScoring(unittest.TestCase):
                          metrics["edges"]["right"])
         self.assertEqual(g["subgrades"]["edges"], 9.5, g["subgrades"])
         self.assertTrue(any(f["label"] == "Right edge wear" for f in metrics["findings"]))
+
+    def test_white_tips_are_not_seen_below_16x(self):
+        # At the 10x grading view (source_scale 1.0) the photo has too little
+        # detail for white tips, so they are not seen at all.
+        card = self.card(border_colour=(96, 98, 104)).astype(np.float32)
+        card[100:1412, 100:980] = (70, 80, 100)
+        self._white_tips(card, (300, 500, 700, 900))
+        metrics, g = self.grades(np.clip(card, 0, 255).astype(np.uint8), source_scale=1.0)
+        self.assertEqual(metrics["edges"]["right"]["white_tips"], 0,
+                         metrics["edges"]["right"])
+        self.assertEqual(g["subgrades"]["edges"], 10.0, g["subgrades"])
+        self.assertFalse(any(f["kind"] in ("edge", "corner") for f in metrics["findings"]))
 
     def test_two_white_tips_on_one_edge_are_not_edge_wear(self):
         # Two tips are too few to show edge wear.

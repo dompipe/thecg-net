@@ -102,17 +102,18 @@ EDGE_STRONG_K = 2.5           # strong deviation in multiples of the damage thre
 
 # --- bright white tips at the inner frame line -----------------------------
 TIP_ANCHOR_PX = 2             # px from the frame line where a white tip starts
-TIP_REACH_PX = 40             # px from the frame line over which a tip is read
-TIP_MIN_AREA = 6              # px, smallest bright white tip
+TIP_REACH_PX = 24             # px from the frame line over which a tip is read
+TIP_MIN_AREA = 24             # px, smallest bright white tip
 TIP_MAX_AREA = 600            # px, larger white regions are print or decals
-TIP_MIN_DEPTH = 4             # px a tip reaches away from the frame line
-TIP_MAX_FILL = 0.68           # bbox fill above which the mark is a patch, not a tip
+TIP_MIN_DEPTH = 8             # px a tip reaches away from the frame line
+TIP_MAX_FILL = 0.55           # bbox fill above which the mark is a patch, not a tip
 TIP_MIN_COUNT = 3             # tips on one side needed before they count
-TIP_LUM_MIN = 225.0           # bright white luminance
-TIP_SAT_MAX = 0.18            # near-grey white
+TIP_LUM_MIN = 235.0           # bright white luminance
+TIP_SAT_MAX = 0.12            # near-grey white
 TIP_GRADE_GROUP = 3           # tips per group that costs TIP_GRADE_STEP
 TIP_GRADE_STEP = 0.5          # edge grade points off per group
 TIP_GRADE_FULL = 1.0          # edge grade points off with 4 or more tips
+TIP_MIN_MAG = 16.0            # effective magnification needed to see white tips
 
 # --- edge pitting ---------------------------------------------------------
 # Small, sharp pits on the border edge are shorter than a wear run and often
@@ -3025,8 +3026,14 @@ def analyse(
     exclude=None,
     corner_as_edge: bool = False,
     ignore=None,
+    source_scale: float = 1.0,
 ) -> dict:
-    """Run every wear measurement on a rectified RGB card image."""
+    """Run every wear measurement on a rectified RGB card image.
+
+    ``source_scale`` is source photo pixels per rectified pixel. The 1080 px
+    rectified card is the 10x grading view, so 16x detail needs a source photo
+    card about 1.6 times wider than the rectified image.
+    """
     ctx, fz, refs = _prepare_context(rgb, bg_color, bg_spread, frame, exclude, ignore)
     ctx["wear_depth"] = _wear_depth(rgb, frame)
     ref_lums = [_ref_lum_sat(r)[0] for r in refs.values()]
@@ -3044,8 +3051,12 @@ def analyse(
     damage = _apply_edge_runs(damage, fz, strong)
     damage = _drop_background_triangles(ctx, damage)
     # Bright white tips that start on an inner border line and point into the
-    # picture are edge wear when TIP_MIN_COUNT or more show on one side.
-    tips, tip_counts = _frame_white_tips(ctx, frame)
+    # picture are edge wear when TIP_MIN_COUNT or more show on one side. They
+    # are only seen when the photo can show the card at TIP_MIN_MAG or more.
+    if SURFACE_GRADE_MAG * float(source_scale) >= TIP_MIN_MAG:
+        tips, tip_counts = _frame_white_tips(ctx, frame)
+    else:
+        tips, tip_counts = {}, {}
     if tips:
         all_tips = np.zeros_like(damage)
         for side, tip_mask in tips.items():

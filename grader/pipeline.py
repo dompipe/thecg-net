@@ -962,6 +962,7 @@ def analyse_photo(
     wear = defects.analyse(
         rect_u8, bg_color, bg_spread, frame,
         exclude=wedges, corner_as_edge=corners_rounded, ignore=ignore,
+        source_scale=geometry.rectified_scale(card_quad, RECT_WIDTH),
     )
     warp = _warp_metrics(traced, card_quad) if bow_moved else None
     _apply_warp_severity(wear, warp)
