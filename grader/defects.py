@@ -3110,7 +3110,8 @@ def analyse(
     inspected = corner_inspect.inspect(
         rgb, bg_color, bg_spread, corners,
         corner_radius=corner_radius, tight_scan=tight_scan,
-        corner_shape=corner_shape,\n    )
+        corner_shape=corner_shape,
+    )
     corners = inspected["corners"]
     edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts,
                           tip_masks=tips, tip_counts=tip_counts)
