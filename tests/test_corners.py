@@ -185,8 +185,10 @@ class TestCornerInspection(unittest.TestCase):
         draw = ImageDraw.Draw(image)
         draw.rounded_rectangle((22, 22, 119, 119), radius=28, fill=(20, 20, 24))
         patch = np.asarray(image)
+        reference = corners._outer_white_border_reference(patch)
+        self.assertIsNotNone(reference)
         region, side_x, side_y, valid, _ = corners._outer_white_border_geometry(
-            patch, np.asarray((238.0, 238.0, 232.0), dtype=np.float32)
+            patch, reference
         )
         self.assertTrue(valid)
         self.assertGreater(side_x, 10.0)
@@ -194,6 +196,21 @@ class TestCornerInspection(unittest.TestCase):
         self.assertAlmostEqual(side_x / side_y, 1.0, delta=0.20)
         self.assertTrue(region[5, 5])
         self.assertFalse(region[40, 40])
+
+    
+    def test_white_border_geometry_keeps_non_right_angle_measurable_for_penalty(self):
+        # A slightly slanted printed-window edge is measurable, but must not
+        # be rounded to a perfect square-corner result.
+        from PIL import ImageDraw
+        image = Image.new("RGB", (120, 120), (238, 238, 232))
+        draw = ImageDraw.Draw(image)
+        draw.polygon([(22, 22), (119, 23), (119, 119), (22, 119)], fill=(20, 20, 24))
+        patch = np.asarray(image)
+        reference = corners._outer_white_border_reference(patch)
+        self.assertIsNotNone(reference)
+        _, _, _, valid, orth_error = corners._outer_white_border_geometry(patch, reference)
+        self.assertTrue(valid)
+        self.assertGreater(orth_error, 0.25)
 
     def test_rectification_keeps_measured_side_ratio(self):
         photo = np.full((340, 240, 3), 245, dtype=np.uint8)
