@@ -20,9 +20,4 @@ jobs:
         run: python -m pip install -r requirements.txt pytest
 
       - name: Run tests
-        run: >
-          python -m pytest -q
-          tests/test_corners.py
-          tests/test_sitemap.py
-          tests/test_seo_performance.py
-          tests/test_mobile_design.py
+        run: python -m pytest -q tests
