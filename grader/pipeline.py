@@ -548,7 +548,8 @@ def _warp_and_trim(rgb: np.ndarray, card_quad: np.ndarray, bow_px: list[float], 
     if measured_width <= 1e-9 or measured_height <= 1e-9:
         raise ValueError("card outline has invalid side lengths")
     measured_height_width = measured_height / measured_width
-    rect_h = max(1, int(round(RECT_WIDTH * measured_height_width)))\n    if bow_moved:
+    rect_h = max(1, int(round(RECT_WIDTH * measured_height_width)))
+    if bow_moved:
         warped = geometry.warp_to_rect_bowed(rgb, _bowed_sides(card_quad, bow_px), RECT_WIDTH, rect_h)
     else:
         warped = geometry.warp_to_rect(rgb, card_quad, RECT_WIDTH, rect_h)
