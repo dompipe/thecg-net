@@ -415,7 +415,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         solid_corner, inside_x, inside_y, square_fit, orth_error = _solid_corner_geometry(patch, border)
         # Square mode only scores against two actually observed, straight,
         # near-perpendicular printed boundaries. Missing evidence stays unknown.
-        white_region = (solid_corner if square_fit else tip) if not square_mode else (\n            solid_corner if square_fit else np.zeros((r, r), dtype=bool)\n        )
+        white_region = (solid_corner if square_fit else (np.zeros((r, r), dtype=bool) if square_mode else tip))
         white = _exclude_fill(_whiten_mask(patch, border, white_region), fills[name])
         white_share = float(white.sum()) / float(max(int(white_region.sum()),  1))
         # A printed stripe that continues along the edge is design, not a
@@ -443,7 +443,8 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
             yy, xx = np.mgrid[0:r, 0:r]
             blunt = (xx + yy) <= (design_radius + extra + 2.0)
 
-        ding = (_exclude_fill(_ding_mask(patch, border, bg_patch, design_radius), fills[name])\n                if not square_mode else np.zeros((r, r), dtype=bool))
+        ding = (_exclude_fill(_ding_mask(patch, border, bg_patch, design_radius), fills[name])
+                if not square_mode else np.zeros((r, r), dtype=bool))
         if shallow:
             ding = np.zeros((r, r), dtype=bool)
         ding_share = float(ding.sum()) / float(max(DING_TIP_PX * DING_TIP_PX, 1))
@@ -457,7 +458,9 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         item["corner_radius_px"] = round(float(radii.get(name, 0.0)), 1)
         item["inside_corner_x_px"] = round(float(inside_x), 1)
         item["inside_corner_y_px"] = round(float(inside_y), 1)
-        item["inside_corner_side_ratio"] = round(float(inside_x / max(inside_y, 1e-6)), 4) if square_fit else None\n        item["square_geometry_valid"] = bool(square_fit)\n        item["square_orthogonality_error_deg"] = round(float(orth_error), 2)
+        item["inside_corner_side_ratio"] = round(float(inside_x / max(inside_y, 1e-6)), 4) if square_fit else None
+        item["square_geometry_valid"] = bool(square_fit)
+        item["square_orthogonality_error_deg"] = round(float(orth_error), 2)
         item["design_radius_px"] = round(design_radius, 1)
 
         raised = max(white_sev, fray_sev, blunt_sev, ding_sev)
