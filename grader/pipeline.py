@@ -7,7 +7,7 @@ import time
 import numpy as np
 from PIL import Image
 
-from . import borders, calibration, defects, detect, games, geometry, imaging, scales
+from . import borders, calibration, card_prices, defects, detect, games, geometry, imaging, scales
 
 RECT_WIDTH = geometry.RECTIFIED_WIDTH
 TCG_GAMES = games.LABELS
@@ -803,6 +803,96 @@ def _centering_reference(listed_pcts) -> dict | None:
     }
 
 
+
+def _groq_surface_review(rect_u8: np.ndarray, surface: dict) -> dict:
+    """Ask Groq to reject false-positive surface marks only; never assess corners."""
+    if float(surface.get("area_pct", 0.0) or 0.0) <= 2.0:
+        return surface
+    marks = surface.get("defects") or []
+    if not marks or not card_prices.groq_configured():
+        return surface
+
+    candidates = []
+    for index, mark in enumerate(marks):
+        if not isinstance(mark, dict):
+            continue
+        candidates.append({
+            "id": index,
+            "kind": str(mark.get("kind") or "scratch"),
+            "box": mark.get("box"),
+            "length_px": mark.get("length", 0),
+            "area_pct": mark.get("area_pct", 0),
+            "severity": mark.get("severity", 0),
+        })
+    if not candidates:
+        return surface
+
+    data_url = imaging.png_data_url(rect_u8)
+    if not data_url:
+        return surface
+    prompt = (
+        "Review ONLY the listed candidate defects on the card's printed surface. "
+        "Do not grade, inspect, describe, or make decisions about corners, edges, "
+        "centering, or corner shape. The task is to identify candidate surface marks "
+        "that are clearly false positives caused by printed artwork, normal ink or "
+        "texture, foil/reflection, glare, shadow, compression, or image noise. "
+        "Reject a candidate only when the image clearly shows it is not physical "
+        "surface damage. Keep uncertain candidates. Do not invent candidates or "
+        "change their measurements. Return JSON only in this exact form: "
+        "{\\"rejected_ids\\":[integer,...]}. Candidate list: %s"
+        % candidates
+    )
+    try:
+        answer = card_prices.groq_vision([{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ],
+        }])
+        parsed = card_prices.groq_json(answer, key="rejected_ids")
+        rejected = parsed.get("rejected_ids") if isinstance(parsed, dict) else None
+        if not isinstance(rejected, list):
+            return surface
+        valid_ids = {item["id"] for item in candidates}
+        rejected_ids = {
+            value for value in rejected
+            if isinstance(value, int) and not isinstance(value, bool) and value in valid_ids
+        }
+        if not rejected_ids:
+            surface["groq_review"] = {
+                "checked": True, "removed": 0,
+                "model": card_prices.groq_vision_model(),
+            }
+            return surface
+
+        kept = [
+            mark for index, mark in enumerate(marks)
+            if index not in rejected_ids
+        ]
+        counts = dict(surface.get("counts") or {})
+        for kind in ("scratch", "scuff", "fade", "fish_eye"):
+            counts[kind] = sum(1 for mark in kept if mark.get("kind") == kind)
+        surface["defects"] = kept
+        surface["counts"] = counts
+        surface["count"] = len(kept)
+        surface["severity"] = round(min(
+            100.0,
+            float(surface.get("snow_severity", 0.0) or 0.0)
+            + sum(float(mark.get("severity", 0.0) or 0.0) for mark in kept),
+        ), 3)
+        surface["groq_review"] = {
+            "checked": True, "removed": len(rejected_ids),
+            "model": card_prices.groq_vision_model(),
+        }
+        return surface
+    except Exception as exc:
+        surface["groq_review"] = {
+            "checked": False, "removed": 0, "note": str(exc)[:240],
+        }
+        return surface
+
+
 def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad, boundary_quad,
                    bow_px: list[float], detection: dict, rect_u8: np.ndarray, frame: dict,
                    wear: dict, warp: dict | None, bow: dict, border_tilt: dict, wedge_info: dict,
@@ -1034,6 +1124,7 @@ def analyse_photo(
         corner_radius={k: v["radius"] for k, v in wedge_info.items()},
         corner_shape="rounded" if corners_rounded else "square",
     )
+    wear["surface"] = _groq_surface_review(rect_u8, wear["surface"])
     warp = _warp_metrics(traced, card_quad) if bow_moved else None
     _apply_warp_severity(wear, warp)
     quality = detect.capture_quality(rect_u8, card_quad, rgb, wear["glare_pct"])
