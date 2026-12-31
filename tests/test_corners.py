@@ -159,5 +159,34 @@ class TestCornerInspection(unittest.TestCase):
             self.assertNotIn("whitening", item.get("flaws") or [])
 
 
+    def test_square_mode_scores_round_cut_as_missing_material(self):
+        card, _ = synth.make_card(
+            500, borders=(40, 40, 28, 28), border_colour=(24, 24, 24),
+            round_corners=22,
+        )
+        photo, _ = make_photo(card)
+        raw = synth.encode(photo, 96)
+        rounded = pipeline.analyse_photo(raw, "front", game="magic", corner_shape="rounded")
+        square = pipeline.analyse_photo(raw, "front", game="magic", corner_shape="square")
+        self.assertEqual(rounded["corner_shape"], "rounded")
+        self.assertEqual(square["corner_shape"], "square")
+        for name in ("tl", "tr", "bl", "br"):
+            self.assertGreater(
+                square["metrics"]["corners"][name]["severity"],
+                rounded["metrics"]["corners"][name]["severity"] + 8.0,
+                name,
+            )
+
+    def test_rectification_keeps_measured_side_ratio(self):
+        photo = np.full((340, 240, 3), 245, dtype=np.uint8)
+        quad = np.asarray([[20, 20], [220, 20], [220, 320], [20, 320]], dtype=np.float64)
+        rect, rect_h = pipeline._warp_and_trim(
+            photo, quad, [0.0, 0.0, 0.0, 0.0], False,
+            (245, 245, 245), 0.0, True, {}, [],
+        )
+        self.assertEqual(rect_h, 1620)
+        self.assertEqual(rect.shape[:2], (1620, pipeline.RECT_WIDTH))
+
+
 if __name__ == "__main__":
     unittest.main()
