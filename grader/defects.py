@@ -3052,6 +3052,7 @@ def analyse(
     source_scale: float = 1.0,
     tight_scan: bool = False,
     corner_radius: dict | None = None,
+    corner_shape: str = "rounded",
 ) -> dict:
     """Run every wear measurement on a rectified RGB card image.
 
@@ -3108,8 +3109,7 @@ def analyse(
     _apply_bends(ctx, corners, pattern)
     inspected = corner_inspect.inspect(
         rgb, bg_color, bg_spread, corners,
-        corner_radius=corner_radius, tight_scan=tight_scan,
-    )
+        corner_radius=corner_radius, tight_scan=tight_scan,\n        corner_shape=corner_shape,\n    )
     corners = inspected["corners"]
     edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts,
                           tip_masks=tips, tip_counts=tip_counts)
