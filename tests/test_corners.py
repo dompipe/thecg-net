@@ -204,7 +204,7 @@ class TestCornerInspection(unittest.TestCase):
         from PIL import ImageDraw
         image = Image.new("RGB", (120, 120), (238, 238, 232))
         draw = ImageDraw.Draw(image)
-        draw.polygon([(22, 22), (119, 23), (119, 119), (22, 119)], fill=(20, 20, 24))
+        draw.polygon([(22, 22), (119, 26), (119, 119), (22, 119)], fill=(20, 20, 24))
         patch = np.asarray(image)
         reference = corners._outer_white_border_reference(patch)
         self.assertIsNotNone(reference)
