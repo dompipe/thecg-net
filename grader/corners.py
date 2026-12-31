@@ -394,8 +394,8 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
 
     # Sweep the image in quarter-turns.  In each orientation the physical
     # bottom-right corner is the next corner to inspect; rotating the full card
-    # maps that scan position around BR -> TR -> TL -> BL.
-    scan_order = ("br", "tr", "tl", "bl")
+    # maps that scan position around BR -> BL -> TL -> TR.
+    scan_order = ("br", "bl", "tl", "tr")
     rotation_names = ((0, "br"), (90, "bl"), (180, "tl"), (270, "tr"))
     radii = {}
     patches = {}
