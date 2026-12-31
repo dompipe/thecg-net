@@ -595,12 +595,23 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         fray_sev, fray = _fray_score(patch, tip)
         fray = _exclude_fill(fray, fills[name])
 
-        extra = max(0.0, float(radii.get(name, 0.0)) - design_radius) if not square_mode else 0.0
+        measured_radius = float(radii.get(name, 0.0))
+        extra = max(0.0, measured_radius - design_radius) if not square_mode else 0.0
         blunt_sev = 0.0
         blunt = np.zeros((r, r), dtype=bool)
-        shallow = (not square_mode and float(radii.get(name, 0.0)) < SHALLOW_BG_PX
+        shallow = (not square_mode and measured_radius < SHALLOW_BG_PX
                    and design_radius < 2.0)
-        if extra >= BLUNT_RADIUS_STEP and not shallow:
+        if square_mode and measured_radius > 0.5:
+            # In square mode there is no designed radius to subtract. Any
+            # observed background running into the diagonal is missing cut
+            # material, not an acceptable rounded corner.
+            blunt_sev = max(4.1, 100.0 * min(1.0, measured_radius / BLUNT_RADIUS_FULL))
+            yy, xx = np.mgrid[0:r, 0:r]
+            if bg_patch is not None:
+                blunt = bg_patch & ((xx + yy) <= (measured_radius * 1.8 + 3.0))
+            else:
+                blunt = (xx + yy) <= (measured_radius * 1.8 + 3.0)
+        elif extra >= BLUNT_RADIUS_STEP and not shallow:
             blunt_sev = 100.0 * min(1.0, (extra - BLUNT_RADIUS_STEP) / (BLUNT_RADIUS_FULL - BLUNT_RADIUS_STEP))
             yy, xx = np.mgrid[0:r, 0:r]
             blunt = (xx + yy) <= (design_radius + extra + 2.0)
