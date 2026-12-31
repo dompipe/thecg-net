@@ -252,7 +252,7 @@ def _outer_white_border_geometry(
                 return float(i)
         return None
 
-    offsets = np.unique(np.linspace(4, max(5, int(round(0.30 * r))), 14).astype(int))
+    offsets = np.unique(np.linspace(4, max(5, int(round(0.42 * r))), 16).astype(int))
     horizontal, vertical = [], []
     for off in offsets:
         if off >= r:
