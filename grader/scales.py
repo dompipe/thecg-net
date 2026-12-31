@@ -61,11 +61,18 @@ SUBGRADE_WEIGHTS = {
 
 
 def severity_grade(severity: float, metric: str | None = None, profile: dict | None = None) -> float:
-    """Wear severity to subgrade, through a fitted profile when one is loaded."""
+    """Wear severity to subgrade, through a fitted profile when one is loaded.
+
+    Corner-area masks include adjacent edge pixels and printed artwork. Their
+    raw severity is therefore normalized more conservatively than edge/surface
+    severity before it is mapped to a grade.
+    """
+    sev = max(0.0, float(severity))
+    if metric == "corners":
+        sev *= 0.25
     if metric and profile:
         bands, zero = calibration.bands_for(profile, metric, SEVERITY_BANDS)
-        return calibration.wear_grade(severity, bands, zero)
-    sev = max(0.0, float(severity))
+        return calibration.wear_grade(sev, bands, zero)
     for upper, grade in SEVERITY_BANDS:
         if sev <= upper:
             return grade
