@@ -214,6 +214,76 @@ def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.nd
     fill = (xx <= x_end + 1.0) & (yy <= y_end + 1.0)
     return fill, x_end, y_end, True, orth_error
 
+
+def _outer_white_border_geometry(
+    patch: np.ndarray, border: np.ndarray
+) -> tuple[np.ndarray, float, float, bool, float]:
+    """Measure the white cardstock band from the actual outer card corner.
+
+    This is deliberately separate from the inner printed-picture corner.
+    The patch is oriented with the physical card corner at [0, 0].  We follow
+    the two white outer-border runs inward and stop at the first persistent
+    transition into the printed picture.  A rounded picture frame therefore
+    cannot be mistaken for a rounded or damaged card cut.
+    """
+    r = int(patch.shape[0])
+    ref = np.asarray(border, dtype=np.float32)
+    ref_lum = float(0.299 * ref[0] + 0.587 * ref[1] + 0.114 * ref[2])
+    ref_sat = float((ref.max() - ref.min()) / max(float(ref.max()), 1.0))
+    empty = np.zeros((r, r), dtype=bool)
+    # Only enable this path when the measured outer band itself is white or
+    # near-white cardstock. Coloured and dark borders retain the existing fit.
+    if ref_lum < 178.0 or ref_sat > 0.30:
+        return empty, 0.0, 0.0, False, 0.0
+
+    def first_print(line: np.ndarray) -> float | None:
+        px = line.astype(np.float32)
+        lum = 0.299 * px[:, 0] + 0.587 * px[:, 1] + 0.114 * px[:, 2]
+        sat = (px.max(axis=1) - px.min(axis=1)) / np.maximum(px.max(axis=1), 1.0)
+        dist = np.linalg.norm(px - ref[None, :], axis=1)
+        stop = min(int(0.48 * r), len(dist) - 3)
+        for i in range(3, stop):
+            changed = (
+                (dist[i:i + 3] >= 42.0)
+                & ((lum[i:i + 3] <= ref_lum - 18.0)
+                   | (sat[i:i + 3] >= ref_sat + 0.12))
+            )
+            if int(changed.sum()) == 3:
+                return float(i)
+        return None
+
+    offsets = np.unique(np.linspace(4, max(5, int(round(0.30 * r))), 14).astype(int))
+    horizontal, vertical = [], []
+    for off in offsets:
+        if off >= r:
+            continue
+        x = first_print(patch[off, :, :])
+        y = first_print(patch[:, off, :])
+        if x is not None:
+            horizontal.append(x)
+        if y is not None:
+            vertical.append(y)
+
+    required = max(5, int(np.ceil(0.55 * len(offsets))))
+    if len(horizontal) < required or len(vertical) < required:
+        return empty, 0.0, 0.0, False, 0.0
+
+    # The two measurements are distances along the card's actual straight
+    # outside sides. Do not fit the curved inside artwork boundary as a cut.
+    x_end = float(np.median(horizontal))
+    y_end = float(np.median(vertical))
+    if not (6.0 <= x_end <= 0.48 * r and 6.0 <= y_end <= 0.48 * r):
+        return empty, 0.0, 0.0, False, 0.0
+
+    yy, xx = np.mgrid[0:r, 0:r]
+    region = (xx <= x_end + 1.0) & (yy <= y_end + 1.0)
+    ratio = x_end / max(y_end, 1e-6)
+    # A very asymmetric measurement is not a reliable corner observation.
+    valid = 0.45 <= ratio <= 2.20
+    if not valid:
+        return empty, x_end, y_end, False, 0.0
+    return region, x_end, y_end, True, 0.0
+
 def _whiten_mask(patch: np.ndarray, border: np.ndarray, tip: np.ndarray) -> np.ndarray:
     lum = luminance(patch)
     sat = saturation(patch)
@@ -441,8 +511,15 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         bg_patch = _orient(bglike.astype(np.uint8), name) > 0 if bglike is not None else None
 
         solid_corner, inside_x, inside_y, square_fit, orth_error = _solid_corner_geometry(patch, border)
-        # Square mode only scores against two actually observed, straight,
-        # near-perpendicular printed boundaries. Missing evidence stays unknown.
+        outer_white, white_x, white_y, white_fit, white_orth = _outer_white_border_geometry(patch, border)
+        # White-cardstock cards use the outer white band as the corner
+        # reference. The rounded artwork boundary inside that band is not the
+        # card cut and must not invalidate the square-corner observation.
+        if square_mode and white_fit:
+            solid_corner, inside_x, inside_y = outer_white, white_x, white_y
+            square_fit, orth_error = True, white_orth
+        # Square mode only scores against observed cardstock geometry.
+        # Missing evidence stays unknown; no corner is inferred from artwork.
         white_region = (solid_corner if square_fit else (np.zeros((r, r), dtype=bool) if square_mode else tip))
         white = _exclude_fill(_whiten_mask(patch, border, white_region), fills[name])
         white_share = float(white.sum()) / float(max(int(white_region.sum()),  1))
@@ -489,6 +566,12 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         item["inside_corner_side_ratio"] = round(float(inside_x / max(inside_y, 1e-6)), 4) if square_fit else None
         item["square_geometry_valid"] = bool(square_fit)
         item["square_orthogonality_error_deg"] = round(float(orth_error), 2)
+        item["outer_white_border"] = {
+            "measured": bool(white_fit),
+            "side_x_px": round(float(white_x), 1),
+            "side_y_px": round(float(white_y), 1),
+            "side_ratio": round(float(white_x / max(white_y, 1e-6)), 4) if white_fit else None,
+        }
         item["design_radius_px"] = round(design_radius, 1)
 
         raised = max(white_sev, fray_sev, blunt_sev, ding_sev)
