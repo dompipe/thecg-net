@@ -4532,6 +4532,8 @@
     const any = !!(state.results.front || state.results.back);
     $("#empty").hidden = has;
     $("#btn-outline").disabled = !has;
+    const lfitBtn = $("#btn-corner-lfit");
+    if (lfitBtn) lfitBtn.hidden = !has;
     $("#btn-clear-side").disabled = !has && !state.photos[state.side];
     $("#btn-clear").disabled = !any && !state.photos.front && !state.photos.back;
     syncMobileBar();
@@ -6855,6 +6857,18 @@
           req.detect || null, !!req.exact, Number(req.margin) || 0, true, false,
           Array.isArray(req.bow) ? req.bow : undefined);
       }
+    });
+    const lfitBtn = $("#btn-corner-lfit");
+    if (lfitBtn) lfitBtn.addEventListener("click", () => {
+      const res = state.results[state.side];
+      const photo = state.photos[state.side];
+      const imageUrl = (state.outline || state.rawPeek || state.filter === "limbo")
+        ? (photo && photo.url)
+        : (res && res.rectified);
+      if (!imageUrl) { toast("Load a card side first"); return; }
+      const target = new URL("/static/corner_l_fit_inspector.html", window.location.origin);
+      target.searchParams.set("image", new URL(imageUrl, window.location.href).href);
+      window.open(target.href, "_blank", "noopener");
     });
     const cardBtn = $("#btn-card");
     if (cardBtn) cardBtn.addEventListener("click", openCard);
