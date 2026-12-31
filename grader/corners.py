@@ -291,7 +291,8 @@ def _component_tags(item: dict) -> list[str]:
 
 
 def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
-            corner_radius: dict | None = None, tight_scan: bool = False) -> dict:
+            corner_radius: dict | None = None, tight_scan: bool = False,
+            corner_shape: str = "rounded") -> dict:
     """Score each corner and build zoomed crops with flaw overlays.
 
     Existing corner severity is kept when it is already worse. New cues only
@@ -327,8 +328,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         if corner_radius and name in corner_radius:
             measured = max(measured, float(corner_radius[name]))
         radii[name] = measured
-    design_radius = float(np.median(list(radii.values()))) if radii else 0.0
-
+    # Square mode has no designed radius: every pixel of background intruding\n    # along the corner diagonal is missing card material. Do not learn a\n    # baseline from the other corners, or four equally rounded corners would\n    # all be mistaken for a valid design. Rounded mode keeps the shared radius.\n    square_mode = str(corner_shape).lower() == "square"\n    design_radius = (0.0 if square_mode else\n                     (float(np.median(list(radii.values()))) if radii else 0.0))\n
     views = {}
     notes = []
     updated = {name: dict(item) if isinstance(item, dict) else {"id": name} for name, item in corners.items()}
@@ -360,8 +360,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         extra = max(0.0, float(radii.get(name, 0.0)) - design_radius)
         blunt_sev = 0.0
         blunt = np.zeros((r, r), dtype=bool)
-        shallow = float(radii.get(name, 0.0)) < SHALLOW_BG_PX and design_radius < 2.0
-        if extra >= BLUNT_RADIUS_STEP and not shallow:
+        shallow = (not square_mode and float(radii.get(name, 0.0)) < SHALLOW_BG_PX\n                   and design_radius < 2.0)\n        if extra >= BLUNT_RADIUS_STEP and not shallow:
             blunt_sev = 100.0 * min(1.0, (extra - BLUNT_RADIUS_STEP) / (BLUNT_RADIUS_FULL - BLUNT_RADIUS_STEP))
             yy, xx = np.mgrid[0:r, 0:r]
             blunt = (xx + yy) <= (design_radius + extra + 2.0)
