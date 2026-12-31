@@ -396,7 +396,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
     # bottom-right corner is the next corner to inspect; rotating the full card
     # maps that scan position around BR -> TR -> TL -> BL.
     scan_order = ("br", "tr", "tl", "bl")
-    rotation_names = ((0, "br"), (90, "tr"), (180, "tl"), (270, "bl"))
+    rotation_names = ((0, "br"), (90, "bl"), (180, "tl"), (270, "tr"))
     radii = {}
     patches = {}
     borders = {}
@@ -432,7 +432,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
     views = {}
     notes = []
     updated = {name: dict(item) if isinstance(item, dict) else {"id": name} for name, item in corners.items()}
-    for name in CORNER_IDS:
+    for name in scan_order:
         item = updated.setdefault(name, {"id": name, "severity": 0.0, "damage_pct": 0.0})
         patch = patches[name]
         r = patch.shape[0]
