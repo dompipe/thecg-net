@@ -215,6 +215,34 @@ def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.nd
     return fill, x_end, y_end, True, orth_error
 
 
+def _outer_white_border_reference(patch: np.ndarray) -> np.ndarray | None:
+    """Estimate white cardstock colour from the outermost side bands.
+
+    The general border estimator samples well inside the corner patch and can
+    land on the printed picture when the white margin is narrow. For this
+    detector, sample close to the two physical cut sides, away from the tip.
+    """
+    r = int(patch.shape[0])
+    if r < 24:
+        return None
+    end = max(12, int(round(0.72 * r)))
+    start = max(8, int(round(0.28 * r)))
+    depth_end = max(4, min(8, int(round(0.055 * r))))
+    top = patch[2:depth_end, start:end, :].reshape(-1, 3)
+    left = patch[start:end, 2:depth_end, :].reshape(-1, 3)
+    if top.size == 0 or left.size == 0:
+        return None
+    samples = np.concatenate((top, left), axis=0).astype(np.float32)
+    # White cardstock is bright and low-chroma. Do not classify a coloured
+    # card edge as a white-border card just because its artwork is pale.
+    candidate = np.median(samples, axis=0)
+    lum = float(0.299 * candidate[0] + 0.587 * candidate[1] + 0.114 * candidate[2])
+    sat = float((candidate.max() - candidate.min()) / max(float(candidate.max()), 1.0))
+    if lum < 178.0 or sat > 0.30:
+        return None
+    return candidate
+
+
 def _outer_white_border_geometry(
     patch: np.ndarray, border: np.ndarray
 ) -> tuple[np.ndarray, float, float, bool, float]:
@@ -288,7 +316,9 @@ def _outer_white_border_geometry(
     # A 10 requires a measured 90-degree corner. Allow only a small
     # raster/fit tolerance for detecting the two straight runs; any
     # measurable departure is separately penalized below.
-    if orth_error > 0.25:
+    # Keep a measurable but non-square observation available for grading;
+    # only a grossly non-orthogonal fit is considered unreliable geometry.
+    if orth_error > 8.0:
         return empty, 0.0, 0.0, False, orth_error
 
     x_end = float(np.median(hp[:, 1]))
@@ -532,7 +562,10 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         bg_patch = _orient(bglike.astype(np.uint8), name) > 0 if bglike is not None else None
 
         solid_corner, inside_x, inside_y, square_fit, orth_error = _solid_corner_geometry(patch, border)
-        outer_white, white_x, white_y, white_fit, white_orth = _outer_white_border_geometry(patch, border)
+        outer_ref = _outer_white_border_reference(patch)
+        outer_white, white_x, white_y, white_fit, white_orth = _outer_white_border_geometry(
+            patch, outer_ref if outer_ref is not None else border
+        )
         # White-cardstock cards use the outer white band as the corner
         # reference. The rounded artwork boundary inside that band is not the
         # card cut and must not invalidate the square-corner observation.
