@@ -280,7 +280,10 @@ def _outer_white_border_geometry(
                 return float(i)
         return None
 
-    offsets = np.unique(np.linspace(4, max(5, int(round(0.42 * r))), 16).astype(int))
+    # Sample only where the picture window has reached its straight side runs.
+    # Scanning the rounded inner picture corner would measure its curve instead
+    # of the orthogonal white-border side limits.
+    offsets = np.unique(np.linspace(max(5, int(round(0.28 * r))), max(6, int(round(0.42 * r))), 12).astype(int))
     horizontal, vertical = [], []
     for off in offsets:
         if off >= r:
