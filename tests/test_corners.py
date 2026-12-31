@@ -177,6 +177,24 @@ class TestCornerInspection(unittest.TestCase):
                 name,
             )
 
+    def test_white_outer_border_ignores_rounded_inner_picture_frame(self):
+        # The card cut is square; only the printed picture window is rounded.
+        # The white cardstock band must be measured from the outside corner.
+        from PIL import ImageDraw
+        image = Image.new("RGB", (120, 120), (238, 238, 232))
+        draw = ImageDraw.Draw(image)
+        draw.rounded_rectangle((22, 22, 119, 119), radius=28, fill=(20, 20, 24))
+        patch = np.asarray(image)
+        region, side_x, side_y, valid, _ = corners._outer_white_border_geometry(
+            patch, np.asarray((238.0, 238.0, 232.0), dtype=np.float32)
+        )
+        self.assertTrue(valid)
+        self.assertGreater(side_x, 10.0)
+        self.assertGreater(side_y, 10.0)
+        self.assertAlmostEqual(side_x / side_y, 1.0, delta=0.20)
+        self.assertTrue(region[5, 5])
+        self.assertFalse(region[40, 40])
+
     def test_rectification_keeps_measured_side_ratio(self):
         photo = np.full((340, 240, 3), 245, dtype=np.uint8)
         quad = np.asarray([[20, 20], [220, 20], [220, 320], [20, 320]], dtype=np.float64)
