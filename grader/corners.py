@@ -135,6 +135,38 @@ def _local_border(patch: np.ndarray) -> np.ndarray:
     return np.median(px, axis=0).astype(np.float32)
 
 
+def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.ndarray, float, float]:
+    """Find the printed border's *inside* corner, not the card's outside cut.
+
+    The two border-to-art transitions are measured independently on interior
+    scan lines. Their intersection defines the expected square corner region.
+    """
+    r = patch.shape[0]
+    ref = np.asarray(border, dtype=np.float32)
+    # Use several nearby scan lines so a single printed mark cannot define edge.
+    def boundary(axis: int) -> float:
+        lines = []
+        for offset in (5, 8, 11):
+            line = patch[offset, :, :] if axis == 0 else patch[:, offset, :]
+            delta = np.linalg.norm(line.astype(np.float32) - ref[None, :], axis=1)
+            hit = None
+            for i in range(14, min(int(0.48 * r), len(delta) - 3)):
+                if np.all(delta[i:i + 3] > 34.0):
+                    hit = i
+                    break
+            if hit is not None:
+                lines.append(float(hit))
+        return float(np.median(lines)) if lines else float(max(18, int(0.10 * r)))
+
+    x_end = boundary(0)
+    y_end = boundary(1)
+    yy, xx = np.mgrid[0:r, 0:r]
+    # The printed solid-color corner is bounded by its two internal colour
+    # transitions. Keep a narrow tolerance for anti-aliasing/JPEG variation.
+    expected = (xx <= x_end + 3.0) & (yy <= y_end + 3.0)
+    return expected, x_end, y_end
+
+
 def _whiten_mask(patch: np.ndarray, border: np.ndarray, tip: np.ndarray) -> np.ndarray:
     lum = luminance(patch)
     sat = saturation(patch)
@@ -346,8 +378,13 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         border = borders[name]
         bg_patch = _orient(bglike.astype(np.uint8), name) > 0 if bglike is not None else None
 
-        white = _exclude_fill(_whiten_mask(patch, border, tip), fills[name])
-        white_share = float(white.sum()) / float(max(int(tip.sum()), 1))
+        solid_corner, inside_x, inside_y = _solid_corner_geometry(patch, border)
+        # Whitening is judged against the printed solid-colour corner, not
+        # against the outside silhouette or an arbitrary disk at the card tip.
+        white_region = solid_corner & ((np.indices((r, r))[0] + np.indices((r, r))[1]) <=
+                                       (inside_x + inside_y + 8.0))
+        white = _exclude_fill(_whiten_mask(patch, border, white_region), fills[name])
+        white_share = float(white.sum()) / float(max(int(white_region.sum()),  1))
         # A printed stripe that continues along the edge is design, not a
         # whitened tip. The mid-edge pale share is subtracted from the tip.
         # Compare the tip with the same outer cut farther along each edge, so a
@@ -385,6 +422,9 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         item["blunt_severity"] = round(blunt_sev, 3)
         item["ding_severity"] = round(ding_sev, 3)
         item["corner_radius_px"] = round(float(radii.get(name, 0.0)), 1)
+        item["inside_corner_x_px"] = round(float(inside_x), 1)
+        item["inside_corner_y_px"] = round(float(inside_y), 1)
+        item["inside_corner_side_ratio"] = round(float(inside_x / max(inside_y, 1e-6)), 4)
         item["design_radius_px"] = round(design_radius, 1)
 
         raised = max(white_sev, fray_sev, blunt_sev, ding_sev)
