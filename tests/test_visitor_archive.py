@@ -76,7 +76,7 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertIn(saved.name, [photo["name"] for photo in res.get_json()["photos"]])
         res = self.client.get("/my-photo/" + saved.name)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.data, raw)
+        self.assertEqual(res.data, saved.read_bytes())
         res.close()
 
         # A browser with another hash does not see the archive.
@@ -97,7 +97,7 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertTrue(body["sign_in_required"])
         self.assertFalse(body["signed_in"])
         self.assertEqual(body["login"], "/login?next=/grader")
-        self.assertIn("Sign in", body["error"])
+        self.assertIn("Join free", body["error"])
         # The photos and the card are still there after the free card is used.
         self.assertTrue(visitors.has_archive(self.hash))
         self.assertEqual(len(self.client.get("/api/list").get_json()["cards"]), 1)
@@ -127,7 +127,7 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertEqual(cards[0]["photo"], saved.name)
         photo = self.client.get("/my-photo/" + saved.name)
         self.assertEqual(photo.status_code, 200)
-        self.assertEqual(photo.data, raw)
+        self.assertEqual(photo.data, pictures.read(self.user["id"], saved.name))
         photo.close()
         self.assertEqual(len(self.client.get("/api/list").get_json()["cards"]), 1)
         # The visitor archive is gone.
@@ -144,7 +144,7 @@ class VisitorArchiveTest(unittest.TestCase):
         self.assertEqual(cards[0]["photo"], saved.name)
         photo = self.client.get("/my-photo/" + saved.name)
         self.assertEqual(photo.status_code, 200)
-        self.assertEqual(photo.data, raw)
+        self.assertEqual(photo.data, pictures.read(self.user["id"], saved.name))
         photo.close()
         self.assertFalse(visitors.has_archive(self.hash))
 

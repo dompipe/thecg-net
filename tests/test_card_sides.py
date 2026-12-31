@@ -105,7 +105,7 @@ class CardSidesTest(unittest.TestCase):
         base = ".trade-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));"
         phone = "@media (max-width: 640px) {\n  .trade-sides { grid-template-columns: 1fr; }"
         self.assertIn(base, css)
-        self.assertIn(".trade-side img { width: 100%; height: auto; display: block;", css)
+        self.assertIn(".trade-side img { width: 100%; height: auto; aspect-ratio: auto 5 / 7; display: block;", css)
         self.assertIn(phone, css)
         self.assertLess(css.index(base), css.index(phone))
 

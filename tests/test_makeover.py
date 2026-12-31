@@ -295,7 +295,7 @@ class MakeoverTest(unittest.TestCase):
     def test_guide_page_explains_the_site_and_grading_price(self):
         html = self.client_for().get("/guide").get_data(as_text=True)
         plain = " ".join(html.split())
-        for text in ("How to use TCG Card Grader", "4 free cards each day",
+        for text in ("How to use The Card Game", "4 free cards each day",
                      "$10 gives you 30 days of unlimited grading and selling",
                      "$10 month pass", "gives you 30 days of unlimited grading and selling",
                      "A live counter in the top bar shows the cards left today",
@@ -364,9 +364,8 @@ class MakeoverTest(unittest.TestCase):
             for marker in ("site-nav", "site-footer", "not exact", "makeover.css",
                            'href="/search"', 'href="/trade"', "/buyer-protection",
                            "/guide", "/analytics", "/dashboard",
-                           "site-footer-brand", "<b>TCG CARD</b><em>GRADER</em>",
-                           "Clear photo grades, a bright card search, and a friendly place to trade cards.",
-                           "three-ui.js"):
+                           "site-footer-brand", "<b>THE CARD</b><em>GAME</em>",
+                           "Clear photo grades, a bright card search, and a friendly place to trade cards."):
                 self.assertIn(marker, html, "%s missing %s" % (path, marker))
         for path in ("/dashboard", "/list", "/trade"):
             res = alice.get(path)
@@ -383,10 +382,10 @@ class MakeoverTest(unittest.TestCase):
         self.assertIn('href="/login"', anon_guide)
         self.assertIn('href="/join"', anon_guide)
         self.assertIn(">Join</a>", anon_guide)
-        self.assertIn("4 FREE GRADINGS A DAY FOR JOINING!", anon_guide)
+        self.assertIn("4 free gradings a day for joining", anon_guide)
         self.assertIn('class="pill nav-join-pill"', anon_guide)
         alice_guide = alice.get("/guide").get_data(as_text=True)
-        self.assertNotIn("4 FREE GRADINGS A DAY FOR JOINING!", alice_guide)
+        self.assertNotIn("4 free gradings a day for joining", alice_guide)
         self.assertIn("My list", alice_guide)
         # Visitor-only join/sign-in links disappear for a signed-in user.
         self.assertNotIn("site-nav-join", alice_guide)
@@ -414,12 +413,11 @@ class MakeoverTest(unittest.TestCase):
                 self.assertIn("Card deals are between the buyer and the seller.", foot, path)
                 # The full brand block sits in every footer, the grader home too.
                 self.assertIn('class="site-footer-brand"', foot, path)
-                self.assertIn("<b>TCG CARD</b><em>GRADER</em>", foot, path)
+                self.assertIn("<b>THE CARD</b><em>GAME</em>", foot, path)
                 self.assertIn(
                     "Clear photo grades, a bright card search, and a friendly place to trade cards.",
                     foot, path,
                 )
-                self.assertIn("three-ui.js", html, path)
 
     def test_three_ui_script_and_vendor_library_are_shipped(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -121,7 +121,7 @@ class PasskeyTest(unittest.TestCase):
         # The server checked the browser's answer with the site host and origin.
         args = verify.call_args[0]
         self.assertEqual(args[2], "localhost")
-        self.assertEqual(args[3], "http://localhost")
+        self.assertEqual(args[3], web._site_base())
         with self.client.session_transaction() as sess:
             user = sess["user"]
             self.assertTrue(user["id"].startswith("pk-"))
@@ -284,7 +284,7 @@ class PasskeyTest(unittest.TestCase):
         self.assertFalse(visitors.has_archive(vhash))
         photo = fresh.get("/my-photo/" + saved.name)
         self.assertEqual(photo.status_code, 200)
-        self.assertEqual(photo.data, raw)
+        self.assertEqual(photo.data, pictures.read(uid, saved.name))
         photo.close()
 
     def test_a_signed_in_account_adds_and_removes_passkeys(self):
@@ -329,7 +329,7 @@ class PasskeyTest(unittest.TestCase):
         anon = web.app.test_client()
         with unittest.mock.patch.object(web.googleauth, "configured", return_value=True):
             html = anon.get("/login").get_data(as_text=True)
-        self.assertIn('class="btn google-btn google-wide" href="/auth/google"', html)
+        self.assertIn('class="btn google-btn google-wide" id="google-signin-btn" href="/auth/google"', html)
         self.assertIn("Sign in with Google", html)
         self.assertIn("Sign in with a passkey", html)
         self.assertIn("passkeys.js", html)

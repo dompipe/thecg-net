@@ -130,7 +130,7 @@ class TestThePanelIsNotHardcoded(unittest.TestCase):
         import app as flask_app
 
         client = flask_app.app.test_client()
-        html = client.get("/").get_data(as_text=True)
+        html = client.get("/grader").get_data(as_text=True)
         self.assertIn("app.js?v=%s" % flask_app.BUILD, html)
         served = client.get("/static/app.js?v=%s" % flask_app.BUILD).get_data(as_text=True)
         self.assertIn("grades.game_label", served)

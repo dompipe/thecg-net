@@ -737,7 +737,10 @@ def _outline_reliable(detection: dict) -> bool:
 def _border_width_guard(not_measurable, border: dict, wear: dict, warnings: list[str]):
     """Flag wear as ungraded when no border was found and the edge shows no wear."""
     widths = border.get("widths") or {}
-    if not (not_measurable is None and widths and all(float(value) <= 1.0 for value in widths.values())):
+    # No card border when most sides read none; one bogus side (a printed
+    # design on the border) must not turn the card measurable again.
+    tiny = sum(1 for value in widths.values() if float(value) <= 1.0)
+    if not (not_measurable is None and widths and tiny >= 3):
         return not_measurable
     border_ok = int(border.get("votes", 0)) > 0 and float(border.get("spread", 0.0)) <= BORDER_MAX_SPREAD
     edge_damage = [float(item.get("damage_pct", 0.0)) for item in wear["edges"].values()]

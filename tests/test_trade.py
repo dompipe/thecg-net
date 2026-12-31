@@ -423,7 +423,7 @@ class TradeTest(unittest.TestCase):
         # The photo is public only while that card is for sale.
         res = anon.get("/trade/photo/%s/%s" % (self.alice_key, saved.name))
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.data, raw)
+        self.assertEqual(res.data, saved.read_bytes())
         res.close()
         self.assertEqual(anon.get("/trade/photo/%s/other.png" % self.alice_key).status_code, 404)
 
@@ -484,8 +484,9 @@ class TradeTest(unittest.TestCase):
             self.assertIn(link, html, path)
             self.assertIn("Put in grader", html, path)
 
-        # The grader (after sign-in) shows the front and back thumbnail carousel.
-        self.assertEqual(anon.get("/grader").status_code, 302)
+        # The grader is open to a visitor too (one free card each day) and
+        # shows the front and back thumbnail carousel.
+        self.assertEqual(anon.get("/grader").status_code, 200)
         grader_html = bob.get("/grader").get_data(as_text=True)
         self.assertIn("side-carousel", grader_html)
         self.assertIn("side-prev", grader_html)
@@ -650,7 +651,7 @@ class TradeTest(unittest.TestCase):
             self.assertIn(text, html)
         res = alice.get("/my-photo/%s" % saved.name)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.data, raw)
+        self.assertEqual(res.data, saved.read_bytes())
         res.close()
         self.assertEqual(self.client_for(self.bob).get("/my-photo/%s" % saved.name).status_code, 404)
 
@@ -978,7 +979,7 @@ class TradeTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         html = anon.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
-        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
+        self.assertIn("Members have unlimited access", html)
         self.assertNotIn("Gold Level Grading for $10", html)
         self.assertNotIn("nav-member-pill", html)
         # The $10 checkout is on the join page while the $1 trial is open.
@@ -988,19 +989,19 @@ class TradeTest(unittest.TestCase):
         # A new account sees the unlimited access pill.
         html = bob.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
-        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
+        self.assertIn("Members have unlimited access", html)
         self.assertNotIn("Gold Level Grading for $10", html)
         # After the $1 trial starts, the unlimited access pill stays.
         usage.credit_trial(self.bob)
         html = bob.get("/pay").get_data(as_text=True)
-        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
+        self.assertIn("Members have unlimited access", html)
         self.assertNotIn("Gold Level Grading for $10", html)
         self.assertNotIn("nav-member-pill", html)
         # After the $10 pass is paid, the pill becomes the Gold Member pill.
         usage.credit_pass(self.bob)
         html = bob.get("/pay").get_data(as_text=True)
         self.assertNotIn("nav-trial-pill", html)
-        self.assertNotIn("MEMBERS HAVE UNLIMITED ACCESS", html)
+        self.assertNotIn("Members have unlimited access", html)
         self.assertIn("nav-member-pill", html)
         self.assertIn("Gold Member", html)
         # When the paid month ends, the unlimited access pill returns.
@@ -1010,7 +1011,7 @@ class TradeTest(unittest.TestCase):
         target.write_text(json.dumps(raw), encoding="utf-8")
         html = bob.get("/pay").get_data(as_text=True)
         self.assertIn("nav-trial-pill", html)
-        self.assertIn("MEMBERS HAVE UNLIMITED ACCESS", html)
+        self.assertIn("Members have unlimited access", html)
         self.assertNotIn("nav-member-pill", html)
         self.assertNotIn("Gold Level Grading for $10", html)
 

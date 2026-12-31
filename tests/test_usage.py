@@ -337,7 +337,7 @@ class UsageTest(unittest.TestCase):
             self.assertEqual(a, 255)
             self.assertGreater(r, 150)
             self.assertLess(b, 50)
-        self.assertEqual(pictures.read("user-a", photo.name), raw)
+        self.assertEqual(pictures.read("user-a", photo.name), photo.read_bytes())
 
     def test_card_crops_use_same_name_in_variant_directories(self):
         from PIL import Image

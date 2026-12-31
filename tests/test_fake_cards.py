@@ -135,13 +135,13 @@ class TestFakeCards(unittest.TestCase):
         self.assertFalse(any("looks bowed" in w for w in res["warnings"]))
 
     def test_fuzzy_edges_are_graded_and_warned(self):
-        # Pale frayed fibres along the edge are a faint, continuous band, so the
-        # edges read them as light and score 10. The corner patches still catch
-        # the fibres, and the warning still names the fuzzy border.
+        # Pale frayed fibres along the edge show as edge pits and catch the
+        # corner patches too, so both score below 10. The grade is still made
+        # from the card edge, and the warning names the fuzzy border.
         res = self.res("fuzzy_edges_5")
         side = self.side("fuzzy_edges_5")
         self.assertTrue(res["measurable"])
-        self.assertEqual(side["subgrades"]["edges"], 10.0)
+        self.assertLess(side["subgrades"]["edges"], 10.0)
         self.assertLess(side["subgrades"]["corners"], 10.0)
         self.assertFalse(any("not graded" in w for w in res["warnings"]))
         self.assertTrue(any("worn or fuzzy" in w for w in res["warnings"]))

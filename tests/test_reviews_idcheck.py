@@ -158,7 +158,7 @@ class ReviewsTest(BaseCase):
         self.assertEqual(reviews.summary()["total"], 0)
 
     def test_index_has_review_prompt_and_script(self):
-        html = self.client_for().get("/").get_data(as_text=True)
+        html = self.client_for().get("/grader").get_data(as_text=True)
         self.assertIn('id="review-prompt"', html)
         self.assertIn("review.js", html)
         self.assertIn("window.USER_KEY", html)

@@ -52,7 +52,7 @@ class LicenseCropTest(unittest.TestCase):
     def test_prepare_image_crops_to_the_card(self):
         data = idcheck.prepare_image(as_png(card_photo()))
         with Image.open(io.BytesIO(data)) as out:
-            self.assertEqual(out.format, "JPEG")
+            self.assertEqual(out.format, "WEBP")
             aspect = out.width / float(out.height)
             self.assertGreater(aspect, 1.3)
             self.assertLess(aspect, 2.0)

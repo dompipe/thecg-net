@@ -2170,7 +2170,7 @@ class TestApi(unittest.TestCase):
         self.assertEqual(app_module._missing_modules(), [])
 
     def test_index_serves_assets(self):
-        res = self.client.get("/")
+        res = self.client.get("/grader")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertIn("stage", html)

@@ -59,7 +59,7 @@ class JoinTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
         html = res.get_data(as_text=True)
         plain = " ".join(html.split())
-        for text in ("Join TCG Card Grader", "Terms agreement", "Terms of use",
+        for text in ("Join The Card Game", "Terms agreement", "Terms of use",
                      "deal between the buyer and the seller", "not a party",
                      "not ours to require or enforce", "not responsible",
                      "outside the site's jurisdiction",

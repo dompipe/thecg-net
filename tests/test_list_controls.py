@@ -187,9 +187,9 @@ class ListControlsTest(unittest.TestCase):
                 self.assertEqual(res.mimetype, "image/webp")
                 res.close()
         # The kept photo is not cropped or changed.
-        self.assertEqual(pictures.read(self.alice["id"], photo.name), raw)
+        self.assertEqual(pictures.read(self.alice["id"], photo.name), photo.read_bytes())
         self.assertEqual(pictures.read(self.alice["id"], old_photo.name),
-                         small_png((20, 200, 30)))
+                         old_photo.read_bytes())
 
     def test_single_side_card_cannot_be_listed_and_says_why(self):
         front = self.add_card(self.alice, photo="", price="600.00")

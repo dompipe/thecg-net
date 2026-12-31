@@ -200,7 +200,8 @@ class StoreBannerTest(unittest.TestCase):
         self.assertEqual(res.status_code, 302)
         self.assertIn("seat=approved", res.headers["Location"])
         self.assertEqual(stores.seat_of(stores.find_by_invite(token), self.bob_key)["status"], "active")
-        html = bob.get("/banner/" + token).get_data(as_text=True)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            html = bob.get("/banner/" + token).get_data(as_text=True)
         plain = " ".join(html.split())
         for text in ("Seats", "Bob", "Not paid", "Pay $10 for 30 days", "Head"):
             self.assertIn(text, plain, text)
@@ -210,9 +211,10 @@ class StoreBannerTest(unittest.TestCase):
         self.assertIn("/paypal/seat/" + self.bob_key, html)
         self.assertNotIn("alice@example.com", html)
         # The head sees the invite link and a pay button for every seat.
-        html = alice.get("/banner/" + token).get_data(as_text=True)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            html = alice.get("/banner/" + token).get_data(as_text=True)
         self.assertIn('id="invite-url"', html)
-        self.assertIn("http://localhost/banner/" + token, html)
+        self.assertIn(web._site_base() + "/banner/" + token, html)
         self.assertIn("/paypal/seat/" + self.bob_key, html)
         self.assertIn("/paypal/seat/" + self.alice_key, html)
         # The head seat stays; another seat can be removed by the head.
@@ -366,7 +368,8 @@ class StoreBannerTest(unittest.TestCase):
         bob = self.client_for(self.bob)
         bob.post("/banner/" + token + "/join")
         alice.post("/banner/" + token + "/approve", data={"seat": self.bob_key})
-        html = alice.get("/banner/" + token).get_data(as_text=True)
+        with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
+            html = alice.get("/banner/" + token).get_data(as_text=True)
         plain = " ".join(html.split())
         self.assertIn("Pay $20 for all 2 seats (30 days each)", plain)
         self.assertIn("/paypal/store/" + token, html)
@@ -550,7 +553,7 @@ class StoreBannerTest(unittest.TestCase):
         self.assertIsNone(bypass["sold"])
         # Every page tells the seat why grading and selling wait and links to its payment.
         with unittest.mock.patch.object(web.paypal, "configured", return_value=True):
-            for path, text in (("/", "Your store seat has no paid month"),
+            for path, text in (("/grader", "Your store seat has no paid month"),
                                ("/dashboard", "Seat not paid"),
                                ("/list", "Your store seat has no paid month"),
                                ("/trade", "Seat not paid"),

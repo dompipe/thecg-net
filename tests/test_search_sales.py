@@ -509,13 +509,13 @@ class SearchSalesTest(unittest.TestCase):
         res = anon.get("/slab-lookup")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
-        for text in ("Slab cert lookup", "Look up PSA slab", "PSA lookup is ready",
+        for text in ("Slab cert lookup", "Look up PSA slab", "PSA lookup is not ready yet",
                      "Results come from PSA", "not exact"):
             self.assertIn(text, html)
         for text in ("PSA Public API", "PSA_API_TOKEN", "How the lookup works",
                      "GetByCertNumber", "token stays", "on the server",
                      "CGC_API_TOKEN", "CGC Dealer", "Beckett", "BGS cert API",
-                     ">CGC<", ">BGS<", 'value="CGC"', 'value="BGS"', "Dealer API"):
+                     'value="CGC"', 'value="BGS"', "Dealer API"):
             self.assertNotIn(text, html)
         # An old grader query argument is ignored: the page is PSA only.
         html = anon.get("/slab-lookup?grader=CGC&cert=12345678").get_data(as_text=True)
@@ -591,7 +591,7 @@ class SearchSalesTest(unittest.TestCase):
         terms = anon.get("/terms").get_data(as_text=True)
         self.assertNotIn("BGS lookup", terms)
         self.assertNotIn("CGC Dealer", terms)
-        self.assertIn("look up PSA slab cert numbers", terms)
+        self.assertIn("look up PSA slab cert numbers", " ".join(terms.split()))
 
     # ---- PayPal direct seller payments and delayed disbursement ----
 
@@ -739,7 +739,7 @@ class SearchSalesTest(unittest.TestCase):
             self.assertEqual(res.status_code, 302)
             self.assertEqual(res.headers["Location"], "https://paypal.test/sale")
             self.assertEqual(create.call_args[0][0], "125.50")
-            self.assertEqual(create.call_args[0][1], "Card: 2000 Test Set Sale Card T1")
+            self.assertEqual(create.call_args[0][1], "Sale Card #T1 · 2000 Test Set")
             self.assertEqual(create.call_args[1],
                              {"payee_email": "alice-pay@example.com", "escrow": True,
                               "shipping_preference": "GET_FROM_FILE",

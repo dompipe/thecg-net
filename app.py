@@ -4449,23 +4449,24 @@ def _parse_bow(payload: dict):
 
 
 def _analyze_photo_source(user, payload: dict):
-    """Validate side and image source. Returns (side, raw, data_url, error)."""
+    """Validate side and image source. Returns (side, raw, data_url, stored, error)."""
     side = payload.get("side", "front")
     if side not in ("front", "back"):
-        return None, None, None, _error_reply("side must be front or back")
+        return None, None, None, "", _error_reply("side must be front or back")
     photo_name = payload.get("photo")
     raw = _saved_photo(user, photo_name)
     data_url = payload.get("image")
+    stored = photo_name if raw is not None else ""
     if raw is None and (not isinstance(data_url, str) or len(data_url) < MIN_DATA_URL_LENGTH):
         if isinstance(photo_name, str) and photo_name:
-            return None, None, None, _missing_photo_reply()
-        return None, None, None, _error_reply("no image supplied")
-    return side, raw, data_url, None
+            return None, None, None, "", _missing_photo_reply()
+        return None, None, None, "", _error_reply("no image supplied")
+    return side, raw, data_url, stored, None
 
 
 def _analyze_inputs(user, payload: dict):
     """Validate the photo request. Returns (inputs, error_response)."""
-    side, raw, data_url, error = _analyze_photo_source(user, payload)
+    side, raw, data_url, stored, error = _analyze_photo_source(user, payload)
     if error:
         return None, error
     outline_margin_px, error = _parse_outline_margin(payload)
@@ -4489,6 +4490,7 @@ def _analyze_inputs(user, payload: dict):
     card = payload.get("card")
     return {
         "raw": raw,
+        "stored_photo": stored,
         "side": side,
         "quad": quad,
         "game": str(payload.get("game") or ""),
@@ -4564,7 +4566,9 @@ def analyze():
                            route="/api/analyze", side=inputs["side"])
     if verdict.get("blocked"):
         return jsonify({"error": "That photo cannot be uploaded. Please use another photo."}), 400
-    photo_hash = pictures.digest(inputs["raw"])
+    stored = inputs.get("stored_photo") or ""
+    photo_hash = ((pictures._name_hash(stored) if stored else "")
+                  or pictures.digest(inputs["raw"]))
     is_sample = bool(photo_hash) and photo_hash == _sample_card_hash()
     if not is_sample and not usage.photo_allowed(user, photo_hash):
         return _cards_used_reply(user, quota)
@@ -4577,11 +4581,14 @@ def analyze():
     body["quota"] = _quota(user)
     body["charged_seconds"] = round(elapsed, 3)
     if status == 200 and not is_sample:
-        try:
-            saved = pictures.save(user["id"], inputs["raw"], side=inputs["side"])
-            body["photo"] = saved.name
-        except (OSError, ValueError) as exc:
-            app.logger.warning("could not keep the graded photo: %s", exc)
+        if stored:
+            body["photo"] = stored
+        else:
+            try:
+                saved = pictures.save(user["id"], inputs["raw"], side=inputs["side"])
+                body["photo"] = saved.name
+            except (OSError, ValueError) as exc:
+                app.logger.warning("could not keep the graded photo: %s", exc)
     return jsonify(body), status
 
 

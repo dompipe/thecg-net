@@ -4,12 +4,14 @@ A card is drawn with known border widths, laid on a bed of a known colour and pu
 through the same call the site makes. Nothing here is a photo, so the grader has
 nowhere to hide: the drawn penalty is known to 0.01 and any difference is its own.
 
-The tolerance is the instrument's own resolution, one pixel of the source card:
+The tolerance is the instrument's own resolution, one pixel of the source card.
+Moving one border edge by one source pixel moves the split penalty by
+100 * other / (left + right)^2 points:
 
-* 900 px wide card, 60/46 px borders: one pixel of the card is 0.10 points of the
-  split, so 0.2 points is two pixels.
-* 571 px wide card, 20/18 px borders (the smallest real sample): one pixel is
-  1.09 points of the split of a 20 px border, so 0.5 points is under half a pixel.
+* 900 px wide card, 60/46 px borders: one pixel moves the penalty up to about
+  0.55 points, so 0.6 points is one pixel.
+* 571 px wide card, 20/18 px borders (the smallest real sample): one pixel
+  moves the penalty up to about 1.4 points, so 1.5 points is one pixel.
 
 A card whose border is the same colour as the bed has no edge in the picture. The
 honest answer there is "centering not measured", and that is what these tests
@@ -39,7 +41,7 @@ def analyse(borders, bed, border_colour=None, width: int = 900) -> dict:
 
 
 class KnownBorderTest(unittest.TestCase):
-    def check(self, borders, bed, border_colour=None, width=900, penalty=0.2, side=1.0):
+    def check(self, borders, bed, border_colour=None, width=900, penalty=0.6, side=1.0):
         found = analyse(borders, bed, border_colour, width)
         height = int(round(width * 1.4))
         want = truth.drawn(borders, width, height)
@@ -59,8 +61,8 @@ class KnownBorderTest(unittest.TestCase):
                 self.check(borders, synth.MAT)
 
     def test_an_even_card_reads_as_centred_and_nothing_else_does(self):
-        _, even = self.check((60, 60, 46, 46), synth.MAT, penalty=0.2)
-        _, off = self.check((60, 90, 46, 46), synth.MAT, penalty=0.2)
+        _, even = self.check((60, 60, 46, 46), synth.MAT, penalty=0.6)
+        _, off = self.check((60, 90, 46, 46), synth.MAT, penalty=0.6)
         self.assertLess(even["penalty"], off["penalty"])
         self.assertGreater(off["penalty"], 9.0)
 
@@ -76,7 +78,7 @@ class KnownBorderTest(unittest.TestCase):
         self.assertTrue(found["centering_note"])
 
     def test_a_contrasting_bed_is_still_measured(self):
-        found, got = self.check((60, 90, 46, 46), synth.MAT, penalty=0.2)
+        found, got = self.check((60, 90, 46, 46), synth.MAT, penalty=0.6)
         self.assertTrue(found["centering_measured"])
 
 
@@ -92,7 +94,7 @@ class SmallSampleTest(unittest.TestCase):
             self.assertAlmostEqual(got[name], want[name], delta=0.6,
                                    msg="%s border: drawn %.2f%%, read %.2f%%"
                                        % (name, want[name], got[name]))
-        self.assertAlmostEqual(got["penalty"], want["penalty"], delta=0.5,
+        self.assertAlmostEqual(got["penalty"], want["penalty"], delta=1.5,
                                msg="penalty: drawn %.2f, read %.2f" % (want["penalty"], got["penalty"]))
 
 
