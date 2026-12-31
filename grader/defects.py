@@ -127,7 +127,7 @@ PIT_MIN_FILL = 0.30           # share of its box a pit fills
 PIT_MAX_ASPECT = 3.2          # longest / shortest box side of a pit
 PIT_CONTRAST_MIN = 35.0       # RGB distance from the border that counts as a pit
 PIT_CONTRAST_K = 1.45         # ... or this many damage thresholds
-PIT_SEVERITY = 1.15           # edge severity cost added by one pit
+PIT_AREA_FULL = 0.10          # pit area share of an edge zone scoring 100 (grading ratio)
 EDGE_UNIFORM_WEAK_SHARE = 0.9  # weak share of a side that can be a measure offset
 LIGHT_BAND_RUN = 10           # px unbroken weak run along an edge read as lighting
 PRINT_THICKNESS = 10          # px depth that marks a region as printed design
@@ -1838,7 +1838,8 @@ def _drop_light_bands(damage: np.ndarray, strong: np.ndarray, ctx: dict, fz: dic
 
 def measure_edges(ctx: dict, refs: dict, whitening: bool, fz: dict, damage_cache: dict,
                   pit_counts: dict | None = None, tip_masks: dict | None = None,
-                  tip_counts: dict | None = None) -> dict:
+                  tip_counts: dict | None = None,
+                  pit_mask: np.ndarray | None = None) -> dict:
     items = {}
     clear = fz["clear"]
     for name, mask in fz["edge_zones"].items():
@@ -1855,8 +1856,15 @@ def measure_edges(ctx: dict, refs: dict, whitening: bool, fz: dict, damage_cache
         damage = damage_cache[name]
         # White tip groups cost fixed grade points, not pixel-area severity.
         plain = damage if tip_mask is None else damage & ~tip_mask
+        # Pits are graded by their area share of the edge zone, not by a count:
+        # a small fleck in a large edge space costs little. Remove the pit
+        # pixels from the plain wear ratio so they are not counted twice.
+        pit_share = 0.0
+        if pit_mask is not None:
+            pit_share = float((pit_mask & valid).sum()) / float(area)
+            plain = plain & ~pit_mask
         frac = float(plain[valid].sum()) / float(area)
-        severity = 100.0 * frac / EDGE_AREA_FULL + PIT_SEVERITY * pits
+        severity = 100.0 * frac / EDGE_AREA_FULL + 100.0 * pit_share / PIT_AREA_FULL
         items[name] = {
             "id": name,
             "damage_pct": round(frac * 100.0, 3),
@@ -3100,7 +3108,7 @@ def analyse(
         corner_shape=corner_shape,
     )
     corners = inspected["corners"]
-    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts)
+    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts, pit_mask=pits)
     surface = measure_surface(ctx, frame)
     findings = _wear_findings(damage, corners, edges, surface, fz, ctx["width"], ctx["height"])
     notes = _analysis_notes(ctx, corners, whitening)
