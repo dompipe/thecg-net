@@ -136,38 +136,49 @@ def _local_border(patch: np.ndarray) -> np.ndarray:
 
 
 def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.ndarray, float, float, bool, float]:
-    """Fit the two straight printed-boundary runs meeting at a square corner.
+    """Find a square corner from the two observed orthogonal boundary ridges.
 
-    No fallback geometry is invented: both boundaries need multiple detections,
-    low line-fit residual, and near-perpendicular directions.
+    The patch is oriented with its physical corner at the upper-left.  Each
+    horizontal/vertical scan starts at that corner and moves inward.  Multiple
+    scan lines must independently meet the same two straight ridges; no
+    geometry is extrapolated from the area outside the card.
     """
     r = patch.shape[0]
     ref = np.asarray(border, dtype=np.float32)
 
-    def first_transition(line: np.ndarray) -> float | None:
+    def first_ridge(line: np.ndarray) -> float | None:
         delta = np.linalg.norm(line.astype(np.float32) - ref[None, :], axis=1)
-        # Require a sustained transition, not one isolated artwork pixel.
-        for i in range(12, min(int(0.48 * r), len(delta) - 3)):
+        stop = min(int(0.48 * r), len(delta) - 3)
+        # Start just beyond the cut fringe. Require a persistent ridge change
+        # so a single printed pixel cannot invent a card boundary.
+        for i in range(4, stop):
             if np.all(delta[i:i + 3] >= 30.0):
                 return float(i)
         return None
 
+    # Spread the scans over most of the corner instead of relying on six
+    # closely spaced samples.  The farthest reliable intersections determine
+    # the corner's horizontal and vertical reach.
+    offsets = np.unique(np.linspace(5, max(6, int(round(0.34 * r))), 14).astype(int))
     horizontal, vertical = [], []
-    for off in (5, 8, 11, 14, 17, 20):
-        x = first_transition(patch[off, :, :])
-        y = first_transition(patch[:, off, :])
+    for off in offsets:
+        if off >= r:
+            continue
+        x = first_ridge(patch[off, :, :])
+        y = first_ridge(patch[:, off, :])
         if x is not None:
             horizontal.append((float(off), x))
         if y is not None:
             vertical.append((y, float(off)))
 
     empty = np.zeros((r, r), dtype=bool)
-    if len(horizontal) < 4 or len(vertical) < 4:
+    min_hits = max(5, int(np.ceil(0.55 * len(offsets))))
+    if len(horizontal) < min_hits or len(vertical) < min_hits:
         return empty, 0.0, 0.0, False, 0.0
 
     hp = np.asarray(horizontal, dtype=np.float64)
     vp = np.asarray(vertical, dtype=np.float64)
-    # Coordinates are (x,y). Fit each detected boundary as a 2-D line.
+
     def fit(points: np.ndarray):
         center = points.mean(axis=0)
         _, _, vh = np.linalg.svd(points - center, full_matrices=False)
@@ -178,28 +189,30 @@ def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.nd
 
     hc, hd, he = fit(hp)
     vc, vd, ve = fit(vp)
-    dot = abs(float(np.dot(hd, vd) / max(np.linalg.norm(hd) * np.linalg.norm(vd), 1e-9)))
+    dot = abs(float(np.dot(hd, vd) /
+                    max(np.linalg.norm(hd) * np.linalg.norm(vd), 1e-9)))
     angle = float(np.degrees(np.arccos(np.clip(dot, 0.0, 1.0))))
-    # Orthogonality error is measured from 90 degrees, not inferred from a crop.
     orth_error = abs(90.0 - angle)
-    valid = he <= 2.5 and ve <= 2.5 and orth_error <= 8.0
-    if not valid:
+    if he > 2.5 or ve > 2.5 or orth_error > 8.0:
         return empty, 0.0, 0.0, False, orth_error
 
-    # Intersect the fitted lines. Solve c + t*d = c2 + u*d2.
+    # Intersect the fitted horizontal and vertical ridges.
     mat = np.column_stack((hd, -vd))
     try:
         t, _ = np.linalg.solve(mat, vc - hc)
         corner = hc + t * hd
     except np.linalg.LinAlgError:
         return empty, 0.0, 0.0, False, orth_error
+
     x_end, y_end = float(corner[0]), float(corner[1])
     if not (8.0 <= x_end <= 0.48 * r and 8.0 <= y_end <= 0.48 * r):
         return empty, 0.0, 0.0, False, orth_error
-    yy, xx = np.mgrid[0:r, 0:r]
-    expected = (xx <= x_end + 2.0) & (yy <= y_end + 2.0)
-    return expected, x_end, y_end, True, orth_error
 
+    # This is only the measured corner fill inside the two ridge limits.
+    # Pixels beyond either intersecting ridge are never included.
+    yy, xx = np.mgrid[0:r, 0:r]
+    fill = (xx <= x_end + 1.0) & (yy <= y_end + 1.0)
+    return fill, x_end, y_end, True, orth_error
 
 def _whiten_mask(patch: np.ndarray, border: np.ndarray, tip: np.ndarray) -> np.ndarray:
     lum = luminance(patch)
@@ -379,15 +392,30 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         bglike = fill if bglike is None else (bglike | fill)
         use_bg = True
 
+    # Sweep the image in quarter-turns.  In each orientation the physical
+    # bottom-right corner is the next corner to inspect; rotating the full card
+    # maps that scan position around BR -> TR -> TL -> BL.
+    scan_order = ("br", "tr", "tl", "bl")
+    rotation_names = ((0, "br"), (90, "tr"), (180, "tl"), (270, "bl"))
     radii = {}
     patches = {}
     borders = {}
     fills = {}
-    for name in CORNER_IDS:
-        patch = _orient(arr, name)
+    patch_side = min(_reach(w), h, w)
+    for turns, name in rotation_names:
+        rotated = np.rot90(arr, k=turns // 90)
+        corner_patch = rotated[-patch_side:, -patch_side:, :]
+        patch = np.ascontiguousarray(corner_patch[::-1, ::-1, :])
         patches[name] = patch
         borders[name] = _local_border(patch)
-        fills[name] = _orient(fill.astype(np.uint8), name) > 0 if fill is not None else None
+        if fill is not None:
+            rotated_fill = np.rot90(fill.astype(np.uint8), k=turns // 90)
+            fills[name] = np.ascontiguousarray(rotated_fill[-patch_side:, -patch_side:][::-1, ::-1]) > 0
+        else:
+            fills[name] = None
+
+    for name in scan_order:
+        patch = patches[name]
         measured = 0.0
         if bglike is not None:
             measured = _radius_from_background(_orient(bglike.astype(np.uint8), name) > 0)
