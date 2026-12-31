@@ -415,7 +415,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         solid_corner, inside_x, inside_y, square_fit, orth_error = _solid_corner_geometry(patch, border)
         # Square mode only scores against two actually observed, straight,
         # near-perpendicular printed boundaries. Missing evidence stays unknown.
-        white_region = solid_corner if (not square_mode or square_fit) else np.zeros((r, r), dtype=bool)
+        white_region = (solid_corner if square_fit else tip) if not square_mode else (\n            solid_corner if square_fit else np.zeros((r, r), dtype=bool)\n        )
         white = _exclude_fill(_whiten_mask(patch, border, white_region), fills[name])
         white_share = float(white.sum()) / float(max(int(white_region.sum()),  1))
         # A printed stripe that continues along the edge is design, not a
