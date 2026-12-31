@@ -540,7 +540,15 @@ def _warp_and_trim(rgb: np.ndarray, card_quad: np.ndarray, bow_px: list[float], 
                    bg_color, bg_spread: float, exact_quad: bool, detection: dict,
                    warnings: list[str]):
     """Rectify the card, trim mat left by the outline and report a large trim."""
-    # Preserve the measured side ratio. A fixed 5:7 destination silently\n    # stretched any manually outlined card with a different true proportion.\n    lengths = geometry.side_lengths(card_quad)\n    measured_width = float((lengths[0] + lengths[2]) * 0.5)\n    measured_height = float((lengths[1] + lengths[3]) * 0.5)\n    if measured_width <= 1e-9 or measured_height <= 1e-9:\n        raise ValueError("card outline has invalid side lengths")\n    measured_height_width = measured_height / measured_width\n    rect_h = max(1, int(round(RECT_WIDTH * measured_height_width)))\n    if bow_moved:
+    # Preserve the measured side ratio. A fixed 5:7 destination silently
+    # stretched any manually outlined card with a different true proportion.
+    lengths = geometry.side_lengths(card_quad)
+    measured_width = float((lengths[0] + lengths[2]) * 0.5)
+    measured_height = float((lengths[1] + lengths[3]) * 0.5)
+    if measured_width <= 1e-9 or measured_height <= 1e-9:
+        raise ValueError("card outline has invalid side lengths")
+    measured_height_width = measured_height / measured_width
+    rect_h = max(1, int(round(RECT_WIDTH * measured_height_width)))\n    if bow_moved:
         warped = geometry.warp_to_rect_bowed(rgb, _bowed_sides(card_quad, bow_px), RECT_WIDTH, rect_h)
     else:
         warped = geometry.warp_to_rect(rgb, card_quad, RECT_WIDTH, rect_h)
