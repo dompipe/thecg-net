@@ -260,18 +260,39 @@ def _outer_white_border_geometry(
         x = first_print(patch[off, :, :])
         y = first_print(patch[:, off, :])
         if x is not None:
-            horizontal.append(x)
+            horizontal.append((float(off), x))
         if y is not None:
-            vertical.append(y)
+            vertical.append((y, float(off)))
 
     required = max(5, int(np.ceil(0.55 * len(offsets))))
     if len(horizontal) < required or len(vertical) < required:
         return empty, 0.0, 0.0, False, 0.0
 
-    # The two measurements are distances along the card's actual straight
-    # outside sides. Do not fit the curved inside artwork boundary as a cut.
-    x_end = float(np.median(horizontal))
-    y_end = float(np.median(vertical))
+    # Fit the two observed inner limits of the white cardstock band. Their
+    # directions provide a measured right-angle check; the rounded picture
+    # corner is not used as the card's physical corner.
+    hp = np.asarray(horizontal, dtype=np.float64)
+    vp = np.asarray(vertical, dtype=np.float64)
+
+    def direction(points: np.ndarray) -> np.ndarray:
+        centered = points - points.mean(axis=0)
+        _, _, vh = np.linalg.svd(centered, full_matrices=False)
+        return vh[0]
+
+    hd, vd = direction(hp), direction(vp)
+    dot = abs(float(np.dot(hd, vd) /
+                    max(np.linalg.norm(hd) * np.linalg.norm(vd), 1e-9)))
+    angle = float(np.degrees(np.arccos(np.clip(dot, 0.0, 1.0))))
+    orth_error = abs(90.0 - angle)
+
+    # A 10 requires a measured 90-degree corner. Allow only a small
+    # raster/fit tolerance for detecting the two straight runs; any
+    # measurable departure is separately penalized below.
+    if orth_error > 0.25:
+        return empty, 0.0, 0.0, False, orth_error
+
+    x_end = float(np.median(hp[:, 1]))
+    y_end = float(np.median(vp[:, 0]))
     if not (6.0 <= x_end <= 0.48 * r and 6.0 <= y_end <= 0.48 * r):
         return empty, 0.0, 0.0, False, 0.0
 
@@ -282,7 +303,7 @@ def _outer_white_border_geometry(
     valid = 0.45 <= ratio <= 2.20
     if not valid:
         return empty, x_end, y_end, False, 0.0
-    return region, x_end, y_end, True, 0.0
+    return region, x_end, y_end, True, orth_error
 
 def _whiten_mask(patch: np.ndarray, border: np.ndarray, tip: np.ndarray) -> np.ndarray:
     lum = luminance(patch)
@@ -574,7 +595,11 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         }
         item["design_radius_px"] = round(design_radius, 1)
 
-        raised = max(white_sev, fray_sev, blunt_sev, ding_sev)
+        # Any measured departure from 90 degrees disqualifies a perfect 10.
+        # The raw 4.1 severity clears the 10.0 band after corner normalization.
+        orthogonality_sev = 4.1 if square_mode and square_fit and orth_error > 0.05 else 0.0
+        item["orthogonality_severity"] = round(orthogonality_sev, 3)
+        raised = max(white_sev, fray_sev, blunt_sev, ding_sev, orthogonality_sev)
         if raised > float(item.get("severity", 0.0)):
             item["severity"] = round(min(100.0, raised), 3)
             item["corner_inspect_lowered"] = True
