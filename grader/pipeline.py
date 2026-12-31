@@ -860,8 +860,6 @@ def _groq_surface_review(rect_u8: np.ndarray, surface: dict) -> dict:
         surface["severity"] = round(min(100.0,
             float(surface.get("snow_severity", 0.0) or 0.0)
             + sum(float(mark.get("severity", 0.0) or 0.0) for mark in kept)), 3)
-        surface["area_pct"] = round(sum(
-            float(mark.get("area_pct", 0.0) or 0.0) for mark in kept), 4)
     except Exception:
         return surface
     return surface
