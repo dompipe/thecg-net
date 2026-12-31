@@ -848,6 +848,7 @@ def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad,
         "findings": wear["findings"],
         "pixels": wear["pixels"],
         "colour_map": wear["colour_map"],
+        "corner_views": wear.get("corner_views") or {},
         "quality": quality,
         "measurable": not_measurable is None,
         "centering_measured": centering_measured,
@@ -938,7 +939,37 @@ def analyse_photo(
     card_quad, boundary_quad, detection, not_measurable = _initial_outline(
         rgb, quad, detect_mode, exact_quad, outline_margin_px, h, w, warnings
     )
+    tight_scan = bool(quad is None or detect_mode == "surface") and detect.tight_card_scan(rgb)
+    if tight_scan and card_quad is not None and detect.quad_has_surround(rgb, card_quad):
+        # The detector already found the card, and a mat or rim is still
+        # outside it. Using the picture frame would swallow that surround.
+        tight_scan = False
+    if tight_scan:
+        # The photo is the card. An outline that sits on the inner printed
+        # frame would crop the real corners away, so the scan frame is used.
+        card_quad = detect.scan_quad(rgb)
+        boundary_quad = card_quad.copy()
+        detection = dict(detection)
+        detection["tight_scan"] = True
+        detection["method"] = (
+            "scan-frame" if detection.get("method") in (None, "fallback", "manual")
+            else str(detection.get("method")) + "+scan"
+        )
+        detection["confidence"] = max(float(detection.get("confidence", 0.0)), 0.85)
+        detection["bevel_quad"] = _rounded_quad(card_quad)
+        detection["default_outline"] = False
+        not_measurable = None
+        warnings = [w for w in warnings if "default" not in w and "not positively found" not in w]
+        warnings.append(
+            "this photo is a tight card scan, so the card edge is the picture frame "
+            "and the corners are read from the scan itself"
+        )
     bg_color, bg_spread = detect.background_stats(rgb)
+    if tight_scan:
+        # The photo edge is the printed border, not a mat. Using that colour as
+        # background would mark the border as empty and hide corner wear.
+        bg_color, bg_spread = detect.SCAN_BG_COLOR, detect.SCAN_BG_SPREAD
+        exact_quad = True
     card_width, bow_px, bow_moved = _outline_bow_plan(card_quad, outline_bow, detection)
     traced = _traced_boundary(rgb, card_quad, bg_color, bg_spread, bow_moved, card_width)
     rect_u8, rect_h = _warp_and_trim(
@@ -963,6 +994,8 @@ def analyse_photo(
         rect_u8, bg_color, bg_spread, frame,
         exclude=wedges, corner_as_edge=corners_rounded, ignore=ignore,
         source_scale=geometry.rectified_scale(card_quad, RECT_WIDTH),
+        tight_scan=bool(detection.get("tight_scan")),
+        corner_radius={k: v["radius"] for k, v in wedge_info.items()},
     )
     warp = _warp_metrics(traced, card_quad) if bow_moved else None
     _apply_warp_severity(wear, warp)
@@ -978,7 +1011,8 @@ def analyse_photo(
     outline_reliable = _outline_reliable(detection)
     border = detection.get("border") or {}
     widths = border.get("widths") or {}
-    not_measurable = _border_width_guard(not_measurable, border, wear, warnings)
+    if not detection.get("tight_scan"):
+        not_measurable = _border_width_guard(not_measurable, border, wear, warnings)
     _border_edge_warnings(not_measurable, border, widths, centering_measured, warnings)
     _append_aspect_warning(detection, warnings)
     centering_reference = _centering_reference(listed_pcts)

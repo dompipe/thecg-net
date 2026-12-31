@@ -10,6 +10,7 @@ import os
 
 import numpy as np
 
+from . import corners as corner_inspect
 from .geometry import CARD_WIDTH_MM, RECTIFIED_WIDTH
 from .imaging import box_blur, dilate, erode, label_mask, luminance, png_data_url, robust_sigma, saturation
 
@@ -3018,7 +3019,8 @@ def _analysis_notes(ctx: dict, corners: dict, whitening: bool) -> list[str]:
 
 def _analysis_result(ctx: dict, fz: dict, refs: dict, model: dict,
                      damage: np.ndarray, corners: dict, edges: dict, surface: dict,
-                     findings: list[dict], notes: list[str]) -> dict:
+                     findings: list[dict], notes: list[str],
+                     corner_views: dict | None = None) -> dict:
     """Assemble the public measurement result."""
     return {
         "corners": corners,
@@ -3035,6 +3037,7 @@ def _analysis_result(ctx: dict, fz: dict, refs: dict, model: dict,
         "findings": findings,
         "pixels": _pixel_map(ctx, damage),
         "colour_map": colour_map(ctx),
+        "corner_views": corner_views or {},
     }
 
 
@@ -3047,6 +3050,8 @@ def analyse(
     corner_as_edge: bool = False,
     ignore=None,
     source_scale: float = 1.0,
+    tight_scan: bool = False,
+    corner_radius: dict | None = None,
 ) -> dict:
     """Run every wear measurement on a rectified RGB card image.
 
@@ -3055,6 +3060,11 @@ def analyse(
     card about 1.6 times wider than the rectified image.
     """
     ctx, fz, refs = _prepare_context(rgb, bg_color, bg_spread, frame, exclude, ignore)
+    fill = corner_inspect.corner_fill_mask(rgb) if tight_scan else None
+    if fill is not None:
+        ctx["exclude"] = ctx["exclude"] | fill
+        ctx["protect"] = ctx["protect"] | fill
+        fz["clear"] = fz["clear"] & ~fill
     ctx["wear_depth"] = _wear_depth(rgb, frame)
     ref_lums = [_ref_lum_sat(r)[0] for r in refs.values()]
     whitening = not (min(ref_lums) > BORDER_WHITE_LUM)
@@ -3096,12 +3106,21 @@ def analyse(
         else measure_corners(ctx, refs, whitening, fz, damage_cache, model)
     )
     _apply_bends(ctx, corners, pattern)
+    inspected = corner_inspect.inspect(
+        rgb, bg_color, bg_spread, corners,
+        corner_radius=corner_radius, tight_scan=tight_scan,
+    )
+    corners = inspected["corners"]
     edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts,
                           tip_masks=tips, tip_counts=tip_counts)
     surface = measure_surface(ctx, frame)
     findings = _wear_findings(damage, corners, edges, surface, fz, ctx["width"], ctx["height"])
     notes = _analysis_notes(ctx, corners, whitening)
-    return _analysis_result(ctx, fz, refs, model, damage, corners, edges, surface, findings, notes)
+    notes.extend(inspected.get("notes") or [])
+    return _analysis_result(
+        ctx, fz, refs, model, damage, corners, edges, surface, findings, notes,
+        inspected.get("views"),
+    )
 
 
 def _zone_boxes(fz: dict) -> dict:

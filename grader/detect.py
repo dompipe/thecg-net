@@ -1543,6 +1543,170 @@ def outline_support(rgb: np.ndarray, quad) -> float:
     return float(hits) / float(max(total, 1))
 
 
+# Tight card scans (the picture is the card, with no surrounding mat).
+SCAN_ASPECT_TOL = 0.08          # photo aspect this close to 2.5x3.5 can be a scan
+SCAN_RING_FRAC = 0.012          # outer ring read as the photo edge
+SCAN_INSET_FRAC = 0.07          # ring this far in, still near a printed border
+SCAN_QUIET_MAD = 12.0           # outer ring quieter than this can be a mat
+SCAN_RING_MATCH = 18.0          # RGB distance at which two rings count as the same
+SCAN_QUAD_INSET_PX = 0.75       # px kept inside a scan so the warp stays on the card
+# Background that matches no card pixel, used when a scan has no mat.
+SCAN_BG_COLOR = np.array([-1000.0, -1000.0, -1000.0], dtype=np.float32)
+SCAN_BG_SPREAD = 1.0
+
+
+def _ring_stats(rgb: np.ndarray, frac: float, width_frac: float = 0.015):
+    """Median colour and mean absolute deviation of a rectangular ring."""
+    arr = np.asarray(rgb)
+    h, w = arr.shape[:2]
+    t = max(2, int(round(frac * min(h, w))))
+    t2 = min(min(h, w) // 3, t + max(2, int(round(width_frac * min(h, w)))))
+    if t2 <= t:
+        t2 = min(min(h, w) // 3, t + 2)
+    mask = np.zeros((h, w), dtype=bool)
+    mask[:t2, :] = True
+    mask[-t2:, :] = True
+    mask[:, :t2] = True
+    mask[:, -t2:] = True
+    inner = np.zeros((h, w), dtype=bool)
+    inner[:t, :] = True
+    inner[-t:, :] = True
+    inner[:, :t] = True
+    inner[:, -t:] = True
+    band = mask & ~inner
+    if not band.any():
+        band = mask
+    px = arr[band].astype(np.float32)
+    med = np.median(px, axis=0)
+    mad = float(np.mean(np.abs(px - med)))
+    return med.astype(np.float32), mad
+
+
+def photo_card_aspect(rgb: np.ndarray) -> bool:
+    """True when the photo itself is shaped like a 2.5 x 3.5 card."""
+    h, w = np.asarray(rgb).shape[:2]
+    short = float(min(h, w))
+    if short < 1.0:
+        return False
+    aspect = float(max(h, w)) / short
+    return abs(aspect / CARD_ASPECT - 1.0) <= SCAN_ASPECT_TOL
+
+
+def scan_quad(rgb: np.ndarray) -> np.ndarray:
+    """Card outline of a tight scan: the photo frame, inset by a fraction of a pixel."""
+    h, w = np.asarray(rgb).shape[:2]
+    inset = float(SCAN_QUAD_INSET_PX)
+    return np.array(
+        [
+            [inset, inset],
+            [w - 1.0 - inset, inset],
+            [w - 1.0 - inset, h - 1.0 - inset],
+            [inset, h - 1.0 - inset],
+        ],
+        dtype=np.float64,
+    )
+
+
+def quad_has_surround(rgb: np.ndarray, quad) -> bool:
+    """True when a mat or scan rim sits outside the detected card.
+
+    A tight scan's picture corners are the card. A card photographed on a mat,
+    or a scan with a thin rim, has picture corners that match the gap outside
+    the detected outline and differ from the card itself.
+    """
+    arr = np.asarray(rgb)
+    if arr.ndim != 3 or quad is None:
+        return False
+    h, w = arr.shape[:2]
+    tips = np.stack([
+        arr[1, 1], arr[1, w - 2], arr[h - 2, 1], arr[h - 2, w - 2],
+    ]).astype(np.float32)
+    tip = np.median(tips, axis=0)
+    if float(np.max(np.linalg.norm(tips - tip, axis=1))) > 36.0:
+        return False
+    q = np.asarray(quad, dtype=np.float64).reshape(-1, 2)
+    if q.shape[0] < 4:
+        return False
+    centre = q.mean(axis=0)
+    outside = []
+    inside = []
+    # Side midpoints, not corners: a rounded corner or a scan rim makes the
+    # corner sample miss the card border.
+    for i in range(4):
+        a = q[i]
+        b = q[(i + 1) % 4]
+        mx, my = (a + b) / 2.0
+        vx, vy = float(centre[0] - mx), float(centre[1] - my)
+        norm = float(np.hypot(vx, vy)) or 1.0
+        ux, uy = vx / norm, vy / norm
+        ox = int(np.clip(round(mx - 4.0 * ux), 0, w - 1))
+        oy = int(np.clip(round(my - 4.0 * uy), 0, h - 1))
+        ix = int(np.clip(round(mx + 6.0 * ux), 0, w - 1))
+        iy = int(np.clip(round(my + 6.0 * uy), 0, h - 1))
+        outside.append(arr[oy, ox].astype(np.float32))
+        inside.append(arr[iy, ix].astype(np.float32))
+    out_med = np.median(np.stack(outside), axis=0)
+    in_med = np.median(np.stack(inside), axis=0)
+    if float(np.linalg.norm(tip - out_med)) > 36.0:
+        return False
+    # The surround has to differ clearly from the card. A synthetic scan's
+    # inner field can sit near the border colour, and that is still a scan.
+    if float(np.linalg.norm(tip - in_med)) < 48.0:
+        return False
+    # A scan whose detector locked onto the inner frame also has picture
+    # corners that match the band outside that frame. The card border sits
+    # outside the frame, so the colour just inside the frame changes quickly.
+    # A real card on a mat has its printed border just inside the outline,
+    # and that border holds for many pixels.
+    runs = []
+    for i in range(4):
+        a = q[i]
+        b = q[(i + 1) % 4]
+        mx, my = (a + b) / 2.0
+        vx, vy = float(centre[0] - mx), float(centre[1] - my)
+        norm = float(np.hypot(vx, vy)) or 1.0
+        ux, uy = vx / norm, vy / norm
+        base = None
+        run = 0
+        for step in range(3, 42):
+            ix = int(np.clip(round(mx + step * ux), 0, w - 1))
+            iy = int(np.clip(round(my + step * uy), 0, h - 1))
+            px = arr[iy, ix].astype(np.float32)
+            if base is None:
+                base = px
+            if float(np.linalg.norm(px - base)) <= 28.0:
+                run += 1
+            else:
+                break
+        runs.append(run)
+    return float(np.median(runs)) >= 16.0
+
+
+def tight_card_scan(rgb: np.ndarray) -> bool:
+    """True when the photo is a card scan with no surrounding mat.
+
+    Sample scans and cropped card pictures fill the frame: the photo edge is
+    the printed border, so a detector that treats the photo edge as a mat
+    locks onto the inner printed frame and never sees the card corners. A
+    photo of a card on a table has a quiet surround, and a ring a little
+    further in still looks like that surround.
+    """
+    arr = np.asarray(rgb)
+    if arr.ndim != 3 or arr.shape[2] < 3 or not photo_card_aspect(arr):
+        return False
+    outer, outer_mad = _ring_stats(arr, SCAN_RING_FRAC)
+    inset, _ = _ring_stats(arr, SCAN_INSET_FRAC)
+    ring_delta = float(np.linalg.norm(outer - inset))
+    # A quiet surround that continues inward is a mat, even when the photo
+    # happens to be cropped to card proportions.
+    if outer_mad <= SCAN_QUIET_MAD and ring_delta <= SCAN_RING_MATCH:
+        return False
+    # Rounded card corners on a scan are often a different fill from the
+    # printed border, so the picture corners are not required to match the
+    # edge mids. The quiet-mat test above already keeps table photos out.
+    return True
+
+
 def background_stats(rgb: np.ndarray) -> tuple[np.ndarray, float]:
     """Median colour and spread of the photo border (the mat / table)."""
     arr = np.asarray(rgb)

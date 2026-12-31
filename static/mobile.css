@@ -2606,6 +2606,10 @@
     gap: 8px;
   }
 
+  body.grader-page .corner-views {
+    grid-template-columns: 1fr 1fr;
+  }
+
   body.grader-page .qcell {
     min-height: 64px;
     gap: 10px;

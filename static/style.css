@@ -1700,6 +1700,42 @@ body.touch-guide .ptr { display: inline-flex; }
   background: rgba(185, 28, 28, 0.08);
 }
 
+.corner-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.corner-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0f172a;
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+}
+
+.corner-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 4px;
+  background: #020617;
+}
+
+.corner-shot-cap {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: #e2e8f0;
+  text-align: left;
+}
+
 .edgegrid {
   display: grid;
   gap: 5px;

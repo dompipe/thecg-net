@@ -66,6 +66,7 @@ REQUIRED_MODULES = (
     "chat",
     "cleanup",
     "clock",
+    "corners",
     "defects",
     "detect",
     "ebay",

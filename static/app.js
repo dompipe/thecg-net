@@ -4840,6 +4840,15 @@
       if (white >= 0.5) {
         tags.push(`<span class="qtag white" title="Possible whitening at this corner.">whitening ${white.toFixed(1)}%</span>`);
       }
+      if (Number(raw.blunt_severity || 0) >= 2) {
+        tags.push(`<span class="qtag warn" title="This corner is rounder or softer than the card's other corners.">blunted</span>`);
+      }
+      if (Number(raw.fray_severity || 0) >= 2) {
+        tags.push(`<span class="qtag warn" title="The cut at this corner is frayed.">frayed</span>`);
+      }
+      if (Number(raw.ding_severity || 0) >= 2) {
+        tags.push(`<span class="qtag warn" title="A ding or chip sits on this corner tip.">ding</span>`);
+      }
       if (it.bend_lowered || raw.bend_lowered) {
         tags.push(`<span class="qtag warn" title="A fold or crease line crosses this corner.">bent</span>`);
       }
@@ -4858,10 +4867,24 @@
       </button>`;
     }).join("");
 
+    const views = res.corner_views || {};
+    const shots = ["tl", "tr", "bl", "br"].map((id) => {
+      const view = views[id] || {};
+      const src = view.overlay || view.crop;
+      if (!src) return "";
+      const flaws = Array.isArray(view.flaws) && view.flaws.length ? view.flaws.join(", ") : "no named flaw";
+      return `<button type="button" class="corner-shot" data-jump="${id}" title="Zoom to ${id.toUpperCase()} corner">
+        <img src="${src}" alt="${id.toUpperCase()} corner crop">
+        <span class="corner-shot-cap">${id.toUpperCase()} · ${esc(flaws)}</span>
+      </button>`;
+    }).join("");
+    const gallery = shots ? `<div class="corner-views">${shots}</div>` : "";
+
     return `<div class="card">
       <h3>Corners <span class="right">subgrade <b class="${gradeClass(subOverall)}">${fmtGrade(subOverall)}</b> · worst ${worst ? worst.toUpperCase() : "–"}</span></h3>
       <div class="quadgrid">${cells}</div>
-      <div class="hintline">Click any corner to zoom and highlight.</div>
+      ${gallery}
+      <div class="hintline">Each crop is the rectified corner. White marks whitening, orange fraying, red a ding, magenta blunting. Click a corner to zoom the card.</div>
     </div>`;
   }
 
