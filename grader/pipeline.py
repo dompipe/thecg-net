@@ -803,6 +803,16 @@ def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad,
                    outline_reliable: bool, warnings: list[str], started: float) -> dict:
     """Build the public analysis response."""
     quad_used = boundary_quad if boundary_quad is not None else card_quad
+    # Report dimensions measured from the detected outline before rectification.
+    side_lengths = geometry.side_lengths(card_quad)
+    measured_width = float((side_lengths[0] + side_lengths[2]) * 0.5)
+    measured_height = float((side_lengths[1] + side_lengths[3]) * 0.5)
+    short_side = min(measured_width, measured_height)
+    measured_ratio = (
+        {"width": round(measured_width / short_side, 4),
+         "height": round(measured_height / short_side, 4)}
+        if short_side > 1e-9 else None
+    )
     return {
         "side": side,
         "game": game,
@@ -813,6 +823,15 @@ def _result_record(side: str, game: str, h: int, w: int, rect_h: int, card_quad,
         "corner_shape_source": corner_shape_source,
         "source": {"w": int(w), "h": int(h)},
         "rect": {"w": RECT_WIDTH, "h": rect_h},
+        "detected_sides_px": {
+            "top": round(float(side_lengths[0]), 2),
+            "right": round(float(side_lengths[1]), 2),
+            "bottom": round(float(side_lengths[2]), 2),
+            "left": round(float(side_lengths[3]), 2),
+        },
+        "detected_side_ratio": measured_ratio,
+        "detected_height_width_ratio": round(measured_height / measured_width, 5)
+            if measured_width > 1e-9 else None,
         "source_scale": round(geometry.rectified_scale(card_quad, RECT_WIDTH), 4),
         "outline_scale": 1.0,
         "quad": _rounded_quad(quad_used),
