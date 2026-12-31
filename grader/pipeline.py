@@ -839,7 +839,7 @@ def _groq_surface_review(rect_u8: np.ndarray, surface: dict) -> dict:
         "Reject a candidate only when the image clearly shows it is not physical "
         "surface damage. Keep uncertain candidates. Do not invent candidates or "
         "change their measurements. Return JSON only in this exact form: "
-        "{\\"rejected_ids\\":[integer,...]}. Candidate list: %s"
+        '{"rejected_ids":[integer,...]}. Candidate list: %s'
         % candidates
     )
     try:
@@ -868,7 +868,7 @@ def _groq_surface_review(rect_u8: np.ndarray, surface: dict) -> dict:
 
         kept = [
             mark for index, mark in enumerate(marks)
-            if index not in rejected_ids
+            if index not in rejected_ids and isinstance(mark, dict)
         ]
         counts = dict(surface.get("counts") or {})
         for kind in ("scratch", "scuff", "fade", "fish_eye"):
