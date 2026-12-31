@@ -894,25 +894,30 @@ def _outline_bow_plan(card_quad, outline_bow, detection) -> tuple[float, list[fl
     return card_width, bow_px, bow_moved
 
 
-def _frame_and_bow(rect_u8, bg_color, bg_spread, rect_h: int, game: str = ""):
+def _frame_and_bow(rect_u8, bg_color, bg_spread, rect_h: int, game: str = "",
+                   corner_shape: str | None = None):
     """Corner wedges, border suggestion, bow profile and first centering frame.
 
-    The corner shape is measured on every card, whatever its game: three or
-    more corners with a matching background arc are rounded corners. When no
-    arc shows in the photo the shape is uncertain (a tight crop or a border
-    close to the mat colour can hide a rounded arc), so the usual shape for the
-    game is the fallback: rounded for TCG cards, square for sports cards.
+    An explicit user-selected shape takes precedence over automatic photo
+    detection. Without an override, matching corner arcs and the game fallback
+    retain the existing automatic behaviour.
     """
-    wedges, wedge_info = defects.corner_wedges(rect_u8, bg_color, bg_spread, rounded=True)
-    if wedge_info:
-        corners_rounded, source = True, "photo"
+    if corner_shape in ("round", "rounded", "square"):
+        corners_rounded = corner_shape != "square"
+        source = "user"
     else:
-        corners_rounded, source = game != "sports", "fallback"
+        _, probe_info = defects.corner_wedges(rect_u8, bg_color, bg_spread, rounded=True)
+        if probe_info:
+            corners_rounded, source = True, "photo"
+        else:
+            corners_rounded, source = game != "sports", "fallback"
+    wedges, wedge_info = defects.corner_wedges(
+        rect_u8, bg_color, bg_spread, rounded=corners_rounded
+    )
     suggestion = detect.suggest_inner_frame(rect_u8)
     bow = detect.bow_profile(rect_u8, suggestion, bg_color, bg_spread)
     frame = detect.average_frame(suggestion, bow, RECT_WIDTH, rect_h)
     return wedges, wedge_info, corners_rounded, source, suggestion, bow, frame
-
 
 def _append_aspect_warning(detection: dict, warnings: list[str]) -> None:
     aspect_err = detection.get("aspect_error")
@@ -930,6 +935,7 @@ def analyse_photo(
     game: str = "",
     outline_margin_px: float = 0.0,
     detect_mode=None,
+    corner_shape=None,
     ignore=None,
     exact_quad: bool = False,
     outline_bow=None,
@@ -979,7 +985,7 @@ def analyse_photo(
         rgb, card_quad, bow_px, bow_moved, bg_color, bg_spread, exact_quad, detection, warnings
     )
     wedges, wedge_info, corners_rounded, corner_shape_source, suggestion, bow, frame = _frame_and_bow(
-        rect_u8, bg_color, bg_spread, rect_h, game
+        rect_u8, bg_color, bg_spread, rect_h, game, corner_shape=corner_shape
     )
     bow["shift"] = frame["shift"]
     if not bow_moved:

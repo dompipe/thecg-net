@@ -4486,6 +4486,10 @@ def _analyze_inputs(user, payload: dict):
     detect_mode = payload.get("detect")
     if detect_mode not in (None, "surface"):
         detect_mode = None
+    corner_shape = payload.get("corner_shape")
+    if corner_shape not in (None, "round", "rounded", "square"):
+        return None, _error_reply("corner shape must be round or square")
+    corner_shape = "rounded" if corner_shape == "round" else corner_shape
     ignore = payload.get("ignore")
     card = payload.get("card")
     return {
@@ -4496,6 +4500,7 @@ def _analyze_inputs(user, payload: dict):
         "game": str(payload.get("game") or ""),
         "outline_margin_px": outline_margin_px,
         "detect_mode": detect_mode,
+        "corner_shape": corner_shape,
         "ignore": ignore if isinstance(ignore, list) else None,
         "exact_quad": bool(payload.get("exact_quad")),
         "outline_bow": bow,
@@ -4513,6 +4518,7 @@ def _analyse_result(inputs: dict):
             game=inputs["game"],
             outline_margin_px=inputs["outline_margin_px"],
             detect_mode=inputs["detect_mode"],
+            corner_shape=inputs["corner_shape"],
             ignore=inputs["ignore"],
             exact_quad=inputs["exact_quad"],
             outline_bow=inputs["outline_bow"],
