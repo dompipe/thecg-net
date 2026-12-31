@@ -135,36 +135,70 @@ def _local_border(patch: np.ndarray) -> np.ndarray:
     return np.median(px, axis=0).astype(np.float32)
 
 
-def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.ndarray, float, float]:
-    """Find the printed border's *inside* corner, not the card's outside cut.
+def _solid_corner_geometry(patch: np.ndarray, border: np.ndarray) -> tuple[np.ndarray, float, float, bool, float]:
+    """Fit the two straight printed-boundary runs meeting at a square corner.
 
-    The two border-to-art transitions are measured independently on interior
-    scan lines. Their intersection defines the expected square corner region.
+    No fallback geometry is invented: both boundaries need multiple detections,
+    low line-fit residual, and near-perpendicular directions.
     """
     r = patch.shape[0]
     ref = np.asarray(border, dtype=np.float32)
-    # Use several nearby scan lines so a single printed mark cannot define edge.
-    def boundary(axis: int) -> float:
-        lines = []
-        for offset in (5, 8, 11):
-            line = patch[offset, :, :] if axis == 0 else patch[:, offset, :]
-            delta = np.linalg.norm(line.astype(np.float32) - ref[None, :], axis=1)
-            hit = None
-            for i in range(14, min(int(0.48 * r), len(delta) - 3)):
-                if np.all(delta[i:i + 3] > 34.0):
-                    hit = i
-                    break
-            if hit is not None:
-                lines.append(float(hit))
-        return float(np.median(lines)) if lines else float(max(18, int(0.10 * r)))
 
-    x_end = boundary(0)
-    y_end = boundary(1)
+    def first_transition(line: np.ndarray) -> float | None:
+        delta = np.linalg.norm(line.astype(np.float32) - ref[None, :], axis=1)
+        # Require a sustained transition, not one isolated artwork pixel.
+        for i in range(12, min(int(0.48 * r), len(delta) - 3)):
+            if np.all(delta[i:i + 3] >= 30.0):
+                return float(i)
+        return None
+
+    horizontal, vertical = [], []
+    for off in (5, 8, 11, 14, 17, 20):
+        x = first_transition(patch[off, :, :])
+        y = first_transition(patch[:, off, :])
+        if x is not None:
+            horizontal.append((float(off), x))
+        if y is not None:
+            vertical.append((y, float(off)))
+
+    empty = np.zeros((r, r), dtype=bool)
+    if len(horizontal) < 4 or len(vertical) < 4:
+        return empty, 0.0, 0.0, False, 0.0
+
+    hp = np.asarray(horizontal, dtype=np.float64)
+    vp = np.asarray(vertical, dtype=np.float64)
+    # Coordinates are (x,y). Fit each detected boundary as a 2-D line.
+    def fit(points: np.ndarray):
+        center = points.mean(axis=0)
+        _, _, vh = np.linalg.svd(points - center, full_matrices=False)
+        direction = vh[0]
+        residual = np.abs((points - center)[:, 0] * direction[1] -
+                          (points - center)[:, 1] * direction[0])
+        return center, direction, float(np.sqrt(np.mean(residual ** 2)))
+
+    hc, hd, he = fit(hp)
+    vc, vd, ve = fit(vp)
+    dot = abs(float(np.dot(hd, vd) / max(np.linalg.norm(hd) * np.linalg.norm(vd), 1e-9)))
+    angle = float(np.degrees(np.arccos(np.clip(dot, 0.0, 1.0))))
+    # Orthogonality error is measured from 90 degrees, not inferred from a crop.
+    orth_error = abs(90.0 - angle)
+    valid = he <= 2.5 and ve <= 2.5 and orth_error <= 8.0
+    if not valid:
+        return empty, 0.0, 0.0, False, orth_error
+
+    # Intersect the fitted lines. Solve c + t*d = c2 + u*d2.
+    mat = np.column_stack((hd, -vd))
+    try:
+        t, _ = np.linalg.solve(mat, vc - hc)
+        corner = hc + t * hd
+    except np.linalg.LinAlgError:
+        return empty, 0.0, 0.0, False, orth_error
+    x_end, y_end = float(corner[0]), float(corner[1])
+    if not (8.0 <= x_end <= 0.48 * r and 8.0 <= y_end <= 0.48 * r):
+        return empty, 0.0, 0.0, False, orth_error
     yy, xx = np.mgrid[0:r, 0:r]
-    # The printed solid-color corner is bounded by its two internal colour
-    # transitions. Keep a narrow tolerance for anti-aliasing/JPEG variation.
-    expected = (xx <= x_end + 3.0) & (yy <= y_end + 3.0)
-    return expected, x_end, y_end
+    expected = (xx <= x_end + 2.0) & (yy <= y_end + 2.0)
+    return expected, x_end, y_end, True, orth_error
 
 
 def _whiten_mask(patch: np.ndarray, border: np.ndarray, tip: np.ndarray) -> np.ndarray:
@@ -378,11 +412,10 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         border = borders[name]
         bg_patch = _orient(bglike.astype(np.uint8), name) > 0 if bglike is not None else None
 
-        solid_corner, inside_x, inside_y = _solid_corner_geometry(patch, border)
-        # Whitening is judged against the printed solid-colour corner, not
-        # against the outside silhouette or an arbitrary disk at the card tip.
-        white_region = solid_corner & ((np.indices((r, r))[0] + np.indices((r, r))[1]) <=
-                                       (inside_x + inside_y + 8.0))
+        solid_corner, inside_x, inside_y, square_fit, orth_error = _solid_corner_geometry(patch, border)
+        # Square mode only scores against two actually observed, straight,
+        # near-perpendicular printed boundaries. Missing evidence stays unknown.
+        white_region = solid_corner if (not square_mode or square_fit) else np.zeros((r, r), dtype=bool)
         white = _exclude_fill(_whiten_mask(patch, border, white_region), fills[name])
         white_share = float(white.sum()) / float(max(int(white_region.sum()),  1))
         # A printed stripe that continues along the edge is design, not a
@@ -400,7 +433,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         fray_sev, fray = _fray_score(patch, tip)
         fray = _exclude_fill(fray, fills[name])
 
-        extra = max(0.0, float(radii.get(name, 0.0)) - design_radius)
+        extra = max(0.0, float(radii.get(name, 0.0)) - design_radius) if not square_mode else 0.0
         blunt_sev = 0.0
         blunt = np.zeros((r, r), dtype=bool)
         shallow = (not square_mode and float(radii.get(name, 0.0)) < SHALLOW_BG_PX
@@ -410,7 +443,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
             yy, xx = np.mgrid[0:r, 0:r]
             blunt = (xx + yy) <= (design_radius + extra + 2.0)
 
-        ding = _exclude_fill(_ding_mask(patch, border, bg_patch, design_radius), fills[name])
+        ding = (_exclude_fill(_ding_mask(patch, border, bg_patch, design_radius), fills[name])\n                if not square_mode else np.zeros((r, r), dtype=bool))
         if shallow:
             ding = np.zeros((r, r), dtype=bool)
         ding_share = float(ding.sum()) / float(max(DING_TIP_PX * DING_TIP_PX, 1))
@@ -424,7 +457,7 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         item["corner_radius_px"] = round(float(radii.get(name, 0.0)), 1)
         item["inside_corner_x_px"] = round(float(inside_x), 1)
         item["inside_corner_y_px"] = round(float(inside_y), 1)
-        item["inside_corner_side_ratio"] = round(float(inside_x / max(inside_y, 1e-6)), 4)
+        item["inside_corner_side_ratio"] = round(float(inside_x / max(inside_y, 1e-6)), 4) if square_fit else None\n        item["square_geometry_valid"] = bool(square_fit)\n        item["square_orthogonality_error_deg"] = round(float(orth_error), 2)
         item["design_radius_px"] = round(design_radius, 1)
 
         raised = max(white_sev, fray_sev, blunt_sev, ding_sev)
