@@ -3081,23 +3081,10 @@ def analyse(
     damage = _drop_light_bands(damage, strong, ctx, fz)
     damage = _apply_edge_runs(damage, fz, strong)
     damage = _drop_background_triangles(ctx, damage)
-    # Bright white tips that start on an inner border line and point into the
-    # picture are edge wear when TIP_MIN_COUNT or more show on one side. They
-    # are only seen when the photo can show the card at TIP_MIN_MAG or more.
-    if SURFACE_GRADE_MAG * float(source_scale) >= TIP_MIN_MAG:
-        tips, tip_counts = _frame_white_tips(ctx, frame)
-    else:
-        tips, tip_counts = {}, {}
-    if tips:
-        all_tips = np.zeros_like(damage)
-        for side, tip_mask in tips.items():
-            damage |= tip_mask
-            fz["edge_zones"][side] = fz["edge_zones"][side] | tip_mask
-            all_tips |= tip_mask
-        ctx["exclude"] = ctx["exclude"] | all_tips
-        ctx["protect"] = ctx["protect"] | all_tips
-        # The tip is damage, not glare or foil: keep it in the measured zone.
-        fz["clear"] = (~ctx["protect"]) | all_tips
+    # Edge wear is restricted to the printed border outside the inner frame.
+    # A mark that crosses inward from the guide line belongs to surface grading;
+    # never expand an edge zone to capture it.
+    tips, tip_counts = {}, {}
     # Pits are real edge damage even when they are too short for a wear run.
     damage = damage | pits
     damage_cache = {k: damage for k in ("top", "bottom", "left", "right")}
@@ -3113,8 +3100,7 @@ def analyse(
         corner_shape=corner_shape,
     )
     corners = inspected["corners"]
-    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts,
-                          tip_masks=tips, tip_counts=tip_counts)
+    edges = measure_edges(ctx, refs, whitening, fz, damage_cache, pit_counts)
     surface = measure_surface(ctx, frame)
     findings = _wear_findings(damage, corners, edges, surface, fz, ctx["width"], ctx["height"])
     notes = _analysis_notes(ctx, corners, whitening)
