@@ -1426,7 +1426,7 @@
   }
 
   function analyzePayload(side, quad, exactQuad, outlineMarginPx, bow, detectMode) {
-    const payload = { side, game: state.game };
+    const payload = { side, game: state.game, corner_shape: state.cornerShape === "square" ? "square" : "rounded" };
     const listed = cardRef();
     if (listed) payload.card = listed;
     if (quad) payload.quad = quad;
@@ -6840,9 +6840,21 @@
       state.scale = ev.target.value;
       scheduleGrade(0);
     });
-    $("#corner-shape").addEventListener("change", (ev) => {
-      state.cornerShape = ev.target.value === "square" ? "square" : "round";
+    $("#corner-shape").addEventListener("change", async (ev) => {
+      const next = ev.target.value === "square" ? "square" : "round";
+      if (next === state.cornerShape) return;
+      state.cornerShape = next;
+      state.grades = null;
       draw();
+      renderPanel();
+      // Rebuild corner masks and scores from each loaded original photo.
+      for (const side of ["front", "back"]) {
+        if (!state.photos[side]) continue;
+        const req = state.guideReq[side] || {};
+        await analyze(side, Array.isArray(req.quad) ? req.quad : null, true,
+          req.detect || null, !!req.exact, Number(req.margin) || 0, true, false,
+          Array.isArray(req.bow) ? req.bow : undefined);
+      }
     });
     const cardBtn = $("#btn-card");
     if (cardBtn) cardBtn.addEventListener("click", openCard);
