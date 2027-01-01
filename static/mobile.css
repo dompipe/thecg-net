@@ -3045,3 +3045,16 @@
   .corner-picker-touchpad [data-corner-dpad="down"] {grid-column:2;grid-row:3;}
 }
 @media (min-width: 761px) { .corner-picker-touchpad {display:none;} }
+
+
+/* Corner picker image uses explicit pointer panning on touch and mouse. */
+.corner-picker-image-wrap,
+#corner-picker-canvas {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.corner-picker-image-wrap {
+  cursor: grab;
+  scrollbar-width: auto;
+}
+.corner-picker-image-wrap:active { cursor: grabbing; }
