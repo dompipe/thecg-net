@@ -7070,12 +7070,51 @@
       ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
       ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),x-dx*arm*.55,y-dy*arm*.55);
     });
-    $("#corner-picker-apply").disabled=!cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])) || !cornerPicker.clickCenter;
+    const completion=completeCornerQuad(cornerPicker.points,cornerPicker.image);
+    $("#corner-picker-apply").disabled=!completion || !cornerPicker.clickCenter;
+  }
+  function completeCornerQuad(points,image){
+    if(!Array.isArray(points)||points.length!==4)return null;
+    const valid=points.map((p,i)=>({p,i})).filter(v=>v.p&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
+    if(valid.length===4)return points.map(p=>p.slice());
+    if(valid.length===3){
+      const missing=[0,1,2,3].find(i=>!points[i]);
+      const prev=points[(missing+3)%4],next=points[(missing+1)%4],opposite=points[(missing+2)%4];
+      if(!prev||!next||!opposite)return null;
+      const inferred=[prev[0]+next[0]-opposite[0],prev[1]+next[1]-opposite[1]];
+      const out=points.map(p=>p&&p.slice());out[missing]=inferred;return out;
+    }
+    if(valid.length===2&&((valid[0].i+2)%4===valid[1].i)){
+      // With only opposite diagonal corners, complete a card-shaped rectangle
+      // using standard trading-card proportions, oriented along that diagonal.
+      const a=points[valid[0].i],c=points[valid[1].i];
+      const dx=c[0]-a[0],dy=c[1]-a[1],diagonal=Math.hypot(dx,dy);
+      if(diagonal<20)return null;
+      const ratio=2.5/3.5;
+      const width=diagonal*ratio/Math.sqrt(1+ratio*ratio);
+      const height=diagonal/Math.sqrt(1+ratio*ratio);
+      const sign=valid[0].i===0?1:-1;
+      let wx=-dy/diagonal*width*sign,wy=dx/diagonal*width*sign;
+      // Keep the inferred quad in TL,TR,BR,BL winding order.
+      const h=[dx-wx,dy-wy];
+      const cross=wx*h[1]-wy*h[0];
+      const wanted=valid[0].i===0?1:-1;
+      if(Math.sign(cross)!==wanted){wx=-wx;wy=-wy;}
+      const w=[wx,wy],hh=[dx-wx,dy-wy];
+      const out=[null,null,null,null];
+      const first=valid[0].i,opposite=(first+2)%4;
+      out[first]=a.slice();out[opposite]=c.slice();
+      out[(first+1)%4]=[a[0]+w[0],a[1]+w[1]];
+      out[(first+3)%4]=[a[0]+hh[0],a[1]+hh[1]];
+      return out;
+    }
+    return null;
   }
   async function applyCornerPicker(){
     const side=cornerPicker.side, points=cornerPicker.points;
-    if(!side||side!==state.side||!points||!points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
-    const quad=points.map(p=>[Math.round(p[0]),Math.round(p[1])]);
+    const completed=completeCornerQuad(points,cornerPicker.image);
+    if(!side||side!==state.side||!completed)return;
+    const quad=completed.map(p=>[Math.round(p[0]),Math.round(p[1])]);
     closeCornerPicker();state.outline=false;state.outlineGrasped=false;state.draftQuad=null;state.grades=null;
     if(await analyze(side,quad,true,null,true,0,true,false))toast("Corner positions updated · grading recalculated");
   }
