@@ -4344,7 +4344,6 @@
     const res = state.results[state.side];
     if (!res) return;
 
-    if (ev.key === "o" || ev.key === "O") { ev.preventDefault(); $("#btn-outline").click(); return; }
     if (ev.key === "l" || ev.key === "L") {
       ev.preventDefault();
       state.loupe = !state.loupe;
@@ -4532,7 +4531,6 @@
     const has = !!state.results[state.side];
     const any = !!(state.results.front || state.results.back);
     $("#empty").hidden = has;
-    $("#btn-outline").disabled = !has;
     const cornerPickerBtn = $("#btn-corner-picker");
     if (cornerPickerBtn) cornerPickerBtn.hidden = !has;
     $("#btn-clear-side").disabled = !has && !state.photos[state.side];
@@ -4542,9 +4540,6 @@
 
   function syncChrome() {
     const has = !!state.results[state.side];
-    $("#btn-outline").textContent = state.outline ? "Done" : "Adjust outline";
-    $("#btn-outline").classList.toggle("primary", state.outline);
-    $("#btn-outline").disabled = !has;
     $("#btn-reset-auto").hidden = !state.outline;
     const growth = state.growth[state.side] || 0;
     const growBtn = $("#btn-grow");
@@ -6683,7 +6678,6 @@
     const sampleBtn = $("#btn-sample");
     if (sampleBtn) sampleBtn.addEventListener("click", loadSampleCard);
 
-    $("#btn-outline").addEventListener("click", onOutlineButton);
 
     $("#btn-reset-auto").addEventListener("click", () => {
       if (!state.photos[state.side]) return;
