@@ -6887,9 +6887,7 @@
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
     $("#corner-picker-apply").addEventListener("click", applyCornerPicker);
-    document.querySelectorAll("[data-corner-pick]").forEach(button => button.addEventListener("click", () => {
-      cornerPicker.selected = Number(button.dataset.cornerPick); syncCornerPicker();
-    }));
+    // Corner selection is automatic from the region of the photo being tapped.
     $("#corner-picker-canvas").addEventListener("pointerdown", ev => {
       if (!cornerPicker.open || !cornerPicker.image) return;
       const canvas=ev.currentTarget, rect=canvas.getBoundingClientRect();
@@ -6898,9 +6896,13 @@
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
-      // Stay on the corner the user is on. A tap refines the selected corner
-      // and never jumps to whichever detected corner sits nearer the tap.
-      const selected=cornerPicker.selected;
+      // Assign the tap to its photo region automatically: top-left, top-right,
+      // bottom-right, or bottom-left. No corner-selection buttons are needed.
+      const midX=canvas.width/2, midY=canvas.height/2;
+      const left=cornerPicker.clickCenter[0] < midX;
+      const top=cornerPicker.clickCenter[1] < midY;
+      const selected=top ? (left ? 0 : 1) : (left ? 3 : 2);
+      cornerPicker.selected=selected;
       const seed=(cornerPicker.seedPoints||[])[selected];
       const hasSeed=Array.isArray(seed)&&Number.isFinite(seed[0])&&Number.isFinite(seed[1]);
       const fallbackDirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
@@ -6913,7 +6915,6 @@
       const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,selected,seedPoint);
       cornerPicker.points[selected]=found.found?found.point:null;
       cornerPicker.arms[selected]=found.found?found.arms:null;
-      document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===selected));
       $("#corner-picker-state").textContent=found.found
         ? CORNER_NAMES[selected]+" identified · both perpendicular edges and their intersection were detected inside your circle."
         : CORNER_NAMES[selected]+" not detected · both perpendicular edges and their intersection were not confirmed. This point cannot be applied.";
@@ -6926,7 +6927,7 @@
     if(!photo || !photo.url){toast("Capture or upload a card image first");return;}
     cornerPicker.open=true; cornerPicker.side=side;
     $("#corner-picker-modal").hidden=false;
-    $("#corner-picker-state").textContent="Select each corner and tap its actual apex. No card measurements have been run.";
+    $("#corner-picker-state").textContent="Tap each corner region of the photo; the corner is selected automatically. No card measurements have been run.";
     const image=new Image();
     image.onload=()=>{
       if(!cornerPicker.open || cornerPicker.side!==side)return;
@@ -6939,7 +6940,7 @@
       cornerPicker.points=[null,null,null,null];
       cornerPicker.arms=[null,null,null,null];
       cornerPicker.selected=0;
-      $("#corner-picker-state").textContent="Capture all four corners: choose a corner, then tap near its actual apex. The card will not be measured until all four are confirmed.";
+      $("#corner-picker-state").textContent="Tap near each of the four corners. The photo region selects the corner automatically; the card is measured after all four are confirmed.";
       syncCornerPicker();
     };
     image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
@@ -6947,7 +6948,6 @@
   }
   function closeCornerPicker(){cornerPicker.open=false;$("#corner-picker-modal").hidden=true;}
   function syncCornerPicker(){
-    document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
     drawCornerPicker();
   }
   function findSquareCornerInCircle(image, center, cornerIndex, seedPoint) {
