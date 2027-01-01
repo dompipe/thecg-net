@@ -239,7 +239,20 @@ def _centering_item(rect_w, rect_h, frame, scale, profile, side, centering_ok, r
     return cent
 
 
-def _corner_rows(metrics: dict, profile: dict | None) -> list[dict]:
+def _corner_grade(severity: float, scale: str, profile: dict | None) -> float:
+    """Scale-aware corner estimate; PSA-style allows more holistic tolerance.
+
+    PSA does not publish corner subgrades. Its corner number here is an
+    internal contribution estimate, not an official PSA subgrade formula.
+    BGS-style retains the stricter measured corner subgrade.
+    """
+    sev = max(0.0, float(severity))
+    if scale == "psa":
+        sev *= 0.65
+    return severity_grade(sev, "corners", profile)
+
+
+def _corner_rows(metrics: dict, profile: dict | None, scale: str) -> list[dict]:
     rows = []
     for cid in CORNER_IDS:
         item = metrics.get("corners", {}).get(cid, {"severity": 0.0, "damage_pct": 0.0})
@@ -253,7 +266,7 @@ def _corner_rows(metrics: dict, profile: dict | None) -> list[dict]:
                 "warp_px": float(item.get("warp_px", 0.0)),
                 "warp_pct": float(item.get("warp_pct", 0.0)),
                 "warp_lowered": bool(item.get("warp_lowered", False)),
-                "grade": severity_grade(item.get("severity", 0.0), "corners", profile),
+                "grade": _corner_grade(item.get("severity", 0.0), scale, profile),
             }
         )
     return rows
@@ -317,7 +330,7 @@ def grade_side(
     rect_h = float(rect.get("h", rect_w * CARD_ASPECT))
     cent = _centering_item(rect_w, rect_h, frame, scale, profile, side,
                            centering_ok, centering_reference, border_tilt)
-    corners = _corner_rows(metrics, profile)
+    corners = _corner_rows(metrics, profile, scale)
     edges = _edge_rows(metrics, profile)
     worst_corner = max(corners, key=lambda c: c["severity"])
     worst_edge = min(edges, key=lambda e: (e["grade"], -e["severity"]))
@@ -325,7 +338,7 @@ def grade_side(
 
     subgrades = {
         "centering": cent["grade"],
-        "corners": severity_grade(worst_corner["severity"], "corners", profile),
+        "corners": _corner_grade(worst_corner["severity"], scale, profile),
         "edges": worst_edge["grade"],
         "surface": surface["grade"],
     }
