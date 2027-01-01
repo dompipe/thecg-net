@@ -6897,26 +6897,25 @@
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
-      // Identify the intended corner from the tap itself. Prefer the four detected
-      // card vertices (which also handles rotated cards); fall back to image quadrant.
+      // Assign the tap only against four detected card vertices. Never infer
+      // a corner from the image quadrant: rotated cards make that unsafe.
       const validPoints=(cornerPicker.points||[]).map((p,i)=>({p,i}))
         .filter(v=>Array.isArray(v.p)&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
-      if(validPoints.length===4){
-        validPoints.sort((a,b)=>
-          Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
-          Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
-        cornerPicker.selected=validPoints[0].i;
-      }else{
-        const right=cornerPicker.clickCenter[0]>=canvas.width/2;
-        const bottom=cornerPicker.clickCenter[1]>=canvas.height/2;
-        cornerPicker.selected=bottom?(right?2:3):(right?1:0);
+      if(validPoints.length!==4){
+        $("#corner-picker-state").textContent="Corner not detected · four card vertices are required before a tap can be assigned.";
+        drawCornerPicker();
+        return;
       }
+      validPoints.sort((a,b)=>
+        Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
+        Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
+      cornerPicker.selected=validPoints[0].i;
       const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected);
-      cornerPicker.points[cornerPicker.selected]=found.point;
+      cornerPicker.points[cornerPicker.selected]=found.found?found.point:null;
       document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
       $("#corner-picker-state").textContent=found.found
-        ? CORNER_NAMES[cornerPicker.selected]+" identified from your tap · square corner found inside your circle."
-        : CORNER_NAMES[cornerPicker.selected]+" identified from your tap · no confident 90° corner found; marker left at your press point.";
+        ? CORNER_NAMES[cornerPicker.selected]+" identified · both perpendicular edges and their intersection were detected inside your circle."
+        : "Corner not detected · both perpendicular edges and their intersection were not confirmed. This point cannot be applied.";
       drawCornerPicker();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
@@ -6934,9 +6933,8 @@
       cornerPicker.clickCenter=null;
       const q=Array.isArray(res.quad)&&res.quad.length===4?res.quad:null;
       cornerPicker.points=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
-      cornerPicker.selected=cornerPicker.points.findIndex(p=>!p);
-      if(cornerPicker.selected<0)cornerPicker.selected=0;
-      $("#corner-picker-state").textContent=q?"Automatic corner candidates found · tap a corner button, then tap the image to correct it.":"No four-point outline found · select each corner and tap its exact outside point.";
+      cornerPicker.selected=0;
+      $("#corner-picker-state").textContent=q?"Four outline corners loaded · tap near the corner you want to inspect.":"Four-corner outline unavailable · corner picking is disabled until the card outline is detected.";
       syncCornerPicker();
     };
     image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
@@ -7020,7 +7018,7 @@
       ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
       ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),x-dx*arm*.55,y-dy*arm*.55);
     });
-    $("#corner-picker-apply").disabled=!cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+    $("#corner-picker-apply").disabled=!cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])) || !cornerPicker.clickCenter;
   }
   async function applyCornerPicker(){
     const side=cornerPicker.side, points=cornerPicker.points;
