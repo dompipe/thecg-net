@@ -6882,42 +6882,95 @@
   }
 
 
-  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, arms:null, selected:0, side:null, clickCenter:null };
+  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, arms:null, selected:0, selectedSide:-1, side:null, clickCenter:null };
   const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
+  function cornerPickerSegmentDistance(p,a,b){
+    const dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy;
+    const t=den?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den,0,1):0;
+    return Math.hypot(p[0]-(a[0]+t*dx),p[1]-(a[1]+t*dy));
+  }
+  function cornerPickerIsConvex(pts){
+    let sign=0;
+    for(let i=0;i<4;i++){
+      const a=pts[i],b=pts[(i+1)%4],c=pts[(i+2)%4];
+      const cross=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+      if(Math.abs(cross)<1)return false;
+      const next=Math.sign(cross);
+      if(sign&&next!==sign)return false;
+      sign=next;
+    }
+    return true;
+  }
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
     $("#corner-picker-apply").addEventListener("click", applyCornerPicker);
-    // Corner selection is automatic from the region of the photo being tapped.
+    // After all four corners are found, a tap on an edge selects that side
+    // for actual geometric adjustment. Taps near a corner still re-detect it.
     $("#corner-picker-canvas").addEventListener("pointerdown", ev => {
       if (!cornerPicker.open || !cornerPicker.image) return;
       const canvas=ev.currentTarget, rect=canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      cornerPicker.clickCenter=[
+      const tap=[
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
-      // Assign the tap to its photo region automatically: top-left, top-right,
-      // bottom-right, or bottom-left. No corner-selection buttons are needed.
+      const pts=cornerPicker.points||[];
+      const complete=pts.length===4&&pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+      if(complete){
+        const names=["Top","Right","Bottom","Left"];
+        let nearest=-1,best=Infinity;
+        for(let i=0;i<4;i++){
+          const d=cornerPickerSegmentDistance(tap,pts[i],pts[(i+1)%4]);
+          if(d<best){best=d;nearest=i;}
+        }
+        const cornerDistance=Math.min(...pts.map(p=>Math.hypot(tap[0]-p[0],tap[1]-p[1])));
+        if(best<Math.max(24,canvas.width*.012)&&cornerDistance>Math.max(22,canvas.width*.009)){
+          cornerPicker.selectedSide=nearest;
+          $("#corner-picker-state").textContent=names[nearest]+" side selected. Press ↑ to move it toward the card centre or ↓ to move it outward. Hold Shift for a larger step.";
+          drawCornerPicker();
+          return;
+        }
+      }
+      cornerPicker.clickCenter=tap;
       const midX=canvas.width/2, midY=canvas.height/2;
-      const left=cornerPicker.clickCenter[0] < midX;
-      const top=cornerPicker.clickCenter[1] < midY;
-      const selected=top ? (left ? 0 : 1) : (left ? 3 : 2);
+      const left=tap[0]<midX, top=tap[1]<midY;
+      const selected=top?(left?0:1):(left?3:2);
       cornerPicker.selected=selected;
+      cornerPicker.selectedSide=-1;
       const seed=(cornerPicker.seedPoints||[])[selected];
       const hasSeed=Array.isArray(seed)&&Number.isFinite(seed[0])&&Number.isFinite(seed[1]);
       const fallbackDirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
       const fallbackDir=fallbackDirs[selected]||fallbackDirs[0];
       const fallbackRadius=Math.max(28,Math.min(90,cornerPicker.image.naturalWidth/9))*.5;
-      const seedPoint=hasSeed?seed:[
-        cornerPicker.clickCenter[0]+fallbackDir[0]*fallbackRadius,
-        cornerPicker.clickCenter[1]+fallbackDir[1]*fallbackRadius
-      ];
-      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,selected,seedPoint);
+      const seedPoint=hasSeed?seed:[tap[0]+fallbackDir[0]*fallbackRadius,tap[1]+fallbackDir[1]*fallbackRadius];
+      const found=findSquareCornerInCircle(cornerPicker.image,tap,selected,seedPoint);
       cornerPicker.points[selected]=found.found?found.point:null;
       cornerPicker.arms[selected]=found.found?found.arms:null;
       $("#corner-picker-state").textContent=found.found
-        ? CORNER_NAMES[selected]+" identified · both perpendicular edges and their intersection were detected inside your circle."
-        : CORNER_NAMES[selected]+" not detected · both perpendicular edges and their intersection were not confirmed. This point cannot be applied.";
+        ? CORNER_NAMES[selected]+" identified. Once all four are set, tap any side and use ↑ / ↓ to move the actual boundary."
+        : CORNER_NAMES[selected]+" not detected · both edges and their intersection were not confirmed. This point cannot be applied.";
+      drawCornerPicker();
+    });
+    document.addEventListener("keydown",ev=>{
+      if(!cornerPicker.open||cornerPicker.selectedSide<0||!["ArrowUp","ArrowDown"].includes(ev.key))return;
+      const pts=cornerPicker.points;
+      if(!Array.isArray(pts)||pts.length!==4||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+      ev.preventDefault();
+      const side=cornerPicker.selectedSide,a=pts[side],b=pts[(side+1)%4];
+      const cx=pts.reduce((v,p)=>v+p[0],0)/4,cy=pts.reduce((v,p)=>v+p[1],0)/4;
+      const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      let nx=cx-mx,ny=cy-my,n=Math.hypot(nx,ny);
+      if(n<1e-6)return;
+      nx/=n;ny/=n;
+      const step=ev.shiftKey?4:1;
+      const sign=ev.key==="ArrowUp"?1:-1;
+      const dx=nx*step*sign,dy=ny*step*sign;
+      const candidate=pts.map(p=>p.slice());
+      candidate[side]=[a[0]+dx,a[1]+dy];
+      candidate[(side+1)%4]=[b[0]+dx,b[1]+dy];
+      if(!cornerPickerIsConvex(candidate))return;
+      cornerPicker.points=candidate;
+      $("#corner-picker-state").textContent=(["Top","Right","Bottom","Left"][side])+" side moved "+(sign>0?"toward the card centre":"outward")+". The adjusted boundary will be used for grading.";
       drawCornerPicker();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
@@ -6940,6 +6993,7 @@
       cornerPicker.points=[null,null,null,null];
       cornerPicker.arms=[null,null,null,null];
       cornerPicker.selected=0;
+      cornerPicker.selectedSide=-1;
       $("#corner-picker-state").textContent="Tap near each of the four corners. The photo region selects the corner automatically; the card is measured after all four are confirmed.";
       syncCornerPicker();
     };
@@ -7068,24 +7122,22 @@
       ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],circleRadius,0,Math.PI*2);
       ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
     }
-    // Keep the display deliberately simple: orange edge guides and one orange
-    // apex dot for every detected corner; the circle marks the active inspection area.
-    const outline=cornerPicker.points;
-    cornerPicker.points.forEach((p,i)=>{
+    // The four connected segments are the actual grading boundary. The
+    // selected side is emphasized so the user can adjust that exact segment.
+    const outline=cornerPicker.points||[];
+    const complete=outline.length===4&&outline.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+    if(complete){
+      for(let i=0;i<4;i++){
+        const a=outline[i],b=outline[(i+1)%4];
+        ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
+        ctx.lineWidth=i===cornerPicker.selectedSide?Math.max(6,image.naturalWidth/300):Math.max(3,image.naturalWidth/420);
+        ctx.lineCap="square";ctx.strokeStyle="#f59e0b";ctx.stroke();
+      }
+    }
+    outline.forEach(p=>{
       if(!p)return;
-      const x=p[0],y=p[1];
-      const prev=outline&&outline[(i+3)%4],next=outline&&outline[(i+1)%4];
-      ctx.beginPath();
-      if(prev&&Number.isFinite(prev[0])&&Number.isFinite(prev[1]))ctx.moveTo(prev[0],prev[1]);
-      else ctx.moveTo(x,y);
-      ctx.lineTo(x,y);
-      if(next&&Number.isFinite(next[0])&&Number.isFinite(next[1]))ctx.lineTo(next[0],next[1]);
-      ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
-      ctx.strokeStyle="#f59e0b";ctx.stroke();
-      ctx.beginPath();ctx.arc(x,y,Math.max(4,image.naturalWidth/600),0,Math.PI*2);
-      ctx.fillStyle="#f59e0b";
-      ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
-
+      ctx.beginPath();ctx.arc(p[0],p[1],Math.max(4,image.naturalWidth/600),0,Math.PI*2);
+      ctx.fillStyle="#f59e0b";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
     });
     const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter;
@@ -7093,6 +7145,7 @@
   async function applyCornerPicker(){
     const side=cornerPicker.side, points=cornerPicker.points;
     if(!side||side!==state.side||!Array.isArray(points)||points.length!==4||!points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+    if(!cornerPickerIsConvex(points))return;
     const quad=points.map(p=>[Math.round(p[0]),Math.round(p[1])]);
     closeCornerPicker();state.outline=false;state.outlineGrasped=false;state.draftQuad=null;state.grades=null;
     if(await analyze(side,quad,true,null,true,0,true,false))toast("Corner positions updated · grading recalculated");
