@@ -6926,7 +6926,7 @@
         const cornerDistance=Math.min(...pts.map(p=>Math.hypot(tap[0]-p[0],tap[1]-p[1])));
         if(best<Math.max(24,canvas.width*.012)&&cornerDistance>Math.max(22,canvas.width*.009)){
           cornerPicker.selectedSide=nearest;
-          $("#corner-picker-state").textContent=names[nearest]+" side selected. Press ↑ to move it toward the card centre or ↓ to move it outward. Hold Shift for a larger step.";
+          $("#corner-picker-state").textContent=names[nearest]+" side selected. Press ← / → to move a left or right side; use the arrow pointing toward the card centre to move inward. Hold Shift for a larger step.";
           drawCornerPicker();
           return;
         }
@@ -6952,25 +6952,33 @@
       drawCornerPicker();
     });
     document.addEventListener("keydown",ev=>{
-      if(!cornerPicker.open||cornerPicker.selectedSide<0||!["ArrowUp","ArrowDown"].includes(ev.key))return;
+      if(!cornerPicker.open||cornerPicker.selectedSide<0)return;
+      const side=cornerPicker.selectedSide;
+      const verticalSide=side===1||side===3;
+      const allowed=verticalSide?["ArrowLeft","ArrowRight"]:["ArrowUp","ArrowDown"];
+      if(!allowed.includes(ev.key))return;
       const pts=cornerPicker.points;
       if(!Array.isArray(pts)||pts.length!==4||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
       ev.preventDefault();
-      const side=cornerPicker.selectedSide,a=pts[side],b=pts[(side+1)%4];
+      const a=pts[side],b=pts[(side+1)%4];
       const cx=pts.reduce((v,p)=>v+p[0],0)/4,cy=pts.reduce((v,p)=>v+p[1],0)/4;
       const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
       let nx=cx-mx,ny=cy-my,n=Math.hypot(nx,ny);
       if(n<1e-6)return;
       nx/=n;ny/=n;
       const step=ev.shiftKey?4:1;
-      const sign=ev.key==="ArrowUp"?1:-1;
-      const dx=nx*step*sign,dy=ny*step*sign;
+      const keyX=ev.key==="ArrowRight"?1:ev.key==="ArrowLeft"?-1:0;
+      const keyY=ev.key==="ArrowDown"?1:ev.key==="ArrowUp"?-1:0;
+      const sign=keyX||keyY;
+      const inwardDot=keyX*nx+keyY*ny;
+      const inward=inwardDot>0;
+      const dx=keyX*step,dy=keyY*step;
       const candidate=pts.map(p=>p.slice());
       candidate[side]=[a[0]+dx,a[1]+dy];
       candidate[(side+1)%4]=[b[0]+dx,b[1]+dy];
       if(!cornerPickerIsConvex(candidate))return;
       cornerPicker.points=candidate;
-      $("#corner-picker-state").textContent=(["Top","Right","Bottom","Left"][side])+" side moved "+(sign>0?"toward the card centre":"outward")+". The adjusted boundary will be used for grading.";
+      $("#corner-picker-state").textContent=(["Top","Right","Bottom","Left"][side])+" side moved "+(inward?"toward the card centre":"outward")+". The adjusted boundary will be used for grading.";
       drawCornerPicker();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
