@@ -7020,6 +7020,27 @@
       ];
       const pts=cornerPicker.points||[];
       const names=["Top","Right","Bottom","Left"];
+      // Side midpoint handles have first refusal on every tap once the four
+      // apexes exist. Their hit area follows the visible circle and is enlarged
+      // slightly for finger accuracy; corner re-picks and edge hits run later.
+      const complete=pts.length===4&&pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+      if(complete){
+        const scale=cornerPickerFitScale()*cornerPicker.zoom;
+        const visibleRadius=Math.max(18,34/scale);
+        const hitRadius=Math.max(visibleRadius+8,26/scale);
+        let midpointSide=-1,midpointDistance=Infinity;
+        for(let i=0;i<4;i++){
+          const a=pts[i],b=pts[(i+1)%4],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+          const d=Math.hypot(tap[0]-mx,tap[1]-my);
+          if(d<=hitRadius&&d<midpointDistance){midpointDistance=d;midpointSide=i;}
+        }
+        if(midpointSide>=0){
+          cornerPicker.selectedSide=midpointSide;
+          $("#corner-picker-state").textContent=names[midpointSide]+" side selected. Use IN or OUT to move this side one pixel at a time.";
+          drawCornerPicker();
+          return;
+        }
+      }
       // Tapping an existing apex re-runs its finder. Each repeat advances the
       // seed by one source pixel in a deterministic spiral around the origin.
       let repeatedCorner=-1,repeatedDistance=Infinity;
@@ -7052,19 +7073,7 @@
         drawCornerPicker();
         return;
       }
-      const complete=pts.length===4&&pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
       if(complete){
-        // The four midpoint circles are dedicated side-selection targets.
-        let midpointSide=-1,midpointDistance=Infinity;
-        for(let i=0;i<4;i++){
-          const a=pts[i],b=pts[(i+1)%4],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,d=Math.hypot(tap[0]-mx,tap[1]-my);
-          if(d<Math.max(34,cornerCanvas.width*.014)&&d<midpointDistance){midpointDistance=d;midpointSide=i;}
-        }
-        if(midpointSide>=0){
-          cornerPicker.selectedSide=midpointSide;
-          $("#corner-picker-state").textContent=names[midpointSide]+" side selected. Use IN or OUT to move this side one pixel at a time.";
-          drawCornerPicker();return;
-        }
         let nearest=-1,best=Infinity;
         for(let i=0;i<4;i++){
           const d=cornerPickerSegmentDistance(tap,pts[i],pts[(i+1)%4]);
