@@ -6897,11 +6897,26 @@
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
+      // Identify the intended corner from the tap itself. Prefer the four detected
+      // card vertices (which also handles rotated cards); fall back to image quadrant.
+      const validPoints=(cornerPicker.points||[]).map((p,i)=>({p,i}))
+        .filter(v=>Array.isArray(v.p)&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
+      if(validPoints.length===4){
+        validPoints.sort((a,b)=>
+          Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
+          Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
+        cornerPicker.selected=validPoints[0].i;
+      }else{
+        const right=cornerPicker.clickCenter[0]>=canvas.width/2;
+        const bottom=cornerPicker.clickCenter[1]>=canvas.height/2;
+        cornerPicker.selected=bottom?(right?2:3):(right?1:0);
+      }
       const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected);
       cornerPicker.points[cornerPicker.selected]=found.point;
+      document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
       $("#corner-picker-state").textContent=found.found
-        ? CORNER_NAMES[cornerPicker.selected]+" · square corner found inside your circle."
-        : CORNER_NAMES[cornerPicker.selected]+" · no confident 90° corner found; marker left at your press point.";
+        ? CORNER_NAMES[cornerPicker.selected]+" identified from your tap · square corner found inside your circle."
+        : CORNER_NAMES[cornerPicker.selected]+" identified from your tap · no confident 90° corner found; marker left at your press point.";
       drawCornerPicker();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
