@@ -233,12 +233,12 @@
 
 <div class="corner-picker-modal" id="corner-picker-modal" hidden role="dialog" aria-modal="true" aria-labelledby="corner-picker-title">
   <section class="corner-picker-box">
-    <header class="corner-picker-head"><div><h2 id="corner-picker-title">Check the four card corners</h2><p id="corner-picker-help">Tap each corner region. After all four are found, tap a side and press ↑ to move it toward the card centre or ↓ to move it outward. Hold Shift for 4-pixel steps.</p></div><button class="btn ghost btn-sm" id="corner-picker-close" type="button">Close</button></header>
+    <header class="corner-picker-head"><div><h2 id="corner-picker-title">Check the four card corners</h2><p id="corner-picker-help">Tap each corner region. After all four are found, tap a side and use ← / → for left and right sides, ↑ / ↓ for top and bottom sides. Point toward the card centre to move inward; Shift moves 4 pixels.</p></div><button class="btn ghost btn-sm" id="corner-picker-close" type="button">Close</button></header>
     <div class="corner-picker-image-wrap"><canvas id="corner-picker-canvas"></canvas></div>
     <div class="corner-picker-controls">
       <span class="corner-picker-state" id="corner-picker-state">Tap each of the four corner regions.</span>
     </div>
-    <footer class="corner-picker-foot"><span>Tap a side to select it · ↑ inward · ↓ outward · Shift = larger steps. The adjusted outline is used for grading.</span><button class="btn primary" id="corner-picker-apply" type="button">Use these corners</button></footer>
+    <footer class="corner-picker-foot"><span>Tap a side to select it · ← / → for left/right · ↑ / ↓ for top/bottom · point inward to move toward centre · Shift = 4 pixels.</span><button class="btn primary" id="corner-picker-apply" type="button">Use these corners</button></footer>
   </section>
 </div>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cam-modal-title">
