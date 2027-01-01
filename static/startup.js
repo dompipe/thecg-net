@@ -1,9 +1,11 @@
 /* Site startup: get the newest build into the app, and ask for notification
    permission at once when the phone can show alerts. */
 (function () {
-  var meta = document.querySelector('meta[name="app-build"]');
-  var pageBuild = meta ? meta.getAttribute("content") : "";
-  var reloading = false;
+  /* Do not force-reload an open page when a deployment or service-worker
+     update is detected. Repeated worker activations/build checks can otherwise
+     interrupt the grader and look like a refresh loop. A normal navigation
+     will load the current build. */
+  window.cgCheckBuild = function () {};
 
   function toBytes(value) {
     var pad = "=".repeat((4 - (value.length % 4)) % 4);
@@ -14,51 +16,11 @@
     return out;
   }
 
-  /* The page may hold photos or a camera shot on its way; a reload for a new
-     build would throw that work away, so the update waits for a clean page. */
-  function pageHasWork() {
-    return typeof window.cgPageHasWork === "function" && !!window.cgPageHasWork();
-  }
-
-  function refreshBuild() {
-    if (!pageBuild || !window.fetch) return;
-    fetch("/api/health", { cache: "no-store" }).then(function (res) {
-      return res.json();
-    }).then(function (data) {
-      if (!data || !data.build || data.build === pageBuild) return;
-      if (pageHasWork()) return;
-      var guard = "cg-build-" + data.build;
-      try {
-        if (sessionStorage.getItem(guard) === "1") return;
-        sessionStorage.setItem(guard, "1");
-      } catch (err) { /* private mode */ }
-      if (reloading) return;
-      reloading = true;
-      window.location.reload();
-    }).catch(function () {});
-  }
-
-  /* The grader calls this after a save: the grading is safe in My list, so a
-     new build may reload the page then. */
-  window.cgCheckBuild = refreshBuild;
-
   function registerWorker() {
     if (!("serviceWorker" in navigator)) return;
-    var hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (!hadController || reloading) {
-        hadController = true;
-        return;
-      }
-      if (pageHasWork()) return;
-      reloading = true;
-      window.location.reload();
-    });
     navigator.serviceWorker.register("/sw.js", {
       scope: "/",
       updateViaCache: "none"
-    }).then(function (reg) {
-      try { reg.update(); } catch (err) { /* old browser */ }
     }).catch(function () {});
   }
 
@@ -117,10 +79,8 @@
     askNotifications();
   }, { once: true, capture: true });
 
-  window.addEventListener("pageshow", refreshBuild);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) return;
-    refreshBuild();
     if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) {
       navigator.serviceWorker.getRegistration().then(function (reg) {
         if (reg) reg.update();
