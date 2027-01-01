@@ -1258,9 +1258,12 @@
         } else {
           await analyze(state.side, null, keepFrame);
         }
+      } else if (!sample) {
+        // Capture the four user-selected corners before any card measurement.
+        // Applying the four points runs the first analysis.
+        openCornerPicker();
       } else {
-        const analyzed = await analyze(state.side);
-        if (analyzed && !sample) openCornerPicker();
+        await analyze(state.side);
       }
       if (sample) {
         beginOutlineMode();
@@ -4529,10 +4532,11 @@
 
   function syncEmpty() {
     const has = !!state.results[state.side];
+    const hasPhoto = !!state.photos[state.side];
     const any = !!(state.results.front || state.results.back);
     $("#empty").hidden = has;
     const cornerPickerBtn = $("#btn-corner-picker");
-    if (cornerPickerBtn) cornerPickerBtn.hidden = !has;
+    if (cornerPickerBtn) cornerPickerBtn.hidden = !hasPhoto;
     $("#btn-clear-side").disabled = !has && !state.photos[state.side];
     $("#btn-clear").disabled = !any && !state.photos.front && !state.photos.back;
     syncMobileBar();
@@ -6454,8 +6458,9 @@
     state.frameDirty[state.side] = false;
     state.growth[state.side] = 0;
     state.rawPeek = false;
-    const analyzed = await analyze(state.side);
-    if (analyzed) openCornerPicker();
+    // Do not auto-measure a fresh camera image. Let the user capture all
+    // four corners first; Apply starts the first analysis.
+    openCornerPicker();
   }
 
   /* ------------------------------------------------------------------ wiring */
@@ -6917,22 +6922,24 @@
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
   }
   function openCornerPicker() {
-    const side=state.side, photo=state.photos[side], res=state.results[side];
-    if(!photo || !photo.url || !res){toast("Load and analyse a card side first");return;}
+    const side=state.side, photo=state.photos[side];
+    if(!photo || !photo.url){toast("Capture or upload a card image first");return;}
     cornerPicker.open=true; cornerPicker.side=side;
     $("#corner-picker-modal").hidden=false;
-    $("#corner-picker-state").textContent="Checking the four detected corners…";
+    $("#corner-picker-state").textContent="Select each corner and tap its actual apex. No card measurements have been run.";
     const image=new Image();
     image.onload=()=>{
       if(!cornerPicker.open || cornerPicker.side!==side)return;
       cornerPicker.image=image;
       cornerPicker.clickCenter=null;
-      const q=Array.isArray(res.quad)&&res.quad.length===4?res.quad:null;
-      cornerPicker.seedPoints=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
-      cornerPicker.points=cornerPicker.seedPoints.map(p=>p&&p.slice());
+      // Start with four empty slots. Never borrow an automatically measured
+      // outline as a seed: every displayed corner must come from the user's
+      // four explicit corner captures.
+      cornerPicker.seedPoints=[null,null,null,null];
+      cornerPicker.points=[null,null,null,null];
       cornerPicker.arms=[null,null,null,null];
       cornerPicker.selected=0;
-      $("#corner-picker-state").textContent=q?"Corners loaded · select a corner below, then tap its exact outside corner to refine it.":"No outline corners detected · select a corner below, then tap its exact outside corner to find it in the circle.";
+      $("#corner-picker-state").textContent="Capture all four corners: choose a corner, then tap near its actual apex. The card will not be measured until all four are confirmed.";
       syncCornerPicker();
     };
     image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
