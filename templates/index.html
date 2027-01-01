@@ -254,6 +254,11 @@
       </div>
     </div>
     <div class="corner-picker-image-wrap"><canvas id="corner-picker-canvas"></canvas></div>
+    <div class="corner-picker-side-controls" role="group" aria-label="Move selected side inward or outward">
+      <span id="corner-picker-side-label">Select a numbered side midpoint after all four corners are found</span>
+      <button class="btn btn-sm" id="corner-picker-side-in" type="button" disabled title="Move selected side one pixel toward the card centre">IN 1 px</button>
+      <button class="btn btn-sm" id="corner-picker-side-out" type="button" disabled title="Move selected side one pixel away from the card centre">OUT 1 px</button>
+    </div>
     <div class="corner-picker-touchpad" role="group" aria-label="Move selected corner or side">
       <button type="button" data-corner-dpad="up" aria-label="Move up">▲</button>
       <button type="button" data-corner-dpad="left" aria-label="Move left">◀</button>
@@ -264,7 +269,7 @@
     <div class="corner-picker-controls">
       <span class="corner-picker-state" id="corner-picker-state">Tap each of the four corner regions.</span>
     </div>
-    <footer class="corner-picker-foot"><span>Tap a side to select it · ← / → for left/right · ↑ / ↓ for top/bottom · point inward to move toward centre · Shift = 4 pixels.</span><button class="btn primary" id="corner-picker-apply" type="button">Use these corners</button></footer>
+    <footer class="corner-picker-foot"><span>Tap a numbered midpoint to select that side · IN / OUT moves it one pixel relative to the card centre · arrow keys remain available for fine positioning.</span><button class="btn primary" id="corner-picker-apply" type="button">Use these corners</button></footer>
   </section>
 </div>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cam-modal-title">
