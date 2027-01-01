@@ -5332,8 +5332,13 @@ def card_detail_page(owner_key, item_id):
                         "message the seller.")
     else:
         share_status = "See card photos, grade details and more on The Card Game."
-    share_image = (_absolute_url(photo_url)
-                   if photo_url.startswith("/trade/photo/") else _og_image_url())
+    # Shares of a card always preview the FRONT photo, even when someone
+    # opens the saved back-side detail page.
+    front_photo_url = (photo_url if str(card.get("side") or "front").lower() != "back"
+                       else other_photo_url)
+    share_image = (_absolute_url(front_photo_url)
+                   if front_photo_url and front_photo_url.startswith("/trade/photo/")
+                   else _og_image_url())
     return render_template("card_detail.html", user=user, profile=profile, card=card,
                            og_title=share_name + " — The Card Game",
                            og_description="%s. %s" % (share_name, share_status),
