@@ -100,6 +100,9 @@ class TestCornerInspection(unittest.TestCase):
             self.assertTrue(str(view.get("overlay", "")).startswith("data:image/png"), name)
         g = _grade(res)
         self.assertEqual(g["subgrades"]["corners"], 10.0)
+        for name, item in res["metrics"]["corners"].items():
+            if float(item.get("apex_damage_pct", 0.0)) == 0.0:
+                self.assertEqual(float(item["severity"]), 0.0, name)
 
     def test_whitened_corner_scores_below_a_clean_corner(self):
         card, _ = synth.make_card(520, borders=(34, 38, 26, 26), border_colour=(28, 52, 110))
