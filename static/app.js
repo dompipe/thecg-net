@@ -4532,8 +4532,8 @@
     const any = !!(state.results.front || state.results.back);
     $("#empty").hidden = has;
     $("#btn-outline").disabled = !has;
-    const lfitBtn = $("#btn-corner-lfit");
-    if (lfitBtn) lfitBtn.hidden = !has;
+    const cornerPickerBtn = $("#btn-corner-picker");
+    if (cornerPickerBtn) cornerPickerBtn.hidden = !has;
     $("#btn-clear-side").disabled = !has && !state.photos[state.side];
     $("#btn-clear").disabled = !any && !state.photos.front && !state.photos.back;
     syncMobileBar();
