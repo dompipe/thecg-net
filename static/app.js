@@ -6932,6 +6932,19 @@
     const nr=canvas.getBoundingClientRect();
     wrap.scrollLeft+=nr.left+ix*nr.width-ax;wrap.scrollTop+=nr.top+iy*nr.height-ay;
   }
+  function moveSelectedCornerSide(inwardPx){
+    const pts=cornerPicker.points,side=cornerPicker.selectedSide;
+    if(!cornerPicker.open||side<0||!Array.isArray(pts)||pts.length!==4||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return false;
+    const a=pts[side],b=pts[(side+1)%4],cx=pts.reduce((v,p)=>v+p[0],0)/4,cy=pts.reduce((v,p)=>v+p[1],0)/4;
+    const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,nx=cx-mx,ny=cy-my,len=Math.hypot(nx,ny);
+    if(len<1e-6)return false;
+    const dx=nx/len*inwardPx,dy=ny/len*inwardPx,candidate=pts.map(p=>p.slice());
+    candidate[side]=[a[0]+dx,a[1]+dy];candidate[(side+1)%4]=[b[0]+dx,b[1]+dy];
+    if(!cornerPickerIsConvex(candidate))return false;
+    cornerPicker.points=candidate;
+    $("#corner-picker-state").textContent=(["Top","Right","Bottom","Left"][side])+" side moved "+(inwardPx>0?"inward toward the card centre":"outward")+" by "+Math.abs(inwardPx)+" pixel.";
+    drawCornerPicker();return true;
+  }
   function nudgeCornerPicker(keyX,keyY,step=1){
     if(!cornerPicker.open)return false;
     const pts=cornerPicker.points;
@@ -6974,6 +6987,8 @@
       const next=cornerPickerOffsetQuad(pts,1);if(!next)return;
       cornerPicker.points=next;$("#corner-picker-state").textContent="All four sides moved inward by 1 pixel.";drawCornerPicker();
     });
+    $("#corner-picker-side-in").addEventListener("click",()=>moveSelectedCornerSide(1));
+    $("#corner-picker-side-out").addEventListener("click",()=>moveSelectedCornerSide(-1));
     $("#corner-picker-zoom-in").addEventListener("click",()=>setCornerPickerZoom(cornerPicker.zoom*1.25));
     $("#corner-picker-zoom-out").addEventListener("click",()=>setCornerPickerZoom(cornerPicker.zoom/1.25));
     $("#corner-picker-zoom-fit").addEventListener("click",()=>setCornerPickerZoom(1));
@@ -7039,6 +7054,17 @@
       }
       const complete=pts.length===4&&pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
       if(complete){
+        // The four midpoint circles are dedicated side-selection targets.
+        let midpointSide=-1,midpointDistance=Infinity;
+        for(let i=0;i<4;i++){
+          const a=pts[i],b=pts[(i+1)%4],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,d=Math.hypot(tap[0]-mx,tap[1]-my);
+          if(d<Math.max(34,cornerCanvas.width*.014)&&d<midpointDistance){midpointDistance=d;midpointSide=i;}
+        }
+        if(midpointSide>=0){
+          cornerPicker.selectedSide=midpointSide;
+          $("#corner-picker-state").textContent=names[midpointSide]+" side selected. Use IN or OUT to move this side one pixel at a time.";
+          drawCornerPicker();return;
+        }
         let nearest=-1,best=Infinity;
         for(let i=0;i<4;i++){
           const d=cornerPickerSegmentDistance(tap,pts[i],pts[(i+1)%4]);
@@ -7294,6 +7320,14 @@
         ctx.lineWidth=i===cornerPicker.selectedSide?Math.max(6,image.naturalWidth/300):Math.max(3,image.naturalWidth/420);
         ctx.lineCap="square";ctx.strokeStyle="#f59e0b";ctx.stroke();
       }
+      // Hollow midpoint handles make each complete side independently selectable.
+      for(let i=0;i<4;i++){
+        const a=outline[i],b=outline[(i+1)%4],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+        ctx.beginPath();ctx.arc(mx,my,Math.max(18,34/scale),0,Math.PI*2);
+        ctx.fillStyle=i===cornerPicker.selectedSide?"rgba(57,255,20,.20)":"rgba(255,255,255,.88)";
+        ctx.fill();ctx.lineWidth=Math.max(2/scale,2.5);ctx.strokeStyle=i===cornerPicker.selectedSide?"#176b3b":"#39ff14";ctx.stroke();
+        ctx.fillStyle="#174b2d";ctx.font="bold "+Math.max(14,22/scale)+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),mx,my);
+      }
       // Animated neon-green marching dashes trace the complete card perimeter.
       ctx.save();
       ctx.beginPath();
@@ -7328,6 +7362,8 @@
     const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter || !cornerPickerIsConvex(cornerPicker.points);
     $("#corner-picker-spread-out").disabled=!hasFourCorners;
+    $("#corner-picker-side-in").disabled=!hasFourCorners||cornerPicker.selectedSide<0;
+    $("#corner-picker-side-out").disabled=!hasFourCorners||cornerPicker.selectedSide<0;
     $("#corner-picker-spread-in").disabled=!hasFourCorners;
     $("#corner-picker-zoom-out").disabled=cornerPicker.zoom<=1.001;
     $("#corner-picker-zoom-in").disabled=cornerPicker.zoom>=9.999;
