@@ -7059,8 +7059,7 @@
     // Extend each L all the way along the two real card edges to the adjacent
     // visualized corners. The selected apex is marked orange at the exact
     // intersection; the click circle remains only an inspection boundary.
-    const completion=completeCornerQuad(cornerPicker.points,cornerPicker.image);
-    const outline=completion||cornerPicker.points;
+    const outline=cornerPicker.points;
     cornerPicker.points.forEach((p,i)=>{
       if(!p)return;
       const x=p[0],y=p[1];
@@ -7080,47 +7079,13 @@
       const bis=unit([-(armA[0]+armB[0]),-(armA[1]+armB[1])]);
       ctx.fillText(String(i+1),x+bis[0]*arm*.55,y+bis[1]*arm*.55);
     });
-    $("#corner-picker-apply").disabled=!completion || !cornerPicker.clickCenter;
-  }
-  function completeCornerQuad(points,image){
-    if(!Array.isArray(points)||points.length!==4)return null;
-    const valid=points.map((p,i)=>({p,i})).filter(v=>v.p&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
-    if(valid.length===4)return points.map(p=>p.slice());
-    if(valid.length===3){
-      const missing=[0,1,2,3].find(i=>!points[i]);
-      const prev=points[(missing+3)%4],next=points[(missing+1)%4],opposite=points[(missing+2)%4];
-      if(!prev||!next||!opposite)return null;
-      const inferred=[prev[0]+next[0]-opposite[0],prev[1]+next[1]-opposite[1]];
-      const out=points.map(p=>p&&p.slice());out[missing]=inferred;return out;
-    }
-    if(valid.length===2&&((valid[0].i+2)%4===valid[1].i)){
-      // With only opposite diagonal corners, complete a card-shaped rectangle
-      // using standard trading-card proportions, oriented along that diagonal.
-      const a=points[valid[0].i],c=points[valid[1].i];
-      const dx=c[0]-a[0],dy=c[1]-a[1],diagonal=Math.hypot(dx,dy);
-      if(diagonal<20)return null;
-      const ratio=2.5/3.5;
-      const width=diagonal*ratio/Math.sqrt(1+ratio*ratio);
-      const height=diagonal/Math.sqrt(1+ratio*ratio);
-      const first=valid[0].i,opposite=(first+2)%4;
-      const nextLength=first%2===0?width:height;
-      let nx=-dy/diagonal*nextLength,ny=dx/diagonal*nextLength;
-      // Select the perpendicular direction that preserves TL,TR,BR,BL winding.
-      let px=dx-nx,py=dy-ny;
-      if(nx*py-ny*px<0){nx=-nx;ny=-ny;px=dx-nx;py=dy-ny;}
-      const out=[null,null,null,null];
-      out[first]=a.slice();out[opposite]=c.slice();
-      out[(first+1)%4]=[a[0]+nx,a[1]+ny];
-      out[(first+3)%4]=[a[0]+px,a[1]+py];
-      return out;
-    }
-    return null;
+    const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+    $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter;
   }
   async function applyCornerPicker(){
     const side=cornerPicker.side, points=cornerPicker.points;
-    const completed=completeCornerQuad(points,cornerPicker.image);
-    if(!side||side!==state.side||!completed)return;
-    const quad=completed.map(p=>[Math.round(p[0]),Math.round(p[1])]);
+    if(!side||side!==state.side||!Array.isArray(points)||points.length!==4||!points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+    const quad=points.map(p=>[Math.round(p[0]),Math.round(p[1])]);
     closeCornerPicker();state.outline=false;state.outlineGrasped=false;state.draftQuad=null;state.grades=null;
     if(await analyze(side,quad,true,null,true,0,true,false))toast("Corner positions updated · grading recalculated");
   }
