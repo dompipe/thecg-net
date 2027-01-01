@@ -7072,8 +7072,8 @@
       ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
       ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
       ctx.beginPath();ctx.arc(x,y,Math.max(4,image.naturalWidth/600),0,Math.PI*2);
-      ctx.fillStyle=i===cornerPicker.selected?"#f59e0b":"#fff";
-      ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i===cornerPicker.selected?"#fff":"#16a34a";ctx.stroke();
+      ctx.fillStyle="#f59e0b";
+      ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
       ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
       ctx.textAlign="center";ctx.textBaseline="middle";
       const bis=unit([-(armA[0]+armB[0]),-(armA[1]+armB[1])]);
