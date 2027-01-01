@@ -6877,7 +6877,7 @@
   }
 
 
-  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, selected:0, side:null, clickCenter:null };
+  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, arms:null, selected:0, side:null, clickCenter:null };
   const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
@@ -6913,6 +6913,7 @@
       ];
       const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,seedPoint);
       cornerPicker.points[cornerPicker.selected]=found.found?found.point:null;
+      cornerPicker.arms[cornerPicker.selected]=found.found?found.arms:null;
       document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
       $("#corner-picker-state").textContent=found.found
         ? CORNER_NAMES[cornerPicker.selected]+" identified · both perpendicular edges and their intersection were detected inside your circle."
@@ -6935,6 +6936,7 @@
       const q=Array.isArray(res.quad)&&res.quad.length===4?res.quad:null;
       cornerPicker.seedPoints=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
       cornerPicker.points=cornerPicker.seedPoints.map(p=>p&&p.slice());
+      cornerPicker.arms=[null,null,null,null];
       cornerPicker.selected=0;
       $("#corner-picker-state").textContent=q?"Four outline corners loaded · tap near the corner you want to inspect.":"Four-corner outline unavailable · corner picking is disabled until the card outline is detected.";
       syncCornerPicker();
@@ -7057,12 +7059,16 @@
       ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
       ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],3,0,Math.PI*2);ctx.fillStyle="#f59e0b";ctx.fill();
     }
-    // Draw a strict 90-degree L over each candidate corner, pointing inward.
+    // Draw each L along the two fitted card-edge directions. This follows
+    // slight skew/perspective so the marker meets the actual edges without
+    // leaving a wedge of background between the guide and the card.
     const dirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
     cornerPicker.points.forEach((p,i)=>{
       if(!p)return;
       const [dx,dy]=dirs[i],x=p[0],y=p[1];
-      ctx.beginPath();ctx.moveTo(x+dx*arm,y);ctx.lineTo(x,y);ctx.lineTo(x,y+dy*arm);
+      const fitted=cornerPicker.arms&&cornerPicker.arms[i];
+      const armA=fitted&&fitted[0]||[dx,0],armB=fitted&&fitted[1]||[0,dy];
+      ctx.beginPath();ctx.moveTo(x+armA[0]*arm,y+armA[1]*arm);ctx.lineTo(x,y);ctx.lineTo(x+armB[0]*arm,y+armB[1]*arm);
       ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
       ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
       ctx.beginPath();ctx.arc(x,y,Math.max(3,image.naturalWidth/700),0,Math.PI*2);
