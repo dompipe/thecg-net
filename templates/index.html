@@ -241,6 +241,18 @@
 <div class="corner-picker-modal" id="corner-picker-modal" hidden role="dialog" aria-modal="true" aria-labelledby="corner-picker-title">
   <section class="corner-picker-box">
     <header class="corner-picker-head"><div><h2 id="corner-picker-title">Check the four card corners</h2><p id="corner-picker-help">Tap each corner region. After all four are found, tap a side and use ← / → for left and right sides, ↑ / ↓ for top and bottom sides. Point toward the card centre to move inward; Shift moves 4 pixels.</p></div><button class="btn ghost btn-sm" id="corner-picker-close" type="button">Close</button></header>
+    <div class="corner-picker-controls corner-picker-adjustments">
+      <div class="corner-picker-spread" role="group" aria-label="Adjust all four card edges">
+        <button class="btn btn-sm" id="corner-picker-spread-out" type="button" disabled title="Move all four sides outward by one pixel">All out −1 px</button>
+        <button class="btn btn-sm" id="corner-picker-spread-in" type="button" disabled title="Move all four sides inward by one pixel">All in +1 px</button>
+      </div>
+      <div class="corner-picker-zoom" role="group" aria-label="Corner image zoom">
+        <button class="btn btn-sm" id="corner-picker-zoom-out" type="button" title="Zoom out">−</button>
+        <span id="corner-picker-zoom-label">1×</span>
+        <button class="btn btn-sm" id="corner-picker-zoom-in" type="button" title="Zoom in">+</button>
+        <button class="btn btn-sm" id="corner-picker-zoom-fit" type="button" title="Fit full card image">Fit</button>
+      </div>
+    </div>
     <div class="corner-picker-image-wrap"><canvas id="corner-picker-canvas"></canvas></div>
     <div class="corner-picker-controls">
       <span class="corner-picker-state" id="corner-picker-state">Tap each of the four corner regions.</span>
