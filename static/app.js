@@ -6877,7 +6877,7 @@
   }
 
 
-  const cornerPicker = { open:false, image:null, points:null, selected:0, side:null, clickCenter:null };
+  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, selected:0, side:null, clickCenter:null };
   const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
@@ -6895,7 +6895,7 @@
       ];
       // Assign the tap only against four detected card vertices. Never infer
       // a corner from the image quadrant: rotated cards make that unsafe.
-      const validPoints=(cornerPicker.points||[]).map((p,i)=>({p,i}))
+      const validPoints=(cornerPicker.seedPoints||[]).map((p,i)=>({p,i}))
         .filter(v=>Array.isArray(v.p)&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
       if(validPoints.length!==4){
         $("#corner-picker-state").textContent="Corner not detected · four card vertices are required before a tap can be assigned.";
@@ -6929,7 +6929,8 @@
       cornerPicker.image=image;
       cornerPicker.clickCenter=null;
       const q=Array.isArray(res.quad)&&res.quad.length===4?res.quad:null;
-      cornerPicker.points=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
+      cornerPicker.seedPoints=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
+      cornerPicker.points=cornerPicker.seedPoints.map(p=>p&&p.slice());
       cornerPicker.selected=0;
       $("#corner-picker-state").textContent=q?"Four outline corners loaded · tap near the corner you want to inspect.":"Four-corner outline unavailable · corner picking is disabled until the card outline is detected.";
       syncCornerPicker();
