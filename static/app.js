@@ -6928,7 +6928,7 @@
     const ax=Number.isFinite(clientX)?clientX:wrapRect.left+wrap.clientWidth/2;
     const ay=Number.isFinite(clientY)?clientY:wrapRect.top+wrap.clientHeight/2;
     const ix=oldRect.width?(ax-oldRect.left)/oldRect.width:.5,iy=oldRect.height?(ay-oldRect.top)/oldRect.height:.5;
-    cornerPicker.zoom=clamp(next,1,8);drawCornerPicker();
+    cornerPicker.zoom=clamp(next,1,10);drawCornerPicker();
     const nr=canvas.getBoundingClientRect();
     wrap.scrollLeft+=nr.left+ix*nr.width-ax;wrap.scrollTop+=nr.top+iy*nr.height-ay;
   }
@@ -7048,7 +7048,7 @@
       cornerPicker.points[selected]=found.found?found.point:null;
       cornerPicker.arms[selected]=found.found?found.arms:null;
       $("#corner-picker-state").textContent=found.found
-        ? CORNER_NAMES[selected]+" identified. Once all four are set, tap any side and use the directional pad or arrow keys to adjust it."
+        ? CORNER_NAMES[selected]+" apex found from two one-pixel edge traces. Zoom to 10× to inspect the intersection."
         : CORNER_NAMES[selected]+" not detected · both edges and their intersection were not confirmed. This point cannot be applied.";
       drawCornerPicker();
     };
@@ -7113,7 +7113,7 @@
   function findSquareCornerInCircle(image, center, cornerIndex, seedPoint) {
     const radius=Math.max(28,Math.min(90,image.naturalWidth/9));
     const work=document.createElement("canvas");
-    const scale=Math.min(1,1800/image.naturalWidth);
+    const scale=1; // Detect on original pixels; display zoom is independent.
     work.width=Math.max(1,Math.round(image.naturalWidth*scale));
     work.height=Math.max(1,Math.round(image.naturalHeight*scale));
     const wctx=work.getContext("2d",{willReadFrequently:true});
@@ -7131,9 +7131,9 @@
     };
     const edge=(x,y,nx,ny)=>Math.abs(lum(x+nx*2,y+ny*2)-lum(x-nx*2,y-ny*2));
     const seedAngle=Math.atan2((seedPoint[1]-center[1])*scale,(seedPoint[0]-center[0])*scale);
-    const step=Math.max(1,Math.round(2*scale));
+    const step=1; // Search every source-image pixel for the apex.
     const ridgeRadius=Math.max(3,Math.round(7*scale));
-    const ridgeStep=Math.max(1,Math.round(2*scale));
+    const ridgeStep=1; // Trace each edge at one-pixel intervals.
     const angleOffsets=[-0.44,-0.22,0,0.22,0.44];
 
     const fitLine=(samples)=>{
@@ -7246,8 +7246,21 @@
         ctx.lineCap="square";ctx.strokeStyle="#f59e0b";ctx.stroke();
       }
     }
-    outline.forEach(p=>{
+    outline.forEach((p,i)=>{
       if(!p)return;
+      const arms=(cornerPicker.arms||[])[i];
+      if(Array.isArray(arms)&&arms.length===2){
+        // The two one-source-pixel traces meet at the calculated apex.
+        for(const arm of arms){
+          ctx.beginPath();
+          ctx.moveTo(p[0],p[1]);
+          ctx.lineTo(p[0]+arm[0]*52,p[1]+arm[1]*52);
+          ctx.lineWidth=1;
+          ctx.lineCap="square";
+          ctx.strokeStyle="#00e5a8";
+          ctx.stroke();
+        }
+      }
       ctx.beginPath();ctx.arc(p[0],p[1],Math.max(4,image.naturalWidth/600),0,Math.PI*2);
       ctx.fillStyle="#f59e0b";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
     });
@@ -7256,7 +7269,7 @@
     $("#corner-picker-spread-out").disabled=!hasFourCorners;
     $("#corner-picker-spread-in").disabled=!hasFourCorners;
     $("#corner-picker-zoom-out").disabled=cornerPicker.zoom<=1.001;
-    $("#corner-picker-zoom-in").disabled=cornerPicker.zoom>=7.999;
+    $("#corner-picker-zoom-in").disabled=cornerPicker.zoom>=9.999;
     $("#corner-picker-zoom-label").textContent=cornerPicker.zoom.toFixed(2).replace(/0+$/,"").replace(/\.$/,"")+"×";
   }
   async function applyCornerPicker(){
