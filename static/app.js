@@ -6906,7 +6906,8 @@
         Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
         Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
       cornerPicker.selected=validPoints[0].i;
-      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected);
+      const seedPoint=validPoints[0].p;
+      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,seedPoint);
       cornerPicker.points[cornerPicker.selected]=found.found?found.point:null;
       document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
       $("#corner-picker-state").textContent=found.found
@@ -6941,7 +6942,7 @@
     document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
     drawCornerPicker();
   }
-  function findSquareCornerInCircle(image, center, cornerIndex) {
+  function findSquareCornerInCircle(image, center, cornerIndex, seedPoint) {
     const radius=Math.max(28,Math.min(90,image.naturalWidth/9));
     const work=document.createElement("canvas");
     const scale=Math.min(1,1800/image.naturalWidth);
@@ -6977,8 +6978,17 @@
         if(!hn||!vn)continue;
         h/=hn;v/=vn;
         const balance=Math.min(h,v)/Math.max(1,Math.max(h,v));
-        const proximity=1-Math.min(1,Math.sqrt(ox*ox+oy*oy)/rr);
-        const score=Math.min(h,v)*(.65+.35*balance)+proximity*5;
+        const distance=Math.hypot(ox,oy);
+        const proximity=1-Math.min(1,distance/rr);
+        // The click is the circle centroid. Aim along the diagonal (45-degree
+        // corner direction) toward the nearest known card vertex, then prefer
+        // the closest valid L on that ray rather than a stronger printed edge.
+        const sx=(seedPoint[0]-center[0])*scale, sy=(seedPoint[1]-center[1])*scale;
+        const seedAngle=Math.atan2(sy,sx);
+        const candidateAngle=Math.atan2(oy,ox);
+        const angleDelta=Math.abs(Math.atan2(Math.sin(candidateAngle-seedAngle),Math.cos(candidateAngle-seedAngle)));
+        const directionFit=Math.max(0,1-angleDelta/(Math.PI/4));
+        const score=Math.min(h,v)*(.55+.45*balance)+proximity*5+directionFit*7-distance/rr*2;
         if(score>bestScore){bestScore=score;best=[x/scale,y/scale,h,v];}
       }
     }
