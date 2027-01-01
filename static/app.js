@@ -2145,6 +2145,7 @@
   }
 
   async function draw() {
+    syncOutlineDpad();
     const token = ++state.drawToken;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const cw = canvas.clientWidth || 1;
@@ -7173,7 +7174,31 @@
     closeCornerPicker();state.outline=false;state.outlineGrasped=false;state.draftQuad=null;state.grades=null;
     if(await analyze(side,quad,true,null,true,0,true,false))toast("Corner positions updated · grading recalculated");
   }
+  function syncOutlineDpad() {
+    const pad=$("#outline-dpad");
+    if(!pad)return;
+    const edge=state.outline&&state.selectedOutlineEdge;
+    pad.hidden=edge==null;
+    if(edge==null)return;
+    const verticalSide=edge===1||edge===3;
+    pad.querySelector('[data-dpad="up"]').disabled=verticalSide;
+    pad.querySelector('[data-dpad="down"]').disabled=verticalSide;
+    pad.querySelector('[data-dpad="left"]').disabled=!verticalSide;
+    pad.querySelector('[data-dpad="right"]').disabled=!verticalSide;
+  }
+
   function bindJumpsAndDrop() {
+    const pad=$("#outline-dpad");
+    if(pad)pad.querySelectorAll("[data-dpad]").forEach(btn=>{
+      btn.addEventListener("click",()=>{
+        if(!state.outline||state.selectedOutlineEdge==null)return;
+        const edge=state.selectedOutlineEdge,dir=btn.dataset.dpad;
+        const verticalSide=edge===1||edge===3;
+        if((verticalSide&&!(dir==="left"||dir==="right"))||(!verticalSide&&!(dir==="up"||dir==="down")))return;
+        const step=2;
+        nudgeSelected(dir==="left"?-step:dir==="right"?step:0,dir==="up"?-step:dir==="down"?step:0);
+      });
+    });
     document.querySelectorAll("#btn-jump-tl, #btn-jump-tr, #btn-jump-bl, #btn-jump-br").forEach((btn) => {
       btn.addEventListener("click", () => jumpToCorner(btn.id.replace("btn-jump-", "")));
     });
