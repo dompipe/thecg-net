@@ -577,7 +577,14 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
             square_fit, orth_error = True, white_orth
         # Square mode only scores against observed cardstock geometry.
         # Missing evidence stays unknown; no corner is inferred from artwork.
-        white_region = (solid_corner if square_fit else (np.zeros((r, r), dtype=bool) if square_mode else tip))
+        # Corner grading is tip-only. The fitted 90-degree side lines locate
+        # and validate the apex, but the full square/white-border corner area
+        # must never be counted as whitening. Intersect that geometry with the
+        # small physical-tip mask before measuring any pale pixels.
+        white_region = (
+            (solid_corner & tip) if square_fit
+            else (np.zeros((r, r), dtype=bool) if square_mode else tip)
+        )
         white = _exclude_fill(_whiten_mask(patch, border, white_region), fills[name])
         white_share = float(white.sum()) / float(max(int(white_region.sum()),  1))
         # A printed stripe that continues along the edge is design, not a
@@ -648,10 +655,17 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         # blunting, and a chipped/tipped point is scored by the ding mask.
         orthogonality_sev = 0.0
         item["orthogonality_severity"] = round(orthogonality_sev, 3)
+        # The corner subgrade is based only on damage at the physical tip.
+        # The older corner-zone estimate includes adjoining edge pixels and
+        # must not leak broad side wear into the corner score. Edge wear is
+        # measured independently by the edge grader.
         raised = max(white_sev, fray_sev, blunt_sev, ding_sev, orthogonality_sev)
-        if raised > float(item.get("severity", 0.0)):
-            item["severity"] = round(min(100.0, raised), 3)
-            item["corner_inspect_lowered"] = True
+        prior_severity = float(item.get("severity", 0.0) or 0.0)
+        item["zone_severity_before_apex_filter"] = round(prior_severity, 3)
+        item["apex_only"] = True
+        item["severity"] = round(min(100.0, raised), 3)
+        item["apex_severity"] = round(min(100.0, raised), 3)
+        item["corner_inspect_lowered"] = prior_severity > raised
 
         tags = _component_tags(item)
         item["flaws"] = tags
