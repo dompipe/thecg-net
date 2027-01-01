@@ -2924,22 +2924,18 @@
     ctx.restore();
   }
 
-  function outlineBorder(pts, sides, borderColor, borderGlow) {
-    // Thin guide line: soft glow, dark edge, 2 px bright line.
+  function outlineBorder(pts, sides, borderColor) {
+    // Highlight the guide with a dotted line only; keep the card image clear.
     ctx.save();
-    ctx.lineJoin = "miter";
-    ctx.miterLimit = 3;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     ctx.beginPath();
     traceSides(pts, sides);
-    ctx.strokeStyle = borderGlow;
-    ctx.lineWidth = 9;
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(8, 9, 12, 0.82)";
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    ctx.setLineDash([2, 5]);
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -3245,7 +3241,7 @@
     const borderGlow = grasped ? "rgba(34, 197, 94, 0.30)" : dragging ? "rgba(56, 189, 248, 0.30)" : "rgba(251, 191, 36, 0.24)";
     const target = cardCorners(res) || q;
     if (!light) outlineMask(L, pts, sides);
-    outlineBorder(pts, sides, borderColor, borderGlow);
+    outlineBorder(pts, sides, borderColor);
     outlineBrackets(L, target, grasped);
     outlineButtons(pts, grasped);
     outlineBowMarks(sides);
