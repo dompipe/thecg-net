@@ -6858,18 +6858,9 @@
           Array.isArray(req.bow) ? req.bow : undefined);
       }
     });
-    const lfitBtn = $("#btn-corner-lfit");
-    if (lfitBtn) lfitBtn.addEventListener("click", () => {
-      const res = state.results[state.side];
-      const photo = state.photos[state.side];
-      const imageUrl = (state.outline || state.rawPeek || state.filter === "limbo")
-        ? (photo && photo.url)
-        : (res && res.rectified);
-      if (!imageUrl) { toast("Load a card side first"); return; }
-      const target = new URL("/static/corner_l_fit_inspector.html", window.location.origin);
-      target.searchParams.set("image", new URL(imageUrl, window.location.href).href);
-      window.open(target.href, "_blank", "noopener");
-    });
+    const cornerPickerBtn = $("#btn-corner-picker");
+    if (cornerPickerBtn) cornerPickerBtn.addEventListener("click", openCornerPicker);
+    bindCornerPicker();
     const cardBtn = $("#btn-card");
     if (cardBtn) cardBtn.addEventListener("click", openCard);
     const sportSel = $("#card-sport");
@@ -6889,6 +6880,71 @@
     syncCategoryField();
   }
 
+
+  const cornerPicker = { open:false, image:null, points:null, selected:0, side:null };
+  const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
+  function bindCornerPicker() {
+    $("#corner-picker-close").addEventListener("click", closeCornerPicker);
+    $("#corner-picker-apply").addEventListener("click", applyCornerPicker);
+    document.querySelectorAll("[data-corner-pick]").forEach(button => button.addEventListener("click", () => {
+      cornerPicker.selected = Number(button.dataset.cornerPick); syncCornerPicker();
+    }));
+    $("#corner-picker-canvas").addEventListener("pointerdown", ev => {
+      if (!cornerPicker.open || !cornerPicker.image) return;
+      const canvas=ev.currentTarget, rect=canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      cornerPicker.points[cornerPicker.selected]=[
+        clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
+        clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
+      ];
+      $("#corner-picker-state").textContent=CORNER_NAMES[cornerPicker.selected]+" moved · select another corner or apply.";
+      drawCornerPicker();
+    });
+    $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
+  }
+  function openCornerPicker() {
+    const side=state.side, photo=state.photos[side], res=state.results[side];
+    if(!photo || !photo.url || !res){toast("Load and analyse a card side first");return;}
+    cornerPicker.open=true; cornerPicker.side=side;
+    $("#corner-picker-modal").hidden=false;
+    $("#corner-picker-state").textContent="Checking the four detected corners…";
+    const image=new Image();
+    image.onload=()=>{
+      if(!cornerPicker.open || cornerPicker.side!==side)return;
+      cornerPicker.image=image;
+      const q=Array.isArray(res.quad)&&res.quad.length===4?res.quad:null;
+      cornerPicker.points=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
+      cornerPicker.selected=cornerPicker.points.findIndex(p=>!p);
+      if(cornerPicker.selected<0)cornerPicker.selected=0;
+      $("#corner-picker-state").textContent=q?"Automatic corner candidates found · tap a corner button, then tap the image to correct it.":"No four-point outline found · select each corner and tap its exact outside point.";
+      syncCornerPicker();
+    };
+    image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
+    image.src=photo.url;
+  }
+  function closeCornerPicker(){cornerPicker.open=false;$("#corner-picker-modal").hidden=true;}
+  function syncCornerPicker(){
+    document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
+    drawCornerPicker();
+  }
+  function drawCornerPicker(){
+    const image=cornerPicker.image;if(!image)return;
+    const canvas=$("#corner-picker-canvas"),ctx=canvas.getContext("2d");
+    const scale=Math.min((window.innerWidth-64)/image.naturalWidth,(window.innerHeight*.66)/image.naturalHeight,1);
+    canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+    canvas.style.width=Math.round(canvas.width*scale)+"px";canvas.style.height=Math.round(canvas.height*scale)+"px";
+    ctx.drawImage(image,0,0);
+    const r=Math.max(10,Math.min(24,image.naturalWidth/90));
+    cornerPicker.points.forEach((p,i)=>{if(!p)return;ctx.beginPath();ctx.arc(p[0],p[1],r,0,Math.PI*2);ctx.fillStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,r)+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),p[0],p[1]);});
+    $("#corner-picker-apply").disabled=!cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+  }
+  async function applyCornerPicker(){
+    const side=cornerPicker.side, points=cornerPicker.points;
+    if(!side||side!==state.side||!points||!points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+    const quad=points.map(p=>[Math.round(p[0]),Math.round(p[1])]);
+    closeCornerPicker();state.outline=false;state.outlineGrasped=false;state.draftQuad=null;state.grades=null;
+    if(await analyze(side,quad,true,null,true,0,true,false))toast("Corner positions updated · grading recalculated");
+  }
   function bindJumpsAndDrop() {
     document.querySelectorAll("#btn-jump-tl, #btn-jump-tr, #btn-jump-bl, #btn-jump-br").forEach((btn) => {
       btn.addEventListener("click", () => jumpToCorner(btn.id.replace("btn-jump-", "")));
