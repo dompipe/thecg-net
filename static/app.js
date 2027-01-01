@@ -7121,10 +7121,39 @@
         : CORNER_NAMES[selected]+" not detected · both edges and their intersection were not confirmed. This point cannot be applied.";
       drawCornerPicker();
     };
-    // Use the browser's unified click activation for both mouse and finger.
-    // This avoids pointer/touch event paths competing on mobile browsers.
+    // Pointer-driven pan + tap: the image remains reachable at high zoom.
+    // A short press selects; a drag scrolls the image viewport without losing
+    // contact at the edge of the canvas on mobile.
+    const imageWrap=$(".corner-picker-image-wrap");
+    let pointer=null;
+    let suppressCanvasClick=false;
+    imageWrap.addEventListener("pointerdown",ev=>{
+      if(!cornerPicker.open||ev.button!==0)return;
+      pointer={id:ev.pointerId,x:ev.clientX,y:ev.clientY,lastX:ev.clientX,lastY:ev.clientY,moved:false};
+      try{imageWrap.setPointerCapture(ev.pointerId);}catch(_){}
+      ev.preventDefault();
+    });
+    imageWrap.addEventListener("pointermove",ev=>{
+      if(!pointer||ev.pointerId!==pointer.id)return;
+      const dx=ev.clientX-pointer.lastX,dy=ev.clientY-pointer.lastY;
+      if(Math.hypot(ev.clientX-pointer.x,ev.clientY-pointer.y)>6)pointer.moved=true;
+      if(pointer.moved){imageWrap.scrollLeft-=dx;imageWrap.scrollTop-=dy;}
+      pointer.lastX=ev.clientX;pointer.lastY=ev.clientY;
+      if(pointer.moved)ev.preventDefault();
+    });
+    const finishPointer=ev=>{
+      if(!pointer||ev.pointerId!==pointer.id)return;
+      const p=pointer;pointer=null;
+      if(!p.moved&&cornerPicker.open)handleCornerPickerTap(p.x,p.y);
+      suppressCanvasClick=true;
+      setTimeout(()=>{suppressCanvasClick=false;},350);
+      try{if(imageWrap.hasPointerCapture(ev.pointerId))imageWrap.releasePointerCapture(ev.pointerId);}catch(_){}
+      ev.preventDefault();
+    };
+    imageWrap.addEventListener("pointerup",finishPointer);
+    imageWrap.addEventListener("pointercancel",ev=>{if(pointer&&ev.pointerId===pointer.id)pointer=null;});
     cornerCanvas.addEventListener("click",ev=>{
-      if(!cornerPicker.open)return;
+      if(!cornerPicker.open||suppressCanvasClick)return;
       handleCornerPickerTap(ev.clientX,ev.clientY);
     });
     document.addEventListener("keydown",ev=>{
