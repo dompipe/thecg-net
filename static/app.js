@@ -7093,19 +7093,16 @@
       const ratio=2.5/3.5;
       const width=diagonal*ratio/Math.sqrt(1+ratio*ratio);
       const height=diagonal/Math.sqrt(1+ratio*ratio);
-      const sign=valid[0].i===0?1:-1;
-      let wx=-dy/diagonal*width*sign,wy=dx/diagonal*width*sign;
-      // Keep the inferred quad in TL,TR,BR,BL winding order.
-      const h=[dx-wx,dy-wy];
-      const cross=wx*h[1]-wy*h[0];
-      const wanted=valid[0].i===0?1:-1;
-      if(Math.sign(cross)!==wanted){wx=-wx;wy=-wy;}
-      const w=[wx,wy],hh=[dx-wx,dy-wy];
-      const out=[null,null,null,null];
       const first=valid[0].i,opposite=(first+2)%4;
+      const nextLength=first%2===0?width:height;
+      let nx=-dy/diagonal*nextLength,ny=dx/diagonal*nextLength;
+      // Select the perpendicular direction that preserves TL,TR,BR,BL winding.
+      let px=dx-nx,py=dy-ny;
+      if(nx*py-ny*px<0){nx=-nx;ny=-ny;px=dx-nx;py=dy-ny;}
+      const out=[null,null,null,null];
       out[first]=a.slice();out[opposite]=c.slice();
-      out[(first+1)%4]=[a[0]+w[0],a[1]+w[1]];
-      out[(first+3)%4]=[a[0]+hh[0],a[1]+hh[1]];
+      out[(first+1)%4]=[a[0]+nx,a[1]+ny];
+      out[(first+3)%4]=[a[0]+px,a[1]+py];
       return out;
     }
     return null;
