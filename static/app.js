@@ -6883,7 +6883,7 @@
   }
 
 
-  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, arms:null, selected:0, selectedSide:-1, side:null, clickCenter:null };
+  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, arms:null, selected:0, selectedSide:-1, side:null, clickCenter:null, zoom:1 };
   const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
   function cornerPickerSegmentDistance(p,a,b){
     const dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy;
@@ -6902,8 +6902,59 @@
     }
     return true;
   }
+  function cornerPickerOffsetQuad(points, inwardPx) {
+    if(!cornerPickerIsConvex(points))return null;
+    let area=0;
+    for(let i=0;i<4;i++){const a=points[i],b=points[(i+1)%4];area+=a[0]*b[1]-b[0]*a[1];}
+    const orientation=area>=0?1:-1, lines=[];
+    for(let i=0;i<4;i++){
+      const a=points[i],b=points[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+      if(len<1e-6)return null;
+      const nx=orientation*(-dy/len),ny=orientation*(dx/len);
+      lines.push({x:a[0]+nx*inwardPx,y:a[1]+ny*inwardPx,dx,dy});
+    }
+    const out=[];
+    for(let i=0;i<4;i++){
+      const prev=lines[(i+3)%4],next=lines[i],den=prev.dx*next.dy-prev.dy*next.dx;
+      if(Math.abs(den)<1e-8)return null;
+      const t=((next.x-prev.x)*next.dy-(next.y-prev.y)*next.dx)/den;
+      out.push([prev.x+t*prev.dx,prev.y+t*prev.dy]);
+    }
+    return cornerPickerIsConvex(out)?out:null;
+  }
+  function cornerPickerFitScale(){
+    const image=cornerPicker.image;if(!image)return 1;
+    return Math.min((window.innerWidth-64)/image.naturalWidth,(window.innerHeight*.66)/image.naturalHeight,1);
+  }
+  function setCornerPickerZoom(next,clientX,clientY){
+    if(!cornerPicker.image)return;
+    const wrap=$(".corner-picker-image-wrap"),canvas=$("#corner-picker-canvas"),oldRect=canvas.getBoundingClientRect(),wrapRect=wrap.getBoundingClientRect();
+    const ax=Number.isFinite(clientX)?clientX:wrapRect.left+wrap.clientWidth/2;
+    const ay=Number.isFinite(clientY)?clientY:wrapRect.top+wrap.clientHeight/2;
+    const ix=oldRect.width?(ax-oldRect.left)/oldRect.width:.5,iy=oldRect.height?(ay-oldRect.top)/oldRect.height:.5;
+    cornerPicker.zoom=clamp(next,1,8);drawCornerPicker();
+    const nr=canvas.getBoundingClientRect();
+    wrap.scrollLeft+=nr.left+ix*nr.width-ax;wrap.scrollTop+=nr.top+iy*nr.height-ay;
+  }
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
+    $("#corner-picker-spread-out").addEventListener("click",()=>{
+      const pts=cornerPicker.points;if(!pts||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+      const next=cornerPickerOffsetQuad(pts,-1);if(!next)return;
+      cornerPicker.points=next;$("#corner-picker-state").textContent="All four sides moved outward by 1 pixel.";drawCornerPicker();
+    });
+    $("#corner-picker-spread-in").addEventListener("click",()=>{
+      const pts=cornerPicker.points;if(!pts||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+      const next=cornerPickerOffsetQuad(pts,1);if(!next)return;
+      cornerPicker.points=next;$("#corner-picker-state").textContent="All four sides moved inward by 1 pixel.";drawCornerPicker();
+    });
+    $("#corner-picker-zoom-in").addEventListener("click",()=>setCornerPickerZoom(cornerPicker.zoom*1.25));
+    $("#corner-picker-zoom-out").addEventListener("click",()=>setCornerPickerZoom(cornerPicker.zoom/1.25));
+    $("#corner-picker-zoom-fit").addEventListener("click",()=>setCornerPickerZoom(1));
+    $(".corner-picker-image-wrap").addEventListener("wheel",ev=>{
+      if(!cornerPicker.open)return;ev.preventDefault();
+      setCornerPickerZoom(cornerPicker.zoom*(ev.deltaY<0?1.15:1/1.15),ev.clientX,ev.clientY);
+    },{passive:false});
     $("#corner-picker-apply").addEventListener("click", applyCornerPicker);
     // After all four corners are found, a tap on an edge selects that side
     // for actual geometric adjustment. Taps near a corner still re-detect it.
@@ -7010,6 +7061,7 @@
       if(!cornerPicker.open || cornerPicker.side!==side)return;
       cornerPicker.image=image;
       cornerPicker.clickCenter=null;
+      cornerPicker.zoom=1;
       // Start with four empty slots. Never borrow an automatically measured
       // outline as a seed: every displayed corner must come from the user's
       // four explicit corner captures.
@@ -7136,7 +7188,7 @@
   function drawCornerPicker(){
     const image=cornerPicker.image;if(!image)return;
     const canvas=$("#corner-picker-canvas"),ctx=canvas.getContext("2d");
-    const scale=Math.min((window.innerWidth-64)/image.naturalWidth,(window.innerHeight*.66)/image.naturalHeight,1);
+    const scale=cornerPickerFitScale()*cornerPicker.zoom;
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
     canvas.style.width=Math.round(canvas.width*scale)+"px";canvas.style.height=Math.round(canvas.height*scale)+"px";
     ctx.drawImage(image,0,0);
@@ -7165,6 +7217,11 @@
     });
     const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter || !cornerPickerIsConvex(cornerPicker.points);
+    $("#corner-picker-spread-out").disabled=!hasFourCorners;
+    $("#corner-picker-spread-in").disabled=!hasFourCorners;
+    $("#corner-picker-zoom-out").disabled=cornerPicker.zoom<=1.001;
+    $("#corner-picker-zoom-in").disabled=cornerPicker.zoom>=7.999;
+    $("#corner-picker-zoom-label").textContent=cornerPicker.zoom.toFixed(2).replace(/0+$/,"").replace(/\.$/,"")+"×";
   }
   async function applyCornerPicker(){
     const side=cornerPicker.side, points=cornerPicker.points;
