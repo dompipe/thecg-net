@@ -6994,7 +6994,32 @@
       }
     }
     const threshold=best&&Math.min(best[2],best[3])>=13&&Math.min(best[2],best[3])/Math.max(best[2],best[3])>=.28;
-    return threshold?{found:true,point:[best[0],best[1]]}:{found:false,point:center.slice()};
+    if(!threshold)return {found:false,point:center.slice()};
+
+    // Refine the marker onto the actual apex: locate each edge ridge along
+    // its arm, then use the intersection of those two edge positions.
+    // This removes the small offset caused by the coarse candidate scan.
+    const bx=best[0]*scale,by=best[1]*scale;
+    const ridgeRadius=Math.max(3,Math.round(7*scale));
+    const ridgeStep=Math.max(1,Math.round(2*scale));
+    let verticalOffset=0,verticalWeight=0,horizontalOffset=0,horizontalWeight=0;
+    for(let t=Math.max(5*scale,6*scale);t<=arm;t+=Math.max(3*scale,3)){
+      let vxBest=0,vxStrength=0,hyBest=0,hyStrength=0;
+      for(let off=-ridgeRadius;off<=ridgeRadius;off+=ridgeStep){
+        const vg=edge(bx+off,by+dy*t,1,0);
+        if(vg>vxStrength){vxStrength=vg;vxBest=off;}
+        const hg=edge(bx+dx*t,by+off,0,1);
+        if(hg>hyStrength){hyStrength=hg;hyBest=off;}
+      }
+      if(vxStrength>=10){verticalOffset+=vxBest*vxStrength;verticalWeight+=vxStrength;}
+      if(hyStrength>=10){horizontalOffset+=hyBest*hyStrength;horizontalWeight+=hyStrength;}
+    }
+    if(verticalWeight<40||horizontalWeight<40)return {found:false,point:center.slice()};
+    const apexX=(bx+verticalOffset/verticalWeight)/scale;
+    const apexY=(by+horizontalOffset/horizontalWeight)/scale;
+    const apexDistance=Math.hypot(apexX-center[0],apexY-center[1]);
+    if(apexDistance>radius)return {found:false,point:center.slice()};
+    return {found:true,point:[apexX,apexY]};
   }
 
   function drawCornerPicker(){
