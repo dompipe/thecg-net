@@ -7002,7 +7002,7 @@
     const bx=best[0]*scale,by=best[1]*scale;
     const ridgeRadius=Math.max(3,Math.round(7*scale));
     const ridgeStep=Math.max(1,Math.round(2*scale));
-    let verticalOffset=0,verticalWeight=0,horizontalOffset=0,horizontalWeight=0;
+    const verticalSamples=[],horizontalSamples=[];
     for(let t=Math.max(5*scale,6*scale);t<=arm;t+=Math.max(3*scale,3)){
       let vxBest=0,vxStrength=0,hyBest=0,hyStrength=0;
       for(let off=-ridgeRadius;off<=ridgeRadius;off+=ridgeStep){
@@ -7011,14 +7011,34 @@
         const hg=edge(bx+dx*t,by+off,0,1);
         if(hg>hyStrength){hyStrength=hg;hyBest=off;}
       }
-      if(vxStrength>=10){verticalOffset+=vxBest*vxStrength;verticalWeight+=vxStrength;}
-      if(hyStrength>=10){horizontalOffset+=hyBest*hyStrength;horizontalWeight+=hyStrength;}
+      if(vxStrength>=10)verticalSamples.push({t,offset:vxBest,weight:vxStrength});
+      if(hyStrength>=10)horizontalSamples.push({t,offset:hyBest,weight:hyStrength});
     }
-    if(verticalWeight<40||horizontalWeight<40)return {found:false,point:center.slice()};
-    const apexX=(bx+verticalOffset/verticalWeight)/scale;
-    const apexY=(by+horizontalOffset/horizontalWeight)/scale;
+    // Fit each visible edge independently and extrapolate both fitted lines
+    // back to their shared apex. The slope terms compensate for camera
+    // perspective/skew instead of averaging offsets and drifting off-corner.
+    const fitAtApex=samples=>{
+      if(samples.length<3)return null;
+      let sw=0,st=0,so=0,stt=0,sto=0;
+      for(const p of samples){sw+=p.weight;st+=p.weight*p.t;so+=p.weight*p.offset;stt+=p.weight*p.t*p.t;sto+=p.weight*p.t*p.offset;}
+      const den=sw*stt-st*st;
+      if(sw<40||Math.abs(den)<1e-6)return null;
+      const slope=(sw*sto-st*so)/den;
+      const intercept=(so-slope*st)/sw;
+      const mean=so/sw;
+      const variance=samples.reduce((sum,p)=>sum+p.weight*(p.offset-mean)**2,0)/sw;
+      if(!Number.isFinite(intercept)||!Number.isFinite(slope)||Math.sqrt(variance)>ridgeRadius*1.5)return null;
+      return {intercept,slope};
+    };
+    const verticalFit=fitAtApex(verticalSamples),horizontalFit=fitAtApex(horizontalSamples);
+    if(!verticalFit||!horizontalFit)return {found:false,point:center.slice()};
+    const apexX=(bx+verticalFit.intercept)/scale;
+    const apexY=(by+horizontalFit.intercept)/scale;
     const apexDistance=Math.hypot(apexX-center[0],apexY-center[1]);
-    if(apexDistance>radius)return {found:false,point:center.slice()};
+    const seedDistance=Math.hypot(apexX-seedPoint[0],apexY-seedPoint[1]);
+    // The refined apex must remain close to the selected outline vertex;
+    // perspective correction may refine it, but never jump to another edge.
+    if(apexDistance>radius||seedDistance>radius*.8)return {found:false,point:center.slice()};
     return {found:true,point:[apexX,apexY]};
   }
 
