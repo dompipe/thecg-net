@@ -6897,8 +6897,11 @@
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
-      cornerPicker.points[cornerPicker.selected]=cornerPicker.clickCenter.slice();
-      $("#corner-picker-state").textContent=CORNER_NAMES[cornerPicker.selected]+" moved · select another corner or apply.";
+      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected);
+      cornerPicker.points[cornerPicker.selected]=found.point;
+      $("#corner-picker-state").textContent=found.found
+        ? CORNER_NAMES[cornerPicker.selected]+" · square corner found inside your circle."
+        : CORNER_NAMES[cornerPicker.selected]+" · no confident 90° corner found; marker left at your press point.";
       drawCornerPicker();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
@@ -6929,6 +6932,51 @@
     document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
     drawCornerPicker();
   }
+  function findSquareCornerInCircle(image, center, cornerIndex) {
+    const radius=Math.max(28,Math.min(90,image.naturalWidth/9));
+    const work=document.createElement("canvas");
+    const scale=Math.min(1,1800/image.naturalWidth);
+    work.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    work.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const wctx=work.getContext("2d",{willReadFrequently:true});
+    wctx.drawImage(image,0,0,work.width,work.height);
+    const pixels=wctx.getImageData(0,0,work.width,work.height).data;
+    const cx=center[0]*scale,cy=center[1]*scale,rr=radius*scale;
+    const arm=Math.max(12,Math.min(54,image.naturalWidth/22))*scale;
+    const dirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
+    const [dx,dy]=dirs[cornerIndex];
+    const lum=(x,y)=>{
+      x=Math.max(0,Math.min(work.width-1,Math.round(x)));
+      y=Math.max(0,Math.min(work.height-1,Math.round(y)));
+      const k=(y*work.width+x)*4;
+      return .2126*pixels[k]+.7152*pixels[k+1]+.0722*pixels[k+2];
+    };
+    const edge=(x,y,nx,ny)=>Math.abs(lum(x+nx*2,y+ny*2)-lum(x-nx*2,y-ny*2));
+    let best=null,bestScore=-1;
+    const step=Math.max(1,Math.round(2*scale));
+    for(let y=Math.max(2,cy-rr);y<=Math.min(work.height-3,cy+rr);y+=step){
+      for(let x=Math.max(2,cx-rr);x<=Math.min(work.width-3,cx+rr);x+=step){
+        const ox=x-cx,oy=y-cy;
+        if(ox*ox+oy*oy>rr*rr)continue;
+        let h=0,v=0,hn=0,vn=0;
+        for(let t=5*scale;t<=arm;t+=Math.max(2*scale,3)){
+          const hx=x+dx*t,hy=y;
+          const vx=x,vy=y+dy*t;
+          h+=edge(hx,hy,0,1);hn++;
+          v+=edge(vx,vy,1,0);vn++;
+        }
+        if(!hn||!vn)continue;
+        h/=hn;v/=vn;
+        const balance=Math.min(h,v)/Math.max(1,Math.max(h,v));
+        const proximity=1-Math.min(1,Math.sqrt(ox*ox+oy*oy)/rr);
+        const score=Math.min(h,v)*(.65+.35*balance)+proximity*5;
+        if(score>bestScore){bestScore=score;best=[x/scale,y/scale,h,v];}
+      }
+    }
+    const threshold=best&&Math.min(best[2],best[3])>=13&&Math.min(best[2],best[3])/Math.max(best[2],best[3])>=.28;
+    return threshold?{found:true,point:[best[0],best[1]]}:{found:false,point:center.slice()};
+  }
+
   function drawCornerPicker(){
     const image=cornerPicker.image;if(!image)return;
     const canvas=$("#corner-picker-canvas"),ctx=canvas.getContext("2d");
