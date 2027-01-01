@@ -6893,31 +6893,25 @@
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
-      // Assign the tap only against four detected card vertices. Never infer
-      // a corner from the image quadrant: rotated cards make that unsafe.
-      const validPoints=(cornerPicker.seedPoints||[]).map((p,i)=>({p,i}))
-        .filter(v=>Array.isArray(v.p)&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
-      validPoints.sort((a,b)=>
-        Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
-        Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
-      // If the outline has no usable vertex, still run the full-circle pass
-      // using the currently selected corner's inward 45-degree orientation.
-      const seed=validPoints.length?validPoints[0]:null;
-      if(seed)cornerPicker.selected=seed.i;
+      // Stay on the corner the user is on. A tap refines the selected corner
+      // and never jumps to whichever detected corner sits nearer the tap.
+      const selected=cornerPicker.selected;
+      const seed=(cornerPicker.seedPoints||[])[selected];
+      const hasSeed=Array.isArray(seed)&&Number.isFinite(seed[0])&&Number.isFinite(seed[1]);
       const fallbackDirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
-      const fallbackDir=fallbackDirs[cornerPicker.selected]||fallbackDirs[0];
+      const fallbackDir=fallbackDirs[selected]||fallbackDirs[0];
       const fallbackRadius=Math.max(28,Math.min(90,cornerPicker.image.naturalWidth/9))*.5;
-      const seedPoint=seed?seed.p:[
+      const seedPoint=hasSeed?seed:[
         cornerPicker.clickCenter[0]+fallbackDir[0]*fallbackRadius,
         cornerPicker.clickCenter[1]+fallbackDir[1]*fallbackRadius
       ];
-      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,seedPoint);
-      cornerPicker.points[cornerPicker.selected]=found.found?found.point:null;
-      cornerPicker.arms[cornerPicker.selected]=found.found?found.arms:null;
-      document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
+      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,selected,seedPoint);
+      cornerPicker.points[selected]=found.found?found.point:null;
+      cornerPicker.arms[selected]=found.found?found.arms:null;
+      document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===selected));
       $("#corner-picker-state").textContent=found.found
-        ? CORNER_NAMES[cornerPicker.selected]+" identified · both perpendicular edges and their intersection were detected inside your circle."
-        : "Corner not detected · both perpendicular edges and their intersection were not confirmed. This point cannot be applied.";
+        ? CORNER_NAMES[selected]+" identified · both perpendicular edges and their intersection were detected inside your circle."
+        : CORNER_NAMES[selected]+" not detected · both perpendicular edges and their intersection were not confirmed. This point cannot be applied.";
       drawCornerPicker();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
@@ -6938,7 +6932,7 @@
       cornerPicker.points=cornerPicker.seedPoints.map(p=>p&&p.slice());
       cornerPicker.arms=[null,null,null,null];
       cornerPicker.selected=0;
-      $("#corner-picker-state").textContent=q?"Four outline corners loaded · tap near the corner you want to inspect.":"Four-corner outline unavailable · corner picking is disabled until the card outline is detected.";
+      $("#corner-picker-state").textContent=q?"Corners loaded · select a corner below, then tap its exact outside corner to refine it.":"No outline corners detected · select a corner below, then tap its exact outside corner to find it in the circle.";
       syncCornerPicker();
     };
     image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
@@ -7063,24 +7057,38 @@
       ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
       ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],3,0,Math.PI*2);ctx.fillStyle="#f59e0b";ctx.fill();
     }
-    // Draw each L along the two fitted card-edge directions. This follows
-    // slight skew/perspective so the marker meets the actual edges without
-    // leaving a wedge of background between the guide and the card.
+    // Draw each L along the two card-edge directions of its corner. Fitted
+    // edges win; otherwise the outline edges are used, so a skewed card still
+    // gets an L that sits on its edges instead of a strict axis-aligned angle.
     const dirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
+    const completion=completeCornerQuad(cornerPicker.points,cornerPicker.image);
+    const outline=completion||cornerPicker.points;
+    const unit=v=>{const n=Math.hypot(v[0],v[1])||1;return [v[0]/n,v[1]/n];};
     cornerPicker.points.forEach((p,i)=>{
       if(!p)return;
       const [dx,dy]=dirs[i],x=p[0],y=p[1];
       const fitted=cornerPicker.arms&&cornerPicker.arms[i];
-      const armA=fitted&&fitted[0]||[dx,0],armB=fitted&&fitted[1]||[0,dy];
+      let armA=null,armB=null;
+      if(fitted){armA=fitted[0];armB=fitted[1];}
+      else{
+        const prev=outline&&outline[(i+3)%4],next=outline&&outline[(i+1)%4];
+        if(prev&&next){
+          const va=[prev[0]-p[0],prev[1]-p[1]],vb=[next[0]-p[0],next[1]-p[1]];
+          if(Math.hypot(va[0],va[1])>=2&&Math.hypot(vb[0],vb[1])>=2){armA=unit(va);armB=unit(vb);}
+        }
+      }
+      if(!armA)armA=[dx,0];
+      if(!armB)armB=[0,dy];
       ctx.beginPath();ctx.moveTo(x+armA[0]*arm,y+armA[1]*arm);ctx.lineTo(x,y);ctx.lineTo(x+armB[0]*arm,y+armB[1]*arm);
       ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
       ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
       ctx.beginPath();ctx.arc(x,y,Math.max(3,image.naturalWidth/700),0,Math.PI*2);
       ctx.fillStyle="#fff";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
       ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
-      ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),x-dx*arm*.55,y-dy*arm*.55);
+      ctx.textAlign="center";ctx.textBaseline="middle";
+      const bis=unit([-(armA[0]+armB[0]),-(armA[1]+armB[1])]);
+      ctx.fillText(String(i+1),x+bis[0]*arm*.55,y+bis[1]*arm*.55);
     });
-    const completion=completeCornerQuad(cornerPicker.points,cornerPicker.image);
     $("#corner-picker-apply").disabled=!completion || !cornerPicker.clickCenter;
   }
   function completeCornerQuad(points,image){
