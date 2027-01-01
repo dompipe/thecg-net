@@ -6962,7 +6962,7 @@
     const cx=center[0]*scale,cy=center[1]*scale,rr=radius*scale;
     const arm=Math.max(12,Math.min(54,image.naturalWidth/22))*scale;
     const dirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
-    const [dx,dy]=dirs[cornerIndex];
+    const [sxDir,syDir]=dirs[cornerIndex];
     const lum=(x,y)=>{
       x=Math.max(0,Math.min(work.width-1,Math.round(x)));
       y=Math.max(0,Math.min(work.height-1,Math.round(y)));
@@ -6970,79 +6970,85 @@
       return .2126*pixels[k]+.7152*pixels[k+1]+.0722*pixels[k+2];
     };
     const edge=(x,y,nx,ny)=>Math.abs(lum(x+nx*2,y+ny*2)-lum(x-nx*2,y-ny*2));
-    const sx=(seedPoint[0]-center[0])*scale,sy=(seedPoint[1]-center[1])*scale;
-    const seedAngle=Math.atan2(sy,sx);
+    const seedAngle=Math.atan2((seedPoint[1]-center[1])*scale,(seedPoint[0]-center[0])*scale);
     const step=Math.max(1,Math.round(2*scale));
     const ridgeRadius=Math.max(3,Math.round(7*scale));
     const ridgeStep=Math.max(1,Math.round(2*scale));
+    const angleOffsets=[-0.44,-0.22,0,0.22,0.44];
 
-    // Pass one prefers the expected diagonal direction. Pass two deliberately
-    // searches the entire circle, because a perspective-skewed corner may sit
-    // well away from the click-to-vertex angle.
+    const fitLine=(samples)=>{
+      if(samples.length<3)return null;
+      let sw=0,st=0,so=0,stt=0,sto=0;
+      for(const p of samples){sw+=p.weight;st+=p.weight*p.t;so+=p.weight*p.offset;stt+=p.weight*p.t*p.t;sto+=p.weight*p.t*p.offset;}
+      const den=sw*stt-st*st;
+      if(sw<35||Math.abs(den)<1e-6)return null;
+      const slope=(sw*sto-st*so)/den;
+      const intercept=(so-slope*st)/sw;
+      const mean=so/sw;
+      const variance=samples.reduce((sum,p)=>sum+p.weight*(p.offset-mean)**2,0)/sw;
+      if(!Number.isFinite(intercept)||!Number.isFinite(slope)||Math.sqrt(variance)>ridgeRadius*1.7)return null;
+      return {intercept,slope};
+    };
+    const intersect=(p1,d1,p2,d2)=>{
+      const cross=d1[0]*d2[1]-d1[1]*d2[0];
+      if(Math.abs(cross)<0.35)return null;
+      const qx=p2[0]-p1[0],qy=p2[1]-p1[1];
+      const t=(qx*d2[1]-qy*d2[0])/cross;
+      return [p1[0]+d1[0]*t,p1[1]+d1[1]*t];
+    };
+
     const searchPass=(directionLimit)=>{
       let best=null,bestScore=-Infinity;
       for(let y=Math.max(2,cy-rr);y<=Math.min(work.height-3,cy+rr);y+=step){
         for(let x=Math.max(2,cx-rr);x<=Math.min(work.width-3,cx+rr);x+=step){
           const ox=x-cx,oy=y-cy,distance=Math.hypot(ox,oy);
           if(distance>rr)continue;
-          const candidateAngle=Math.atan2(oy,ox);
-          const angleDelta=Math.abs(Math.atan2(Math.sin(candidateAngle-seedAngle),Math.cos(candidateAngle-seedAngle)));
+          const angleDelta=Math.abs(Math.atan2(Math.sin(Math.atan2(oy,ox)-seedAngle),Math.cos(Math.atan2(oy,ox)-seedAngle)));
           if(directionLimit!==null&&angleDelta>directionLimit)continue;
-          let h=0,v=0,count=0;
-          for(let t=5*scale;t<=arm;t+=Math.max(2*scale,3)){
-            h+=edge(x+dx*t,y,0,1);
-            v+=edge(x,y+dy*t,1,0);
-            count++;
+          for(const a1 of angleOffsets)for(const a2 of angleOffsets){
+            const c1=Math.cos(a1),s1=Math.sin(a1),c2=Math.cos(a2),s2=Math.sin(a2);
+            const d1=[sxDir*c1,sxDir*s1],d2=[-syDir*s2,syDir*c2];
+            const n1=[-d1[1],d1[0]],n2=[-d2[1],d2[0]];
+            let g1=0,g2=0,count=0;
+            for(let t=Math.max(4*scale,4);t<=arm;t+=Math.max(3*scale,3)){
+              g1+=edge(x+d1[0]*t,y+d1[1]*t,n1[0],n1[1]);
+              g2+=edge(x+d2[0]*t,y+d2[1]*t,n2[0],n2[1]);
+              count++;
+            }
+            if(!count)continue;
+            g1/=count;g2/=count;
+            const balance=Math.min(g1,g2)/Math.max(1,Math.max(g1,g2));
+            const score=Math.min(g1,g2)*(.65+.35*balance)+(1-distance/rr)*4-angleDelta*.35;
+            if(score>bestScore){bestScore=score;best={x,y,d1,d2,n1,n2,g1,g2};}
           }
-          if(!count)continue;
-          h/=count;v/=count;
-          const balance=Math.min(h,v)/Math.max(1,Math.max(h,v));
-          const proximity=1-Math.min(1,distance/rr);
-          const directionFit=Math.max(0,1-angleDelta/Math.PI);
-          const score=Math.min(h,v)*(.55+.45*balance)+proximity*5+directionFit*2-distance/rr;
-          if(score>bestScore) {bestScore=score;best={x,y,h,v};}
         }
       }
-      if(!best||Math.min(best.h,best.v)<13||Math.min(best.h,best.v)/Math.max(1,Math.max(best.h,best.v))<.28)return null;
+      if(!best||Math.min(best.g1,best.g2)<10||Math.min(best.g1,best.g2)/Math.max(1,Math.max(best.g1,best.g2))<.20)return null;
 
-      // Track both edge ridges independently and fit their slopes back to
-      // the apex. This keeps the result on the corner under perspective.
-      const verticalSamples=[],horizontalSamples=[];
-      for(let t=Math.max(5*scale,6*scale);t<=arm;t+=Math.max(3*scale,3)){
-        let vxBest=0,vxStrength=0,hyBest=0,hyStrength=0;
-        for(let off=-ridgeRadius;off<=ridgeRadius;off+=ridgeStep){
-          const vg=edge(best.x+off,best.y+dy*t,1,0);
-          if(vg>vxStrength){vxStrength=vg;vxBest=off;}
-          const hg=edge(best.x+dx*t,best.y+off,0,1);
-          if(hg>hyStrength){hyStrength=hg;hyBest=off;}
+      const collect=(d,n)=>{
+        const samples=[];
+        for(let t=Math.max(5*scale,5);t<=arm;t+=Math.max(3*scale,3)){
+          let offset=0,strength=0;
+          for(let off=-ridgeRadius;off<=ridgeRadius;off+=ridgeStep){
+            const v=edge(best.x+d[0]*t+n[0]*off,best.y+d[1]*t+n[1]*off,n[0],n[1]);
+            if(v>strength){strength=v;offset=off;}
+          }
+          if(strength>=8)samples.push({t,offset,weight:strength});
         }
-        if(vxStrength>=10)verticalSamples.push({t,offset:vxBest,weight:vxStrength});
-        if(hyStrength>=10)horizontalSamples.push({t,offset:hyBest,weight:hyStrength});
-      }
-      const fitAtApex=samples=>{
-        if(samples.length<3)return null;
-        let sw=0,st=0,so=0,stt=0,sto=0;
-        for(const p of samples){sw+=p.weight;st+=p.weight*p.t;so+=p.weight*p.offset;stt+=p.weight*p.t*p.t;sto+=p.weight*p.t*p.offset;}
-        const den=sw*stt-st*st;
-        if(sw<40||Math.abs(den)<1e-6)return null;
-        const slope=(sw*sto-st*so)/den;
-        const intercept=(so-slope*st)/sw;
-        const mean=so/sw;
-        const variance=samples.reduce((sum,p)=>sum+p.weight*(p.offset-mean)**2,0)/sw;
-        if(!Number.isFinite(intercept)||!Number.isFinite(slope)||Math.sqrt(variance)>ridgeRadius*1.5)return null;
-        return {intercept,slope};
+        return samples;
       };
-      const vf=fitAtApex(verticalSamples),hf=fitAtApex(horizontalSamples);
-      if(!vf||!hf)return null;
-      const point=[(best.x+vf.intercept)/scale,(best.y+hf.intercept)/scale];
-      if(Math.hypot(point[0]-center[0],point[1]-center[1])>radius)return null;
-      const unit=(x,y)=>{const n=Math.hypot(x,y)||1;return [x/n,y/n];};
-      // Keep the measured slope of each edge so the L follows the card,
-      // including slight skew and perspective, instead of leaving background gaps.
-      const arms=[unit(dx,hf.slope),unit(vf.slope,dy)];
-      return {point,arms};
+      const f1=fitLine(collect(best.d1,best.n1));
+      const f2=fitLine(collect(best.d2,best.n2));
+      if(!f1||!f2)return null;
+      const p1=[best.x+best.n1[0]*f1.intercept,best.y+best.n1[1]*f1.intercept];
+      const p2=[best.x+best.n2[0]*f2.intercept,best.y+best.n2[1]*f2.intercept];
+      const v1=[best.d1[0]+best.n1[0]*f1.slope,best.d1[1]+best.n1[1]*f1.slope];
+      const v2=[best.d2[0]+best.n2[0]*f2.slope,best.d2[1]+best.n2[1]*f2.slope];
+      const apex=intersect(p1,v1,p2,v2);
+      if(!apex||Math.hypot(apex[0]-cx,apex[1]-cy)>rr)return null;
+      const unit=(v)=>{const n=Math.hypot(v[0],v[1])||1;return [v[0]/n,v[1]/n];};
+      return {point:[apex[0]/scale,apex[1]/scale],arms:[unit(v1),unit(v2)]};
     };
-
     const preferred=searchPass(Math.PI/4);
     if(preferred)return {found:true,point:preferred.point,arms:preferred.arms,pass:"diagonal"};
     const fullCircle=searchPass(null);
