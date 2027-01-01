@@ -6881,7 +6881,7 @@
   }
 
 
-  const cornerPicker = { open:false, image:null, points:null, selected:0, side:null };
+  const cornerPicker = { open:false, image:null, points:null, selected:0, side:null, clickCenter:null };
   const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
@@ -6893,10 +6893,11 @@
       if (!cornerPicker.open || !cornerPicker.image) return;
       const canvas=ev.currentTarget, rect=canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      cornerPicker.points[cornerPicker.selected]=[
+      cornerPicker.clickCenter=[
         clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
         clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
       ];
+      cornerPicker.points[cornerPicker.selected]=cornerPicker.clickCenter.slice();
       $("#corner-picker-state").textContent=CORNER_NAMES[cornerPicker.selected]+" moved · select another corner or apply.";
       drawCornerPicker();
     });
@@ -6912,6 +6913,7 @@
     image.onload=()=>{
       if(!cornerPicker.open || cornerPicker.side!==side)return;
       cornerPicker.image=image;
+      cornerPicker.clickCenter=null;
       const q=Array.isArray(res.quad)&&res.quad.length===4?res.quad:null;
       cornerPicker.points=q?q.map(p=>[Number(p[0]),Number(p[1])]):[null,null,null,null];
       cornerPicker.selected=cornerPicker.points.findIndex(p=>!p);
@@ -6934,8 +6936,27 @@
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
     canvas.style.width=Math.round(canvas.width*scale)+"px";canvas.style.height=Math.round(canvas.height*scale)+"px";
     ctx.drawImage(image,0,0);
-    const r=Math.max(10,Math.min(24,image.naturalWidth/90));
-    cornerPicker.points.forEach((p,i)=>{if(!p)return;ctx.beginPath();ctx.arc(p[0],p[1],r,0,Math.PI*2);ctx.fillStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,r)+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),p[0],p[1]);});
+    const arm=Math.max(18,Math.min(54,image.naturalWidth/22));
+    const circleRadius=Math.max(28,Math.min(90,image.naturalWidth/9));
+    // Keep the inspection ring centred exactly where the pointer or finger pressed.
+    if(cornerPicker.clickCenter){
+      ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],circleRadius,0,Math.PI*2);
+      ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],3,0,Math.PI*2);ctx.fillStyle="#f59e0b";ctx.fill();
+    }
+    // Draw a strict 90-degree L over each candidate corner, pointing inward.
+    const dirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
+    cornerPicker.points.forEach((p,i)=>{
+      if(!p)return;
+      const [dx,dy]=dirs[i],x=p[0],y=p[1];
+      ctx.beginPath();ctx.moveTo(x+dx*arm,y);ctx.lineTo(x,y);ctx.lineTo(x,y+dy*arm);
+      ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
+      ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,Math.max(3,image.naturalWidth/700),0,Math.PI*2);
+      ctx.fillStyle="#fff";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
+      ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
+      ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),x-dx*arm*.55,y-dy*arm*.55);
+    });
     $("#corner-picker-apply").disabled=!cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
   }
   async function applyCornerPicker(){
