@@ -7140,7 +7140,7 @@
       ctx.fillStyle="#f59e0b";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
     });
     const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
-    $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter;
+    $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter || !cornerPickerIsConvex(cornerPicker.points);
   }
   async function applyCornerPicker(){
     const side=cornerPicker.side, points=cornerPicker.points;
