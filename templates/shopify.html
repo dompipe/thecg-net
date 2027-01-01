@@ -184,6 +184,10 @@
         </div>
         <div class="shop-card-links">
           <a class="btn btn-sm" href="{{ item.detail_url }}">View card</a>
+          <button class="btn subtle btn-sm shop-share" type="button"
+                  data-share-item data-share-url="{{ item.detail_url|e }}"
+                  data-share-title="{{ item.title|e }}"
+                  data-share-text="See this card on The Card Game.">Share</button>
           {% if not item.is_self %}<a class="btn subtle btn-sm" href="{{ item.card_url }}">Full details</a>{% endif %}
         </div>
       </div>
@@ -240,6 +244,15 @@
         <div class="shop-card-body">
           <span class="shop-game">CG Store</span>
           <h3 class="shop-card-title">{{ product.title }}</h3>
+          {% if product.url %}
+          <p class="shop-card-links">
+            <button class="btn subtle btn-sm shop-share" type="button"
+                    data-share-item data-share-url="{{ product.url|e }}"
+                    data-share-title="{{ product.title|e }}"
+                    data-share-text="See {{ product.title|e }} at the CG Store.">Share</button>
+            <a class="btn btn-sm" href="{{ product.url }}" target="_blank" rel="noopener">Open item</a>
+          </p>
+          {% endif %}
           {% if product.description %}<p class="shop-store-desc">{{ product.description|truncate(120) }}</p>{% endif %}
           <div class="shop-store-variants">
             {% for variant in product.variants %}
