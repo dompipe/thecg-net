@@ -233,13 +233,12 @@
 
 <div class="corner-picker-modal" id="corner-picker-modal" hidden role="dialog" aria-modal="true" aria-labelledby="corner-picker-title">
   <section class="corner-picker-box">
-    <header class="corner-picker-head"><div><h2 id="corner-picker-title">Check the four card corners</h2><p id="corner-picker-help">The grader has searched for the corners. Green markers are its picks; select a corner below, then tap the exact outside corner if one needs correction.</p></div><button class="btn ghost btn-sm" id="corner-picker-close" type="button">Close</button></header>
+    <header class="corner-picker-head"><div><h2 id="corner-picker-title">Check the four card corners</h2><p id="corner-picker-help">Tap near each corner in the photo. Its region is detected automatically; no corner buttons are needed.</p></div><button class="btn ghost btn-sm" id="corner-picker-close" type="button">Close</button></header>
     <div class="corner-picker-image-wrap"><canvas id="corner-picker-canvas"></canvas></div>
-    <div class="corner-picker-controls" role="group" aria-label="Select corner to adjust">
-      <button class="btn btn-sm" data-corner-pick="0" type="button">Top left</button><button class="btn btn-sm" data-corner-pick="1" type="button">Top right</button><button class="btn btn-sm" data-corner-pick="2" type="button">Bottom right</button><button class="btn btn-sm" data-corner-pick="3" type="button">Bottom left</button>
-      <span class="corner-picker-state" id="corner-picker-state">Auto-detected points · tap any marker to move it.</span>
+    <div class="corner-picker-controls">
+      <span class="corner-picker-state" id="corner-picker-state">Tap each of the four corner regions.</span>
     </div>
-    <footer class="corner-picker-foot"><span>Only move a marker when it misses the actual outside card corner.</span><button class="btn primary" id="corner-picker-apply" type="button">Use these corners</button></footer>
+    <footer class="corner-picker-foot"><span>All four corners must be identified before measurement.</span><button class="btn primary" id="corner-picker-apply" type="button">Use these corners</button></footer>
   </section>
 </div>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cam-modal-title">
