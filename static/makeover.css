@@ -2206,3 +2206,11 @@ body.grader-page .topbar.grader-tools .icon-btn {
 .corner-picker-state{font-size:12px;color:#53645a;margin-left:5px}
 .corner-picker-foot{font-size:12px;color:#65746a}
 @media(max-width:650px){.corner-picker-modal{padding:6px}.corner-picker-box{padding:10px;max-height:98vh}.corner-picker-image-wrap{max-height:66vh}.corner-picker-head h2{font-size:17px}.corner-picker-foot{align-items:flex-end}.corner-picker-foot span{max-width:48%}.corner-picker-adjustments{align-items:stretch}.corner-picker-spread,.corner-picker-zoom{justify-content:center;flex:1}.corner-picker-adjustments button{min-height:44px;font-size:13px}}
+
+
+/* Dedicated per-side midpoint selection and radial adjustment controls. */
+.corner-picker-side-controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.corner-picker-side-controls span{font-size:12px;color:#53645a;margin-right:6px}
+.corner-picker-side-controls button{min-height:38px;padding:7px 14px;font-weight:750}
+.corner-picker-side-controls button:disabled{opacity:.45}
+@media(max-width:650px){.corner-picker-side-controls{gap:6px}.corner-picker-side-controls span{flex-basis:100%;text-align:center}.corner-picker-side-controls button{min-height:44px;flex:1}}
