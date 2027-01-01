@@ -7035,7 +7035,18 @@
       cornerPicker.clickCenter=tap;
       const midX=cornerCanvas.width/2, midY=cornerCanvas.height/2;
       const left=tap[0]<midX, top=tap[1]<midY;
-      const selected=top?(left?0:1):(left?3:2);
+      let selected=top?(left?0:1):(left?3:2);
+      // If the photo is off-centre, multiple taps can fall in the same
+      // image quadrant. Do not overwrite an already-found corner: advance
+      // clockwise to the next corner that still needs detection.
+      const existing=cornerPicker.points||[null,null,null,null];
+      const isFound=i=>Array.isArray(existing[i])&&existing[i].length===2&&existing[i].every(Number.isFinite);
+      if(isFound(selected)){
+        for(let offset=1;offset<4;offset++){
+          const candidate=(selected+offset)%4;
+          if(!isFound(candidate)){selected=candidate;break;}
+        }
+      }
       cornerPicker.selected=selected;
       cornerPicker.selectedSide=-1;
       const seed=(cornerPicker.seedPoints||[])[selected];
