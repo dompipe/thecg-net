@@ -7222,11 +7222,17 @@
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
     canvas.style.width=Math.round(canvas.width*scale)+"px";canvas.style.height=Math.round(canvas.height*scale)+"px";
     ctx.drawImage(image,0,0);
-    const circleRadius=Math.max(28,Math.min(90,image.naturalWidth/9));
-    // Keep the inspection ring centred exactly where the pointer or finger pressed.
+    // Keep the inspection ring legible at phone scale. Canvas drawing uses
+    // source-image pixels, so compensate for CSS zoom when sizing the ring.
+    const circleRadius=Math.max(28,Math.min(90,image.naturalWidth/9),42/scale);
     if(cornerPicker.clickCenter){
+      ctx.save();
       ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],circleRadius,0,Math.PI*2);
-      ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
+      ctx.lineWidth=Math.max(3/scale,image.naturalWidth/700);
+      ctx.strokeStyle="#ff9800";ctx.setLineDash([12/scale,8/scale]);ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],4/scale,0,Math.PI*2);
+      ctx.fillStyle="#ff9800";ctx.fill();ctx.lineWidth=2/scale;ctx.strokeStyle="#fff";ctx.stroke();
+      ctx.restore();
     }
     // The four connected segments are the actual grading boundary. The
     // selected side is emphasized so the user can adjust that exact segment.
