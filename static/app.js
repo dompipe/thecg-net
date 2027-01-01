@@ -7022,16 +7022,12 @@
         : CORNER_NAMES[selected]+" not detected · both edges and their intersection were not confirmed. This point cannot be applied.";
       drawCornerPicker();
     };
-    cornerCanvas.addEventListener("pointerdown",ev=>{
-      if(ev.pointerType==="touch")return;
+    // Use the browser's unified click activation for both mouse and finger.
+    // This avoids pointer/touch event paths competing on mobile browsers.
+    cornerCanvas.addEventListener("click",ev=>{
+      if(!cornerPicker.open)return;
       handleCornerPickerTap(ev.clientX,ev.clientY);
     });
-    cornerCanvas.addEventListener("touchstart",ev=>{
-      if(!cornerPicker.open || !ev.changedTouches || !ev.changedTouches.length)return;
-      ev.preventDefault();
-      const touch=ev.changedTouches[0];
-      handleCornerPickerTap(touch.clientX,touch.clientY);
-    },{passive:false});
     document.addEventListener("keydown",ev=>{
       if(!cornerPicker.open)return;
       const pts=cornerPicker.points;
