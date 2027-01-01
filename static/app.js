@@ -7010,8 +7010,11 @@
       let repeatedCorner=-1,repeatedDistance=Infinity;
       for(let i=0;i<4;i++){
         const p=pts[i];
-        if(!p||!Number.isFinite(p[0])||!Number.isFinite(p[1]))continue;
-        const d=Math.hypot(tap[0]-p[0],tap[1]-p[1]);
+        const target=p&&Number.isFinite(p[0])&&Number.isFinite(p[1])
+          ? p
+          : (i===cornerPicker.selected&&cornerPicker.clickCenter?cornerPicker.clickCenter:null);
+        if(!target)continue;
+        const d=Math.hypot(tap[0]-target[0],tap[1]-target[1]);
         if(d<Math.max(22,cornerCanvas.width*.009)&&d<repeatedDistance){repeatedDistance=d;repeatedCorner=i;}
       }
       if(repeatedCorner>=0){
