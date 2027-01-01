@@ -1259,7 +1259,8 @@
           await analyze(state.side, null, keepFrame);
         }
       } else {
-        await analyze(state.side);
+        const analyzed = await analyze(state.side);
+        if (analyzed && !sample) openCornerPicker();
       }
       if (sample) {
         beginOutlineMode();
@@ -6458,7 +6459,8 @@
     state.frameDirty[state.side] = false;
     state.growth[state.side] = 0;
     state.rawPeek = false;
-    await analyze(state.side);
+    const analyzed = await analyze(state.side);
+    if (analyzed) openCornerPicker();
   }
 
   /* ------------------------------------------------------------------ wiring */
