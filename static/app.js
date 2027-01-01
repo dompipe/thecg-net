@@ -6897,16 +6897,21 @@
       // a corner from the image quadrant: rotated cards make that unsafe.
       const validPoints=(cornerPicker.seedPoints||[]).map((p,i)=>({p,i}))
         .filter(v=>Array.isArray(v.p)&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
-      if(!validPoints.length){
-        $("#corner-picker-state").textContent="Corner not detected · no outline reference is available, but the circle search was attempted.";
-        drawCornerPicker();
-        return;
-      }
       validPoints.sort((a,b)=>
         Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
         Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
-      cornerPicker.selected=validPoints[0].i;
-      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,validPoints[0].p);
+      // If the outline has no usable vertex, still run the full-circle pass
+      // using the currently selected corner's inward 45-degree orientation.
+      const seed=validPoints.length?validPoints[0]:null;
+      if(seed)cornerPicker.selected=seed.i;
+      const fallbackDirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
+      const fallbackDir=fallbackDirs[cornerPicker.selected]||fallbackDirs[0];
+      const fallbackRadius=Math.max(28,Math.min(90,cornerPicker.image.naturalWidth/9))*.5;
+      const seedPoint=seed?seed.p:[
+        cornerPicker.clickCenter[0]+fallbackDir[0]*fallbackRadius,
+        cornerPicker.clickCenter[1]+fallbackDir[1]*fallbackRadius
+      ];
+      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,seedPoint);
       cornerPicker.points[cornerPicker.selected]=found.found?found.point:null;
       document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
       $("#corner-picker-state").textContent=found.found
