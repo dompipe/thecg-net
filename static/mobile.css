@@ -3017,11 +3017,15 @@
 }
 
 
-/* Touch-first corner picker: prevent the browser from stealing a tap as a scroll,
-   and provide on-screen arrows for the selected apex or complete side. */
-#corner-picker-canvas { touch-action:none; user-select:none; -webkit-user-select:none; }
+/* Touch-first corner picker: keep the image pannable at high zoom while
+   preserving click selection. The modal itself remains a scrollable fallback
+   when the controls extend beyond a short phone viewport. */
+#corner-picker-canvas { touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; }
+.corner-picker-modal { overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.corner-picker-box { overflow-y:auto; overscroll-behavior:contain; min-height:0; }
+.corner-picker-image-wrap { min-height:140px; overscroll-behavior:contain; touch-action:pan-x pan-y; -webkit-overflow-scrolling:touch; }
 @media (max-width: 760px) {
-  .corner-picker-image-wrap { touch-action:pan-x pan-y; -webkit-overflow-scrolling:touch; }
+  .corner-picker-image-wrap { max-height:52dvh; min-height:120px; touch-action:pan-x pan-y; -webkit-overflow-scrolling:touch; }
   .corner-picker-touchpad {
     display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,48px);
     gap:5px;justify-content:center;align-items:center;padding:8px 0;
