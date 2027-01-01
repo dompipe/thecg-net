@@ -7364,6 +7364,8 @@
     $("#corner-picker-spread-out").disabled=!hasFourCorners;
     $("#corner-picker-side-in").disabled=!hasFourCorners||cornerPicker.selectedSide<0;
     $("#corner-picker-side-out").disabled=!hasFourCorners||cornerPicker.selectedSide<0;
+    const sideLabel=$("#corner-picker-side-label");
+    if(sideLabel)sideLabel.textContent=hasFourCorners&&cornerPicker.selectedSide>=0?(["Top","Right","Bottom","Left"][cornerPicker.selectedSide]+" side selected · IN / OUT moves one pixel"):"Select a numbered side midpoint after all four corners are found";
     $("#corner-picker-spread-in").disabled=!hasFourCorners;
     $("#corner-picker-zoom-out").disabled=cornerPicker.zoom<=1.001;
     $("#corner-picker-zoom-in").disabled=cornerPicker.zoom>=9.999;
