@@ -6932,6 +6932,36 @@
     const nr=canvas.getBoundingClientRect();
     wrap.scrollLeft+=nr.left+ix*nr.width-ax;wrap.scrollTop+=nr.top+iy*nr.height-ay;
   }
+  function nudgeCornerPicker(keyX,keyY,step=1){
+    if(!cornerPicker.open)return false;
+    const pts=cornerPicker.points;
+    if(!Array.isArray(pts)||pts.length!==4||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return false;
+    if(!keyX&&!keyY)return false;
+    const dx=keyX*step,dy=keyY*step,candidate=pts.map(p=>p.slice());
+    if(cornerPicker.selectedSide>=0){
+      const side=cornerPicker.selectedSide,a=pts[side],b=pts[(side+1)%4];
+      const cx=pts.reduce((v,p)=>v+p[0],0)/4,cy=pts.reduce((v,p)=>v+p[1],0)/4;
+      const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      let nx=cx-mx,ny=cy-my,n=Math.hypot(nx,ny);
+      if(n<1e-6)return false;
+      nx/=n;ny/=n;
+      const inward=dx*nx+dy*ny>0;
+      candidate[side]=[a[0]+dx,a[1]+dy];
+      candidate[(side+1)%4]=[b[0]+dx,b[1]+dy];
+      if(!cornerPickerIsConvex(candidate))return false;
+      cornerPicker.points=candidate;
+      $("#corner-picker-state").textContent=(["Top","Right","Bottom","Left"][side])+" side moved "+(inward?"toward the card centre":"outward")+". Both corner dots and the grading boundary follow.";
+    }else{
+      const corner=cornerPicker.selected;
+      if(corner<0||corner>3)return false;
+      candidate[corner]=[candidate[corner][0]+dx,candidate[corner][1]+dy];
+      if(!cornerPickerIsConvex(candidate))return false;
+      cornerPicker.points=candidate;
+      $("#corner-picker-state").textContent=CORNER_NAMES[corner]+" apex moved. Both adjoining sides follow the dot.";
+    }
+    drawCornerPicker();
+    return true;
+  }
   function bindCornerPicker() {
     $("#corner-picker-close").addEventListener("click", closeCornerPicker);
     $("#corner-picker-spread-out").addEventListener("click",()=>{
@@ -6957,8 +6987,8 @@
       btn.addEventListener("click",()=>{
         if(!cornerPicker.open)return;
         const dir=btn.dataset.cornerDpad;
-        const key={up:"ArrowUp",right:"ArrowRight",down:"ArrowDown",left:"ArrowLeft"}[dir];
-        if(key)document.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true}));
+        const move={up:[0,-1],right:[1,0],down:[0,1],left:[-1,0]}[dir];
+        if(move)nudgeCornerPicker(move[0],move[1],1);
       });
     });
     // Handle mobile finger taps directly with Touch Events. Some mobile
@@ -7030,36 +7060,10 @@
     });
     document.addEventListener("keydown",ev=>{
       if(!cornerPicker.open)return;
-      const pts=cornerPicker.points;
-      if(!Array.isArray(pts)||pts.length!==4||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
       const keyX=ev.key==="ArrowRight"?1:ev.key==="ArrowLeft"?-1:0;
       const keyY=ev.key==="ArrowDown"?1:ev.key==="ArrowUp"?-1:0;
       if(!keyX&&!keyY)return;
-      ev.preventDefault();
-      const step=ev.shiftKey?4:1,dx=keyX*step,dy=keyY*step;
-      const candidate=pts.map(p=>p.slice());
-      if(cornerPicker.selectedSide>=0){
-        const side=cornerPicker.selectedSide,a=pts[side],b=pts[(side+1)%4];
-        const cx=pts.reduce((v,p)=>v+p[0],0)/4,cy=pts.reduce((v,p)=>v+p[1],0)/4;
-        const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
-        let nx=cx-mx,ny=cy-my,n=Math.hypot(nx,ny);
-        if(n<1e-6)return;
-        nx/=n;ny/=n;
-        const inward=dx*nx+dy*ny>0;
-        candidate[side]=[a[0]+dx,a[1]+dy];
-        candidate[(side+1)%4]=[b[0]+dx,b[1]+dy];
-        if(!cornerPickerIsConvex(candidate))return;
-        cornerPicker.points=candidate;
-        $("#corner-picker-state").textContent=(["Top","Right","Bottom","Left"][side])+" side moved "+(inward?"toward the card centre":"outward")+". Both corner dots and the grading boundary follow.";
-      }else{
-        const corner=cornerPicker.selected;
-        if(corner<0||corner>3)return;
-        candidate[corner]=[candidate[corner][0]+dx,candidate[corner][1]+dy];
-        if(!cornerPickerIsConvex(candidate))return;
-        cornerPicker.points=candidate;
-        $("#corner-picker-state").textContent=CORNER_NAMES[corner]+" apex moved. Both adjoining sides follow the dot.";
-      }
-      drawCornerPicker();
+      if(nudgeCornerPicker(keyX,keyY,ev.shiftKey?4:1))ev.preventDefault();
     });
     $("#corner-picker-modal").addEventListener("pointerdown",ev=>{if(ev.target===$("#corner-picker-modal"))closeCornerPicker();});
   }
