@@ -6897,8 +6897,8 @@
       // a corner from the image quadrant: rotated cards make that unsafe.
       const validPoints=(cornerPicker.seedPoints||[]).map((p,i)=>({p,i}))
         .filter(v=>Array.isArray(v.p)&&Number.isFinite(v.p[0])&&Number.isFinite(v.p[1]));
-      if(validPoints.length!==4){
-        $("#corner-picker-state").textContent="Corner not detected · four card vertices are required before a tap can be assigned.";
+      if(!validPoints.length){
+        $("#corner-picker-state").textContent="Corner not detected · no outline reference is available, but the circle search was attempted.";
         drawCornerPicker();
         return;
       }
@@ -6906,8 +6906,7 @@
         Math.hypot(a.p[0]-cornerPicker.clickCenter[0],a.p[1]-cornerPicker.clickCenter[1])-
         Math.hypot(b.p[0]-cornerPicker.clickCenter[0],b.p[1]-cornerPicker.clickCenter[1]));
       cornerPicker.selected=validPoints[0].i;
-      const seedPoint=validPoints[0].p;
-      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,seedPoint);
+      const found=findSquareCornerInCircle(cornerPicker.image,cornerPicker.clickCenter,cornerPicker.selected,validPoints[0].p);
       cornerPicker.points[cornerPicker.selected]=found.found?found.point:null;
       document.querySelectorAll("[data-corner-pick]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cornerPick)===cornerPicker.selected));
       $("#corner-picker-state").textContent=found.found
@@ -6963,85 +6962,81 @@
       return .2126*pixels[k]+.7152*pixels[k+1]+.0722*pixels[k+2];
     };
     const edge=(x,y,nx,ny)=>Math.abs(lum(x+nx*2,y+ny*2)-lum(x-nx*2,y-ny*2));
-    let best=null,bestScore=-1;
+    const sx=(seedPoint[0]-center[0])*scale,sy=(seedPoint[1]-center[1])*scale;
+    const seedAngle=Math.atan2(sy,sx);
     const step=Math.max(1,Math.round(2*scale));
-    for(let y=Math.max(2,cy-rr);y<=Math.min(work.height-3,cy+rr);y+=step){
-      for(let x=Math.max(2,cx-rr);x<=Math.min(work.width-3,cx+rr);x+=step){
-        const ox=x-cx,oy=y-cy;
-        if(ox*ox+oy*oy>rr*rr)continue;
-        let h=0,v=0,hn=0,vn=0;
-        for(let t=5*scale;t<=arm;t+=Math.max(2*scale,3)){
-          const hx=x+dx*t,hy=y;
-          const vx=x,vy=y+dy*t;
-          h+=edge(hx,hy,0,1);hn++;
-          v+=edge(vx,vy,1,0);vn++;
-        }
-        if(!hn||!vn)continue;
-        h/=hn;v/=vn;
-        const balance=Math.min(h,v)/Math.max(1,Math.max(h,v));
-        const distance=Math.hypot(ox,oy);
-        const proximity=1-Math.min(1,distance/rr);
-        // The click is the circle centroid. Aim along the diagonal (45-degree
-        // corner direction) toward the nearest known card vertex, then prefer
-        // the closest valid L on that ray rather than a stronger printed edge.
-        const sx=(seedPoint[0]-center[0])*scale, sy=(seedPoint[1]-center[1])*scale;
-        const seedAngle=Math.atan2(sy,sx);
-        const candidateAngle=Math.atan2(oy,ox);
-        const angleDelta=Math.abs(Math.atan2(Math.sin(candidateAngle-seedAngle),Math.cos(candidateAngle-seedAngle)));
-        const directionFit=Math.max(0,1-angleDelta/(Math.PI/4));
-        const score=Math.min(h,v)*(.55+.45*balance)+proximity*5+directionFit*7-distance/rr*2;
-        if(score>bestScore){bestScore=score;best=[x/scale,y/scale,h,v];}
-      }
-    }
-    const threshold=best&&Math.min(best[2],best[3])>=13&&Math.min(best[2],best[3])/Math.max(best[2],best[3])>=.28;
-    if(!threshold)return {found:false,point:center.slice()};
-
-    // Refine the marker onto the actual apex: locate each edge ridge along
-    // its arm, then use the intersection of those two edge positions.
-    // This removes the small offset caused by the coarse candidate scan.
-    const bx=best[0]*scale,by=best[1]*scale;
     const ridgeRadius=Math.max(3,Math.round(7*scale));
     const ridgeStep=Math.max(1,Math.round(2*scale));
-    const verticalSamples=[],horizontalSamples=[];
-    for(let t=Math.max(5*scale,6*scale);t<=arm;t+=Math.max(3*scale,3)){
-      let vxBest=0,vxStrength=0,hyBest=0,hyStrength=0;
-      for(let off=-ridgeRadius;off<=ridgeRadius;off+=ridgeStep){
-        const vg=edge(bx+off,by+dy*t,1,0);
-        if(vg>vxStrength){vxStrength=vg;vxBest=off;}
-        const hg=edge(bx+dx*t,by+off,0,1);
-        if(hg>hyStrength){hyStrength=hg;hyBest=off;}
-      }
-      if(vxStrength>=10)verticalSamples.push({t,offset:vxBest,weight:vxStrength});
-      if(hyStrength>=10)horizontalSamples.push({t,offset:hyBest,weight:hyStrength});
-    }
-    // Fit each visible edge independently and extrapolate both fitted lines
-    // back to their shared apex. The slope terms compensate for camera
-    // perspective/skew instead of averaging offsets and drifting off-corner.
-    const fitAtApex=samples=>{
-      if(samples.length<3)return null;
-      let sw=0,st=0,so=0,stt=0,sto=0;
-      for(const p of samples){sw+=p.weight;st+=p.weight*p.t;so+=p.weight*p.offset;stt+=p.weight*p.t*p.t;sto+=p.weight*p.t*p.offset;}
-      const den=sw*stt-st*st;
-      if(sw<40||Math.abs(den)<1e-6)return null;
-      const slope=(sw*sto-st*so)/den;
-      const intercept=(so-slope*st)/sw;
-      const mean=so/sw;
-      const variance=samples.reduce((sum,p)=>sum+p.weight*(p.offset-mean)**2,0)/sw;
-      if(!Number.isFinite(intercept)||!Number.isFinite(slope)||Math.sqrt(variance)>ridgeRadius*1.5)return null;
-      return {intercept,slope};
-    };
-    const verticalFit=fitAtApex(verticalSamples),horizontalFit=fitAtApex(horizontalSamples);
-    if(!verticalFit||!horizontalFit)return {found:false,point:center.slice()};
-    const apexX=(bx+verticalFit.intercept)/scale;
-    const apexY=(by+horizontalFit.intercept)/scale;
-    const apexDistance=Math.hypot(apexX-center[0],apexY-center[1]);
-    const seedDistance=Math.hypot(apexX-seedPoint[0],apexY-seedPoint[1]);
-    // The refined apex must remain close to the selected outline vertex;
-    // perspective correction may refine it, but never jump to another edge.
-    if(apexDistance>radius||seedDistance>radius*.8)return {found:false,point:center.slice()};
-    return {found:true,point:[apexX,apexY]};
-  }
 
+    // Pass one prefers the expected diagonal direction. Pass two deliberately
+    // searches the entire circle, because a perspective-skewed corner may sit
+    // well away from the click-to-vertex angle.
+    const searchPass=(directionLimit)=>{
+      let best=null,bestScore=-Infinity;
+      for(let y=Math.max(2,cy-rr);y<=Math.min(work.height-3,cy+rr);y+=step){
+        for(let x=Math.max(2,cx-rr);x<=Math.min(work.width-3,cx+rr);x+=step){
+          const ox=x-cx,oy=y-cy,distance=Math.hypot(ox,oy);
+          if(distance>rr)continue;
+          const candidateAngle=Math.atan2(oy,ox);
+          const angleDelta=Math.abs(Math.atan2(Math.sin(candidateAngle-seedAngle),Math.cos(candidateAngle-seedAngle)));
+          if(directionLimit!==null&&angleDelta>directionLimit)continue;
+          let h=0,v=0,count=0;
+          for(let t=5*scale;t<=arm;t+=Math.max(2*scale,3)){
+            h+=edge(x+dx*t,y,0,1);
+            v+=edge(x,y+dy*t,1,0);
+            count++;
+          }
+          if(!count)continue;
+          h/=count;v/=count;
+          const balance=Math.min(h,v)/Math.max(1,Math.max(h,v));
+          const proximity=1-Math.min(1,distance/rr);
+          const directionFit=Math.max(0,1-angleDelta/Math.PI);
+          const score=Math.min(h,v)*(.55+.45*balance)+proximity*5+directionFit*2-distance/rr;
+          if(score>bestScore) {bestScore=score;best={x,y,h,v};}
+        }
+      }
+      if(!best||Math.min(best.h,best.v)<13||Math.min(best.h,best.v)/Math.max(1,Math.max(best.h,best.v))<.28)return null;
+
+      // Track both edge ridges independently and fit their slopes back to
+      // the apex. This keeps the result on the corner under perspective.
+      const verticalSamples=[],horizontalSamples=[];
+      for(let t=Math.max(5*scale,6*scale);t<=arm;t+=Math.max(3*scale,3)){
+        let vxBest=0,vxStrength=0,hyBest=0,hyStrength=0;
+        for(let off=-ridgeRadius;off<=ridgeRadius;off+=ridgeStep){
+          const vg=edge(best.x+off,best.y+dy*t,1,0);
+          if(vg>vxStrength){vxStrength=vg;vxBest=off;}
+          const hg=edge(best.x+dx*t,best.y+off,0,1);
+          if(hg>hyStrength){hyStrength=hg;hyBest=off;}
+        }
+        if(vxStrength>=10)verticalSamples.push({t,offset:vxBest,weight:vxStrength});
+        if(hyStrength>=10)horizontalSamples.push({t,offset:hyBest,weight:hyStrength});
+      }
+      const fitAtApex=samples=>{
+        if(samples.length<3)return null;
+        let sw=0,st=0,so=0,stt=0,sto=0;
+        for(const p of samples){sw+=p.weight;st+=p.weight*p.t;so+=p.weight*p.offset;stt+=p.weight*p.t*p.t;sto+=p.weight*p.t*p.offset;}
+        const den=sw*stt-st*st;
+        if(sw<40||Math.abs(den)<1e-6)return null;
+        const slope=(sw*sto-st*so)/den;
+        const intercept=(so-slope*st)/sw;
+        const mean=so/sw;
+        const variance=samples.reduce((sum,p)=>sum+p.weight*(p.offset-mean)**2,0)/sw;
+        if(!Number.isFinite(intercept)||!Number.isFinite(slope)||Math.sqrt(variance)>ridgeRadius*1.5)return null;
+        return {intercept,slope};
+      };
+      const vf=fitAtApex(verticalSamples),hf=fitAtApex(horizontalSamples);
+      if(!vf||!hf)return null;
+      const point=[(best.x+vf.intercept)/scale,(best.y+hf.intercept)/scale];
+      if(Math.hypot(point[0]-center[0],point[1]-center[1])>radius)return null;
+      return point;
+    };
+
+    const preferred=searchPass(Math.PI/4);
+    if(preferred)return {found:true,point:preferred,pass:"diagonal"};
+    const fullCircle=searchPass(null);
+    if(fullCircle)return {found:true,point:fullCircle,pass:"full-circle"};
+    return {found:false,point:center.slice()};
+  }
   function drawCornerPicker(){
     const image=cornerPicker.image;if(!image)return;
     const canvas=$("#corner-picker-canvas"),ctx=canvas.getContext("2d");
