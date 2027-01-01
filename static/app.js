@@ -7055,35 +7055,26 @@
     if(cornerPicker.clickCenter){
       ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],circleRadius,0,Math.PI*2);
       ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
-      ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],3,0,Math.PI*2);ctx.fillStyle="#f59e0b";ctx.fill();
     }
-    // Draw each L along the two card-edge directions of its corner. Fitted
-    // edges win; otherwise the outline edges are used, so a skewed card still
-    // gets an L that sits on its edges instead of a strict axis-aligned angle.
-    const dirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
+    // Extend each L all the way along the two real card edges to the adjacent
+    // visualized corners. The selected apex is marked orange at the exact
+    // intersection; the click circle remains only an inspection boundary.
     const completion=completeCornerQuad(cornerPicker.points,cornerPicker.image);
     const outline=completion||cornerPicker.points;
-    const unit=v=>{const n=Math.hypot(v[0],v[1])||1;return [v[0]/n,v[1]/n];};
     cornerPicker.points.forEach((p,i)=>{
       if(!p)return;
-      const [dx,dy]=dirs[i],x=p[0],y=p[1];
-      const fitted=cornerPicker.arms&&cornerPicker.arms[i];
-      let armA=null,armB=null;
-      if(fitted){armA=fitted[0];armB=fitted[1];}
-      else{
-        const prev=outline&&outline[(i+3)%4],next=outline&&outline[(i+1)%4];
-        if(prev&&next){
-          const va=[prev[0]-p[0],prev[1]-p[1]],vb=[next[0]-p[0],next[1]-p[1]];
-          if(Math.hypot(va[0],va[1])>=2&&Math.hypot(vb[0],vb[1])>=2){armA=unit(va);armB=unit(vb);}
-        }
-      }
-      if(!armA)armA=[dx,0];
-      if(!armB)armB=[0,dy];
-      ctx.beginPath();ctx.moveTo(x+armA[0]*arm,y+armA[1]*arm);ctx.lineTo(x,y);ctx.lineTo(x+armB[0]*arm,y+armB[1]*arm);
+      const x=p[0],y=p[1];
+      const prev=outline&&outline[(i+3)%4],next=outline&&outline[(i+1)%4];
+      ctx.beginPath();
+      if(prev&&Number.isFinite(prev[0])&&Number.isFinite(prev[1]))ctx.moveTo(prev[0],prev[1]);
+      else ctx.moveTo(x,y);
+      ctx.lineTo(x,y);
+      if(next&&Number.isFinite(next[0])&&Number.isFinite(next[1]))ctx.lineTo(next[0],next[1]);
       ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
       ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
-      ctx.beginPath();ctx.arc(x,y,Math.max(3,image.naturalWidth/700),0,Math.PI*2);
-      ctx.fillStyle="#fff";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,Math.max(4,image.naturalWidth/600),0,Math.PI*2);
+      ctx.fillStyle=i===cornerPicker.selected?"#f59e0b":"#fff";
+      ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i===cornerPicker.selected?"#fff":"#16a34a";ctx.stroke();
       ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
       ctx.textAlign="center";ctx.textBaseline="middle";
       const bis=unit([-(armA[0]+armB[0]),-(armA[1]+armB[1])]);
