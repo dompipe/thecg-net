@@ -6956,6 +6956,15 @@
       setCornerPickerZoom(cornerPicker.zoom*(ev.deltaY<0?1.15:1/1.15),ev.clientX,ev.clientY);
     },{passive:false});
     $("#corner-picker-apply").addEventListener("click", applyCornerPicker);
+    // Physical touch controls use the same validated movement path as keyboard arrows.
+    document.querySelectorAll("[data-corner-dpad]").forEach(btn=>{
+      btn.addEventListener("click",()=>{
+        if(!cornerPicker.open)return;
+        const dir=btn.dataset.cornerDpad;
+        const key={up:"ArrowUp",right:"ArrowRight",down:"ArrowDown",left:"ArrowLeft"}[dir];
+        if(key)document.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true}));
+      });
+    });
     // After all four corners are found, a tap on an edge selects that side
     // for actual geometric adjustment. Taps near a corner still re-detect it.
     $("#corner-picker-canvas").addEventListener("pointerdown", ev => {
