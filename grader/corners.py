@@ -616,8 +616,9 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
             yy, xx = np.mgrid[0:r, 0:r]
             blunt = (xx + yy) <= (design_radius + extra + 2.0)
 
-        ding = (_exclude_fill(_ding_mask(patch, border, bg_patch, design_radius), fills[name])
-                if not square_mode else np.zeros((r, r), dtype=bool))
+        # Square corners can still be tipped or chipped: background at the
+        # physical tip is missing material when the design radius is zero.
+        ding = _exclude_fill(_ding_mask(patch, border, bg_patch, design_radius), fills[name])
         if shallow:
             ding = np.zeros((r, r), dtype=bool)
         ding_share = float(ding.sum()) / float(max(DING_TIP_PX * DING_TIP_PX, 1))
@@ -642,9 +643,10 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         }
         item["design_radius_px"] = round(design_radius, 1)
 
-        # Any measured departure from 90 degrees disqualifies a perfect 10.
-        # The raw 4.1 severity clears the 10.0 band after corner normalization.
-        orthogonality_sev = 4.1 if square_mode and square_fit and orth_error > 0.05 else 0.0
+        # Geometry validates the square corner. Do not invent a separate
+        # defect from sub-pixel angle noise: visible tip loss is scored as
+        # blunting, and a chipped/tipped point is scored by the ding mask.
+        orthogonality_sev = 0.0
         item["orthogonality_severity"] = round(orthogonality_sev, 3)
         raised = max(white_sev, fray_sev, blunt_sev, ding_sev, orthogonality_sev)
         if raised > float(item.get("severity", 0.0)):
