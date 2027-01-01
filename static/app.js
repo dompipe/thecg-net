@@ -7035,13 +7035,17 @@
       if(!vf||!hf)return null;
       const point=[(best.x+vf.intercept)/scale,(best.y+hf.intercept)/scale];
       if(Math.hypot(point[0]-center[0],point[1]-center[1])>radius)return null;
-      return point;
+      const unit=(x,y)=>{const n=Math.hypot(x,y)||1;return [x/n,y/n];};
+      // Keep the measured slope of each edge so the L follows the card,
+      // including slight skew and perspective, instead of leaving background gaps.
+      const arms=[unit(dx,hf.slope),unit(vf.slope,dy)];
+      return {point,arms};
     };
 
     const preferred=searchPass(Math.PI/4);
-    if(preferred)return {found:true,point:preferred,pass:"diagonal"};
+    if(preferred)return {found:true,point:preferred.point,arms:preferred.arms,pass:"diagonal"};
     const fullCircle=searchPass(null);
-    if(fullCircle)return {found:true,point:fullCircle,pass:"full-circle"};
+    if(fullCircle)return {found:true,point:fullCircle.point,arms:fullCircle.arms,pass:"full-circle"};
     return {found:false,point:center.slice()};
   }
   function drawCornerPicker(){
