@@ -2192,3 +2192,16 @@ body.grader-page .topbar.grader-tools .icon-btn {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.96));
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.09);
 }
+
+/* In-grader four-corner confirmation picker */
+.corner-picker-modal{position:fixed;inset:0;z-index:1200;background:rgba(12,22,17,.78);display:flex;align-items:center;justify-content:center;padding:14px}
+.corner-picker-modal[hidden]{display:none}
+.corner-picker-box{width:min(1100px,100%);max-height:96vh;display:flex;flex-direction:column;gap:12px;padding:16px;background:#fff;color:#17251d;border:1px solid #d7e2da;border-radius:16px;box-shadow:0 24px 80px #0005}
+.corner-picker-head,.corner-picker-foot{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.corner-picker-head h2{font-size:20px;margin:0 0 4px}.corner-picker-head p{font-size:13px;color:#5a6b60;margin:0;line-height:1.4;max-width:760px}
+.corner-picker-image-wrap{flex:1;min-height:180px;max-height:68vh;display:grid;place-items:center;overflow:auto;background:#e9eeea;border:1px solid #dbe4dd;border-radius:10px}
+#corner-picker-canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;object-fit:contain;touch-action:manipulation;cursor:crosshair}
+.corner-picker-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.corner-picker-controls button.active{background:#176b3b;color:#fff;border-color:#176b3b}
+.corner-picker-state{font-size:12px;color:#53645a;margin-left:5px}
+.corner-picker-foot{font-size:12px;color:#65746a}
+@media(max-width:650px){.corner-picker-modal{padding:6px}.corner-picker-box{padding:10px;max-height:98vh}.corner-picker-image-wrap{max-height:66vh}.corner-picker-head h2{font-size:17px}.corner-picker-foot{align-items:flex-end}.corner-picker-foot span{max-width:48%}}
