@@ -6961,21 +6961,23 @@
         if(key)document.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true}));
       });
     });
-    // After all four corners are found, a tap on an edge selects that side
-    // for actual geometric adjustment. Taps near a corner still re-detect it.
-    $("#corner-picker-canvas").addEventListener("pointerdown", ev => {
+    // Handle mobile finger taps directly with Touch Events. Some mobile
+    // browsers deliver an unreliable canvas PointerEvent after scrolling or
+    // zooming, so touch input uses changedTouches while mouse/pen use pointers.
+    const cornerCanvas=$("#corner-picker-canvas");
+    const handleCornerPickerTap=(clientX,clientY)=>{
       if (!cornerPicker.open || !cornerPicker.image) return;
-      const canvas=ev.currentTarget, rect=canvas.getBoundingClientRect();
+      const rect=cornerCanvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const tap=[
-        clamp((ev.clientX-rect.left)*canvas.width/rect.width,0,canvas.width-1),
-        clamp((ev.clientY-rect.top)*canvas.height/rect.height,0,canvas.height-1)
+        clamp((clientX-rect.left)*cornerCanvas.width/rect.width,0,cornerCanvas.width-1),
+        clamp((clientY-rect.top)*cornerCanvas.height/rect.height,0,cornerCanvas.height-1)
       ];
       const pts=cornerPicker.points||[];
       const complete=pts.length===4&&pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
       if(complete){
         const names=["Top","Right","Bottom","Left"];
-        const cornerRadius=Math.max(22,canvas.width*.009);
+        const cornerRadius=Math.max(22,cornerCanvas.width*.009);
         let nearestCorner=-1,cornerDistance=Infinity;
         for(let i=0;i<4;i++){
           const d=Math.hypot(tap[0]-pts[i][0],tap[1]-pts[i][1]);
@@ -6984,7 +6986,7 @@
         if(cornerDistance<cornerRadius){
           cornerPicker.selected=nearestCorner;
           cornerPicker.selectedSide=-1;
-          $("#corner-picker-state").textContent=CORNER_NAMES[nearestCorner]+" apex selected. Use the arrow keys to move this dot; hold Shift for 4-pixel steps. The connected sides follow it.";
+          $("#corner-picker-state").textContent=CORNER_NAMES[nearestCorner]+" apex selected. Use the arrows to move this dot; the connected sides follow it.";
           drawCornerPicker();
           return;
         }
@@ -6993,15 +6995,15 @@
           const d=cornerPickerSegmentDistance(tap,pts[i],pts[(i+1)%4]);
           if(d<best){best=d;nearest=i;}
         }
-        if(best<Math.max(24,canvas.width*.012)){
+        if(best<Math.max(24,cornerCanvas.width*.012)){
           cornerPicker.selectedSide=nearest;
-          $("#corner-picker-state").textContent=names[nearest]+" side selected. Use ← / → for left/right or ↑ / ↓ for top/bottom; point toward the card centre to move inward. Hold Shift for 4-pixel steps.";
+          $("#corner-picker-state").textContent=names[nearest]+" side selected. Use the directional pad or arrow keys to move the side; point toward the card centre to move inward.";
           drawCornerPicker();
           return;
         }
       }
       cornerPicker.clickCenter=tap;
-      const midX=canvas.width/2, midY=canvas.height/2;
+      const midX=cornerCanvas.width/2, midY=cornerCanvas.height/2;
       const left=tap[0]<midX, top=tap[1]<midY;
       const selected=top?(left?0:1):(left?3:2);
       cornerPicker.selected=selected;
@@ -7016,10 +7018,20 @@
       cornerPicker.points[selected]=found.found?found.point:null;
       cornerPicker.arms[selected]=found.found?found.arms:null;
       $("#corner-picker-state").textContent=found.found
-        ? CORNER_NAMES[selected]+" identified. Once all four are set, tap any side and use ↑ / ↓ to move the actual boundary."
+        ? CORNER_NAMES[selected]+" identified. Once all four are set, tap any side and use the directional pad or arrow keys to adjust it."
         : CORNER_NAMES[selected]+" not detected · both edges and their intersection were not confirmed. This point cannot be applied.";
       drawCornerPicker();
+    };
+    cornerCanvas.addEventListener("pointerdown",ev=>{
+      if(ev.pointerType==="touch")return;
+      handleCornerPickerTap(ev.clientX,ev.clientY);
     });
+    cornerCanvas.addEventListener("touchstart",ev=>{
+      if(!cornerPicker.open || !ev.changedTouches || !ev.changedTouches.length)return;
+      ev.preventDefault();
+      const touch=ev.changedTouches[0];
+      handleCornerPickerTap(touch.clientX,touch.clientY);
+    },{passive:false});
     document.addEventListener("keydown",ev=>{
       if(!cornerPicker.open)return;
       const pts=cornerPicker.points;
