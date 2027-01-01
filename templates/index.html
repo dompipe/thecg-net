@@ -165,6 +165,13 @@
 
     <div class="canvas-wrap" id="canvas-wrap">
       <canvas id="stage"></canvas>
+      <div class="outline-dpad" id="outline-dpad" hidden role="group" aria-label="Move selected card edge">
+        <button type="button" data-dpad="up" aria-label="Move edge up">▲</button>
+        <button type="button" data-dpad="left" aria-label="Move edge left">◀</button>
+        <span aria-hidden="true">●</span>
+        <button type="button" data-dpad="right" aria-label="Move edge right">▶</button>
+        <button type="button" data-dpad="down" aria-label="Move edge down">▼</button>
+      </div>
 
       <button class="canvas-fit-btn" id="btn-canvas-fit" type="button" hidden
               title="Fit the whole card (0)">Fit card</button>
