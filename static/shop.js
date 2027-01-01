@@ -8,6 +8,44 @@
   var MEMBER_NOTE = "Only signed-in site members can buy cards. Sign in or join to buy.";
 
   function $(sel, root) { return (root || document).querySelector(sel); }
+
+  // Use the native phone share sheet when available; otherwise copy the
+  // exact item URL so every card and Shopify item remains shareable.
+  document.addEventListener("click", function (ev) {
+    var button = ev.target && ev.target.closest
+      ? ev.target.closest("[data-share-item]") : null;
+    if (!button) return;
+    ev.preventDefault();
+    var path = button.getAttribute("data-share-url") || "";
+    var url;
+    try { url = new URL(path, window.location.href).href; }
+    catch (err) { return; }
+    var payload = {
+      title: button.getAttribute("data-share-title") || "The CG Store",
+      text: button.getAttribute("data-share-text") || "See this item on The Card Game.",
+      url: url
+    };
+    var original = button.textContent;
+    function copied() {
+      button.textContent = "Link copied";
+      button.setAttribute("aria-live", "polite");
+      window.setTimeout(function () { button.textContent = original; }, 1800);
+    }
+    if (navigator.share) {
+      navigator.share(payload).catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(copied).catch(function () {});
+        }
+      });
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(copied).catch(function () {
+        window.prompt("Copy this item link:", url);
+      });
+    } else {
+      window.prompt("Copy this item link:", url);
+    }
+  });
   function $all(sel, root) {
     return Array.prototype.slice.call((root || document).querySelectorAll(sel));
   }
