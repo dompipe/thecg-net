@@ -7177,7 +7177,7 @@
   function syncOutlineDpad() {
     const pad=$("#outline-dpad");
     if(!pad)return;
-    const edge=state.outline&&state.selectedOutlineEdge;
+    const edge=state.outline ? state.selectedOutlineEdge : null;
     pad.hidden=edge==null;
     if(edge==null)return;
     const verticalSide=edge===1||edge===3;
