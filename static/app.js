@@ -7053,24 +7053,37 @@
   function openCornerPicker() {
     const side=state.side, photo=state.photos[side];
     if(!photo || !photo.url){toast("Capture or upload a card image first");return;}
+    const samePhoto=cornerPicker.photoRef===photo;
     cornerPicker.open=true; cornerPicker.side=side;
     $("#corner-picker-modal").hidden=false;
-    $("#corner-picker-state").textContent="Tap each corner region of the photo; the corner is selected automatically. No card measurements have been run.";
     const image=new Image();
     image.onload=()=>{
       if(!cornerPicker.open || cornerPicker.side!==side)return;
       cornerPicker.image=image;
-      cornerPicker.clickCenter=null;
-      cornerPicker.zoom=1;
-      // Start with four empty slots. Never borrow an automatically measured
-      // outline as a seed: every displayed corner must come from the user's
-      // four explicit corner captures.
-      cornerPicker.seedPoints=[null,null,null,null];
-      cornerPicker.points=[null,null,null,null];
-      cornerPicker.arms=[null,null,null,null];
-      cornerPicker.selected=0;
-      cornerPicker.selectedSide=-1;
-      $("#corner-picker-state").textContent="Tap near each of the four corners. The photo region selects the corner automatically; the card is measured after all four are confirmed.";
+      if(!samePhoto){
+        // A different upload starts a fresh guide session. Never seed it
+        // from analysis output or from another photo's manually placed edges.
+        cornerPicker.photoRef=photo;
+        cornerPicker.clickCenter=null;
+        cornerPicker.zoom=1;
+        cornerPicker.seedPoints=[null,null,null,null];
+        cornerPicker.points=[null,null,null,null];
+        cornerPicker.arms=[null,null,null,null];
+        cornerPicker.selected=0;
+        cornerPicker.selectedSide=-1;
+        $("#corner-picker-state").textContent="Tap near each of the four corners. The photo region selects the corner automatically; the card is measured after all four are confirmed.";
+      }else{
+        // Reopening the same photo restores the user's in-session geometry,
+        // including partially placed corners and all subsequent side/dot edits.
+        const pts=cornerPicker.points||[null,null,null,null];
+        cornerPicker.points=pts.map(p=>p&&p.slice());
+        cornerPicker.seedPoints=(cornerPicker.seedPoints||pts).map(p=>p&&p.slice());
+        cornerPicker.arms=cornerPicker.arms||[null,null,null,null];
+        if(!cornerPicker.clickCenter && pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]))){
+          cornerPicker.clickCenter=[pts.reduce((v,p)=>v+p[0],0)/4,pts.reduce((v,p)=>v+p[1],0)/4];
+        }
+        $("#corner-picker-state").textContent="Your previous corner and edge positions have been restored. Continue adjusting them or apply.";
+      }
       syncCornerPicker();
     };
     image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
