@@ -7049,16 +7049,14 @@
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
     canvas.style.width=Math.round(canvas.width*scale)+"px";canvas.style.height=Math.round(canvas.height*scale)+"px";
     ctx.drawImage(image,0,0);
-    const arm=Math.max(18,Math.min(54,image.naturalWidth/22));
     const circleRadius=Math.max(28,Math.min(90,image.naturalWidth/9));
     // Keep the inspection ring centred exactly where the pointer or finger pressed.
     if(cornerPicker.clickCenter){
       ctx.beginPath();ctx.arc(cornerPicker.clickCenter[0],cornerPicker.clickCenter[1],circleRadius,0,Math.PI*2);
       ctx.lineWidth=Math.max(2,image.naturalWidth/700);ctx.strokeStyle="#f59e0b";ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);
     }
-    // Extend each L all the way along the two real card edges to the adjacent
-    // visualized corners. The selected apex is marked orange at the exact
-    // intersection; the click circle remains only an inspection boundary.
+    // Keep the display deliberately simple: orange edge guides and one orange
+    // apex dot for every detected corner; the circle marks the active inspection area.
     const outline=cornerPicker.points;
     cornerPicker.points.forEach((p,i)=>{
       if(!p)return;
@@ -7070,14 +7068,11 @@
       ctx.lineTo(x,y);
       if(next&&Number.isFinite(next[0])&&Number.isFinite(next[1]))ctx.lineTo(next[0],next[1]);
       ctx.lineWidth=Math.max(3,image.naturalWidth/420);ctx.lineCap="square";
-      ctx.strokeStyle=i===cornerPicker.selected?"#f59e0b":"#16a34a";ctx.stroke();
+      ctx.strokeStyle="#f59e0b";ctx.stroke();
       ctx.beginPath();ctx.arc(x,y,Math.max(4,image.naturalWidth/600),0,Math.PI*2);
       ctx.fillStyle="#f59e0b";
       ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
-      ctx.fillStyle="#102218";ctx.font="bold "+Math.max(13,image.naturalWidth/75)+"px sans-serif";
-      ctx.textAlign="center";ctx.textBaseline="middle";
-      const bis=unit([-(armA[0]+armB[0]),-(armA[1]+armB[1])]);
-      ctx.fillText(String(i+1),x+bis[0]*arm*.55,y+bis[1]*arm*.55);
+
     });
     const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter;
