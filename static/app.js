@@ -7272,8 +7272,9 @@
           ctx.stroke();
         }
       }
-      ctx.beginPath();ctx.arc(p[0],p[1],Math.max(4,image.naturalWidth/600),0,Math.PI*2);
-      ctx.fillStyle="#f59e0b";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
+      // Mark the detected apex with a hollow neon-green circle.
+      ctx.beginPath();ctx.arc(p[0],p[1],Math.max(7,image.naturalWidth/500),0,Math.PI*2);
+      ctx.fillStyle="rgba(0,0,0,0)";ctx.lineWidth=Math.max(2/scale,1.5);ctx.strokeStyle="#39ff14";ctx.stroke();
     });
     const hasFourCorners=Array.isArray(cornerPicker.points)&&cornerPicker.points.length===4&&cornerPicker.points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     $("#corner-picker-apply").disabled=!hasFourCorners || !cornerPicker.clickCenter || !cornerPickerIsConvex(cornerPicker.points);
