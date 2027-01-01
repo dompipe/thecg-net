@@ -2995,7 +2995,7 @@
 
 /* Touch D-pad for the selected perimeter guide. */
 .outline-dpad { display:none; }
-@media (max-width: 760px) and (pointer: coarse) {
+@media (max-width: 760px) {
   body.grader-page .canvas-wrap { position:relative; }
   body.grader-page .outline-dpad:not([hidden]) {
     position:absolute;z-index:30;right:12px;bottom:12px;width:150px;height:150px;
@@ -3015,3 +3015,29 @@
   .outline-dpad [data-dpad="right"] { grid-column:3;grid-row:2; }
   .outline-dpad [data-dpad="down"] { grid-column:2;grid-row:3; }
 }
+
+
+/* Touch-first corner picker: prevent the browser from stealing a tap as a scroll,
+   and provide on-screen arrows for the selected apex or complete side. */
+#corner-picker-canvas { touch-action:none; user-select:none; -webkit-user-select:none; }
+@media (max-width: 760px) {
+  .corner-picker-image-wrap { touch-action:pan-x pan-y; -webkit-overflow-scrolling:touch; }
+  .corner-picker-touchpad {
+    display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,48px);
+    gap:5px;justify-content:center;align-items:center;padding:8px 0;
+    touch-action:manipulation;
+  }
+  .corner-picker-touchpad button {
+    min-width:48px;min-height:46px;border:1px solid #8fa99a;border-radius:10px;
+    background:#f2f8f3;color:#174b2d;font-size:20px;font-weight:800;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  }
+  .corner-picker-touchpad button:active {background:#176b3b;color:#fff;}
+  .corner-picker-touchpad span {display:grid;place-items:center;color:#176b3b;}
+  .corner-picker-touchpad [data-corner-dpad="up"] {grid-column:2;grid-row:1;}
+  .corner-picker-touchpad [data-corner-dpad="left"] {grid-column:1;grid-row:2;}
+  .corner-picker-touchpad span {grid-column:2;grid-row:2;}
+  .corner-picker-touchpad [data-corner-dpad="right"] {grid-column:3;grid-row:2;}
+  .corner-picker-touchpad [data-corner-dpad="down"] {grid-column:2;grid-row:3;}
+}
+@media (min-width: 761px) { .corner-picker-touchpad {display:none;} }
