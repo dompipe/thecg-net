@@ -655,17 +655,31 @@ def inspect(rgb: np.ndarray, bg_color, bg_spread: float, corners: dict,
         # blunting, and a chipped/tipped point is scored by the ding mask.
         orthogonality_sev = 0.0
         item["orthogonality_severity"] = round(orthogonality_sev, 3)
-        # The corner subgrade is based only on damage at the physical tip.
-        # The older corner-zone estimate includes adjoining edge pixels and
-        # must not leak broad side wear into the corner score. Edge wear is
-        # measured independently by the edge grader.
-        raised = max(white_sev, fray_sev, blunt_sev, ding_sev, orthogonality_sev)
+        # A corner downgrade must be backed by pixels at the physical tip.
+        # Component heuristics (especially texture/fray and inferred radius)
+        # may describe a suspicion, but cannot independently create severity
+        # when their visible defect masks contain no apex pixels.
+        apex_defects = (
+            (white | fray | ding | blunt)
+            & tip
+        )
+        apex_area = max(int(tip.sum()), 1)
+        apex_pixels = int(apex_defects.sum())
+        apex_share = float(apex_pixels) / float(apex_area)
+        apex_pct = 100.0 * apex_share
+        apex_severity = _severity_from_share(apex_share, 0.04, 0.45)
         prior_severity = float(item.get("severity", 0.0) or 0.0)
         item["zone_severity_before_apex_filter"] = round(prior_severity, 3)
         item["apex_only"] = True
-        item["severity"] = round(min(100.0, raised), 3)
-        item["apex_severity"] = round(min(100.0, raised), 3)
-        item["corner_inspect_lowered"] = prior_severity > raised
+        item["apex_damage_pixels"] = apex_pixels
+        item["apex_damage_pct"] = round(apex_pct, 3)
+        # Keep the displayed wear percentage and severity tied to the same
+        # measured tip pixels. Zero measured pixels means zero severity.
+        item["damage_pct"] = round(apex_pct, 3)
+        item["excess_pct"] = round(apex_pct, 3)
+        item["severity"] = round(apex_severity, 3)
+        item["apex_severity"] = round(apex_severity, 3)
+        item["corner_inspect_lowered"] = prior_severity > apex_severity
 
         tags = _component_tags(item)
         item["flaws"] = tags
