@@ -6879,7 +6879,7 @@
   }
 
 
-  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, arms:null, selected:0, selectedSide:-1, side:null, clickCenter:null, zoom:1 };
+  const cornerPicker = { open:false, image:null, points:null, seedPoints:null, seedSteps:null, arms:null, selected:0, selectedSide:-1, side:null, clickCenter:null, zoom:1, animationFrame:0, dashPhase:0 };
   const CORNER_NAMES = ["Top left","Top right","Bottom right","Bottom left"];
   function cornerPickerSegmentDistance(p,a,b){
     const dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy;
@@ -7004,22 +7004,38 @@
         clamp((clientY-rect.top)*cornerCanvas.height/rect.height,0,cornerCanvas.height-1)
       ];
       const pts=cornerPicker.points||[];
+      const names=["Top","Right","Bottom","Left"];
+      // Tapping an existing apex re-runs its finder. Each repeat advances the
+      // seed by one source pixel in a deterministic spiral around the origin.
+      let repeatedCorner=-1,repeatedDistance=Infinity;
+      for(let i=0;i<4;i++){
+        const p=pts[i];
+        if(!p||!Number.isFinite(p[0])||!Number.isFinite(p[1]))continue;
+        const d=Math.hypot(tap[0]-p[0],tap[1]-p[1]);
+        if(d<Math.max(22,cornerCanvas.width*.009)&&d<repeatedDistance){repeatedDistance=d;repeatedCorner=i;}
+      }
+      if(repeatedCorner>=0){
+        const selected=repeatedCorner;
+        cornerPicker.selected=selected;cornerPicker.selectedSide=-1;
+        cornerPicker.clickCenter=tap;
+        cornerPicker.seedSteps=cornerPicker.seedSteps||[0,0,0,0];
+        cornerPicker.seedPoints=cornerPicker.seedPoints||[null,null,null,null];
+        const base=cornerPicker.seedPoints[selected]||pts[selected].slice();
+        const step=++cornerPicker.seedSteps[selected];
+        const spiral=[[0,0],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1],[2,0],[0,2],[-2,0],[0,-2]];
+        const offset=spiral[step%spiral.length];
+        const seedPoint=[base[0]+offset[0],base[1]+offset[1]];
+        const found=findSquareCornerInCircle(cornerPicker.image,tap,selected,seedPoint);
+        cornerPicker.points[selected]=found.found?found.point:null;
+        cornerPicker.arms[selected]=found.found?found.arms:null;
+        $("#corner-picker-state").textContent=found.found
+          ? CORNER_NAMES[selected]+" apex rechecked · seed advanced "+step+" pixel step(s)."
+          : CORNER_NAMES[selected]+" apex not confirmed on this seed. Tap again to advance one pixel and retry.";
+        drawCornerPicker();
+        return;
+      }
       const complete=pts.length===4&&pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
       if(complete){
-        const names=["Top","Right","Bottom","Left"];
-        const cornerRadius=Math.max(22,cornerCanvas.width*.009);
-        let nearestCorner=-1,cornerDistance=Infinity;
-        for(let i=0;i<4;i++){
-          const d=Math.hypot(tap[0]-pts[i][0],tap[1]-pts[i][1]);
-          if(d<cornerDistance){cornerDistance=d;nearestCorner=i;}
-        }
-        if(cornerDistance<cornerRadius){
-          cornerPicker.selected=nearestCorner;
-          cornerPicker.selectedSide=-1;
-          $("#corner-picker-state").textContent=CORNER_NAMES[nearestCorner]+" apex selected. Use the arrows to move this dot; the connected sides follow it.";
-          drawCornerPicker();
-          return;
-        }
         let nearest=-1,best=Infinity;
         for(let i=0;i<4;i++){
           const d=cornerPickerSegmentDistance(tap,pts[i],pts[(i+1)%4]);
@@ -7049,12 +7065,16 @@
       }
       cornerPicker.selected=selected;
       cornerPicker.selectedSide=-1;
-      const seed=(cornerPicker.seedPoints||[])[selected];
+      cornerPicker.seedPoints=cornerPicker.seedPoints||[null,null,null,null];
+      cornerPicker.seedSteps=cornerPicker.seedSteps||[0,0,0,0];
+      const seed=cornerPicker.seedPoints[selected];
       const hasSeed=Array.isArray(seed)&&Number.isFinite(seed[0])&&Number.isFinite(seed[1]);
       const fallbackDirs=[[1,1],[-1,1],[-1,-1],[1,-1]];
       const fallbackDir=fallbackDirs[selected]||fallbackDirs[0];
       const fallbackRadius=Math.max(28,Math.min(90,cornerPicker.image.naturalWidth/9))*.5;
       const seedPoint=hasSeed?seed:[tap[0]+fallbackDir[0]*fallbackRadius,tap[1]+fallbackDir[1]*fallbackRadius];
+      if(!hasSeed)cornerPicker.seedPoints[selected]=seedPoint.slice();
+      cornerPicker.seedSteps[selected]=0;
       const found=findSquareCornerInCircle(cornerPicker.image,tap,selected,seedPoint);
       cornerPicker.points[selected]=found.found?found.point:null;
       cornerPicker.arms[selected]=found.found?found.arms:null;
@@ -7095,6 +7115,7 @@
         cornerPicker.clickCenter=null;
         cornerPicker.zoom=1;
         cornerPicker.seedPoints=[null,null,null,null];
+        cornerPicker.seedSteps=[0,0,0,0];
         cornerPicker.points=[null,null,null,null];
         cornerPicker.arms=[null,null,null,null];
         cornerPicker.selected=0;
@@ -7106,6 +7127,7 @@
         const pts=cornerPicker.points||[null,null,null,null];
         cornerPicker.points=pts.map(p=>p&&p.slice());
         cornerPicker.seedPoints=(cornerPicker.seedPoints||pts).map(p=>p&&p.slice());
+        cornerPicker.seedSteps=cornerPicker.seedSteps||[0,0,0,0];
         cornerPicker.arms=cornerPicker.arms||[null,null,null,null];
         if(!cornerPicker.clickCenter && pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]))){
           cornerPicker.clickCenter=[pts.reduce((v,p)=>v+p[0],0)/4,pts.reduce((v,p)=>v+p[1],0)/4];
@@ -7117,9 +7139,22 @@
     image.onerror=()=>{closeCornerPicker();toast("Could not open the card image for corner picking");};
     image.src=photo.url;
   }
-  function closeCornerPicker(){cornerPicker.open=false;$("#corner-picker-modal").hidden=true;}
+  function closeCornerPicker(){
+    cornerPicker.open=false;
+    if(cornerPicker.animationFrame)cancelAnimationFrame(cornerPicker.animationFrame);
+    cornerPicker.animationFrame=0;
+    $("#corner-picker-modal").hidden=true;
+  }
   function syncCornerPicker(){
     drawCornerPicker();
+    if(cornerPicker.animationFrame)cancelAnimationFrame(cornerPicker.animationFrame);
+    const animate=()=>{
+      if(!cornerPicker.open)return;
+      cornerPicker.dashPhase=(cornerPicker.dashPhase+0.8)%1000;
+      drawCornerPicker();
+      cornerPicker.animationFrame=requestAnimationFrame(animate);
+    };
+    cornerPicker.animationFrame=requestAnimationFrame(animate);
   }
   function findSquareCornerInCircle(image, center, cornerIndex, seedPoint) {
     const radius=Math.max(28,Math.min(90,image.naturalWidth/9));
@@ -7256,6 +7291,17 @@
         ctx.lineWidth=i===cornerPicker.selectedSide?Math.max(6,image.naturalWidth/300):Math.max(3,image.naturalWidth/420);
         ctx.lineCap="square";ctx.strokeStyle="#f59e0b";ctx.stroke();
       }
+      // Animated neon-green marching dashes trace the complete card perimeter.
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(outline[0][0],outline[0][1]);
+      for(let i=1;i<4;i++)ctx.lineTo(outline[i][0],outline[i][1]);
+      ctx.closePath();
+      ctx.setLineDash([Math.max(7,14/scale),Math.max(5,10/scale)]);
+      ctx.lineDashOffset=-(cornerPicker.dashPhase||0);
+      ctx.lineWidth=Math.max(2/scale,2);
+      ctx.lineJoin="round";ctx.strokeStyle="#39ff14";ctx.stroke();
+      ctx.restore();
     }
     outline.forEach((p,i)=>{
       if(!p)return;
