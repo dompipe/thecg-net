@@ -7288,22 +7288,21 @@
     const outline=cornerPicker.points||[];
     const complete=outline.length===4&&outline.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     if(complete){
-      for(let i=0;i<4;i++){
-        const a=outline[i],b=outline[(i+1)%4];
-        ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
-        ctx.lineWidth=i===cornerPicker.selectedSide?Math.max(6,image.naturalWidth/300):Math.max(3,image.naturalWidth/420);
-        ctx.lineCap="square";ctx.strokeStyle="#f59e0b";ctx.stroke();
-      }
-      // Animated neon-green marching dashes trace the complete card perimeter.
+      // Use only the moving neon-green perimeter. Do not draw the old
+      // orange solid boundary underneath it, which made the edge appear to
+      // alternate between unrelated colours while the dashes moved.
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(outline[0][0],outline[0][1]);
       for(let i=1;i<4;i++)ctx.lineTo(outline[i][0],outline[i][1]);
       ctx.closePath();
-      ctx.setLineDash([Math.max(7,14/scale),Math.max(5,10/scale)]);
+      ctx.setLineDash([Math.max(9,18/scale),Math.max(5,10/scale)]);
       ctx.lineDashOffset=-(cornerPicker.dashPhase||0);
-      ctx.lineWidth=Math.max(2/scale,2);
-      ctx.lineJoin="round";ctx.strokeStyle="#39ff14";ctx.stroke();
+      ctx.lineWidth=Math.max(3/scale,2.5);
+      ctx.lineCap="round";ctx.lineJoin="round";
+      ctx.strokeStyle="#39ff14";
+      ctx.shadowColor="#39ff14";ctx.shadowBlur=Math.max(4/scale,3);
+      ctx.stroke();
       ctx.restore();
     }
     outline.forEach((p,i)=>{
