@@ -7130,8 +7130,35 @@
     const imageWrap=$(".corner-picker-image-wrap");
     let pointer=null;
     let suppressCanvasClick=false;
+    // Use native Touch Events on phones. Pointer capture on a scrollable
+    // element is inconsistent in mobile Safari/Chrome when the finger reaches
+    // the viewport edge, so keep the gesture owned by this image viewport.
+    let touchPan=null;
+    imageWrap.addEventListener("touchstart",ev=>{
+      if(!cornerPicker.open||ev.touches.length!==1)return;
+      const t=ev.touches[0];
+      touchPan={x:t.clientX,y:t.clientY,lastX:t.clientX,lastY:t.clientY,moved:false};
+      ev.preventDefault();
+    },{passive:false});
+    imageWrap.addEventListener("touchmove",ev=>{
+      if(!touchPan||ev.touches.length!==1)return;
+      const t=ev.touches[0],dx=t.clientX-touchPan.lastX,dy=t.clientY-touchPan.lastY;
+      if(Math.hypot(t.clientX-touchPan.x,t.clientY-touchPan.y)>6)touchPan.moved=true;
+      if(touchPan.moved){imageWrap.scrollLeft-=dx;imageWrap.scrollTop-=dy;}
+      touchPan.lastX=t.clientX;touchPan.lastY=t.clientY;
+      ev.preventDefault();
+    },{passive:false});
+    imageWrap.addEventListener("touchend",ev=>{
+      if(!touchPan)return;
+      const p=touchPan;touchPan=null;
+      if(!p.moved&&cornerPicker.open)handleCornerPickerTap(p.x,p.y);
+      suppressCanvasClick=true;
+      setTimeout(()=>{suppressCanvasClick=false;},350);
+      ev.preventDefault();
+    },{passive:false});
+    imageWrap.addEventListener("touchcancel",()=>{touchPan=null;},{passive:true});
     imageWrap.addEventListener("pointerdown",ev=>{
-      if(!cornerPicker.open||ev.button!==0)return;
+      if(ev.pointerType==="touch"||!cornerPicker.open||ev.button!==0)return;
       pointer={id:ev.pointerId,x:ev.clientX,y:ev.clientY,lastX:ev.clientX,lastY:ev.clientY,moved:false};
       try{imageWrap.setPointerCapture(ev.pointerId);}catch(_){}
       ev.preventDefault();
