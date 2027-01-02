@@ -2849,7 +2849,11 @@
     const q = edgeBandQuad(res, quad);
     if (!q || q.length !== 4) return;
     const bow = edgeBandBow(res, quad);
-    const guideQ = offsetPolygon(q, OUTSIDE_GUIDE_PX);
+    // Keep the visible outside guide separated from the physical edge by 5 CSS px.
+    // Convert screen pixels back to photo coordinates so the gap remains visible
+    // on small mobile previews as well as at desktop and loupe zoom levels.
+    const visibleGuideOffset = 5 / Math.max(0.01, Number(L.s) || 1);
+    const guideQ = offsetPolygon(q, visibleGuideOffset);
     ctx.save();
     // the whole photo is dimmed, so the band and the edge stand out
     ctx.fillStyle = `rgba(5, 7, 11, ${dim})`;
