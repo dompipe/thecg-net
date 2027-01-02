@@ -4876,7 +4876,9 @@
     const views = res.corner_views || {};
     const shots = ["tl", "tr", "bl", "br"].map((id) => {
       const view = views[id] || {};
-      const src = view.overlay || view.crop;
+      // Show the untouched corner photograph. Diagnostic colour masks belong
+      // in the numeric findings, never painted over the evidence image.
+      const src = view.crop;
       if (!src) return "";
       const flaws = Array.isArray(view.flaws) && view.flaws.length ? view.flaws.join(", ") : "no named flaw";
       return `<button type="button" class="corner-shot" data-jump="${id}" title="Zoom to ${id.toUpperCase()} corner">
@@ -4890,7 +4892,7 @@
       <h3>Corners <span class="right">subgrade <b class="${gradeClass(subOverall)}">${fmtGrade(subOverall)}</b> · worst ${worst ? worst.toUpperCase() : "–"}</span></h3>
       <div class="quadgrid">${cells}</div>
       ${gallery}
-      <div class="hintline">Each crop is the rectified corner. White marks whitening, orange fraying, red a ding, magenta blunting. Click a corner to zoom the card.</div>
+      <div class="hintline">Each crop is the unmarked, rectified corner photograph. A corner is downgraded only when a visible tip defect is detected: blunting, fraying, whitening or a chip. Click a corner to zoom the card.</div>
     </div>`;
   }
 
