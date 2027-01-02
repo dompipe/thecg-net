@@ -35,10 +35,13 @@
   // least OUTSIDE_SINGLE_PX off. Grade drops by OUTSIDE_PX_WEIGHT per whole
   // pixel off the curve, scaled by the guide distance. A line over
   // OUTSIDE_JUMP_PCT from the curve turns red but keeps its weighted grade.
-  const OUTSIDE_GUIDE_PX = 10;
+  // Keep the outside-border reference line 5 source-image pixels beyond
+  // the physical card guide. This is photo-space, not screen-space, so the
+  // gap stays constant at every zoom level (including the 10x loupe).
+  const OUTSIDE_GUIDE_PX = 5;
   // Least depth of the painted band along the edges in the grade view (screen
   // px), and the run-up to it before each corner so the corners stay as they
-  // are. At the fit zoom the 10 px strip is only a few screen pixels deep.
+  // are.
   const OUTSIDE_BAND_PX = 12;
   const OUTSIDE_BAND_TAPER_PX = 16;
   const OUTSIDE_SEARCH_OUT = 30;  // photo px outside the edge line where the edge search starts
