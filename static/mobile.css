@@ -1092,9 +1092,16 @@
     display: inline;
   }
 
+  .site-nav .nav-deal-link {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: center;
+    width: 100%;
+  }
+
   .site-nav .nav-trial-pill,
   .site-nav .nav-gold-pill {
-    grid-row: 2;
+    grid-row: 3;
     justify-content: center;
     align-items: center;
     width: 100%;
@@ -1133,7 +1140,7 @@
 
   .site-nav-links {
     grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 4;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -2034,6 +2041,12 @@
 
   body:not(.grader-page) .site-nav-chip {
     max-width: 100%;
+    width: 100%;
+  }
+
+  body:not(.grader-page) .site-nav .nav-deal-link {
+    grid-column: 1 / -1;
+    grid-row: auto;
     width: 100%;
   }
 
