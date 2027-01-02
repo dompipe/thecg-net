@@ -103,6 +103,18 @@
   border-color: var(--border);
 }
 
+.site-nav a.nav-link.nav-deal-link {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fef3c7, #fde68a);
+  color: #92400e;
+  font-weight: 800;
+}
+.site-nav a.nav-link.nav-deal-link:hover {
+  border-color: #d97706;
+  background: linear-gradient(180deg, #fde68a, #fcd34d);
+  color: #78350f;
+}
+
 .site-nav a.nav-link.active {
   color: var(--amber-bright);
   background: rgba(29, 78, 216, 0.11);
