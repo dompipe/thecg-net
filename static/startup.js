@@ -69,6 +69,44 @@
     });
   }
 
+  // Share the root domain itself, not the current page or query string.
+  document.addEventListener("click", function (ev) {
+    var button = ev.target && ev.target.closest
+      ? ev.target.closest("[data-site-share]") : null;
+    if (!button) return;
+    ev.preventDefault();
+    var url = window.location.origin + "/";
+    var payload = {
+      title: "The Card Game | thecg.net",
+      text: "Visit thecg.net — a place for trading cards and collectors.",
+      url: url
+    };
+    function copied() {
+      var original = button.textContent;
+      button.textContent = "Link copied";
+      button.setAttribute("aria-live", "polite");
+      window.setTimeout(function () { button.textContent = original; }, 1800);
+    }
+    if (navigator.share) {
+      navigator.share(payload).catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(copied).catch(function () {
+            window.prompt("Copy the site link:", url);
+          });
+        } else {
+          window.prompt("Copy the site link:", url);
+        }
+      });
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(copied).catch(function () {
+        window.prompt("Copy the site link:", url);
+      });
+    } else {
+      window.prompt("Copy the site link:", url);
+    }
+  });
+
   registerWorker();
   refreshBuild();
   askNotifications();
